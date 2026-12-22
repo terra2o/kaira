@@ -1,5 +1,6 @@
 build/
 build-*/
+CMakeFiles/
 CMakeUserPresets.json
 .cache/
 compile_commands.json
