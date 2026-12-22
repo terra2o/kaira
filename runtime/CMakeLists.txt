@@ -3,6 +3,7 @@ find_package(Vulkan REQUIRED)
 
 add_library(kaira_runtime STATIC
     src/engine.cpp
+    src/vulkan_renderer.cpp
 )
 add_library(kaira::runtime ALIAS kaira_runtime)
 
@@ -17,3 +18,13 @@ target_link_libraries(kaira_runtime
         SDL3::SDL3
         Vulkan::Vulkan
 )
+
+if(KAIRA_BUILD_RUNTIME_RUNNER)
+    add_executable(kaira_runtime_runner
+        runner/main.cpp
+    )
+    target_link_libraries(kaira_runtime_runner
+        PRIVATE
+            kaira::runtime
+    )
+endif()

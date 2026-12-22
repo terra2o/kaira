@@ -1,6 +1,6 @@
 #pragma once
 
-struct SDL_Window;
+#include <memory>
 
 namespace kaira::runtime
 {
@@ -8,8 +8,15 @@ namespace kaira::runtime
 class Engine
 {
 public:
+    Engine();
+    ~Engine();
+
+    Engine(const Engine &) = delete;
+    Engine &operator=(const Engine &) = delete;
+
     bool init(const char *title = "Kaira", int width = 1280, int height = 720);
     bool pollEvents();
+    void renderFrame();
     void shutdown();
 
     [[nodiscard]] bool isInitialized() const
@@ -18,7 +25,8 @@ public:
     }
 
 private:
-    SDL_Window *m_window = nullptr;
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
     bool m_initialized = false;
 };
 

@@ -1,10 +1,25 @@
 #include "kaira/runtime/engine.hpp"
+#include "vulkan_renderer.hpp"
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_vulkan.h>
 
 namespace kaira::runtime
 {
+
+struct Engine::Impl {
+    SDL_Window *window = nullptr;
+    VulkanRenderer renderer;
+};
+
+Engine::Engine()
+    : m_impl(std::make_unique<Impl>())
+{
+}
+
+Engine::~Engine()
+{
+    shutdown();
+}
 
 bool Engine::init(const char *title, int width, int height)
 {
@@ -17,9 +32,17 @@ bool Engine::init(const char *title, int width, int height)
         return false;
     }
 
-    m_window = SDL_CreateWindow(title, width, height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
-    if (!m_window) {
+    m_impl->window = SDL_CreateWindow(title, width, height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+    if (!m_impl->window) {
         SDL_Log("failed to create SDL3 Vulkan window: %s", SDL_GetError());
+        SDL_Quit();
+        return false;
+    }
+
+    if (!m_impl->renderer.init(m_impl->window)) {
+        m_impl->renderer.shutdown();
+        SDL_DestroyWindow(m_impl->window);
+        m_impl->window = nullptr;
         SDL_Quit();
         return false;
     }
@@ -35,15 +58,31 @@ bool Engine::pollEvents()
         if (event.type == SDL_EVENT_QUIT) {
             return false;
         }
+        if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+            m_impl->renderer.onResize();
+        }
     }
     return true;
 }
 
+void Engine::renderFrame()
+{
+    if (m_initialized) {
+        m_impl->renderer.drawFrame();
+    }
+}
+
 void Engine::shutdown()
 {
-    if (m_window) {
-        SDL_DestroyWindow(m_window);
-        m_window = nullptr;
+    if (!m_impl) {
+        return;
+    }
+
+    m_impl->renderer.shutdown();
+
+    if (m_impl->window) {
+        SDL_DestroyWindow(m_impl->window);
+        m_impl->window = nullptr;
     }
     if (m_initialized) {
         SDL_Quit();

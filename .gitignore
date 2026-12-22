@@ -1,6 +1,7 @@
 build/
 build-*/
 CMakeFiles/
+test-games/
 CMakeUserPresets.json
 .cache/
 compile_commands.json

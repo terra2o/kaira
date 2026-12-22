@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(KAIRA_BUILD_EDITOR "Build the Qt6/KF6 editor" ON)
 option(KAIRA_BUILD_TOOLS "Build the CLI tools" OFF)
+option(KAIRA_BUILD_RUNTIME_RUNNER "Build the standalone runtime runner" ON)
 
 add_subdirectory(shared)
 add_subdirectory(runtime)

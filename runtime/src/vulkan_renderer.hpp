@@ -1,0 +1,67 @@
+#pragma once
+
+#include <vulkan/vulkan.h>
+
+#include <cstdint>
+#include <vector>
+
+struct SDL_Window;
+
+namespace kaira::runtime
+{
+
+class VulkanRenderer
+{
+public:
+    bool init(SDL_Window *window);
+    void drawFrame();
+    void onResize();
+    void shutdown();
+
+private:
+    bool createInstance();
+    bool setupDebugMessenger();
+    bool createSurface();
+    bool pickPhysicalDevice();
+    bool createLogicalDevice();
+    bool createSwapchain();
+    void destroySwapchain();
+    bool recreateSwapchain();
+    bool createCommandPoolAndBuffer();
+    bool createSyncObjects();
+
+    static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
+        VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+        VkDebugUtilsMessageTypeFlagsEXT type,
+        const VkDebugUtilsMessengerCallbackDataEXT *data,
+        void *userData);
+
+    SDL_Window *m_window = nullptr;
+    VkInstance m_instance = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT m_debugMessenger = VK_NULL_HANDLE;
+    VkSurfaceKHR m_surface = VK_NULL_HANDLE;
+    VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
+    VkDevice m_device = VK_NULL_HANDLE;
+
+    uint32_t m_graphicsFamily = UINT32_MAX;
+    uint32_t m_presentFamily = UINT32_MAX;
+    VkQueue m_graphicsQueue = VK_NULL_HANDLE;
+    VkQueue m_presentQueue = VK_NULL_HANDLE;
+
+    VkSwapchainKHR m_swapchain = VK_NULL_HANDLE;
+    VkFormat m_swapchainFormat = VK_FORMAT_UNDEFINED;
+    VkExtent2D m_swapchainExtent{};
+    std::vector<VkImage> m_swapchainImages;
+
+    VkCommandPool m_commandPool = VK_NULL_HANDLE;
+    VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
+
+    VkSemaphore m_imageAvailable = VK_NULL_HANDLE;
+    VkSemaphore m_renderFinished = VK_NULL_HANDLE;
+    VkFence m_inFlight = VK_NULL_HANDLE;
+
+    bool m_validationEnabled = false;
+    bool m_needsResize = false;
+};
+
+} // namespace kaira::runtime
