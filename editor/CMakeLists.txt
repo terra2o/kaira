@@ -20,6 +20,8 @@ add_executable(kaira_editor
     src/main.cpp
     src/mainwindow.cpp
     src/viewportwindow.cpp
+    src/scenehierarchywidget.cpp
+    src/inspectorwidget.cpp
     src/kairaeditor.qrc
 )
 

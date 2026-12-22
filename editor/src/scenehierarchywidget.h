@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <kaira/shared/scene.hpp>
+
+#include <QWidget>
+
+class QTreeWidget;
+class QTreeWidgetItem;
+class QToolButton;
+
+class SceneHierarchyWidget : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit SceneHierarchyWidget(kaira::shared::Scene *scene, QWidget *parent = nullptr);
+
+    void rebuild();
+    void refreshEntityName(kaira::shared::EntityId id);
+    [[nodiscard]] kaira::shared::EntityId selectedEntityId() const;
+
+Q_SIGNALS:
+    void entitySelected(kaira::shared::EntityId id);
+    void sceneModified();
+
+private Q_SLOTS:
+    void onSelectionChanged();
+    void onItemChanged(QTreeWidgetItem *item, int column);
+    void onCustomContextMenu(const QPoint &pos);
+    void onCreateEntity();
+    void onCreateChildEntity();
+    void onRenameEntity();
+    void onDeleteEntity();
+
+private:
+    void createEntityWithParent(kaira::shared::EntityId parentId);
+    QTreeWidgetItem *findItemById(kaira::shared::EntityId id) const;
+
+    kaira::shared::Scene *m_scene = nullptr;
+    QTreeWidget *m_tree = nullptr;
+    QToolButton *m_addButton = nullptr;
+    QToolButton *m_deleteButton = nullptr;
+    bool m_updating = false;
+};

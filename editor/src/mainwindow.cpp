@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mainwindow.h"
+#include "inspectorwidget.h"
+#include "scenehierarchywidget.h"
 #include "viewportwindow.h"
+
+#include <kaira/shared/scene_serializer.hpp>
 
 #include <KActionCollection>
 #include <KLocalizedString>
@@ -10,16 +14,16 @@
 
 #include <QAction>
 #include <QDockWidget>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QIcon>
-#include <QLabel>
 #include <QListWidget>
-#include <QTreeWidget>
+#include <QMessageBox>
 #include <QWidget>
 
 MainWindow::MainWindow(QWidget *parent)
     : KXmlGuiWindow(parent)
 {
-    setWindowTitle(i18n("Kaira"));
     resize(1280, 720);
 
     setupViewport();
@@ -28,6 +32,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupGUI(Default, QStringLiteral("kairaeditorui.rc"));
     setAutoSaveSettings();
+    updateWindowTitle();
 }
 
 void MainWindow::setupViewport()
@@ -44,20 +49,14 @@ void MainWindow::setupDocks()
     // object names are required for dock state persistence via KConfig
     m_sceneHierarchyDock = new QDockWidget(i18n("Scene Hierarchy"), this);
     m_sceneHierarchyDock->setObjectName(QStringLiteral("SceneHierarchyDock"));
-    auto *hierarchyTree = new QTreeWidget(m_sceneHierarchyDock);
-    hierarchyTree->setHeaderHidden(true);
-    auto *rootItem = new QTreeWidgetItem(hierarchyTree, {i18n("Untitled Scene")});
-    rootItem->setIcon(0, QIcon::fromTheme(QStringLiteral("folder")));
-    hierarchyTree->expandAll();
-    m_sceneHierarchyDock->setWidget(hierarchyTree);
+    m_hierarchyWidget = new SceneHierarchyWidget(&m_scene, m_sceneHierarchyDock);
+    m_sceneHierarchyDock->setWidget(m_hierarchyWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_sceneHierarchyDock);
 
     m_inspectorDock = new QDockWidget(i18n("Inspector"), this);
     m_inspectorDock->setObjectName(QStringLiteral("InspectorDock"));
-    auto *inspectorLabel = new QLabel(i18n("No object selected"), m_inspectorDock);
-    inspectorLabel->setAlignment(Qt::AlignCenter);
-    inspectorLabel->setEnabled(false);
-    m_inspectorDock->setWidget(inspectorLabel);
+    m_inspectorWidget = new InspectorWidget(&m_scene, m_inspectorDock);
+    m_inspectorDock->setWidget(m_inspectorWidget);
     addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
 
     m_assetBrowserDock = new QDockWidget(i18n("Asset Browser"), this);
@@ -69,12 +68,21 @@ void MainWindow::setupDocks()
     addDockWidget(Qt::LeftDockWidgetArea, m_assetBrowserDock);
 
     splitDockWidget(m_sceneHierarchyDock, m_assetBrowserDock, Qt::Vertical);
+
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_inspectorWidget, &InspectorWidget::setEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneModified, this, &MainWindow::onSceneModified);
+    connect(m_inspectorWidget, &InspectorWidget::entityRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshEntityName);
+    connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
 }
 
 void MainWindow::setupActions()
 {
     KActionCollection *actions = actionCollection();
 
+    KStandardAction::openNew(this, &MainWindow::onNewScene, actions);
+    KStandardAction::open(this, &MainWindow::onOpenScene, actions);
+    KStandardAction::save(this, &MainWindow::onSaveScene, actions);
+    KStandardAction::saveAs(this, &MainWindow::onSaveSceneAs, actions);
     KStandardAction::quit(this, &MainWindow::close, actions);
 
     auto *toggleHierarchy = m_sceneHierarchyDock->toggleViewAction();
@@ -96,4 +104,96 @@ void MainWindow::setupActions()
     auto *stopAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), i18n("Stop"), this);
     stopAction->setEnabled(false);
     actions->addAction(QStringLiteral("scene_stop"), stopAction);
+}
+
+void MainWindow::onNewScene()
+{
+    m_scene.clear();
+    m_currentScenePath.clear();
+    m_isDirty = false;
+    m_hierarchyWidget->rebuild();
+    m_inspectorWidget->setEntity(kaira::shared::kInvalidEntityId);
+    updateWindowTitle();
+}
+
+void MainWindow::onOpenScene()
+{
+    const QString path = QFileDialog::getOpenFileName(this,
+                                                      i18n("Open Scene"),
+                                                      QString(),
+                                                      i18n("Kaira Scene (*.kscene);;All Files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    kaira::shared::Scene loaded;
+    const auto result = kaira::shared::loadScene(path.toStdString(), loaded);
+    if (!result.ok) {
+        QMessageBox::warning(this,
+                             i18n("Failed to Open Scene"),
+                             QString::fromStdString(result.error));
+        return;
+    }
+
+    m_scene = std::move(loaded);
+    m_currentScenePath = path;
+    m_isDirty = false;
+    m_hierarchyWidget->rebuild();
+    m_inspectorWidget->setEntity(kaira::shared::kInvalidEntityId);
+    updateWindowTitle();
+}
+
+bool MainWindow::onSaveScene()
+{
+    if (m_currentScenePath.isEmpty()) {
+        return onSaveSceneAs();
+    }
+    return saveSceneToPath(m_currentScenePath);
+}
+
+bool MainWindow::onSaveSceneAs()
+{
+    const QString path = QFileDialog::getSaveFileName(this,
+                                                      i18n("Save Scene As"),
+                                                      m_currentScenePath,
+                                                      i18n("Kaira Scene (*.kscene);;All Files (*)"));
+    if (path.isEmpty()) {
+        return false;
+    }
+
+    QString targetPath = path;
+    if (QFileInfo(targetPath).suffix().isEmpty()) {
+        targetPath += QStringLiteral(".kscene");
+    }
+    return saveSceneToPath(targetPath);
+}
+
+bool MainWindow::saveSceneToPath(const QString &path)
+{
+    const auto result = kaira::shared::saveScene(m_scene, path.toStdString());
+    if (!result.ok) {
+        QMessageBox::warning(this,
+                             i18n("Failed to Save Scene"),
+                             QString::fromStdString(result.error));
+        return false;
+    }
+
+    m_currentScenePath = path;
+    m_isDirty = false;
+    updateWindowTitle();
+    return true;
+}
+
+void MainWindow::onSceneModified()
+{
+    m_isDirty = true;
+    updateWindowTitle();
+}
+
+void MainWindow::updateWindowTitle()
+{
+    const QString sceneLabel = m_currentScenePath.isEmpty() ? QString::fromStdString(m_scene.name)
+                                                            : QFileInfo(m_currentScenePath).fileName();
+    setWindowTitle(i18n("Kaira - %1[*]", sceneLabel));
+    setWindowModified(m_isDirty);
 }
