@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(kaira VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(KAIRA_BUILD_EDITOR "Build the Qt6/KF6 editor" ON)
+option(KAIRA_BUILD_TOOLS "Build the CLI tools" OFF)
+
+add_subdirectory(shared)
+add_subdirectory(runtime)
+
+if(KAIRA_BUILD_EDITOR)
+    add_subdirectory(editor)
+endif()
+
+if(KAIRA_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()
+
+find_package(ECM QUIET NO_MODULE)
+if(ECM_FOUND)
+    set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
+    include(KDEClangFormat)
+    file(GLOB_RECURSE ALL_CLANG_FORMAT_SOURCE_FILES
+        shared/*.cpp shared/*.h shared/*.hpp
+        runtime/*.cpp runtime/*.h runtime/*.hpp
+        editor/*.cpp editor/*.h editor/*.hpp
+        tools/*.cpp tools/*.h tools/*.hpp
+    )
+    kde_clang_format(${ALL_CLANG_FORMAT_SOURCE_FILES})
+endif()

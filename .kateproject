@@ -1,0 +1,54 @@
+{
+    "name": "kaira",
+    "files": [
+        {
+            "directory": ".",
+            "filters": [
+                "*.cpp",
+                "*.h",
+                "*.hpp",
+                "*.c",
+                "*.cmake",
+                "CMakeLists.txt",
+                "*.md",
+                "*.json",
+                "*.ui",
+                "*.qrc",
+                "*.desktop",
+                "*.xml"
+            ],
+            "exclude_patterns": [
+                "build/.*",
+                "build-.*/.*",
+                "\\.cache/.*",
+                "\\.git/.*"
+            ]
+        }
+    ],
+    "build": {
+        "directory": "build",
+        "default_target": "build",
+        "targets": [
+            {
+                "name": "configure",
+                "build_cmd": "cmake -B . -S .. -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
+            },
+            {
+                "name": "build",
+                "build_cmd": "cmake --build . --parallel"
+            },
+            {
+                "name": "configure-runtime-only",
+                "build_cmd": "cmake -B . -S .. -DKAIRA_BUILD_EDITOR=OFF -DKAIRA_BUILD_TOOLS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
+            },
+            {
+                "name": "clean",
+                "build_cmd": "cmake --build . --target clean"
+            },
+            {
+                "name": "clang-format",
+                "build_cmd": "cmake --build . --target clang-format"
+            }
+        ]
+    }
+}
