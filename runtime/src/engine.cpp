@@ -11,6 +11,7 @@ namespace kaira::runtime
 
 struct Engine::Impl {
     SDL_Window *window = nullptr;
+    bool ownsSdl = false;
     VulkanRenderer renderer;
 };
 
@@ -50,12 +51,44 @@ bool Engine::init(const char *title, int width, int height)
         return false;
     }
 
+    m_impl->ownsSdl = true;
     m_initialized = true;
     return true;
 }
 
+bool Engine::initEmbedded(const NativeWindowHandle &handle)
+{
+    if (m_initialized) {
+        return true;
+    }
+
+    if (handle.system == NativeWindowSystem::None) {
+        return false;
+    }
+
+    if (!m_impl->renderer.init(handle)) {
+        m_impl->renderer.shutdown();
+        return false;
+    }
+
+    m_impl->ownsSdl = false;
+    m_initialized = true;
+    return true;
+}
+
+void Engine::resize(uint32_t width, uint32_t height)
+{
+    if (m_initialized) {
+        m_impl->renderer.setSize(width, height);
+    }
+}
+
 bool Engine::pollEvents()
 {
+    if (!m_impl->ownsSdl) {
+        return true;
+    }
+
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT) {
@@ -87,10 +120,11 @@ void Engine::shutdown()
         SDL_DestroyWindow(m_impl->window);
         m_impl->window = nullptr;
     }
-    if (m_initialized) {
+    if (m_impl->ownsSdl) {
         SDL_Quit();
-        m_initialized = false;
+        m_impl->ownsSdl = false;
     }
+    m_initialized = false;
 }
 
 } // namespace kaira::runtime

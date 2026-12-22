@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mainwindow.h"
+#include "viewportwindow.h"
 
 #include <KActionCollection>
 #include <KLocalizedString>
@@ -9,12 +10,11 @@
 
 #include <QAction>
 #include <QDockWidget>
-#include <QFrame>
 #include <QIcon>
 #include <QLabel>
 #include <QListWidget>
 #include <QTreeWidget>
-#include <QVBoxLayout>
+#include <QWidget>
 
 MainWindow::MainWindow(QWidget *parent)
     : KXmlGuiWindow(parent)
@@ -32,19 +32,10 @@ MainWindow::MainWindow(QWidget *parent)
 
 void MainWindow::setupViewport()
 {
-    auto *container = new QFrame(this);
-    container->setObjectName(QStringLiteral("ViewportPlaceholder"));
-    container->setFrameShape(QFrame::StyledPanel);
-    container->setFrameShadow(QFrame::Sunken);
-
-    auto *layout = new QVBoxLayout(container);
-    layout->setAlignment(Qt::AlignCenter);
-
-    auto *label = new QLabel(i18n("Viewport"), container);
-    label->setAlignment(Qt::AlignCenter);
-    label->setEnabled(false);
-
-    layout->addWidget(label);
+    m_viewportWindow = new ViewportWindow();
+    auto *container = QWidget::createWindowContainer(m_viewportWindow, this);
+    container->setObjectName(QStringLiteral("ViewportContainer"));
+    container->setFocusPolicy(Qt::StrongFocus);
     setCentralWidget(container);
 }
 

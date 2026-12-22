@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "kaira/runtime/engine.hpp"
+
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
@@ -17,8 +19,10 @@ class VulkanRenderer
 {
 public:
     bool init(SDL_Window *window);
+    bool init(const NativeWindowHandle &handle);
     void drawFrame();
     void onResize();
+    void setSize(uint32_t width, uint32_t height);
     void shutdown();
 
 private:
@@ -40,6 +44,9 @@ private:
         void *userData);
 
     SDL_Window *m_window = nullptr;
+    NativeWindowHandle m_nativeHandle{};
+    uint32_t m_width = 0;
+    uint32_t m_height = 0;
     VkInstance m_instance = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT m_debugMessenger = VK_NULL_HANDLE;
     VkSurfaceKHR m_surface = VK_NULL_HANDLE;

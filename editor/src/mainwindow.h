@@ -6,6 +6,7 @@
 #include <KXmlGuiWindow>
 
 class QDockWidget;
+class ViewportWindow;
 
 class MainWindow : public KXmlGuiWindow
 {
@@ -20,6 +21,7 @@ private:
     void setupDocks();
     void setupActions();
 
+    ViewportWindow *m_viewportWindow = nullptr;
     QDockWidget *m_sceneHierarchyDock = nullptr;
     QDockWidget *m_inspectorDock = nullptr;
     QDockWidget *m_assetBrowserDock = nullptr;

@@ -6,6 +6,20 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
+#if defined(__linux__)
+#define VK_USE_PLATFORM_WAYLAND_KHR
+#define VK_USE_PLATFORM_XCB_KHR
+#include <xcb/xcb.h>
+#include <vulkan/vulkan_wayland.h>
+#include <vulkan/vulkan_xcb.h>
+#elif defined(_WIN32)
+#define VK_USE_PLATFORM_WIN32_KHR
+#include <vulkan/vulkan_win32.h>
+#elif defined(__APPLE__)
+#define VK_USE_PLATFORM_METAL_EXT
+#include <vulkan/vulkan_metal.h>
+#endif
+
 #include <algorithm>
 #include <cstring>
 #include <limits>
@@ -93,6 +107,42 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VulkanRenderer::debugCallback(
 bool VulkanRenderer::init(SDL_Window *window)
 {
     m_window = window;
+    m_nativeHandle = {};
+
+    if (!createInstance()) {
+        return false;
+    }
+    if (!setupDebugMessenger()) {
+        return false;
+    }
+    if (!createSurface()) {
+        return false;
+    }
+    if (!pickPhysicalDevice()) {
+        return false;
+    }
+    if (!createLogicalDevice()) {
+        return false;
+    }
+    if (!createSwapchain()) {
+        return false;
+    }
+    if (!createCommandPoolAndBuffer()) {
+        return false;
+    }
+    if (!createSyncObjects()) {
+        return false;
+    }
+
+    return true;
+}
+
+bool VulkanRenderer::init(const NativeWindowHandle &handle)
+{
+    m_window = nullptr;
+    m_nativeHandle = handle;
+    m_width = handle.width;
+    m_height = handle.height;
 
     if (!createInstance()) {
         return false;
@@ -132,14 +182,43 @@ bool VulkanRenderer::createInstance()
     appInfo.engineVersion = VK_MAKE_VERSION(0, 1, 0);
     appInfo.apiVersion = VK_API_VERSION_1_2;
 
-    uint32_t sdlExtCount = 0;
-    const char *const *sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
-    if (!sdlExts) {
-        SDL_Log("failed to query SDL3 Vulkan instance extensions: %s", SDL_GetError());
-        return false;
+    std::vector<const char *> extensions;
+    if (m_window) {
+        uint32_t sdlExtCount = 0;
+        const char *const *sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
+        if (!sdlExts) {
+            SDL_Log("failed to query SDL3 Vulkan instance extensions: %s", SDL_GetError());
+            return false;
+        }
+        extensions.assign(sdlExts, sdlExts + sdlExtCount);
+    } else {
+        extensions.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
+        switch (m_nativeHandle.system) {
+        case NativeWindowSystem::Wayland:
+#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+            extensions.push_back(VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME);
+#endif
+            break;
+        case NativeWindowSystem::X11:
+#if defined(VK_USE_PLATFORM_XCB_KHR)
+            extensions.push_back(VK_KHR_XCB_SURFACE_EXTENSION_NAME);
+#endif
+            break;
+        case NativeWindowSystem::Win32:
+#if defined(VK_USE_PLATFORM_WIN32_KHR)
+            extensions.push_back(VK_KHR_WIN32_SURFACE_EXTENSION_NAME);
+#endif
+            break;
+        case NativeWindowSystem::Metal:
+#if defined(VK_USE_PLATFORM_METAL_EXT)
+            extensions.push_back(VK_EXT_METAL_SURFACE_EXTENSION_NAME);
+#endif
+            break;
+        case NativeWindowSystem::None:
+            return false;
+        }
     }
 
-    std::vector<const char *> extensions(sdlExts, sdlExts + sdlExtCount);
     std::vector<const char *> layers;
 
 #ifndef NDEBUG
@@ -200,11 +279,63 @@ bool VulkanRenderer::setupDebugMessenger()
 
 bool VulkanRenderer::createSurface()
 {
-    if (!SDL_Vulkan_CreateSurface(m_window, m_instance, nullptr, &m_surface)) {
-        SDL_Log("failed to create SDL3 Vulkan surface: %s", SDL_GetError());
+    if (m_window) {
+        if (!SDL_Vulkan_CreateSurface(m_window, m_instance, nullptr, &m_surface)) {
+            SDL_Log("failed to create SDL3 Vulkan surface: %s", SDL_GetError());
+            return false;
+        }
+        return true;
+    }
+
+    switch (m_nativeHandle.system) {
+    case NativeWindowSystem::Wayland: {
+#if defined(VK_USE_PLATFORM_WAYLAND_KHR)
+        VkWaylandSurfaceCreateInfoKHR info{};
+        info.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
+        info.display = static_cast<wl_display *>(m_nativeHandle.display);
+        info.surface = static_cast<wl_surface *>(m_nativeHandle.surface);
+        return vkCreateWaylandSurfaceKHR(m_instance, &info, nullptr, &m_surface) == VK_SUCCESS;
+#else
+        return false;
+#endif
+    }
+    case NativeWindowSystem::X11: {
+#if defined(VK_USE_PLATFORM_XCB_KHR)
+        VkXcbSurfaceCreateInfoKHR info{};
+        info.sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR;
+        info.connection = static_cast<xcb_connection_t *>(m_nativeHandle.display);
+        info.window = static_cast<xcb_window_t>(m_nativeHandle.window);
+        return vkCreateXcbSurfaceKHR(m_instance, &info, nullptr, &m_surface) == VK_SUCCESS;
+#else
+        return false;
+#endif
+    }
+    case NativeWindowSystem::Win32: {
+#if defined(VK_USE_PLATFORM_WIN32_KHR)
+        VkWin32SurfaceCreateInfoKHR info{};
+        info.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+        info.hinstance = static_cast<HINSTANCE>(m_nativeHandle.display);
+        info.hwnd = reinterpret_cast<HWND>(m_nativeHandle.window);
+        return vkCreateWin32SurfaceKHR(m_instance, &info, nullptr, &m_surface) == VK_SUCCESS;
+#else
+        return false;
+#endif
+    }
+    case NativeWindowSystem::Metal: {
+#if defined(VK_USE_PLATFORM_METAL_EXT)
+        VkMetalSurfaceCreateInfoEXT info{};
+        info.sType = VK_STRUCTURE_TYPE_METAL_SURFACE_CREATE_INFO_EXT;
+        info.pLayer = static_cast<const CAMetalLayer *>(m_nativeHandle.surface);
+        return vkCreateMetalSurfaceEXT(m_instance, &info, nullptr, &m_surface) == VK_SUCCESS;
+#else
+        return false;
+#endif
+    }
+    case NativeWindowSystem::None:
         return false;
     }
-    return true;
+
+    return false;
 }
 
 bool VulkanRenderer::pickPhysicalDevice()
@@ -313,9 +444,11 @@ bool VulkanRenderer::createSwapchain()
 
     VkExtent2D extent = caps.currentExtent;
     if (extent.width == std::numeric_limits<uint32_t>::max()) {
-        int w = 0;
-        int h = 0;
-        SDL_GetWindowSizeInPixels(m_window, &w, &h);
+        int w = static_cast<int>(m_width);
+        int h = static_cast<int>(m_height);
+        if (m_window) {
+            SDL_GetWindowSizeInPixels(m_window, &w, &h);
+        }
         extent.width = std::clamp(static_cast<uint32_t>(w), caps.minImageExtent.width, caps.maxImageExtent.width);
         extent.height = std::clamp(static_cast<uint32_t>(h), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
@@ -382,9 +515,11 @@ void VulkanRenderer::destroySwapchain()
 
 bool VulkanRenderer::recreateSwapchain()
 {
-    int w = 0;
-    int h = 0;
-    SDL_GetWindowSizeInPixels(m_window, &w, &h);
+    int w = static_cast<int>(m_width);
+    int h = static_cast<int>(m_height);
+    if (m_window) {
+        SDL_GetWindowSizeInPixels(m_window, &w, &h);
+    }
     if (w == 0 || h == 0) {
         return false;
     }
@@ -441,6 +576,13 @@ bool VulkanRenderer::createSyncObjects()
 
 void VulkanRenderer::onResize()
 {
+    m_needsResize = true;
+}
+
+void VulkanRenderer::setSize(uint32_t width, uint32_t height)
+{
+    m_width = width;
+    m_height = height;
     m_needsResize = true;
 }
 
