@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+# SPDX-License-Identifier: MIT
+
 find_package(SDL3 REQUIRED)
 find_package(Vulkan REQUIRED)
 
