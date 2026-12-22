@@ -32,6 +32,10 @@ private Q_SLOTS:
     bool onSaveProject();
     bool onSaveProjectAs();
     void onCloseProject();
+    void onNewScene();
+    void onOpenScene();
+    bool onSaveScene();
+    bool onSaveSceneAs();
     void onSceneModified();
 
 private:
@@ -40,8 +44,14 @@ private:
     void setupActions();
     void updateWindowTitle();
     void updateActionStates();
+    void resetSceneView();
+    bool maybeSaveChanges();
+    QString projectDir() const;
+    QString resolveScenePath(const QString &path) const;
     bool openProjectFromPath(const QString &path);
     bool saveProjectToPath(const QString &path);
+    bool loadSceneFromPath(const QString &path);
+    bool saveSceneToPath(const QString &path);
 
     kaira::shared::Project m_project;
     QString m_projectPath;
@@ -49,10 +59,15 @@ private:
     bool m_isDirty = false;
 
     kaira::shared::Scene m_scene;
+    QString m_scenePath;
 
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;
     QAction *m_closeProjectAction = nullptr;
+    QAction *m_newSceneAction = nullptr;
+    QAction *m_openSceneAction = nullptr;
+    QAction *m_saveSceneAction = nullptr;
+    QAction *m_saveSceneAsAction = nullptr;
     KRecentFilesAction *m_recentProjectsAction = nullptr;
 
     ViewportWindow *m_viewportWindow = nullptr;

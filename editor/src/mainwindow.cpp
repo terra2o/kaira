@@ -7,6 +7,7 @@
 #include "viewportwindow.h"
 
 #include <kaira/shared/project_serializer.hpp>
+#include <kaira/shared/scene_serializer.hpp>
 
 #include <KActionCollection>
 #include <KConfigGroup>
@@ -26,6 +27,11 @@
 #include <QListWidget>
 #include <QUrl>
 #include <QWidget>
+
+namespace
+{
+constexpr const char *kDefaultSceneRelativePath = "main.kscene";
+}
 
 MainWindow::MainWindow(QWidget *parent)
     : KXmlGuiWindow(parent)
@@ -122,6 +128,22 @@ void MainWindow::setupActions()
     toggleAssets->setIcon(QIcon::fromTheme(QStringLiteral("folder-open")));
     actions->addAction(QStringLiteral("view_asset_browser"), toggleAssets);
 
+    m_newSceneAction = new QAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this);
+    connect(m_newSceneAction, &QAction::triggered, this, &MainWindow::onNewScene);
+    actions->addAction(QStringLiteral("scene_new"), m_newSceneAction);
+
+    m_openSceneAction = new QAction(QIcon::fromTheme(QStringLiteral("document-open")), i18n("Open Scene..."), this);
+    connect(m_openSceneAction, &QAction::triggered, this, &MainWindow::onOpenScene);
+    actions->addAction(QStringLiteral("scene_open"), m_openSceneAction);
+
+    m_saveSceneAction = new QAction(QIcon::fromTheme(QStringLiteral("document-save")), i18n("Save Scene"), this);
+    connect(m_saveSceneAction, &QAction::triggered, this, &MainWindow::onSaveScene);
+    actions->addAction(QStringLiteral("scene_save"), m_saveSceneAction);
+
+    m_saveSceneAsAction = new QAction(QIcon::fromTheme(QStringLiteral("document-save-as")), i18n("Save Scene As..."), this);
+    connect(m_saveSceneAsAction, &QAction::triggered, this, &MainWindow::onSaveSceneAs);
+    actions->addAction(QStringLiteral("scene_save_as"), m_saveSceneAsAction);
+
     auto *playAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")), i18n("Play"), this);
     playAction->setEnabled(false);
     actions->addAction(QStringLiteral("scene_play"), playAction);
@@ -159,10 +181,26 @@ void MainWindow::onNewProject()
         return;
     }
 
+    if (!maybeSaveChanges()) {
+        return;
+    }
+
     kaira::shared::Project created;
     created.formatVersion = kaira::shared::kProjectFormatVersion;
     created.name = projectName.toStdString();
     created.kairaVersion = KAIRA_VERSION;
+    created.entryScene = kDefaultSceneRelativePath;
+
+    kaira::shared::Scene defaultScene;
+    defaultScene.name = "Main";
+    const QString scenePath = QDir(projectDirPath).filePath(QString::fromLatin1(kDefaultSceneRelativePath));
+    const auto sceneResult = kaira::shared::saveScene(defaultScene, scenePath.toStdString());
+    if (!sceneResult.ok) {
+        KMessageBox::error(this,
+                           QString::fromStdString(sceneResult.error),
+                           i18n("Failed to Create Default Scene"));
+        return;
+    }
 
     const QString manifestPath = QDir(projectDirPath).filePath(QString::fromLatin1(kaira::shared::kProjectManifestFilename));
     const auto result = kaira::shared::saveProject(created, manifestPath.toStdString());
@@ -175,9 +213,12 @@ void MainWindow::onNewProject()
 
     m_project = std::move(created);
     m_projectPath = QFileInfo(manifestPath).absoluteFilePath();
+    m_scene = std::move(defaultScene);
+    m_scenePath = QFileInfo(scenePath).absoluteFilePath();
     m_hasProject = true;
     m_isDirty = false;
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
+    resetSceneView();
     updateActionStates();
     updateWindowTitle();
 }
@@ -212,6 +253,10 @@ void MainWindow::onOpenRecentProject(const QUrl &url)
 
 bool MainWindow::openProjectFromPath(const QString &path)
 {
+    if (!maybeSaveChanges()) {
+        return false;
+    }
+
     kaira::shared::Project loaded;
     const auto result = kaira::shared::loadProject(path.toStdString(), loaded);
     if (!result.ok) {
@@ -225,6 +270,15 @@ bool MainWindow::openProjectFromPath(const QString &path)
     m_projectPath = QFileInfo(path).absoluteFilePath();
     m_hasProject = true;
     m_isDirty = false;
+
+    m_scene.clear();
+    m_scenePath.clear();
+    if (!m_project.entryScene.empty()) {
+        const QString entryPath = resolveScenePath(QString::fromStdString(m_project.entryScene));
+        loadSceneFromPath(entryPath);
+    }
+
+    resetSceneView();
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -266,6 +320,22 @@ bool MainWindow::onSaveProjectAs()
 
 bool MainWindow::saveProjectToPath(const QString &path)
 {
+    if (m_scenePath.isEmpty()) {
+        if (!onSaveSceneAs()) {
+            return false;
+        }
+    } else {
+        const auto sceneResult = kaira::shared::saveScene(m_scene, m_scenePath.toStdString());
+        if (!sceneResult.ok) {
+            KMessageBox::error(this,
+                               i18n("Could not save scene file:\n%1\n\n%2",
+                                    m_scenePath,
+                                    QString::fromStdString(sceneResult.error)),
+                               i18n("Failed to Save Scene"));
+            return false;
+        }
+    }
+
     const auto result = kaira::shared::saveProject(m_project, path.toStdString());
     if (!result.ok) {
         KMessageBox::error(this,
@@ -285,12 +355,192 @@ bool MainWindow::saveProjectToPath(const QString &path)
 
 void MainWindow::onCloseProject()
 {
+    if (!maybeSaveChanges()) {
+        return;
+    }
+
     m_project = {};
     m_projectPath.clear();
+    m_scene.clear();
+    m_scenePath.clear();
     m_hasProject = false;
     m_isDirty = false;
+    resetSceneView();
     updateActionStates();
     updateWindowTitle();
+}
+
+void MainWindow::onNewScene()
+{
+    if (!maybeSaveChanges()) {
+        return;
+    }
+
+    bool ok = false;
+    const QString sceneName = QInputDialog::getText(this,
+                                                    i18n("New Scene"),
+                                                    i18n("Scene name:"),
+                                                    QLineEdit::Normal,
+                                                    QStringLiteral("NewScene"),
+                                                    &ok)
+                                  .trimmed();
+    if (!ok || sceneName.isEmpty()) {
+        return;
+    }
+
+    m_scene.clear();
+    m_scene.name = sceneName.toStdString();
+    m_scenePath.clear();
+    m_isDirty = true;
+    resetSceneView();
+    updateWindowTitle();
+}
+
+void MainWindow::onOpenScene()
+{
+    if (!maybeSaveChanges()) {
+        return;
+    }
+
+    const KConfigGroup pathsGroup = KSharedConfig::openConfig()->group(QStringLiteral("Paths"));
+    const QString startDir = pathsGroup.readEntry(QStringLiteral("LastSceneDir"), projectDir());
+
+    const QString path = QFileDialog::getOpenFileName(this,
+                                                      i18n("Open Scene"),
+                                                      startDir,
+                                                      i18n("Kaira Scene (*.kscene);;All Files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    if (loadSceneFromPath(path)) {
+        m_isDirty = false;
+        resetSceneView();
+        updateWindowTitle();
+    }
+}
+
+bool MainWindow::onSaveScene()
+{
+    if (m_scenePath.isEmpty()) {
+        return onSaveSceneAs();
+    }
+    return saveSceneToPath(m_scenePath);
+}
+
+bool MainWindow::onSaveSceneAs()
+{
+    QString startPath = m_scenePath;
+    if (startPath.isEmpty()) {
+        const KConfigGroup pathsGroup = KSharedConfig::openConfig()->group(QStringLiteral("Paths"));
+        const QString lastDir = pathsGroup.readEntry(QStringLiteral("LastSceneDir"), projectDir());
+        if (!lastDir.isEmpty()) {
+            startPath = QDir(lastDir).filePath(QString::fromStdString(m_scene.name) + QStringLiteral(".kscene"));
+        }
+    }
+
+    const QString path = QFileDialog::getSaveFileName(this,
+                                                      i18n("Save Scene As"),
+                                                      startPath,
+                                                      i18n("Kaira Scene (*.kscene);;All Files (*)"));
+    if (path.isEmpty()) {
+        return false;
+    }
+
+    QString targetPath = path;
+    if (QFileInfo(targetPath).suffix().isEmpty()) {
+        targetPath += QStringLiteral(".kscene");
+    }
+    return saveSceneToPath(targetPath);
+}
+
+bool MainWindow::loadSceneFromPath(const QString &path)
+{
+    kaira::shared::Scene loaded;
+    const auto result = kaira::shared::loadScene(path.toStdString(), loaded);
+    if (!result.ok) {
+        KMessageBox::error(this,
+                           i18n("Could not open scene file:\n%1\n\n%2", path, QString::fromStdString(result.error)),
+                           i18n("Failed to Open Scene"));
+        return false;
+    }
+
+    m_scene = std::move(loaded);
+    m_scenePath = QFileInfo(path).absoluteFilePath();
+    KSharedConfig::openConfig()->group(QStringLiteral("Paths")).writeEntry(QStringLiteral("LastSceneDir"), QFileInfo(m_scenePath).absolutePath());
+    return true;
+}
+
+bool MainWindow::saveSceneToPath(const QString &path)
+{
+    const auto result = kaira::shared::saveScene(m_scene, path.toStdString());
+    if (!result.ok) {
+        KMessageBox::error(this,
+                           i18n("Could not save scene file:\n%1\n\n%2", path, QString::fromStdString(result.error)),
+                           i18n("Failed to Save Scene"));
+        return false;
+    }
+
+    m_scenePath = QFileInfo(path).absoluteFilePath();
+    m_isDirty = false;
+    KSharedConfig::openConfig()->group(QStringLiteral("Paths")).writeEntry(QStringLiteral("LastSceneDir"), QFileInfo(m_scenePath).absolutePath());
+
+    if (m_hasProject && m_project.entryScene.empty()) {
+        const QDir base(projectDir());
+        const QString relative = base.relativeFilePath(m_scenePath);
+        if (!relative.startsWith(QStringLiteral(".."))) {
+            m_project.entryScene = relative.toStdString();
+            kaira::shared::saveProject(m_project, m_projectPath.toStdString());
+        }
+    }
+
+    updateWindowTitle();
+    return true;
+}
+
+void MainWindow::resetSceneView()
+{
+    if (m_hierarchyWidget != nullptr) {
+        m_hierarchyWidget->rebuild();
+    }
+    if (m_inspectorWidget != nullptr) {
+        m_inspectorWidget->setEntity(kaira::shared::kInvalidEntityId);
+    }
+}
+
+bool MainWindow::maybeSaveChanges()
+{
+    if (!m_isDirty) {
+        return true;
+    }
+
+    const auto reply = KMessageBox::warningTwoActionsCancel(
+        this,
+        i18n("There are unsaved changes. Do you want to save them before continuing?"),
+        i18n("Unsaved Changes"),
+        KStandardGuiItem::save(),
+        KStandardGuiItem::discard());
+
+    if (reply == KMessageBox::PrimaryAction) {
+        return m_hasProject ? onSaveProject() : onSaveScene();
+    }
+    return reply == KMessageBox::SecondaryAction;
+}
+
+QString MainWindow::projectDir() const
+{
+    if (m_projectPath.isEmpty()) {
+        return {};
+    }
+    return QFileInfo(m_projectPath).absolutePath();
+}
+
+QString MainWindow::resolveScenePath(const QString &path) const
+{
+    if (QFileInfo(path).isAbsolute() || projectDir().isEmpty()) {
+        return path;
+    }
+    return QDir(projectDir()).filePath(path);
 }
 
 void MainWindow::onSceneModified()
@@ -309,6 +559,18 @@ void MainWindow::updateActionStates()
     }
     if (m_closeProjectAction != nullptr) {
         m_closeProjectAction->setEnabled(m_hasProject);
+    }
+    if (m_newSceneAction != nullptr) {
+        m_newSceneAction->setEnabled(m_hasProject);
+    }
+    if (m_openSceneAction != nullptr) {
+        m_openSceneAction->setEnabled(m_hasProject);
+    }
+    if (m_saveSceneAction != nullptr) {
+        m_saveSceneAction->setEnabled(m_hasProject);
+    }
+    if (m_saveSceneAsAction != nullptr) {
+        m_saveSceneAsAction->setEnabled(m_hasProject);
     }
 }
 

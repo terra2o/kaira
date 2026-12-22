@@ -14,6 +14,14 @@
       <Separator/>
       <Action name="file_quit"/>
     </Menu>
+    <Menu name="scene">
+      <text>&amp;Scene</text>
+      <Action name="scene_new"/>
+      <Action name="scene_open"/>
+      <Separator/>
+      <Action name="scene_save"/>
+      <Action name="scene_save_as"/>
+    </Menu>
     <Menu name="view">
       <text>&amp;View</text>
       <Action name="view_scene_hierarchy"/>
