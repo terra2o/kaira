@@ -24,4 +24,7 @@ You can pass `-DKAIRA_BUILD_EDITOR=OFF` if you just want to build `shared/` and 
 
 ## License
 
-See [LICENSE](LICENSE).
+- `editor/`, `tools/`, and project root files: `GPL-3.0-or-later` (see [LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt) and [LICENSE](LICENSE))
+- `runtime/` and `shared/`: `MIT` (see [LICENSES/MIT.txt](LICENSES/MIT.txt))
+
+Each source file carries REUSE-compliant `SPDX-FileCopyrightText` and `SPDX-License-Identifier` headers.
