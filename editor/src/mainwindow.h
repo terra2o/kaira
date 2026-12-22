@@ -3,13 +3,17 @@
 
 #pragma once
 
+#include <kaira/shared/project.hpp>
 #include <kaira/shared/scene.hpp>
 
 #include <KXmlGuiWindow>
 #include <QString>
 
 class InspectorWidget;
+class KRecentFilesAction;
+class QAction;
 class QDockWidget;
+class QUrl;
 class SceneHierarchyWidget;
 class ViewportWindow;
 
@@ -19,13 +23,15 @@ class MainWindow : public KXmlGuiWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
-    ~MainWindow() override = default;
+    ~MainWindow() override;
 
 private Q_SLOTS:
-    void onNewScene();
-    void onOpenScene();
-    bool onSaveScene();
-    bool onSaveSceneAs();
+    void onNewProject();
+    void onOpenProject();
+    void onOpenRecentProject(const QUrl &url);
+    bool onSaveProject();
+    bool onSaveProjectAs();
+    void onCloseProject();
     void onSceneModified();
 
 private:
@@ -33,11 +39,21 @@ private:
     void setupDocks();
     void setupActions();
     void updateWindowTitle();
-    bool saveSceneToPath(const QString &path);
+    void updateActionStates();
+    bool openProjectFromPath(const QString &path);
+    bool saveProjectToPath(const QString &path);
+
+    kaira::shared::Project m_project;
+    QString m_projectPath;
+    bool m_hasProject = false;
+    bool m_isDirty = false;
 
     kaira::shared::Scene m_scene;
-    QString m_currentScenePath;
-    bool m_isDirty = false;
+
+    QAction *m_saveAction = nullptr;
+    QAction *m_saveAsAction = nullptr;
+    QAction *m_closeProjectAction = nullptr;
+    KRecentFilesAction *m_recentProjectsAction = nullptr;
 
     ViewportWindow *m_viewportWindow = nullptr;
     QDockWidget *m_sceneHierarchyDock = nullptr;

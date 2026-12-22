@@ -11,6 +11,7 @@ find_package(KF6 REQUIRED COMPONENTS
     XmlGui
     Config
     ConfigWidgets
+    WidgetsAddons
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -34,4 +35,9 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::XmlGui
     KF6::ConfigCore
     KF6::ConfigWidgets
+    KF6::WidgetsAddons
+)
+
+target_compile_definitions(kaira_editor PRIVATE
+    KAIRA_VERSION="${PROJECT_VERSION}"
 )
