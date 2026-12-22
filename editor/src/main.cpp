@@ -2,31 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <KAboutData>
+#include <KLocalizedString>
 
 #include <QApplication>
-#include <QMainWindow>
 
-#include "kaira/runtime/engine.hpp"
 #include "kaira/shared/version.hpp"
+#include "mainwindow.h"
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
 
-    const QString version = QStringLiteral("%1.%2.%3").arg(kaira::shared::kVersionMajor).arg(kaira::shared::kVersionMinor).arg(kaira::shared::kVersionPatch);
+    KLocalizedString::setApplicationDomain(QByteArrayLiteral("kaira_editor"));
 
-    KAboutData aboutData(QStringLiteral("Kaira Editor"), QStringLiteral("Kaira"), version);
+    const QString version = QStringLiteral("%1.%2.%3")
+                                .arg(kaira::shared::kVersionMajor)
+                                .arg(kaira::shared::kVersionMinor)
+                                .arg(kaira::shared::kVersionPatch);
+
+    KAboutData aboutData(QStringLiteral("kaira_editor"),
+                         i18n("Kaira"),
+                         version,
+                         i18n("KDE-integrated game engine editor"),
+                         KAboutLicense::GPL_V3);
     KAboutData::setApplicationData(aboutData);
 
-    kaira::runtime::Engine engine;
-    engine.init();
+    // KXmlGuiWindow sets Qt::WA_DeleteOnClose by default
+    auto *window = new MainWindow();
+    window->show();
 
-    QMainWindow window;
-    window.setWindowTitle(QStringLiteral("Kaira"));
-    window.resize(1280, 720);
-    window.show();
-
-    const int exitCode = app.exec();
-    engine.shutdown();
-    return exitCode;
+    return app.exec();
 }

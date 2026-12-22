@@ -5,16 +5,29 @@ find_package(ECM REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
-find_package(KF6 REQUIRED COMPONENTS CoreAddons)
+find_package(KF6 REQUIRED COMPONENTS
+    CoreAddons
+    I18n
+    XmlGui
+    Config
+    ConfigWidgets
+)
 
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 add_executable(kaira_editor
     src/main.cpp
+    src/mainwindow.cpp
+    src/kairaeditor.qrc
 )
 
 target_link_libraries(kaira_editor PRIVATE
     kaira::runtime
     Qt6::Widgets
     KF6::CoreAddons
+    KF6::I18n
+    KF6::XmlGui
+    KF6::ConfigCore
+    KF6::ConfigWidgets
 )

@@ -1,0 +1,8 @@
+<!DOCTYPE RCC>
+<!-- SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com> -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<RCC version="1.0">
+  <qresource prefix="/kxmlgui5/kaira_editor">
+    <file alias="kairaeditorui.rc">kairaeditorui.rc</file>
+  </qresource>
+</RCC>
