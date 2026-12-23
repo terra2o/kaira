@@ -12,6 +12,7 @@ find_package(KF6 REQUIRED COMPONENTS
     Config
     ConfigWidgets
     WidgetsAddons
+    KIO
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -37,6 +38,8 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::ConfigCore
     KF6::ConfigWidgets
     KF6::WidgetsAddons
+    KF6::KIOGui
+    KF6::KIOWidgets
 )
 
 target_compile_definitions(kaira_editor PRIVATE

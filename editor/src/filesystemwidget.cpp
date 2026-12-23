@@ -6,13 +6,15 @@
 #include <kaira/shared/scene.hpp>
 #include <kaira/shared/scene_serializer.hpp>
 
+#include <KIO/JobUiDelegateFactory>
+#include <KIO/MkdirJob>
+#include <KIO/OpenFileManagerWindowJob>
+#include <KIO/DeleteOrTrashJob>
 #include <KLocalizedString>
 #include <KMessageBox>
 
 #include <QClipboard>
-#include <QDesktopServices>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QGuiApplication>
@@ -170,7 +172,7 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
         menu.addSeparator();
         menu.addAction(QIcon::fromTheme(QStringLiteral("edit-rename")), i18n("Rename"), this, &FileSystemWidget::onRenameSelected);
         menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Copy Relative Path"), this, &FileSystemWidget::onCopyRelativePath);
-        menu.addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), i18n("Delete"), this, &FileSystemWidget::onDeleteSelected);
+        menu.addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), i18n("Move to Trash"), this, &FileSystemWidget::onDeleteSelected);
     }
 
     menu.addSeparator();
@@ -195,9 +197,10 @@ void FileSystemWidget::onNewFolder()
     }
 
     const QString parentDir = selectedDirectory();
-    if (!QDir(parentDir).mkdir(name)) {
-        KMessageBox::error(this, i18n("Could not create folder '%1'.", name), i18n("New Folder"));
-    }
+    const QUrl targetUrl = QUrl::fromLocalFile(QDir(parentDir).filePath(name));
+    auto *job = KIO::mkdir(targetUrl);
+    job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, this));
+    job->start();
 }
 
 void FileSystemWidget::onNewScene()
@@ -251,26 +254,10 @@ void FileSystemWidget::onDeleteSelected()
         return;
     }
 
-    const QFileInfo info(path);
-    const auto answer = KMessageBox::questionTwoActions(this,
-                                                        i18n("Permanently delete '%1'?", info.fileName()),
-                                                        i18n("Delete"),
-                                                        KStandardGuiItem::del(),
-                                                        KStandardGuiItem::cancel());
-    if (answer != KMessageBox::PrimaryAction) {
-        return;
-    }
-
-    bool removed = false;
-    if (info.isDir()) {
-        removed = QDir(path).removeRecursively();
-    } else {
-        removed = QFile::remove(path);
-    }
-
-    if (!removed) {
-        KMessageBox::error(this, i18n("Could not delete '%1'.", info.fileName()), i18n("Delete"));
-    }
+    const QUrl targetUrl = QUrl::fromLocalFile(path);
+    auto *job = new KIO::DeleteOrTrashJob({targetUrl}, KIO::AskUserActionInterface::Trash, KIO::AskUserActionInterface::DefaultConfirmation, this);
+    job->setUiDelegate(KIO::createDefaultJobUiDelegate(KJobUiDelegate::AutoHandlingEnabled, this));
+    job->start();
 }
 
 void FileSystemWidget::onCopyRelativePath()
@@ -286,9 +273,13 @@ void FileSystemWidget::onCopyRelativePath()
 
 void FileSystemWidget::onRevealInFileManager()
 {
-    const QString dir = selectedDirectory();
-    if (!dir.isEmpty()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+    const QString path = filePathForProxyIndex(m_treeView->currentIndex());
+    if (!path.isEmpty()) {
+        KIO::highlightInFileManager({QUrl::fromLocalFile(path)});
+        return;
+    }
+    if (!m_rootPath.isEmpty()) {
+        KIO::highlightInFileManager({QUrl::fromLocalFile(m_rootPath)});
     }
 }
 
