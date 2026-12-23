@@ -13,6 +13,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(KAIRA_BUILD_EDITOR "Build the Qt6/KF6 editor" ON)
 option(KAIRA_BUILD_TOOLS "Build the CLI tools" OFF)
 option(KAIRA_BUILD_RUNTIME_RUNNER "Build the standalone runtime runner" ON)
+option(KAIRA_BUILD_DOCS "Build Doxygen API documentation" OFF)
 
 add_subdirectory(shared)
 add_subdirectory(runtime)
@@ -23,6 +24,21 @@ endif()
 
 if(KAIRA_BUILD_TOOLS)
     add_subdirectory(tools)
+endif()
+
+if(KAIRA_BUILD_DOCS)
+    find_package(Doxygen REQUIRED)
+    configure_file(
+        ${CMAKE_CURRENT_SOURCE_DIR}/Doxyfile.in
+        ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile
+        @ONLY
+    )
+    add_custom_target(docs
+        COMMAND ${DOXYGEN_EXECUTABLE} ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+        COMMENT "Generating API documentation with Doxygen"
+        VERBATIM
+    )
 endif()
 
 find_package(ECM QUIET NO_MODULE)

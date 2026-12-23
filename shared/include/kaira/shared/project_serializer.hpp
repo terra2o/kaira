@@ -16,10 +16,11 @@
 namespace kaira::shared
 {
 
+/// outcome of loading or saving a `project.kaira` manifest
 struct ProjectIoResult
 {
-    bool ok = false;
-    std::string error;
+    bool ok = false;   ///< true on success
+    std::string error; ///< human-readable error message when `ok` is false
 };
 
 namespace detail
@@ -62,6 +63,7 @@ inline bool parseQuotedOrRawString(const std::string &raw, std::string &out)
 
 } // namespace detail
 
+/// writes a `Project` manifest to `path` as an INI-style file using the classic locale
 inline ProjectIoResult saveProject(const Project &project, const std::string &path)
 {
     std::ofstream out(path, std::ios::out | std::ios::trunc);
@@ -85,6 +87,7 @@ inline ProjectIoResult saveProject(const Project &project, const std::string &pa
     return {true, {}};
 }
 
+/// reads and validates a `project.kaira` manifest from `path` into `outProject`
 inline ProjectIoResult loadProject(const std::string &path, Project &outProject)
 {
     std::ifstream in(path);

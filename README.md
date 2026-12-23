@@ -1,26 +1,34 @@
-# kaira
+# Kaira
 
-A game engine built around KDE technologies.
+A 2D game engine built around KDE technologies.
 
-The editor uses Qt Widgets and KDE Frameworks so it feels native on Plasma. The runtime and shared code stay pure C++ with no Qt or KF dependencies, so exported games don't drag those in.
-
-Very early days, mostly just scaffolding right now.
+The editor uses Qt6 Widgets and KDE Frameworks so it follows the user's active `QStyle` and integrates cleanly with Plasma. The runtime and shared libraries stay pure C++20 with zero Qt or KDE Frameworks dependencies, so exported games never pull them in.
 
 ## Layout
 
-- `shared/` - common types and math 
-- `runtime/` - game runtime
-- `editor/` - Qt6 Widgets + KF6 editor
-- `tools/` - CLI tooling
+- `shared/`: common 2D math types, project manifest (`project.kaira`), and scene data model (`.kscene`)
+- `runtime/`: SDL3 + Vulkan 2D runtime and standalone runner
+- `editor/`: Qt6 Widgets + KF6 desktop editor embedding the runtime viewport
+- `tools/`: CLI tooling (disabled by default)
+- `docs/`: developer and architecture documentation (Markdown)
+- `doc/`: user-facing handbook skeleton (KDE DocBook / `KDocTools`)
 
 ## Building
 
 ```bash
-cmake -B build
-cmake --build build
+cmake -S . -B build
+cmake --build build -j
 ```
 
-You can pass `-DKAIRA_BUILD_EDITOR=OFF` if you just want to build `shared/` and `runtime/` without Qt or KDE Frameworks installed.
+See [docs/building.md](docs/building.md) for prerequisites and CMake options (`KAIRA_BUILD_EDITOR`, `KAIRA_BUILD_TOOLS`, `KAIRA_BUILD_RUNTIME_RUNNER`, `KAIRA_BUILD_DOCS`).
+
+## Documentation
+
+- [Building Kaira](docs/building.md)
+- [Project and Scene Formats](docs/project-format.md)
+- [Runtime Architecture](docs/runtime-architecture.md)
+- [Contributing](CONTRIBUTING.md)
+- API docs: configure with `-DKAIRA_BUILD_DOCS=ON` and run `cmake --build build --target docs`
 
 ## License
 

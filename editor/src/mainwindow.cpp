@@ -19,6 +19,7 @@
 #include <KStandardAction>
 
 #include <QAction>
+#include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileDialog>
@@ -44,6 +45,12 @@ MainWindow::MainWindow(QWidget *parent)
     setupActions();
 
     setupGUI(Default, QStringLiteral("kairaeditorui.rc"));
+    if (auto *donateAction = actionCollection()->action(QStringLiteral("help_donate"))) {
+        donateAction->disconnect();
+        connect(donateAction, &QAction::triggered, this, []() {
+            QDesktopServices::openUrl(QUrl(QStringLiteral("https://buymeacoffee.com/terra2o")));
+        });
+    }
     setAutoSaveSettings();
     updateActionStates();
     updateWindowTitle();

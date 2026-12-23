@@ -1,0 +1,92 @@
+<?xml version="1.0" ?>
+<!DOCTYPE book PUBLIC "-//KDE//DTD DocBook XML V4.5-Based Variant V1.1//EN" "dtd/kdedbx45.dtd" [
+  <!ENTITY kaira "<application>Kaira</application>">
+  <!ENTITY % addindex "IGNORE">
+  <!ENTITY % English "INCLUDE">
+]>
+<!--
+SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<book id="kaira" lang="&language;">
+
+<bookinfo>
+  <title>The &kaira; Handbook</title>
+  <authorgroup>
+    <author>
+      <firstname>Muhammet Taha</firstname>
+      <surname>Kırçalı</surname>
+      <affiliation>
+        <address><email>terra2o@protonmail.com</email></address>
+      </affiliation>
+    </author>
+  </authorgroup>
+  <copyright>
+    <year>2026</year>
+    <holder>Muhammet Taha Kırçalı</holder>
+  </copyright>
+  <legalnotice>
+    <para>
+      This handbook is licensed under the GNU General Public License, version 3
+      or later (GPL-3.0-or-later).
+    </para>
+  </legalnotice>
+  <date>2026-12-23</date>
+  <releaseinfo>Kaira 0.10.0</releaseinfo>
+  <abstract>
+    <para>&kaira; is a 2D game engine built around KDE technologies.</para>
+  </abstract>
+  <keywordset>
+    <keyword>KDE</keyword>
+    <keyword>Kaira</keyword>
+    <keyword>game engine</keyword>
+    <keyword>2D</keyword>
+  </keywordset>
+</bookinfo>
+
+<chapter id="introduction">
+  <title>Introduction</title>
+  <para>
+    &kaira; is a 2D game engine with a Qt6 Widgets and KDE Frameworks editor.
+    Exported games use only the pure C++20 runtime with SDL3 and Vulkan.
+  </para>
+</chapter>
+
+<chapter id="editor-overview">
+  <title>Editor Overview</title>
+  <para>The editor window is organized around a central viewport and dockable panels:</para>
+  <itemizedlist>
+    <listitem>
+      <para><guilabel>Viewport</guilabel>: displays the embedded Vulkan game runtime.</para>
+    </listitem>
+    <listitem>
+      <para><guilabel>Scene Hierarchy</guilabel>: lists and manages entities in the active <filename>.kscene</filename> file.</para>
+    </listitem>
+    <listitem>
+      <para><guilabel>Inspector</guilabel>: edits the selected entity's name and 2D transform.</para>
+    </listitem>
+    <listitem>
+      <para><guilabel>Filesystem</guilabel>: browses project files and performs file operations using KIO.</para>
+    </listitem>
+  </itemizedlist>
+</chapter>
+
+<chapter id="projects">
+  <title>Projects and Scenes</title>
+  <para>
+    Each &kaira; project is described by a <filename>project.kaira</filename> manifest.
+    Scenes are stored as plain-text <filename>.kscene</filename> files containing a
+    hierarchy of 2D entities with position, rotation, and scale transforms.
+  </para>
+</chapter>
+
+<chapter id="credits">
+  <title>Credits and License</title>
+  <para>
+    &kaira; editor and documentation: GPL-3.0-or-later.
+    Runtime and shared libraries: MIT.
+  </para>
+</chapter>
+
+&documentation.index;
+</book>

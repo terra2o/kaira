@@ -9,6 +9,7 @@
 namespace kaira::runtime
 {
 
+/// native windowing backend used when embedding the runtime viewport
 enum class NativeWindowSystem {
     None,
     Wayland,
@@ -17,15 +18,17 @@ enum class NativeWindowSystem {
     Metal,
 };
 
+/// platform-specific window handle passed to `Engine::initEmbedded`
 struct NativeWindowHandle {
-    NativeWindowSystem system = NativeWindowSystem::None;
-    void *display = nullptr;     // wl_display*, xcb_connection_t*, or HINSTANCE
-    std::uintptr_t window = 0;   // xcb_window_t or HWND
-    void *surface = nullptr;     // wl_surface* or CAMetalLayer*
-    uint32_t width = 0;
-    uint32_t height = 0;
+    NativeWindowSystem system = NativeWindowSystem::None; ///< active windowing system
+    void *display = nullptr;                              ///< `wl_display*`, `xcb_connection_t*`, or `HINSTANCE`
+    std::uintptr_t window = 0;                            ///< `xcb_window_t` or `HWND`
+    void *surface = nullptr;                              ///< `wl_surface*` or `CAMetalLayer*`
+    uint32_t width = 0;                                   ///< initial viewport width in pixels
+    uint32_t height = 0;                                  ///< initial viewport height in pixels
 };
 
+/// main entry point for the Kaira 2D game runtime (pure C++20, no Qt/KF)
 class Engine
 {
 public:
@@ -35,13 +38,20 @@ public:
     Engine(const Engine &) = delete;
     Engine &operator=(const Engine &) = delete;
 
+    /// initializes a standalone SDL3 window and Vulkan renderer
     bool init(const char *title = "Kaira", int width = 1280, int height = 720);
+    /// initializes the Vulkan renderer inside an existing native window
     bool initEmbedded(const NativeWindowHandle &handle);
+    /// notifies the renderer that the viewport size changed
     void resize(uint32_t width, uint32_t height);
+    /// processes pending window/input events; returns false when the window should close
     bool pollEvents();
+    /// records and submits a single frame
     void renderFrame();
+    /// releases renderer and window resources
     void shutdown();
 
+    /// returns true if `init` or `initEmbedded` succeeded and `shutdown` has not run
     [[nodiscard]] bool isInitialized() const
     {
         return m_initialized;

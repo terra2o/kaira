@@ -8,15 +8,18 @@
 namespace kaira::shared
 {
 
+/// default filename for a Kaira project manifest
 inline constexpr const char *kProjectManifestFilename = "project.kaira";
+/// current `project.kaira` format version
 inline constexpr int kProjectFormatVersion = 1;
 
+/// metadata describing a Kaira project (`project.kaira`)
 struct Project
 {
-    int formatVersion = kProjectFormatVersion;
-    std::string name;
-    std::string kairaVersion;
-    std::string entryScene;
+    int formatVersion = kProjectFormatVersion; ///< manifest schema version
+    std::string name;                          ///< display name of the project
+    std::string kairaVersion;                  ///< Kaira version that created or saved the project
+    std::string entryScene;                    ///< project-relative path to the startup `.kscene` file
 };
 
 } // namespace kaira::shared

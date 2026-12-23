@@ -15,14 +15,17 @@
 namespace kaira::shared
 {
 
+/// current `.kscene` text format version
 inline constexpr int kSceneFormatVersion = 1;
 
+/// outcome of loading or saving a `.kscene` file
 struct SceneIoResult
 {
-    bool ok = false;
-    std::string error;
+    bool ok = false;   ///< true on success
+    std::string error; ///< human-readable error message when `ok` is false
 };
 
+/// writes `scene` to `path` in the plain-text `.kscene` format using the classic locale
 inline SceneIoResult saveScene(const Scene &scene, const std::string &path)
 {
     std::ofstream out(path, std::ios::out | std::ios::trunc);
@@ -50,6 +53,7 @@ inline SceneIoResult saveScene(const Scene &scene, const std::string &path)
     return {true, {}};
 }
 
+/// reads and validates a `.kscene` file from `path` into `outScene`
 inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
 {
     std::ifstream in(path);

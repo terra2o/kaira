@@ -1,0 +1,37 @@
+# Runtime Architecture
+
+## Component Boundary
+
+```text
+shared/  (MIT, pure C++20, GLM)
+   ^
+   |
+runtime/ (MIT, pure C++20, SDL3, Vulkan)
+   ^
+   |
+editor/  (GPL-3.0-or-later, Qt6 Widgets + KF6)
+```
+
+`shared/` and `runtime/` never include Qt or KDE Frameworks headers. The editor is gated behind `KAIRA_BUILD_EDITOR` so games and the runtime can be built cleanly on systems without Qt or KF6.
+
+## Engine Lifecycle
+
+`kaira::runtime::Engine` (`runtime/include/kaira/runtime/engine.hpp`) supports two initialization modes:
+- `init(title, width, height)`: opens a standalone SDL3 window with a Vulkan renderer.
+- `initEmbedded(NativeWindowHandle)`: attaches the Vulkan renderer to an existing native window (used by the editor's `ViewportWindow`).
+
+The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `NativeWindowHandle`.
+
+## Shaders and Buffers
+
+- GLSL shaders live in `runtime/shaders/` (`sprite.vert`, `sprite.frag`).
+- `runtime/cmake/EmbedSpirv.cmake` compiles shaders to SPIR-V and embeds them into the runtime build.
+- Buffer management lives in `runtime/src/vulkan_buffer.hpp` and `runtime/src/vulkan_buffer.cpp`.
+
+## Editor Layout
+
+- `MainWindow`: KXmlGui shell managing project actions, recent projects, and dock panels.
+- `ViewportWindow`: embeds `kaira::runtime::Engine`.
+- `SceneHierarchyWidget`: displays and edits the active `.kscene` entity tree.
+- `InspectorWidget`: edits the selected entity's name and 2D transform.
+- `FilesystemWidget`: browses project files and performs file operations via KIO.

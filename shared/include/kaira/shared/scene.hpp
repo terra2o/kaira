@@ -15,15 +15,19 @@
 namespace kaira::shared
 {
 
+/// unique identifier for an entity within a `Scene`
 using EntityId = std::uint64_t;
+/// sentinel id representing no entity or no parent
 inline constexpr EntityId kInvalidEntityId = 0;
 
+/// 2D local transform (translation, rotation in radians, and scale)
 struct Transform
 {
-    Vec2 position{0.0f, 0.0f};
-    float rotation = 0.0f; // radians
-    Vec2 scale{1.0f, 1.0f};
+    Vec2 position{0.0f, 0.0f}; ///< local position in 2D space
+    float rotation = 0.0f;     ///< rotation angle in radians
+    Vec2 scale{1.0f, 1.0f};    ///< local scale factor
 
+    /// builds a 3x3 affine matrix representing this transform
     [[nodiscard]] Mat3 toMatrix() const
     {
         const float c = std::cos(rotation);
@@ -40,20 +44,23 @@ struct Transform
     }
 };
 
+/// single node in a `Scene` hierarchy
 struct Entity
 {
-    EntityId id = kInvalidEntityId;
-    std::string name;
-    EntityId parent = kInvalidEntityId;
-    Transform transform;
+    EntityId id = kInvalidEntityId;     ///< unique id within its owning scene
+    std::string name;                   ///< display name
+    EntityId parent = kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for root entities
+    Transform transform;                ///< local 2D transform
 };
 
+/// container of 2D entities and their parent/child relationships
 class Scene
 {
 public:
-    std::string name{"Untitled Scene"};
-    std::vector<Entity> entities;
+    std::string name{"Untitled Scene"}; ///< scene display name
+    std::vector<Entity> entities;       ///< all entities stored in the scene
 
+    /// creates a new entity and attaches it to `parent` if that entity exists
     Entity &createEntity(std::string entityName, EntityId parent = kInvalidEntityId)
     {
         Entity entity;
@@ -64,7 +71,7 @@ public:
         return entities.back();
     }
 
-    // removes the entity and all of its descendants
+    /// removes the entity and all of its descendants; returns false if `id` is not found
     bool removeEntity(EntityId id)
     {
         if (findEntity(id) == nullptr) {
@@ -107,6 +114,7 @@ public:
         return nullptr;
     }
 
+    /// resets the scene name, removes all entities, and resets id allocation
     void clear()
     {
         name = "Untitled Scene";
@@ -114,6 +122,7 @@ public:
         m_nextId = 1;
     }
 
+    /// advances the internal id counter past the highest entity id currently present
     void syncNextId()
     {
         EntityId maxId = 0;

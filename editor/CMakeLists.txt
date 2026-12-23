@@ -45,3 +45,8 @@ target_link_libraries(kaira_editor PRIVATE
 target_compile_definitions(kaira_editor PRIVATE
     KAIRA_VERSION="${PROJECT_VERSION}"
 )
+
+find_package(KF6DocTools QUIET)
+if(KF6DocTools_FOUND)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/doc ${CMAKE_BINARY_DIR}/doc)
+endif()
