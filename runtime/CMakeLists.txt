@@ -59,6 +59,7 @@ add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS
 
 add_library(kaira_runtime STATIC
     src/engine.cpp
+    src/vulkan_buffer.cpp
     src/vulkan_renderer.cpp
 )
 add_library(kaira::runtime ALIAS kaira_runtime)
