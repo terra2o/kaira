@@ -15,7 +15,9 @@
                 "*.ui",
                 "*.qrc",
                 "*.desktop",
-                "*.xml"
+                "*.xml",
+                "*.docbook",
+                "*.in"
             ],
             "exclude_patterns": [
                 "build/.*",
@@ -48,6 +50,10 @@
             {
                 "name": "clang-format",
                 "build_cmd": "cmake --build . --target clang-format"
+            },
+            {
+                "name": "docs",
+                "build_cmd": "cmake -B . -S .. -DKAIRA_BUILD_DOCS=ON && cmake --build . --target docs"
             }
         ]
     }
