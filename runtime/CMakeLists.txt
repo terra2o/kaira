@@ -4,14 +4,71 @@
 find_package(SDL3 REQUIRED)
 find_package(Vulkan REQUIRED)
 
+find_program(KAIRA_GLSLC glslc)
+find_program(KAIRA_GLSLANG_VALIDATOR glslangValidator)
+
+if(NOT KAIRA_GLSLC AND NOT KAIRA_GLSLANG_VALIDATOR)
+    message(FATAL_ERROR "No GLSL-to-SPIR-V compiler found. Install glslc (shaderc) or glslangValidator (glslang).")
+endif()
+
+set(KAIRA_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+set(KAIRA_SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+set(KAIRA_SHADER_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders")
+
+set(KAIRA_GENERATED_SHADER_HEADERS "")
+
+function(kaira_add_shader SHADER_FILE HEADER_FILE ARRAY_NAME)
+    set(SHADER_SRC "${KAIRA_SHADER_DIR}/${SHADER_FILE}")
+    set(SPV_OUT "${KAIRA_SPV_DIR}/${SHADER_FILE}.spv")
+    set(HEADER_OUT "${KAIRA_SHADER_HEADER_DIR}/${HEADER_FILE}")
+
+    if(KAIRA_GLSLC)
+        set(COMPILE_CMD "${KAIRA_GLSLC}" -o "${SPV_OUT}" "${SHADER_SRC}")
+    else()
+        set(COMPILE_CMD "${KAIRA_GLSLANG_VALIDATOR}" -V -o "${SPV_OUT}" "${SHADER_SRC}")
+    endif()
+
+    add_custom_command(
+        OUTPUT "${SPV_OUT}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${KAIRA_SPV_DIR}"
+        COMMAND ${COMPILE_CMD}
+        DEPENDS "${SHADER_SRC}"
+        COMMENT "Compiling shader ${SHADER_FILE} to SPIR-V"
+        VERBATIM
+    )
+
+    add_custom_command(
+        OUTPUT "${HEADER_OUT}"
+        COMMAND ${CMAKE_COMMAND}
+            -DINPUT_SPV=${SPV_OUT}
+            -DOUTPUT_HPP=${HEADER_OUT}
+            -DARRAY_NAME=${ARRAY_NAME}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedSpirv.cmake"
+        DEPENDS "${SPV_OUT}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedSpirv.cmake"
+        COMMENT "Embedding SPIR-V ${SHADER_FILE}.spv into ${HEADER_FILE}"
+        VERBATIM
+    )
+
+    set(KAIRA_GENERATED_SHADER_HEADERS "${KAIRA_GENERATED_SHADER_HEADERS};${HEADER_OUT}" PARENT_SCOPE)
+endfunction()
+
+kaira_add_shader(sprite.vert sprite_vert.hpp kSpriteVertSpv)
+kaira_add_shader(sprite.frag sprite_frag.hpp kSpriteFragSpv)
+
+add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
+
 add_library(kaira_runtime STATIC
     src/engine.cpp
     src/vulkan_renderer.cpp
 )
 add_library(kaira::runtime ALIAS kaira_runtime)
+add_dependencies(kaira_runtime kaira_runtime_shaders)
 
-target_include_directories(kaira_runtime PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/include
+target_include_directories(kaira_runtime
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE
+        ${KAIRA_SHADER_HEADER_DIR}
 )
 
 target_link_libraries(kaira_runtime
