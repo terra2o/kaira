@@ -41,15 +41,11 @@ private:
 
     QDoubleSpinBox *m_posX = nullptr;
     QDoubleSpinBox *m_posY = nullptr;
-    QDoubleSpinBox *m_posZ = nullptr;
 
-    QDoubleSpinBox *m_rotX = nullptr;
-    QDoubleSpinBox *m_rotY = nullptr;
-    QDoubleSpinBox *m_rotZ = nullptr;
+    QDoubleSpinBox *m_rot = nullptr;
 
     QDoubleSpinBox *m_scaleX = nullptr;
     QDoubleSpinBox *m_scaleY = nullptr;
-    QDoubleSpinBox *m_scaleZ = nullptr;
 
     bool m_updating = false;
 };

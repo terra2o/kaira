@@ -32,22 +32,21 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QWidget *parent)
     m_nameEdit = new QLineEdit(m_editorContainer);
     form->addRow(i18n("Name"), m_nameEdit);
 
-    auto makeVec3Row = [this](QDoubleSpinBox *&x, QDoubleSpinBox *&y, QDoubleSpinBox *&z, double defaultVal, double step) {
+    auto makeVec2Row = [this](QDoubleSpinBox *&x, QDoubleSpinBox *&y, double defaultVal, double step) {
         auto *row = new QWidget(m_editorContainer);
         auto *h = new QHBoxLayout(row);
         h->setContentsMargins(0, 0, 0, 0);
         x = createSpinBox(defaultVal, step);
         y = createSpinBox(defaultVal, step);
-        z = createSpinBox(defaultVal, step);
         h->addWidget(x);
         h->addWidget(y);
-        h->addWidget(z);
         return row;
     };
 
-    form->addRow(i18n("Position"), makeVec3Row(m_posX, m_posY, m_posZ, 0.0, 0.1));
-    form->addRow(i18n("Rotation"), makeVec3Row(m_rotX, m_rotY, m_rotZ, 0.0, 1.0));
-    form->addRow(i18n("Scale"), makeVec3Row(m_scaleX, m_scaleY, m_scaleZ, 1.0, 0.1));
+    form->addRow(i18n("Position"), makeVec2Row(m_posX, m_posY, 0.0, 0.1));
+    m_rot = createSpinBox(0.0, 1.0);
+    form->addRow(i18n("Rotation"), m_rot);
+    form->addRow(i18n("Scale"), makeVec2Row(m_scaleX, m_scaleY, 1.0, 0.1));
 
     rootLayout->addWidget(m_editorContainer);
     rootLayout->addStretch();
@@ -59,13 +58,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QWidget *parent)
     };
     connectSpin(m_posX);
     connectSpin(m_posY);
-    connectSpin(m_posZ);
-    connectSpin(m_rotX);
-    connectSpin(m_rotY);
-    connectSpin(m_rotZ);
+    connectSpin(m_rot);
     connectSpin(m_scaleX);
     connectSpin(m_scaleY);
-    connectSpin(m_scaleZ);
 
     setEditorVisible(false);
 }
@@ -107,17 +102,12 @@ void InspectorWidget::setEntity(kaira::shared::EntityId id)
     const auto &p = entity->transform.position;
     m_posX->setValue(p.x);
     m_posY->setValue(p.y);
-    m_posZ->setValue(p.z);
 
-    const auto eulerDeg = glm::degrees(glm::eulerAngles(entity->transform.rotation));
-    m_rotX->setValue(eulerDeg.x);
-    m_rotY->setValue(eulerDeg.y);
-    m_rotZ->setValue(eulerDeg.z);
+    m_rot->setValue(glm::degrees(entity->transform.rotation));
 
     const auto &s = entity->transform.scale;
     m_scaleX->setValue(s.x);
     m_scaleY->setValue(s.y);
-    m_scaleZ->setValue(s.z);
     m_updating = false;
 
     setEditorVisible(true);
@@ -159,20 +149,13 @@ void InspectorWidget::onTransformEdited()
     entity->transform.position = {
         static_cast<float>(m_posX->value()),
         static_cast<float>(m_posY->value()),
-        static_cast<float>(m_posZ->value()),
     };
 
-    const kaira::shared::Vec3 eulerRad = glm::radians(kaira::shared::Vec3{
-        static_cast<float>(m_rotX->value()),
-        static_cast<float>(m_rotY->value()),
-        static_cast<float>(m_rotZ->value()),
-    });
-    entity->transform.rotation = kaira::shared::Quat(eulerRad);
+    entity->transform.rotation = glm::radians(static_cast<float>(m_rot->value()));
 
     entity->transform.scale = {
         static_cast<float>(m_scaleX->value()),
         static_cast<float>(m_scaleY->value()),
-        static_cast<float>(m_scaleZ->value()),
     };
 
     Q_EMIT sceneModified();

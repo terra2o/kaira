@@ -6,6 +6,7 @@
 #include <kaira/shared/math.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -19,15 +20,22 @@ inline constexpr EntityId kInvalidEntityId = 0;
 
 struct Transform
 {
-    Vec3 position{0.0f, 0.0f, 0.0f};
-    Quat rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    Vec3 scale{1.0f, 1.0f, 1.0f};
+    Vec2 position{0.0f, 0.0f};
+    float rotation = 0.0f; // radians
+    Vec2 scale{1.0f, 1.0f};
 
-    [[nodiscard]] Mat4 toMatrix() const
+    [[nodiscard]] Mat3 toMatrix() const
     {
-        Mat4 mat = glm::translate(Mat4(1.0f), position);
-        mat *= glm::mat4_cast(rotation);
-        mat = glm::scale(mat, scale);
+        const float c = std::cos(rotation);
+        const float s = std::sin(rotation);
+
+        Mat3 mat(1.0f);
+        mat[0][0] = c * scale.x;
+        mat[0][1] = s * scale.x;
+        mat[1][0] = -s * scale.y;
+        mat[1][1] = c * scale.y;
+        mat[2][0] = position.x;
+        mat[2][1] = position.y;
         return mat;
     }
 };

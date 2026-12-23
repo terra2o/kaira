@@ -38,12 +38,9 @@ inline SceneIoResult saveScene(const Scene &scene, const std::string &path)
 
     for (const auto &entity : scene.entities) {
         out << "entity " << entity.id << ' ' << entity.parent << ' ' << std::quoted(entity.name) << '\n';
-        out << "  pos " << entity.transform.position.x << ' ' << entity.transform.position.y << ' '
-            << entity.transform.position.z << '\n';
-        out << "  rot " << entity.transform.rotation.w << ' ' << entity.transform.rotation.x << ' '
-            << entity.transform.rotation.y << ' ' << entity.transform.rotation.z << '\n';
-        out << "  scale " << entity.transform.scale.x << ' ' << entity.transform.scale.y << ' '
-            << entity.transform.scale.z << '\n';
+        out << "  pos " << entity.transform.position.x << ' ' << entity.transform.position.y << '\n';
+        out << "  rot " << entity.transform.rotation << '\n';
+        out << "  scale " << entity.transform.scale.x << ' ' << entity.transform.scale.y << '\n';
     }
 
     if (!out.good()) {
@@ -113,15 +110,14 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
                 return {false, "pos outside entity block on line " + std::to_string(lineNumber)};
             }
             auto &p = currentEntity->transform.position;
-            if (!(iss >> p.x >> p.y >> p.z)) {
+            if (!(iss >> p.x >> p.y)) {
                 return {false, "invalid pos on line " + std::to_string(lineNumber)};
             }
         } else if (keyword == "rot") {
             if (currentEntity == nullptr) {
                 return {false, "rot outside entity block on line " + std::to_string(lineNumber)};
             }
-            auto &r = currentEntity->transform.rotation;
-            if (!(iss >> r.w >> r.x >> r.y >> r.z)) {
+            if (!(iss >> currentEntity->transform.rotation)) {
                 return {false, "invalid rot on line " + std::to_string(lineNumber)};
             }
         } else if (keyword == "scale") {
@@ -129,7 +125,7 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
                 return {false, "scale outside entity block on line " + std::to_string(lineNumber)};
             }
             auto &s = currentEntity->transform.scale;
-            if (!(iss >> s.x >> s.y >> s.z)) {
+            if (!(iss >> s.x >> s.y)) {
                 return {false, "invalid scale on line " + std::to_string(lineNumber)};
             }
         }
