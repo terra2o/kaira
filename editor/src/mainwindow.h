@@ -9,6 +9,7 @@
 #include <KXmlGuiWindow>
 #include <QString>
 
+class FileSystemWidget;
 class InspectorWidget;
 class KRecentFilesAction;
 class QAction;
@@ -37,6 +38,7 @@ private Q_SLOTS:
     bool onSaveScene();
     bool onSaveSceneAs();
     void onSceneModified();
+    void onOpenSceneFromBrowser(const QString &path);
 
 private:
     void setupViewport();
@@ -76,4 +78,5 @@ private:
     QDockWidget *m_assetBrowserDock = nullptr;
     SceneHierarchyWidget *m_hierarchyWidget = nullptr;
     InspectorWidget *m_inspectorWidget = nullptr;
+    FileSystemWidget *m_fileSystemWidget = nullptr;
 };

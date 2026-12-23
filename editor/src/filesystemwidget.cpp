@@ -1,0 +1,322 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "filesystemwidget.h"
+
+#include <kaira/shared/scene.hpp>
+#include <kaira/shared/scene_serializer.hpp>
+
+#include <KLocalizedString>
+#include <KMessageBox>
+
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemModel>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QSortFilterProxyModel>
+#include <QStackedWidget>
+#include <QToolButton>
+#include <QTreeView>
+#include <QUrl>
+#include <QVBoxLayout>
+
+FileSystemWidget::FileSystemWidget(QWidget *parent)
+    : QWidget(parent)
+{
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(2);
+
+    auto *toolbarLayout = new QHBoxLayout();
+    toolbarLayout->setContentsMargins(4, 4, 4, 2);
+    toolbarLayout->setSpacing(2);
+
+    m_filterEdit = new QLineEdit(this);
+    m_filterEdit->setPlaceholderText(i18n("Filter files..."));
+    m_filterEdit->setClearButtonEnabled(true);
+    toolbarLayout->addWidget(m_filterEdit, 1);
+
+    m_collapseButton = new QToolButton(this);
+    m_collapseButton->setIcon(QIcon::fromTheme(QStringLiteral("view-list-tree")));
+    m_collapseButton->setToolTip(i18n("Collapse All"));
+    m_collapseButton->setAutoRaise(true);
+    toolbarLayout->addWidget(m_collapseButton);
+
+    m_newButton = new QToolButton(this);
+    m_newButton->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
+    m_newButton->setToolTip(i18n("Create New..."));
+    m_newButton->setPopupMode(QToolButton::InstantPopup);
+    m_newButton->setAutoRaise(true);
+
+    auto *newMenu = new QMenu(m_newButton);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
+    m_newButton->setMenu(newMenu);
+    toolbarLayout->addWidget(m_newButton);
+
+    layout->addLayout(toolbarLayout);
+
+    m_model = new QFileSystemModel(this);
+    m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot);
+    m_model->setReadOnly(false);
+
+    m_proxyModel = new QSortFilterProxyModel(this);
+    m_proxyModel->setSourceModel(m_model);
+    m_proxyModel->setRecursiveFilteringEnabled(true);
+    m_proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
+
+    m_treeView = new QTreeView(this);
+    m_treeView->setModel(m_proxyModel);
+    m_treeView->setHeaderHidden(true);
+    m_treeView->setAnimated(true);
+    m_treeView->setUniformRowHeights(true);
+    m_treeView->setDragEnabled(true);
+    m_treeView->setEditTriggers(QAbstractItemView::EditKeyPressed);
+    m_treeView->setContextMenuPolicy(Qt::CustomContextMenu);
+
+    // hide size, type, and modified date columns to keep the dock compact
+    for (int col = 1; col < m_model->columnCount(); ++col) {
+        m_treeView->setColumnHidden(col, true);
+    }
+
+    auto *emptyLabel = new QLabel(i18n("No project open"), this);
+    emptyLabel->setAlignment(Qt::AlignCenter);
+    emptyLabel->setEnabled(false);
+
+    m_stack = new QStackedWidget(this);
+    m_stack->addWidget(emptyLabel);
+    m_stack->addWidget(m_treeView);
+    layout->addWidget(m_stack, 1);
+
+    connect(m_filterEdit, &QLineEdit::textChanged, this, &FileSystemWidget::onFilterChanged);
+    connect(m_collapseButton, &QToolButton::clicked, m_treeView, &QTreeView::collapseAll);
+    connect(m_treeView, &QTreeView::doubleClicked, this, &FileSystemWidget::onDoubleClicked);
+    connect(m_treeView, &QTreeView::customContextMenuRequested, this, &FileSystemWidget::onContextMenuRequested);
+
+    updateEmptyState();
+}
+
+void FileSystemWidget::setRootPath(const QString &path)
+{
+    m_rootPath = QFileInfo(path).absoluteFilePath();
+    if (m_rootPath.isEmpty()) {
+        clearRootPath();
+        return;
+    }
+
+    const QModelIndex sourceRoot = m_model->setRootPath(m_rootPath);
+    const QModelIndex proxyRoot = m_proxyModel->mapFromSource(sourceRoot);
+    m_treeView->setRootIndex(proxyRoot);
+    m_filterEdit->clear();
+    updateEmptyState();
+}
+
+void FileSystemWidget::clearRootPath()
+{
+    m_rootPath.clear();
+    m_filterEdit->clear();
+    m_treeView->setRootIndex(QModelIndex());
+    updateEmptyState();
+}
+
+void FileSystemWidget::onFilterChanged(const QString &text)
+{
+    m_proxyModel->setFilterFixedString(text);
+    if (!m_rootPath.isEmpty()) {
+        const QModelIndex sourceRoot = m_model->index(m_rootPath);
+        m_treeView->setRootIndex(m_proxyModel->mapFromSource(sourceRoot));
+    }
+    if (!text.isEmpty()) {
+        m_treeView->expandAll();
+    }
+}
+
+void FileSystemWidget::onDoubleClicked(const QModelIndex &proxyIndex)
+{
+    const QString path = filePathForProxyIndex(proxyIndex);
+    if (path.isEmpty()) {
+        return;
+    }
+
+    const QFileInfo info(path);
+    if (info.isFile() && info.suffix().compare(QStringLiteral("kscene"), Qt::CaseInsensitive) == 0) {
+        Q_EMIT sceneOpenRequested(path);
+    }
+}
+
+void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    const QModelIndex index = m_treeView->indexAt(pos);
+    const bool hasSelection = index.isValid();
+
+    QMenu menu(this);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
+
+    if (hasSelection) {
+        menu.addSeparator();
+        menu.addAction(QIcon::fromTheme(QStringLiteral("edit-rename")), i18n("Rename"), this, &FileSystemWidget::onRenameSelected);
+        menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Copy Relative Path"), this, &FileSystemWidget::onCopyRelativePath);
+        menu.addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), i18n("Delete"), this, &FileSystemWidget::onDeleteSelected);
+    }
+
+    menu.addSeparator();
+    menu.addAction(QIcon::fromTheme(QStringLiteral("document-open-folder")),
+                   i18n("Open in File Manager"),
+                   this,
+                   &FileSystemWidget::onRevealInFileManager);
+
+    menu.exec(m_treeView->viewport()->mapToGlobal(pos));
+}
+
+void FileSystemWidget::onNewFolder()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, i18n("New Folder"), i18n("Folder name:"), QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+
+    const QString parentDir = selectedDirectory();
+    if (!QDir(parentDir).mkdir(name)) {
+        KMessageBox::error(this, i18n("Could not create folder '%1'.", name), i18n("New Folder"));
+    }
+}
+
+void FileSystemWidget::onNewScene()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    bool ok = false;
+    QString name = QInputDialog::getText(this, i18n("New Scene"), i18n("Scene name:"), QLineEdit::Normal, QStringLiteral("scene.kscene"), &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+
+    if (QFileInfo(name).suffix().isEmpty()) {
+        name += QStringLiteral(".kscene");
+    }
+
+    const QString targetPath = QDir(selectedDirectory()).filePath(name);
+    if (QFileInfo::exists(targetPath)) {
+        KMessageBox::error(this, i18n("A file named '%1' already exists.", name), i18n("New Scene"));
+        return;
+    }
+
+    kaira::shared::Scene emptyScene;
+    emptyScene.name = QFileInfo(name).completeBaseName().toStdString();
+    const auto result = kaira::shared::saveScene(emptyScene, targetPath.toStdString());
+    if (!result.ok) {
+        KMessageBox::error(this,
+                           i18n("Could not create scene file:\n%1\n\n%2", targetPath, QString::fromStdString(result.error)),
+                           i18n("New Scene"));
+        return;
+    }
+
+    Q_EMIT sceneOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onRenameSelected()
+{
+    const QModelIndex current = m_treeView->currentIndex();
+    if (current.isValid()) {
+        m_treeView->edit(current);
+    }
+}
+
+void FileSystemWidget::onDeleteSelected()
+{
+    const QModelIndex current = m_treeView->currentIndex();
+    const QString path = filePathForProxyIndex(current);
+    if (path.isEmpty()) {
+        return;
+    }
+
+    const QFileInfo info(path);
+    const auto answer = KMessageBox::questionTwoActions(this,
+                                                        i18n("Permanently delete '%1'?", info.fileName()),
+                                                        i18n("Delete"),
+                                                        KStandardGuiItem::del(),
+                                                        KStandardGuiItem::cancel());
+    if (answer != KMessageBox::PrimaryAction) {
+        return;
+    }
+
+    bool removed = false;
+    if (info.isDir()) {
+        removed = QDir(path).removeRecursively();
+    } else {
+        removed = QFile::remove(path);
+    }
+
+    if (!removed) {
+        KMessageBox::error(this, i18n("Could not delete '%1'.", info.fileName()), i18n("Delete"));
+    }
+}
+
+void FileSystemWidget::onCopyRelativePath()
+{
+    const QString path = filePathForProxyIndex(m_treeView->currentIndex());
+    if (path.isEmpty() || m_rootPath.isEmpty()) {
+        return;
+    }
+
+    const QString relative = QDir(m_rootPath).relativeFilePath(path);
+    QGuiApplication::clipboard()->setText(relative);
+}
+
+void FileSystemWidget::onRevealInFileManager()
+{
+    const QString dir = selectedDirectory();
+    if (!dir.isEmpty()) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+    }
+}
+
+QString FileSystemWidget::selectedDirectory() const
+{
+    const QString path = filePathForProxyIndex(m_treeView->currentIndex());
+    if (path.isEmpty()) {
+        return m_rootPath;
+    }
+
+    const QFileInfo info(path);
+    return info.isDir() ? info.absoluteFilePath() : info.absolutePath();
+}
+
+QString FileSystemWidget::filePathForProxyIndex(const QModelIndex &proxyIndex) const
+{
+    if (!proxyIndex.isValid()) {
+        return {};
+    }
+    const QModelIndex sourceIndex = m_proxyModel->mapToSource(proxyIndex);
+    return m_model->filePath(sourceIndex);
+}
+
+void FileSystemWidget::updateEmptyState()
+{
+    const bool hasRoot = !m_rootPath.isEmpty();
+    m_stack->setCurrentIndex(hasRoot ? 1 : 0);
+    m_filterEdit->setEnabled(hasRoot);
+    m_collapseButton->setEnabled(hasRoot);
+    m_newButton->setEnabled(hasRoot);
+}

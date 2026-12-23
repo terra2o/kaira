@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mainwindow.h"
+#include "filesystemwidget.h"
 #include "inspectorwidget.h"
 #include "scenehierarchywidget.h"
 #include "viewportwindow.h"
@@ -79,12 +80,10 @@ void MainWindow::setupDocks()
     m_inspectorDock->setWidget(m_inspectorWidget);
     addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
 
-    m_assetBrowserDock = new QDockWidget(i18n("Asset Browser"), this);
+    m_assetBrowserDock = new QDockWidget(i18n("FileSystem"), this);
     m_assetBrowserDock->setObjectName(QStringLiteral("AssetBrowserDock"));
-    auto *assetList = new QListWidget(m_assetBrowserDock);
-    assetList->setViewMode(QListView::IconMode);
-    assetList->setResizeMode(QListView::Adjust);
-    m_assetBrowserDock->setWidget(assetList);
+    m_fileSystemWidget = new FileSystemWidget(m_assetBrowserDock);
+    m_assetBrowserDock->setWidget(m_fileSystemWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_assetBrowserDock);
 
     splitDockWidget(m_sceneHierarchyDock, m_assetBrowserDock, Qt::Vertical);
@@ -93,6 +92,7 @@ void MainWindow::setupDocks()
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_inspectorWidget, &InspectorWidget::entityRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshEntityName);
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
+    connect(m_fileSystemWidget, &FileSystemWidget::sceneOpenRequested, this, &MainWindow::onOpenSceneFromBrowser);
 }
 
 void MainWindow::setupActions()
@@ -217,6 +217,7 @@ void MainWindow::onNewProject()
     m_scenePath = QFileInfo(scenePath).absoluteFilePath();
     m_hasProject = true;
     m_isDirty = false;
+    m_fileSystemWidget->setRootPath(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     resetSceneView();
     updateActionStates();
@@ -279,6 +280,7 @@ bool MainWindow::openProjectFromPath(const QString &path)
     }
 
     resetSceneView();
+    m_fileSystemWidget->setRootPath(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -347,6 +349,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_projectPath = QFileInfo(path).absoluteFilePath();
     m_hasProject = true;
     m_isDirty = false;
+    m_fileSystemWidget->setRootPath(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -365,9 +368,23 @@ void MainWindow::onCloseProject()
     m_scenePath.clear();
     m_hasProject = false;
     m_isDirty = false;
+    m_fileSystemWidget->clearRootPath();
     resetSceneView();
     updateActionStates();
     updateWindowTitle();
+}
+
+void MainWindow::onOpenSceneFromBrowser(const QString &path)
+{
+    if (!maybeSaveChanges()) {
+        return;
+    }
+
+    if (loadSceneFromPath(path)) {
+        m_isDirty = false;
+        resetSceneView();
+        updateWindowTitle();
+    }
 }
 
 void MainWindow::onNewScene()

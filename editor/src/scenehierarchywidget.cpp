@@ -69,6 +69,7 @@ void SceneHierarchyWidget::rebuild()
     if (m_scene != nullptr) {
         auto *rootItem = new QTreeWidgetItem(m_tree, {QString::fromStdString(m_scene->name)});
         rootItem->setIcon(0, QIcon::fromTheme(QStringLiteral("folder")));
+        rootItem->setFlags(rootItem->flags() | Qt::ItemIsEditable);
         rootItem->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(kaira::shared::kInvalidEntityId));
 
         QHash<kaira::shared::EntityId, QTreeWidgetItem *> itemsById;
@@ -147,14 +148,26 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
         return;
     }
     const auto id = static_cast<kaira::shared::EntityId>(item->data(0, kEntityIdRole).toULongLong());
+    const std::string newName = item->text(0).trimmed().toStdString();
+
     if (id == kaira::shared::kInvalidEntityId) {
+        if (newName.empty()) {
+            m_updating = true;
+            item->setText(0, QString::fromStdString(m_scene->name));
+            m_updating = false;
+            return;
+        }
+        if (m_scene->name != newName) {
+            m_scene->name = newName;
+            Q_EMIT sceneModified();
+        }
         return;
     }
+
     auto *entity = m_scene->findEntity(id);
     if (entity == nullptr) {
         return;
     }
-    const std::string newName = item->text(0).trimmed().toStdString();
     if (newName.empty()) {
         m_updating = true;
         item->setText(0, QString::fromStdString(entity->name));
@@ -190,6 +203,12 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
 
         QAction *deleteAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), i18n("Delete"));
         connect(deleteAction, &QAction::triggered, this, &SceneHierarchyWidget::onDeleteEntity);
+    } else if (item != nullptr) {
+        menu.addSeparator();
+        QAction *renameAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-rename")), i18n("Rename"));
+        connect(renameAction, &QAction::triggered, this, [this, item]() {
+            m_tree->editItem(item, 0);
+        });
     }
 
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
