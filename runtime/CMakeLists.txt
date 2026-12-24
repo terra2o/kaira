@@ -61,6 +61,7 @@ add_library(kaira_runtime STATIC
     src/engine.cpp
     src/vulkan_buffer.cpp
     src/vulkan_renderer.cpp
+    src/vulkan_texture.cpp
 )
 add_library(kaira::runtime ALIAS kaira_runtime)
 add_dependencies(kaira_runtime kaira_runtime_shaders)
@@ -70,6 +71,7 @@ target_include_directories(kaira_runtime
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE
         ${KAIRA_SHADER_HEADER_DIR}
+        ${CMAKE_SOURCE_DIR}/third_party/stb
 )
 
 target_link_libraries(kaira_runtime

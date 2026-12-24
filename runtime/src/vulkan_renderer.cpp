@@ -109,6 +109,9 @@ bool VulkanRenderer::init(SDL_Window *window)
     if (!createRenderPass()) {
         return false;
     }
+    if (!createDescriptorSetLayout()) {
+        return false;
+    }
     if (!createGraphicsPipeline()) {
         return false;
     }
@@ -116,6 +119,12 @@ bool VulkanRenderer::init(SDL_Window *window)
         return false;
     }
     if (!createCommandPoolAndBuffer()) {
+        return false;
+    }
+    if (!createDescriptorPool()) {
+        return false;
+    }
+    if (!createDefaultTexture()) {
         return false;
     }
     if (!createTestQuad()) {
@@ -159,6 +168,9 @@ bool VulkanRenderer::init(const NativeWindowHandle &handle)
     if (!createRenderPass()) {
         return false;
     }
+    if (!createDescriptorSetLayout()) {
+        return false;
+    }
     if (!createGraphicsPipeline()) {
         return false;
     }
@@ -166,6 +178,12 @@ bool VulkanRenderer::init(const NativeWindowHandle &handle)
         return false;
     }
     if (!createCommandPoolAndBuffer()) {
+        return false;
+    }
+    if (!createDescriptorPool()) {
+        return false;
+    }
+    if (!createDefaultTexture()) {
         return false;
     }
     if (!createTestQuad()) {
@@ -620,6 +638,103 @@ bool VulkanRenderer::createRenderPass()
     return true;
 }
 
+bool VulkanRenderer::createDescriptorSetLayout()
+{
+    VkDescriptorSetLayoutBinding samplerBinding{};
+    samplerBinding.binding = 0;
+    samplerBinding.descriptorCount = 1;
+    samplerBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    samplerBinding.pImmutableSamplers = nullptr;
+    samplerBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    VkDescriptorSetLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layoutInfo.bindingCount = 1;
+    layoutInfo.pBindings = &samplerBinding;
+
+    if (vkCreateDescriptorSetLayout(m_device, &layoutInfo, nullptr, &m_descriptorSetLayout) != VK_SUCCESS) {
+        SDL_Log("failed to create Vulkan descriptor set layout");
+        return false;
+    }
+
+    return true;
+}
+
+bool VulkanRenderer::createDescriptorPool()
+{
+    constexpr uint32_t kMaxTextures = 128;
+
+    VkDescriptorPoolSize poolSize{};
+    poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    poolSize.descriptorCount = kMaxTextures;
+
+    VkDescriptorPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolInfo.poolSizeCount = 1;
+    poolInfo.pPoolSizes = &poolSize;
+    poolInfo.maxSets = kMaxTextures;
+
+    if (vkCreateDescriptorPool(m_device, &poolInfo, nullptr, &m_descriptorPool) != VK_SUCCESS) {
+        SDL_Log("failed to create Vulkan descriptor pool");
+        return false;
+    }
+
+    return true;
+}
+
+bool VulkanRenderer::allocateTextureDescriptorSet(VulkanTexture &texture)
+{
+    VkDescriptorSetAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    allocInfo.descriptorPool = m_descriptorPool;
+    allocInfo.descriptorSetCount = 1;
+    allocInfo.pSetLayouts = &m_descriptorSetLayout;
+
+    if (vkAllocateDescriptorSets(m_device, &allocInfo, &texture.descriptorSet) != VK_SUCCESS) {
+        SDL_Log("failed to allocate texture descriptor set");
+        return false;
+    }
+
+    VkDescriptorImageInfo imageInfo{};
+    imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    imageInfo.imageView = texture.imageView;
+    imageInfo.sampler = texture.sampler;
+
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = texture.descriptorSet;
+    write.dstBinding = 0;
+    write.dstArrayElement = 0;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.descriptorCount = 1;
+    write.pImageInfo = &imageInfo;
+
+    vkUpdateDescriptorSets(m_device, 1, &write, 0, nullptr);
+    return true;
+}
+
+bool VulkanRenderer::createDefaultTexture()
+{
+    const uint8_t whitePixel[4] = {255, 255, 255, 255};
+    TextureSamplerOptions options{};
+    options.filter = VK_FILTER_NEAREST;
+    options.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+
+    if (!createTextureFromRgba(m_physicalDevice,
+                               m_device,
+                               m_commandPool,
+                               m_graphicsQueue,
+                               whitePixel,
+                               1,
+                               1,
+                               options,
+                               m_whiteTexture)) {
+        return false;
+    }
+
+    return allocateTextureDescriptorSet(m_whiteTexture);
+}
+
 VkShaderModule VulkanRenderer::createShaderModule(const uint32_t *code, size_t sizeInBytes)
 {
     VkShaderModuleCreateInfo createInfo{};
@@ -735,6 +850,8 @@ bool VulkanRenderer::createGraphicsPipeline()
 
     VkPipelineLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layoutInfo.setLayoutCount = 1;
+    layoutInfo.pSetLayouts = &m_descriptorSetLayout;
     layoutInfo.pushConstantRangeCount = 1;
     layoutInfo.pPushConstantRanges = &pushConstant;
 
@@ -967,6 +1084,14 @@ void VulkanRenderer::drawFrame()
     shared::Mat4 proj = m_camera.projectionMatrix();
     proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
     const SpritePushConstants pc{proj * m_camera.viewMatrix()};
+    vkCmdBindDescriptorSets(m_commandBuffer,
+                            VK_PIPELINE_BIND_POINT_GRAPHICS,
+                            m_pipelineLayout,
+                            0,
+                            1,
+                            &m_whiteTexture.descriptorSet,
+                            0,
+                            nullptr);
     vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
 
     vkCmdDrawIndexed(m_commandBuffer, 6, 1, 0, 0, 0);
@@ -1023,7 +1148,12 @@ void VulkanRenderer::shutdown()
     }
     destroyBuffer(m_device, m_testQuadIndexBuffer);
     destroyBuffer(m_device, m_testQuadVertexBuffer);
+    destroyTexture(m_device, m_whiteTexture);
 
+    if (m_descriptorPool != VK_NULL_HANDLE) {
+        vkDestroyDescriptorPool(m_device, m_descriptorPool, nullptr);
+        m_descriptorPool = VK_NULL_HANDLE;
+    }
     if (m_commandPool != VK_NULL_HANDLE) {
         vkDestroyCommandPool(m_device, m_commandPool, nullptr);
         m_commandPool = VK_NULL_HANDLE;
@@ -1039,6 +1169,10 @@ void VulkanRenderer::shutdown()
     if (m_pipelineLayout != VK_NULL_HANDLE) {
         vkDestroyPipelineLayout(m_device, m_pipelineLayout, nullptr);
         m_pipelineLayout = VK_NULL_HANDLE;
+    }
+    if (m_descriptorSetLayout != VK_NULL_HANDLE) {
+        vkDestroyDescriptorSetLayout(m_device, m_descriptorSetLayout, nullptr);
+        m_descriptorSetLayout = VK_NULL_HANDLE;
     }
     if (m_renderPass != VK_NULL_HANDLE) {
         vkDestroyRenderPass(m_device, m_renderPass, nullptr);

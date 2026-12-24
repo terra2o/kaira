@@ -6,6 +6,7 @@
 #include "kaira/runtime/engine.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "vulkan_buffer.hpp"
+#include "vulkan_texture.hpp"
 
 #include <vulkan/vulkan.h>
 
@@ -42,6 +43,10 @@ private:
     void destroySwapchain();
     bool recreateSwapchain();
     bool createRenderPass();
+    bool createDescriptorSetLayout();
+    bool createDescriptorPool();
+    bool allocateTextureDescriptorSet(VulkanTexture &texture);
+    bool createDefaultTexture();
     bool createGraphicsPipeline();
     bool createFramebuffers();
     bool createCommandPoolAndBuffer();
@@ -78,12 +83,15 @@ private:
     std::vector<VkFramebuffer> m_framebuffers;
 
     VkRenderPass m_renderPass = VK_NULL_HANDLE;
+    VkDescriptorSetLayout m_descriptorSetLayout = VK_NULL_HANDLE;
+    VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
     VkPipelineLayout m_pipelineLayout = VK_NULL_HANDLE;
     VkPipeline m_graphicsPipeline = VK_NULL_HANDLE;
 
     VkCommandPool m_commandPool = VK_NULL_HANDLE;
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
 
+    VulkanTexture m_whiteTexture{};
     VulkanBuffer m_testQuadVertexBuffer{};
     VulkanBuffer m_testQuadIndexBuffer{};
 
