@@ -12,10 +12,13 @@ namespace kaira::runtime
 struct Engine::Impl {
     SDL_Window *window = nullptr;
     bool ownsSdl = false;
+    const shared::Scene *scene = nullptr;
     VulkanRenderer renderer;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
+    UpdateCallback updateCallback;
     FixedUpdateCallback fixedUpdateCallback;
+    RenderCallback renderCallback;
     bool tickedThisFrame = false;
 };
 
@@ -110,7 +113,13 @@ void Engine::setCamera(const shared::Camera2D &camera)
 
 void Engine::setScene(const shared::Scene *scene)
 {
+    m_impl->scene = scene;
     m_impl->renderer.setScene(scene);
+}
+
+const shared::Scene *Engine::scene() const
+{
+    return m_impl->scene;
 }
 
 bool Engine::pollEvents()
@@ -147,6 +156,9 @@ uint32_t Engine::update()
             m_impl->fixedUpdateCallback(fixedDt);
         }
     }
+    if (m_impl->updateCallback) {
+        m_impl->updateCallback(dt);
+    }
     return steps;
 }
 
@@ -158,13 +170,26 @@ void Engine::renderFrame()
             m_impl->frameTimer.tick();
         }
         m_impl->tickedThisFrame = false;
+        if (m_impl->renderCallback) {
+            m_impl->renderCallback(m_impl->fixedTimestep.interpolationAlpha());
+        }
         m_impl->renderer.drawFrame();
     }
+}
+
+void Engine::setUpdateCallback(UpdateCallback callback)
+{
+    m_impl->updateCallback = std::move(callback);
 }
 
 void Engine::setFixedUpdateCallback(FixedUpdateCallback callback)
 {
     m_impl->fixedUpdateCallback = std::move(callback);
+}
+
+void Engine::setRenderCallback(RenderCallback callback)
+{
+    m_impl->renderCallback = std::move(callback);
 }
 
 void Engine::setFixedDeltaTime(double seconds)

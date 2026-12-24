@@ -57,17 +57,27 @@ public:
     void setCamera(const shared::Camera2D &camera);
     /// sets a non-owning pointer to the scene rendered each frame (may be nullptr)
     void setScene(const shared::Scene *scene);
+    /// returns the currently bound scene, or nullptr if none is set
+    [[nodiscard]] const shared::Scene *scene() const;
+    /// callback invoked once per frame with variable delta time in seconds
+    using UpdateCallback = std::function<void(double deltaTime)>;
     /// callback invoked once for each fixed-timestep simulation step
     using FixedUpdateCallback = std::function<void(double fixedDeltaTime)>;
+    /// callback invoked each frame before drawing with the interpolation alpha in [0, 1)
+    using RenderCallback = std::function<void(double interpolationAlpha)>;
 
     /// processes pending window/input events; returns false when the window should close
     bool pollEvents();
-    /// ticks the frame timer and runs pending fixed-timestep update steps; returns the number of steps executed
+    /// ticks the frame timer, runs pending fixed-timestep steps, and invokes the variable update callback
     uint32_t update();
-    /// records and submits a single frame
+    /// invokes the render callback (if set), then records and submits a single frame
     void renderFrame();
+    /// registers the callback invoked once per frame during `update()`
+    void setUpdateCallback(UpdateCallback callback);
     /// registers the callback invoked on each fixed-timestep step during `update()`
     void setFixedUpdateCallback(FixedUpdateCallback callback);
+    /// registers the callback invoked each frame during `renderFrame()`
+    void setRenderCallback(RenderCallback callback);
     /// sets the fixed simulation step duration in seconds (ignored if <= 0)
     void setFixedDeltaTime(double seconds);
     /// returns the fixed simulation step duration in seconds
