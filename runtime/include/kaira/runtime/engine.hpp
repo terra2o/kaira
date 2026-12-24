@@ -66,7 +66,7 @@ public:
     /// callback invoked each frame before drawing with the interpolation alpha in [0, 1)
     using RenderCallback = std::function<void(double interpolationAlpha)>;
 
-    /// processes pending window/input events; returns false when the window should close
+    /// processes pending window, keyboard, mouse, scroll, and focus events; returns false when the window should close
     bool pollEvents();
     /// ticks the frame timer, runs pending fixed-timestep steps, and invokes the variable update callback
     uint32_t update();

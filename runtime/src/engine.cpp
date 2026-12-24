@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
+#include "input_state.hpp"
 #include "kaira/runtime/engine.hpp"
 #include "vulkan_renderer.hpp"
 
@@ -16,6 +17,7 @@ struct Engine::Impl {
     VulkanRenderer renderer;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
+    InputState inputState;
     UpdateCallback updateCallback;
     FixedUpdateCallback fixedUpdateCallback;
     RenderCallback renderCallback;
@@ -62,6 +64,7 @@ bool Engine::init(const char *title, int width, int height)
     m_initialized = true;
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
+    m_impl->inputState.reset();
     m_impl->tickedThisFrame = false;
     return true;
 }
@@ -128,6 +131,8 @@ bool Engine::pollEvents()
         return true;
     }
 
+    m_impl->inputState.beginFrame();
+
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT) {
@@ -135,7 +140,9 @@ bool Engine::pollEvents()
         }
         if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
             m_impl->renderer.onResize();
+            continue;
         }
+        m_impl->inputState.handleEvent(event);
     }
     return true;
 }
@@ -243,6 +250,7 @@ void Engine::shutdown()
         SDL_Quit();
         m_impl->ownsSdl = false;
     }
+    m_impl->inputState.reset();
     m_initialized = false;
 }
 
