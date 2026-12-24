@@ -1046,6 +1046,11 @@ const shared::Camera2D &VulkanRenderer::camera() const
     return m_camera;
 }
 
+void VulkanRenderer::setScene(const shared::Scene *scene)
+{
+    m_scene = scene;
+}
+
 void VulkanRenderer::drawFrame()
 {
     if (m_device == VK_NULL_HANDLE || m_swapchain == VK_NULL_HANDLE) {
@@ -1118,13 +1123,40 @@ void VulkanRenderer::drawFrame()
     vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
 
     m_spriteBatch.begin(m_whiteTexture.descriptorSet);
-    const SpriteVertex testVertices[4] = {
-        {{-200.0f, -200.0f}, {0.0f, 0.0f}, {0.25f, 0.72f, 0.96f, 1.0f}},
-        {{200.0f, -200.0f}, {1.0f, 0.0f}, {0.38f, 0.85f, 0.70f, 1.0f}},
-        {{200.0f, 200.0f}, {1.0f, 1.0f}, {0.95f, 0.65f, 0.30f, 1.0f}},
-        {{-200.0f, 200.0f}, {0.0f, 1.0f}, {0.92f, 0.35f, 0.55f, 1.0f}},
-    };
-    m_spriteBatch.drawQuadVertices(testVertices, m_whiteTexture.descriptorSet);
+    if (m_scene != nullptr) {
+        constexpr float halfSize = 32.0f;
+        const shared::Vec2 localCorners[4] = {
+            {-halfSize, -halfSize},
+            {halfSize, -halfSize},
+            {halfSize, halfSize},
+            {-halfSize, halfSize},
+        };
+        const shared::Vec2 uvs[4] = {
+            {0.0f, 0.0f},
+            {1.0f, 0.0f},
+            {1.0f, 1.0f},
+            {0.0f, 1.0f},
+        };
+        const shared::Vec4 color{0.25f, 0.72f, 0.96f, 1.0f};
+
+        for (const auto &entity : m_scene->entities) {
+            const shared::Mat3 world = m_scene->worldMatrix(entity.id);
+            SpriteVertex vertices[4];
+            for (int i = 0; i < 4; ++i) {
+                const float lx = localCorners[i].x;
+                const float ly = localCorners[i].y;
+                vertices[i].pos = {
+                    world[0][0] * lx + world[1][0] * ly + world[2][0],
+                    world[0][1] * lx + world[1][1] * ly + world[2][1],
+                };
+                vertices[i].uv = uvs[i];
+                vertices[i].color = color;
+            }
+            if (!m_spriteBatch.drawQuadVertices(vertices, m_whiteTexture.descriptorSet)) {
+                break;
+            }
+        }
+    }
     m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
     vkCmdEndRenderPass(m_commandBuffer);
 

@@ -27,6 +27,11 @@ ViewportWindow::~ViewportWindow()
     m_engine.shutdown();
 }
 
+void ViewportWindow::setScene(const kaira::shared::Scene *scene)
+{
+    m_engine.setScene(scene);
+}
+
 void ViewportWindow::exposeEvent(QExposeEvent * /*event*/)
 {
     if (!isExposed()) {

@@ -114,6 +114,25 @@ public:
         return nullptr;
     }
 
+    /// computes the world-space 3x3 transform matrix for `id`, or identity if not found
+    [[nodiscard]] Mat3 worldMatrix(EntityId id) const
+    {
+        Mat3 result(1.0f);
+        EntityId currentId = id;
+        // guard against accidental parent cycles in serialized or edited scenes
+        std::size_t remaining = entities.size();
+        while (currentId != kInvalidEntityId && remaining > 0) {
+            const Entity *entity = findEntity(currentId);
+            if (entity == nullptr) {
+                break;
+            }
+            result = entity->transform.toMatrix() * result;
+            currentId = entity->parent;
+            --remaining;
+        }
+        return result;
+    }
+
     /// resets the scene name, removes all entities, and resets id allocation
     void clear()
     {

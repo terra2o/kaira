@@ -98,6 +98,11 @@ void Engine::setCamera(const shared::Camera2D &camera)
     m_impl->renderer.setCamera(camera);
 }
 
+void Engine::setScene(const shared::Scene *scene)
+{
+    m_impl->renderer.setScene(scene);
+}
+
 bool Engine::pollEvents()
 {
     if (!m_impl->ownsSdl) {

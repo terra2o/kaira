@@ -4,6 +4,7 @@
 #pragma once
 
 #include <kaira/runtime/engine.hpp>
+#include <kaira/shared/scene.hpp>
 
 #include <QWindow>
 
@@ -14,6 +15,9 @@ class ViewportWindow : public QWindow
 public:
     explicit ViewportWindow(QWindow *parent = nullptr);
     ~ViewportWindow() override;
+
+    /// sets a non-owning pointer to the scene rendered in the viewport
+    void setScene(const kaira::shared::Scene *scene);
 
 protected:
     void exposeEvent(QExposeEvent *event) override;

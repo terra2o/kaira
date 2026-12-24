@@ -5,6 +5,7 @@
 
 #include "kaira/runtime/engine.hpp"
 #include "kaira/shared/camera2d.hpp"
+#include "kaira/shared/scene.hpp"
 #include "sprite_batch.hpp"
 #include "vulkan_buffer.hpp"
 #include "vulkan_texture.hpp"
@@ -29,6 +30,7 @@ public:
     void onResize();
     void setSize(uint32_t width, uint32_t height);
     void setCamera(const shared::Camera2D &camera);
+    void setScene(const shared::Scene *scene);
     [[nodiscard]] shared::Camera2D &camera();
     [[nodiscard]] const shared::Camera2D &camera() const;
     void shutdown();
@@ -101,6 +103,7 @@ private:
     bool m_validationEnabled = false;
     bool m_needsResize = false;
     shared::Camera2D m_camera{};
+    const shared::Scene *m_scene = nullptr;
 };
 
 } // namespace kaira::runtime

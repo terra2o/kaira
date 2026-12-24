@@ -66,6 +66,7 @@ MainWindow::~MainWindow()
 void MainWindow::setupViewport()
 {
     m_viewportWindow = new ViewportWindow();
+    m_viewportWindow->setScene(&m_scene);
     auto *container = QWidget::createWindowContainer(m_viewportWindow, this);
     container->setObjectName(QStringLiteral("ViewportContainer"));
     container->setFocusPolicy(Qt::StrongFocus);

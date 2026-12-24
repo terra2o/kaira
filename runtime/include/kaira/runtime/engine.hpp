@@ -4,6 +4,7 @@
 #pragma once
 
 #include "kaira/shared/camera2d.hpp"
+#include "kaira/shared/scene.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -52,6 +53,8 @@ public:
     [[nodiscard]] const shared::Camera2D &camera() const;
     /// replaces the active 2D camera
     void setCamera(const shared::Camera2D &camera);
+    /// sets a non-owning pointer to the scene rendered each frame (may be nullptr)
+    void setScene(const shared::Scene *scene);
     /// processes pending window/input events; returns false when the window should close
     bool pollEvents();
     /// records and submits a single frame
