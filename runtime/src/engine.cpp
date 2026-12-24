@@ -40,7 +40,7 @@ bool Engine::init(const char *title, int width, int height)
         return true;
     }
 
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         SDL_Log("failed to initialize SDL3: %s", SDL_GetError());
         return false;
     }
@@ -65,6 +65,7 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
+    m_impl->inputState.openExistingGamepads();
     m_impl->tickedThisFrame = false;
     return true;
 }
@@ -241,6 +242,7 @@ void Engine::shutdown()
     }
 
     m_impl->renderer.shutdown();
+    m_impl->inputState.reset();
 
     if (m_impl->window) {
         SDL_DestroyWindow(m_impl->window);
@@ -250,7 +252,6 @@ void Engine::shutdown()
         SDL_Quit();
         m_impl->ownsSdl = false;
     }
-    m_impl->inputState.reset();
     m_initialized = false;
 }
 
