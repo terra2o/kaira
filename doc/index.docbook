@@ -32,7 +32,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </para>
   </legalnotice>
   <date>2026-12-23</date>
-  <releaseinfo>Kaira 0.10.0</releaseinfo>
+  <releaseinfo>Kaira 0.21.0</releaseinfo>
   <abstract>
     <para>&kaira; is a 2D game engine built around KDE technologies.</para>
   </abstract>
@@ -77,6 +77,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     Each &kaira; project is described by a <filename>project.kaira</filename> manifest.
     Scenes are stored as plain-text <filename>.kscene</filename> files containing a
     hierarchy of 2D entities with position, rotation, and scale transforms.
+  </para>
+  <para>
+    Use <guibutton>Play</guibutton> (<keycap>F5</keycap>) on the toolbar to automatically
+    save pending changes and launch the active project in <command>kaira_runtime_runner</command>.
+    Use <guibutton>Stop</guibutton> to terminate the running instance.
   </para>
 </chapter>
 

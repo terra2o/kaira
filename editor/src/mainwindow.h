@@ -14,6 +14,7 @@ class InspectorWidget;
 class KRecentFilesAction;
 class QAction;
 class QDockWidget;
+class QProcess;
 class QUrl;
 class SceneHierarchyWidget;
 class ViewportWindow;
@@ -37,6 +38,8 @@ private Q_SLOTS:
     void onOpenScene();
     bool onSaveScene();
     bool onSaveSceneAs();
+    void onPlayProject();
+    void onStopProject();
     void onSceneModified();
     void onOpenSceneFromBrowser(const QString &path);
 
@@ -50,6 +53,7 @@ private:
     bool maybeSaveChanges();
     QString projectDir() const;
     QString resolveScenePath(const QString &path) const;
+    QString findRuntimeRunner() const;
     bool openProjectFromPath(const QString &path);
     bool saveProjectToPath(const QString &path);
     bool loadSceneFromPath(const QString &path);
@@ -70,6 +74,9 @@ private:
     QAction *m_openSceneAction = nullptr;
     QAction *m_saveSceneAction = nullptr;
     QAction *m_saveSceneAsAction = nullptr;
+    QAction *m_playAction = nullptr;
+    QAction *m_stopAction = nullptr;
+    QProcess *m_runnerProcess = nullptr;
     KRecentFilesAction *m_recentProjectsAction = nullptr;
 
     ViewportWindow *m_viewportWindow = nullptr;

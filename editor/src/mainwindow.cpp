@@ -19,6 +19,7 @@
 #include <KStandardAction>
 
 #include <QAction>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
@@ -26,7 +27,10 @@
 #include <QFileInfo>
 #include <QIcon>
 #include <QInputDialog>
+#include <QKeySequence>
 #include <QListWidget>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QWidget>
 
@@ -58,6 +62,13 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    if (m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning) {
+        m_runnerProcess->terminate();
+        if (!m_runnerProcess->waitForFinished(2000)) {
+            m_runnerProcess->kill();
+            m_runnerProcess->waitForFinished(1000);
+        }
+    }
     if (m_recentProjectsAction != nullptr) {
         m_recentProjectsAction->saveEntries(KSharedConfig::openConfig()->group(QStringLiteral("RecentProjects")));
     }
@@ -152,13 +163,27 @@ void MainWindow::setupActions()
     connect(m_saveSceneAsAction, &QAction::triggered, this, &MainWindow::onSaveSceneAs);
     actions->addAction(QStringLiteral("scene_save_as"), m_saveSceneAsAction);
 
-    auto *playAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")), i18n("Play"), this);
-    playAction->setEnabled(false);
-    actions->addAction(QStringLiteral("scene_play"), playAction);
+    m_playAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")), i18n("Play"), this);
+    m_playAction->setShortcut(QKeySequence(Qt::Key_F5));
+    connect(m_playAction, &QAction::triggered, this, &MainWindow::onPlayProject);
+    actions->addAction(QStringLiteral("scene_play"), m_playAction);
 
-    auto *stopAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), i18n("Stop"), this);
-    stopAction->setEnabled(false);
-    actions->addAction(QStringLiteral("scene_stop"), stopAction);
+    m_stopAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), i18n("Stop"), this);
+    connect(m_stopAction, &QAction::triggered, this, &MainWindow::onStopProject);
+    actions->addAction(QStringLiteral("scene_stop"), m_stopAction);
+
+    m_runnerProcess = new QProcess(this);
+    connect(m_runnerProcess, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+        updateActionStates();
+    });
+    connect(m_runnerProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            KMessageBox::error(this,
+                               i18n("Could not start kaira_runtime_runner:\n%1", m_runnerProcess->errorString()),
+                               i18n("Failed to Run Project"));
+        }
+        updateActionStates();
+    });
 }
 
 void MainWindow::onNewProject()
@@ -568,6 +593,57 @@ QString MainWindow::resolveScenePath(const QString &path) const
     return QDir(projectDir()).filePath(path);
 }
 
+QString MainWindow::findRuntimeRunner() const
+{
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        QDir(appDir).filePath(QStringLiteral("kaira_runtime_runner")),
+        QDir(appDir).filePath(QStringLiteral("../runtime/kaira_runtime_runner")),
+    };
+    for (const QString &candidate : candidates) {
+        const QFileInfo info(candidate);
+        if (info.exists() && info.isExecutable()) {
+            return info.absoluteFilePath();
+        }
+    }
+    return QStandardPaths::findExecutable(QStringLiteral("kaira_runtime_runner"));
+}
+
+void MainWindow::onPlayProject()
+{
+    if (!m_hasProject || m_projectPath.isEmpty()) {
+        return;
+    }
+
+    if (m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning) {
+        return;
+    }
+
+    if (m_isDirty && !onSaveProject()) {
+        return;
+    }
+
+    const QString runnerPath = findRuntimeRunner();
+    if (runnerPath.isEmpty()) {
+        KMessageBox::error(this,
+                           i18n("Could not find kaira_runtime_runner. Make sure the runtime runner target is built."),
+                           i18n("Failed to Run Project"));
+        return;
+    }
+
+    m_runnerProcess->setWorkingDirectory(projectDir());
+    m_runnerProcess->setProcessChannelMode(QProcess::ForwardedChannels);
+    m_runnerProcess->start(runnerPath, {m_projectPath});
+    updateActionStates();
+}
+
+void MainWindow::onStopProject()
+{
+    if (m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning) {
+        m_runnerProcess->terminate();
+    }
+}
+
 void MainWindow::onSceneModified()
 {
     m_isDirty = true;
@@ -576,6 +652,8 @@ void MainWindow::onSceneModified()
 
 void MainWindow::updateActionStates()
 {
+    const bool isRunning = m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning;
+
     if (m_saveAction != nullptr) {
         m_saveAction->setEnabled(m_hasProject);
     }
@@ -596,6 +674,12 @@ void MainWindow::updateActionStates()
     }
     if (m_saveSceneAsAction != nullptr) {
         m_saveSceneAsAction->setEnabled(m_hasProject);
+    }
+    if (m_playAction != nullptr) {
+        m_playAction->setEnabled(m_hasProject && !isRunning);
+    }
+    if (m_stopAction != nullptr) {
+        m_stopAction->setEnabled(isRunning);
     }
 }
 
