@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "kaira/runtime/frame_timer.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
 
@@ -59,6 +60,8 @@ public:
     bool pollEvents();
     /// records and submits a single frame
     void renderFrame();
+    /// returns the frame timer tracking delta time, elapsed time, and fps
+    [[nodiscard]] const FrameTimer &frameTimer() const;
     /// releases renderer and window resources
     void shutdown();
 

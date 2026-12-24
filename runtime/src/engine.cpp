@@ -13,6 +13,7 @@ struct Engine::Impl {
     SDL_Window *window = nullptr;
     bool ownsSdl = false;
     VulkanRenderer renderer;
+    FrameTimer frameTimer;
 };
 
 Engine::Engine()
@@ -53,6 +54,7 @@ bool Engine::init(const char *title, int width, int height)
 
     m_impl->ownsSdl = true;
     m_initialized = true;
+    m_impl->frameTimer.reset();
     return true;
 }
 
@@ -73,6 +75,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
 
     m_impl->ownsSdl = false;
     m_initialized = true;
+    m_impl->frameTimer.reset();
     return true;
 }
 
@@ -124,8 +127,14 @@ bool Engine::pollEvents()
 void Engine::renderFrame()
 {
     if (m_initialized) {
+        m_impl->frameTimer.tick();
         m_impl->renderer.drawFrame();
     }
+}
+
+const FrameTimer &Engine::frameTimer() const
+{
+    return m_impl->frameTimer;
 }
 
 void Engine::shutdown()
