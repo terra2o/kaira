@@ -7,3 +7,4 @@ CMakeUserPresets.json
 compile_commands.json
 .vscode/
 /.clang-format
+.kateproject.build
