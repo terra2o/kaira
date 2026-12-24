@@ -74,6 +74,11 @@ MainWindow::~MainWindow()
     }
 }
 
+bool MainWindow::queryClose()
+{
+    return maybeSaveChanges();
+}
+
 void MainWindow::setupViewport()
 {
     m_viewportWindow = new ViewportWindow();
@@ -540,7 +545,14 @@ bool MainWindow::saveSceneToPath(const QString &path)
         const QString relative = base.relativeFilePath(m_scenePath);
         if (!relative.startsWith(QStringLiteral(".."))) {
             m_project.entryScene = relative.toStdString();
-            kaira::shared::saveProject(m_project, m_projectPath.toStdString());
+            const auto projectResult = kaira::shared::saveProject(m_project, m_projectPath.toStdString());
+            if (!projectResult.ok) {
+                KMessageBox::error(this,
+                                   i18n("Could not update project entry scene:\n%1\n\n%2",
+                                        m_projectPath,
+                                        QString::fromStdString(projectResult.error)),
+                                   i18n("Failed to Update Project"));
+            }
         }
     }
 
@@ -686,12 +698,17 @@ void MainWindow::updateActionStates()
 void MainWindow::updateWindowTitle()
 {
     if (!m_hasProject) {
-        setWindowTitle(i18n("Kaira"));
-        setWindowModified(false);
+        setWindowTitle(m_isDirty ? i18n("Kaira[*]") : i18n("Kaira"));
+        setWindowModified(m_isDirty);
         return;
     }
 
     const QString projectName = QString::fromStdString(m_project.name);
-    setWindowTitle(i18n("%1 - Kaira[*]", projectName));
+    const QString sceneName = QString::fromStdString(m_scene.name);
+    if (!sceneName.isEmpty()) {
+        setWindowTitle(i18n("%1 - %2 - Kaira[*]", projectName, sceneName));
+    } else {
+        setWindowTitle(i18n("%1 - Kaira[*]", projectName));
+    }
     setWindowModified(m_isDirty);
 }

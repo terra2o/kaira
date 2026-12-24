@@ -27,6 +27,9 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
+protected:
+    bool queryClose() override;
+
 private Q_SLOTS:
     void onNewProject();
     void onOpenProject();
