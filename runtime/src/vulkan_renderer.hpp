@@ -4,9 +4,11 @@
 #pragma once
 
 #include "kaira/runtime/engine.hpp"
+#include "vulkan_buffer.hpp"
 
 #include <vulkan/vulkan.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -32,10 +34,16 @@ private:
     bool pickPhysicalDevice();
     bool createLogicalDevice();
     bool createSwapchain();
+    bool createSwapchainImageViews();
     void destroySwapchain();
     bool recreateSwapchain();
+    bool createRenderPass();
+    bool createGraphicsPipeline();
+    bool createFramebuffers();
     bool createCommandPoolAndBuffer();
+    bool createTestQuad();
     bool createSyncObjects();
+    VkShaderModule createShaderModule(const uint32_t *code, size_t sizeInBytes);
 
     static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
         VkDebugUtilsMessageSeverityFlagBitsEXT severity,
@@ -62,9 +70,18 @@ private:
     VkFormat m_swapchainFormat = VK_FORMAT_UNDEFINED;
     VkExtent2D m_swapchainExtent{};
     std::vector<VkImage> m_swapchainImages;
+    std::vector<VkImageView> m_swapchainImageViews;
+    std::vector<VkFramebuffer> m_framebuffers;
+
+    VkRenderPass m_renderPass = VK_NULL_HANDLE;
+    VkPipelineLayout m_pipelineLayout = VK_NULL_HANDLE;
+    VkPipeline m_graphicsPipeline = VK_NULL_HANDLE;
 
     VkCommandPool m_commandPool = VK_NULL_HANDLE;
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
+
+    VulkanBuffer m_testQuadVertexBuffer{};
+    VulkanBuffer m_testQuadIndexBuffer{};
 
     VkSemaphore m_imageAvailable = VK_NULL_HANDLE;
     VkSemaphore m_renderFinished = VK_NULL_HANDLE;

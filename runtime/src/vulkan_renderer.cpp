@@ -3,6 +3,9 @@
 
 #include "vulkan_renderer.hpp"
 
+#include "sprite_frag.hpp"
+#include "sprite_vert.hpp"
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
@@ -63,33 +66,6 @@ bool deviceSupportsSwapchain(VkPhysicalDevice device)
     return false;
 }
 
-void recordImageBarrier(VkCommandBuffer cmd,
-                        VkImage image,
-                        VkImageLayout oldLayout,
-                        VkImageLayout newLayout,
-                        VkAccessFlags srcAccess,
-                        VkAccessFlags dstAccess,
-                        VkPipelineStageFlags srcStage,
-                        VkPipelineStageFlags dstStage)
-{
-    VkImageMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.oldLayout = oldLayout;
-    barrier.newLayout = newLayout;
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = image;
-    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = 1;
-    barrier.subresourceRange.baseArrayLayer = 0;
-    barrier.subresourceRange.layerCount = 1;
-    barrier.srcAccessMask = srcAccess;
-    barrier.dstAccessMask = dstAccess;
-
-    vkCmdPipelineBarrier(cmd, srcStage, dstStage, 0, 0, nullptr, 0, nullptr, 1, &barrier);
-}
-
 } // namespace
 
 VKAPI_ATTR VkBool32 VKAPI_CALL VulkanRenderer::debugCallback(
@@ -127,7 +103,22 @@ bool VulkanRenderer::init(SDL_Window *window)
     if (!createSwapchain()) {
         return false;
     }
+    if (!createSwapchainImageViews()) {
+        return false;
+    }
+    if (!createRenderPass()) {
+        return false;
+    }
+    if (!createGraphicsPipeline()) {
+        return false;
+    }
+    if (!createFramebuffers()) {
+        return false;
+    }
     if (!createCommandPoolAndBuffer()) {
+        return false;
+    }
+    if (!createTestQuad()) {
         return false;
     }
     if (!createSyncObjects()) {
@@ -162,7 +153,22 @@ bool VulkanRenderer::init(const NativeWindowHandle &handle)
     if (!createSwapchain()) {
         return false;
     }
+    if (!createSwapchainImageViews()) {
+        return false;
+    }
+    if (!createRenderPass()) {
+        return false;
+    }
+    if (!createGraphicsPipeline()) {
+        return false;
+    }
+    if (!createFramebuffers()) {
+        return false;
+    }
     if (!createCommandPoolAndBuffer()) {
+        return false;
+    }
+    if (!createTestQuad()) {
         return false;
     }
     if (!createSyncObjects()) {
@@ -470,8 +476,7 @@ bool VulkanRenderer::createSwapchain()
     createInfo.imageColorSpace = chosenFormat.colorSpace;
     createInfo.imageExtent = extent;
     createInfo.imageArrayLayers = 1;
-    // TRANSFER_DST is needed for vkCmdClearColorImage
-    createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
     const uint32_t families[] = {m_graphicsFamily, m_presentFamily};
     if (m_graphicsFamily != m_presentFamily) {
@@ -504,8 +509,47 @@ bool VulkanRenderer::createSwapchain()
     return true;
 }
 
+bool VulkanRenderer::createSwapchainImageViews()
+{
+    m_swapchainImageViews.resize(m_swapchainImages.size(), VK_NULL_HANDLE);
+
+    for (size_t i = 0; i < m_swapchainImages.size(); ++i) {
+        VkImageViewCreateInfo createInfo{};
+        createInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        createInfo.image = m_swapchainImages[i];
+        createInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        createInfo.format = m_swapchainFormat;
+        createInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
+        createInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
+        createInfo.components.b = VK_COMPONENT_SWIZZLE_IDENTITY;
+        createInfo.components.a = VK_COMPONENT_SWIZZLE_IDENTITY;
+        createInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        createInfo.subresourceRange.baseMipLevel = 0;
+        createInfo.subresourceRange.levelCount = 1;
+        createInfo.subresourceRange.baseArrayLayer = 0;
+        createInfo.subresourceRange.layerCount = 1;
+
+        if (vkCreateImageView(m_device, &createInfo, nullptr, &m_swapchainImageViews[i]) != VK_SUCCESS) {
+            SDL_Log("failed to create Vulkan swapchain image view");
+            return false;
+        }
+    }
+
+    return true;
+}
+
 void VulkanRenderer::destroySwapchain()
 {
+    for (VkFramebuffer framebuffer : m_framebuffers) {
+        vkDestroyFramebuffer(m_device, framebuffer, nullptr);
+    }
+    m_framebuffers.clear();
+
+    for (VkImageView imageView : m_swapchainImageViews) {
+        vkDestroyImageView(m_device, imageView, nullptr);
+    }
+    m_swapchainImageViews.clear();
+
     m_swapchainImages.clear();
     if (m_swapchain != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(m_device, m_swapchain, nullptr);
@@ -526,7 +570,256 @@ bool VulkanRenderer::recreateSwapchain()
 
     vkDeviceWaitIdle(m_device);
     destroySwapchain();
-    return createSwapchain();
+    return createSwapchain() && createSwapchainImageViews() && createFramebuffers();
+}
+
+bool VulkanRenderer::createRenderPass()
+{
+    VkAttachmentDescription colorAttachment{};
+    colorAttachment.format = m_swapchainFormat;
+    colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+
+    VkAttachmentReference colorRef{};
+    colorRef.attachment = 0;
+    colorRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &colorRef;
+
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.srcAccessMask = 0;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+
+    VkRenderPassCreateInfo renderPassInfo{};
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    renderPassInfo.attachmentCount = 1;
+    renderPassInfo.pAttachments = &colorAttachment;
+    renderPassInfo.subpassCount = 1;
+    renderPassInfo.pSubpasses = &subpass;
+    renderPassInfo.dependencyCount = 1;
+    renderPassInfo.pDependencies = &dependency;
+
+    if (vkCreateRenderPass(m_device, &renderPassInfo, nullptr, &m_renderPass) != VK_SUCCESS) {
+        SDL_Log("failed to create Vulkan render pass");
+        return false;
+    }
+
+    return true;
+}
+
+VkShaderModule VulkanRenderer::createShaderModule(const uint32_t *code, size_t sizeInBytes)
+{
+    VkShaderModuleCreateInfo createInfo{};
+    createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+    createInfo.codeSize = sizeInBytes;
+    createInfo.pCode = code;
+
+    VkShaderModule module = VK_NULL_HANDLE;
+    if (vkCreateShaderModule(m_device, &createInfo, nullptr, &module) != VK_SUCCESS) {
+        SDL_Log("failed to create Vulkan shader module");
+        return VK_NULL_HANDLE;
+    }
+    return module;
+}
+
+bool VulkanRenderer::createGraphicsPipeline()
+{
+    VkShaderModule vertModule = createShaderModule(
+        shaders::kSpriteVertSpv.data(), shaders::kSpriteVertSpv.size() * sizeof(uint32_t));
+    VkShaderModule fragModule = createShaderModule(
+        shaders::kSpriteFragSpv.data(), shaders::kSpriteFragSpv.size() * sizeof(uint32_t));
+    if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
+        if (vertModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, vertModule, nullptr);
+        }
+        if (fragModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, fragModule, nullptr);
+        }
+        return false;
+    }
+
+    VkPipelineShaderStageCreateInfo vertStage{};
+    vertStage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    vertStage.stage = VK_SHADER_STAGE_VERTEX_BIT;
+    vertStage.module = vertModule;
+    vertStage.pName = "main";
+
+    VkPipelineShaderStageCreateInfo fragStage{};
+    fragStage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    fragStage.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    fragStage.module = fragModule;
+    fragStage.pName = "main";
+
+    VkPipelineShaderStageCreateInfo shaderStages[] = {vertStage, fragStage};
+
+    const auto bindingDesc = SpriteVertex::bindingDescription();
+    const auto attrDescs = SpriteVertex::attributeDescriptions();
+
+    VkPipelineVertexInputStateCreateInfo vertexInput{};
+    vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    vertexInput.vertexBindingDescriptionCount = 1;
+    vertexInput.pVertexBindingDescriptions = &bindingDesc;
+    vertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(attrDescs.size());
+    vertexInput.pVertexAttributeDescriptions = attrDescs.data();
+
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    inputAssembly.primitiveRestartEnable = VK_FALSE;
+
+    VkPipelineViewportStateCreateInfo viewportState{};
+    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewportState.viewportCount = 1;
+    viewportState.scissorCount = 1;
+
+    VkPipelineRasterizationStateCreateInfo rasterizer{};
+    rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    rasterizer.depthClampEnable = VK_FALSE;
+    rasterizer.rasterizerDiscardEnable = VK_FALSE;
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.lineWidth = 1.0f;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.depthBiasEnable = VK_FALSE;
+
+    VkPipelineMultisampleStateCreateInfo multisampling{};
+    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisampling.sampleShadingEnable = VK_FALSE;
+    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    VkPipelineColorBlendAttachmentState colorBlendAttachment{};
+    colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT
+        | VK_COLOR_COMPONENT_G_BIT
+        | VK_COLOR_COMPONENT_B_BIT
+        | VK_COLOR_COMPONENT_A_BIT;
+    colorBlendAttachment.blendEnable = VK_TRUE;
+    colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+    colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    colorBlendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+
+    VkPipelineColorBlendStateCreateInfo colorBlending{};
+    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    colorBlending.logicOpEnable = VK_FALSE;
+    colorBlending.attachmentCount = 1;
+    colorBlending.pAttachments = &colorBlendAttachment;
+
+    const VkDynamicState dynamicStates[] = {
+        VK_DYNAMIC_STATE_VIEWPORT,
+        VK_DYNAMIC_STATE_SCISSOR,
+    };
+    VkPipelineDynamicStateCreateInfo dynamicState{};
+    dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dynamicState.dynamicStateCount = 2;
+    dynamicState.pDynamicStates = dynamicStates;
+
+    VkPushConstantRange pushConstant{};
+    pushConstant.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    pushConstant.offset = 0;
+    pushConstant.size = sizeof(SpritePushConstants);
+
+    VkPipelineLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layoutInfo.pushConstantRangeCount = 1;
+    layoutInfo.pPushConstantRanges = &pushConstant;
+
+    if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_pipelineLayout) != VK_SUCCESS) {
+        SDL_Log("failed to create Vulkan pipeline layout");
+        vkDestroyShaderModule(m_device, fragModule, nullptr);
+        vkDestroyShaderModule(m_device, vertModule, nullptr);
+        return false;
+    }
+
+    VkGraphicsPipelineCreateInfo pipelineInfo{};
+    pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    pipelineInfo.stageCount = 2;
+    pipelineInfo.pStages = shaderStages;
+    pipelineInfo.pVertexInputState = &vertexInput;
+    pipelineInfo.pInputAssemblyState = &inputAssembly;
+    pipelineInfo.pViewportState = &viewportState;
+    pipelineInfo.pRasterizationState = &rasterizer;
+    pipelineInfo.pMultisampleState = &multisampling;
+    pipelineInfo.pColorBlendState = &colorBlending;
+    pipelineInfo.pDynamicState = &dynamicState;
+    pipelineInfo.layout = m_pipelineLayout;
+    pipelineInfo.renderPass = m_renderPass;
+    pipelineInfo.subpass = 0;
+
+    const VkResult result = vkCreateGraphicsPipelines(
+        m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_graphicsPipeline);
+
+    vkDestroyShaderModule(m_device, fragModule, nullptr);
+    vkDestroyShaderModule(m_device, vertModule, nullptr);
+
+    if (result != VK_SUCCESS) {
+        SDL_Log("failed to create Vulkan graphics pipeline (VkResult=%d)", static_cast<int>(result));
+        return false;
+    }
+
+    return true;
+}
+
+bool VulkanRenderer::createFramebuffers()
+{
+    m_framebuffers.resize(m_swapchainImageViews.size(), VK_NULL_HANDLE);
+
+    for (size_t i = 0; i < m_swapchainImageViews.size(); ++i) {
+        VkImageView attachments[] = {m_swapchainImageViews[i]};
+
+        VkFramebufferCreateInfo fbInfo{};
+        fbInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+        fbInfo.renderPass = m_renderPass;
+        fbInfo.attachmentCount = 1;
+        fbInfo.pAttachments = attachments;
+        fbInfo.width = m_swapchainExtent.width;
+        fbInfo.height = m_swapchainExtent.height;
+        fbInfo.layers = 1;
+
+        if (vkCreateFramebuffer(m_device, &fbInfo, nullptr, &m_framebuffers[i]) != VK_SUCCESS) {
+            SDL_Log("failed to create Vulkan framebuffer");
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool VulkanRenderer::createTestQuad()
+{
+    // smoke-test quad in clip space; replace once camera and sprite batching land
+    const SpriteVertex vertices[4] = {
+        {{-0.4f, -0.4f}, {0.0f, 0.0f}, {0.25f, 0.72f, 0.96f, 1.0f}},
+        {{0.4f, -0.4f}, {1.0f, 0.0f}, {0.38f, 0.85f, 0.70f, 1.0f}},
+        {{0.4f, 0.4f}, {1.0f, 1.0f}, {0.95f, 0.65f, 0.30f, 1.0f}},
+        {{-0.4f, 0.4f}, {0.0f, 1.0f}, {0.92f, 0.35f, 0.55f, 1.0f}},
+    };
+    const uint16_t indices[6] = {0, 1, 2, 2, 3, 0};
+
+    if (!createVertexBuffer(m_physicalDevice, m_device, sizeof(vertices), true, m_testQuadVertexBuffer)) {
+        return false;
+    }
+    if (!uploadBufferData(m_device, m_testQuadVertexBuffer, vertices, sizeof(vertices))) {
+        return false;
+    }
+
+    if (!createIndexBuffer(m_physicalDevice, m_device, sizeof(indices), true, m_testQuadIndexBuffer)) {
+        return false;
+    }
+    return uploadBufferData(m_device, m_testQuadIndexBuffer, indices, sizeof(indices));
 }
 
 bool VulkanRenderer::createCommandPoolAndBuffer()
@@ -621,44 +914,49 @@ void VulkanRenderer::drawFrame()
     beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(m_commandBuffer, &beginInfo);
 
-    const VkImage image = m_swapchainImages[imageIndex];
+    VkClearValue clearColor{};
+    clearColor.color = {{0.11f, 0.16f, 0.24f, 1.0f}};
 
-    recordImageBarrier(m_commandBuffer,
-                       image,
-                       VK_IMAGE_LAYOUT_UNDEFINED,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                       0,
-                       VK_ACCESS_TRANSFER_WRITE_BIT,
-                       VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                       VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkRenderPassBeginInfo renderPassInfo{};
+    renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    renderPassInfo.renderPass = m_renderPass;
+    renderPassInfo.framebuffer = m_framebuffers[imageIndex];
+    renderPassInfo.renderArea.offset = {0, 0};
+    renderPassInfo.renderArea.extent = m_swapchainExtent;
+    renderPassInfo.clearValueCount = 1;
+    renderPassInfo.pClearValues = &clearColor;
 
-    VkClearColorValue clearColor{};
-    clearColor.float32[0] = 0.11f;
-    clearColor.float32[1] = 0.16f;
-    clearColor.float32[2] = 0.24f;
-    clearColor.float32[3] = 1.0f;
+    vkCmdBeginRenderPass(m_commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_graphicsPipeline);
 
-    VkImageSubresourceRange range{};
-    range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    range.baseMipLevel = 0;
-    range.levelCount = 1;
-    range.baseArrayLayer = 0;
-    range.layerCount = 1;
+    VkViewport viewport{};
+    viewport.x = 0.0f;
+    viewport.y = 0.0f;
+    viewport.width = static_cast<float>(m_swapchainExtent.width);
+    viewport.height = static_cast<float>(m_swapchainExtent.height);
+    viewport.minDepth = 0.0f;
+    viewport.maxDepth = 1.0f;
+    vkCmdSetViewport(m_commandBuffer, 0, 1, &viewport);
 
-    vkCmdClearColorImage(m_commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearColor, 1, &range);
+    VkRect2D scissor{};
+    scissor.offset = {0, 0};
+    scissor.extent = m_swapchainExtent;
+    vkCmdSetScissor(m_commandBuffer, 0, 1, &scissor);
 
-    recordImageBarrier(m_commandBuffer,
-                       image,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                       VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-                       VK_ACCESS_TRANSFER_WRITE_BIT,
-                       0,
-                       VK_PIPELINE_STAGE_TRANSFER_BIT,
-                       VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+    const VkBuffer vertexBuffers[] = {m_testQuadVertexBuffer.buffer};
+    const VkDeviceSize offsets[] = {0};
+    vkCmdBindVertexBuffers(m_commandBuffer, 0, 1, vertexBuffers, offsets);
+    vkCmdBindIndexBuffer(m_commandBuffer, m_testQuadIndexBuffer.buffer, 0, VK_INDEX_TYPE_UINT16);
+
+    const SpritePushConstants pc{shared::Mat4(1.0f)};
+    vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+
+    vkCmdDrawIndexed(m_commandBuffer, 6, 1, 0, 0, 0);
+    vkCmdEndRenderPass(m_commandBuffer);
 
     vkEndCommandBuffer(m_commandBuffer);
 
-    const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submitInfo.waitSemaphoreCount = 1;
@@ -705,6 +1003,9 @@ void VulkanRenderer::shutdown()
         vkDestroySemaphore(m_device, m_imageAvailable, nullptr);
         m_imageAvailable = VK_NULL_HANDLE;
     }
+    destroyBuffer(m_device, m_testQuadIndexBuffer);
+    destroyBuffer(m_device, m_testQuadVertexBuffer);
+
     if (m_commandPool != VK_NULL_HANDLE) {
         vkDestroyCommandPool(m_device, m_commandPool, nullptr);
         m_commandPool = VK_NULL_HANDLE;
@@ -712,6 +1013,19 @@ void VulkanRenderer::shutdown()
     }
 
     destroySwapchain();
+
+    if (m_graphicsPipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(m_device, m_graphicsPipeline, nullptr);
+        m_graphicsPipeline = VK_NULL_HANDLE;
+    }
+    if (m_pipelineLayout != VK_NULL_HANDLE) {
+        vkDestroyPipelineLayout(m_device, m_pipelineLayout, nullptr);
+        m_pipelineLayout = VK_NULL_HANDLE;
+    }
+    if (m_renderPass != VK_NULL_HANDLE) {
+        vkDestroyRenderPass(m_device, m_renderPass, nullptr);
+        m_renderPass = VK_NULL_HANDLE;
+    }
 
     if (m_device != VK_NULL_HANDLE) {
         vkDestroyDevice(m_device, nullptr);
