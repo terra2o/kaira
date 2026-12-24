@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace kaira::runtime
@@ -43,6 +44,7 @@ struct InputState {
     std::array<bool, kMaxMouseButtons> mouseButtonsReleased{};
 
     std::vector<GamepadState> gamepads;
+    std::string textInput;
 
     float mouseX = 0.0f;
     float mouseY = 0.0f;
@@ -66,6 +68,7 @@ struct InputState {
         mouseDeltaY = 0.0f;
         scrollX = 0.0f;
         scrollY = 0.0f;
+        textInput.clear();
     }
 
     /// clears all held inputs so keys, buttons, and sticks do not stick after losing focus
@@ -265,6 +268,11 @@ struct InputState {
             }
             break;
         }
+        case SDL_EVENT_TEXT_INPUT:
+            if (event.text.text) {
+                textInput.append(event.text.text);
+            }
+            break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             clearHeld();
             break;

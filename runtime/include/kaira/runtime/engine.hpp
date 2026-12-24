@@ -4,6 +4,7 @@
 #pragma once
 
 #include "kaira/runtime/frame_timer.hpp"
+#include "kaira/runtime/input.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
 
@@ -92,6 +93,8 @@ public:
     [[nodiscard]] const FrameTimer &frameTimer() const;
     /// returns the fixed-timestep accumulator helper
     [[nodiscard]] const FixedTimestep &fixedTimestep() const;
+    /// returns the read-only input query view
+    [[nodiscard]] const Input &input() const;
     /// releases renderer and window resources
     void shutdown();
 

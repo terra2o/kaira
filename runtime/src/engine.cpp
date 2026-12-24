@@ -18,6 +18,7 @@ struct Engine::Impl {
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
     InputState inputState;
+    Input input{&inputState};
     UpdateCallback updateCallback;
     FixedUpdateCallback fixedUpdateCallback;
     RenderCallback renderCallback;
@@ -66,6 +67,7 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
     m_impl->inputState.openExistingGamepads();
+    SDL_StartTextInput(m_impl->window);
     m_impl->tickedThisFrame = false;
     return true;
 }
@@ -233,6 +235,11 @@ const FrameTimer &Engine::frameTimer() const
 const FixedTimestep &Engine::fixedTimestep() const
 {
     return m_impl->fixedTimestep;
+}
+
+const Input &Engine::input() const
+{
+    return m_impl->input;
 }
 
 void Engine::shutdown()
