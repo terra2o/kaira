@@ -22,6 +22,13 @@ editor/  (GPL-3.0-or-later, Qt6 Widgets + KF6)
 
 The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `NativeWindowHandle`.
 
+## Timing and Update Loop
+
+- `FrameTimer` (`runtime/include/kaira/runtime/frame_timer.hpp`) tracks monotonic delta time, clamped delta time, elapsed time, and smoothed FPS.
+- `FixedTimestep` accumulates frame delta time and computes how many fixed-interval simulation steps to run per frame (default `1/60s`, capped at `8` steps/frame to prevent catch-up spirals).
+- `Engine::update()` ticks `FrameTimer`, advances `FixedTimestep`, and invokes the registered `FixedUpdateCallback` once per fixed step, independently from `Engine::renderFrame()`.
+- Embedded editor viewports in edit mode can call `renderFrame()` without calling `update()`.
+
 ## Shaders and Buffers
 
 - GLSL shaders live in `runtime/shaders/` (`sprite.vert`, `sprite.frag`).

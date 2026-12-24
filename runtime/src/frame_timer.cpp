@@ -65,4 +65,46 @@ void FrameTimer::setMaxDeltaTime(double seconds)
     }
 }
 
+void FixedTimestep::reset()
+{
+    m_accumulator = 0.0;
+    m_alpha = 0.0;
+}
+
+uint32_t FixedTimestep::advance(double deltaTime)
+{
+    if (deltaTime > 0.0) {
+        m_accumulator += deltaTime;
+    }
+
+    uint32_t steps = 0;
+    while (m_accumulator >= m_fixedDeltaTime && steps < m_maxStepsPerFrame) {
+        m_accumulator -= m_fixedDeltaTime;
+        ++steps;
+    }
+
+    // drop excess backlog after a long stall to avoid a spiral of death
+    if (steps == m_maxStepsPerFrame && m_accumulator >= m_fixedDeltaTime) {
+        m_accumulator = 0.0;
+    }
+
+    m_alpha = m_accumulator / m_fixedDeltaTime;
+    return steps;
+}
+
+void FixedTimestep::setFixedDeltaTime(double seconds)
+{
+    if (seconds > 0.0) {
+        m_fixedDeltaTime = seconds;
+        m_alpha = m_accumulator / m_fixedDeltaTime;
+    }
+}
+
+void FixedTimestep::setMaxStepsPerFrame(uint32_t maxSteps)
+{
+    if (maxSteps > 0) {
+        m_maxStepsPerFrame = maxSteps;
+    }
+}
+
 } // namespace kaira::runtime

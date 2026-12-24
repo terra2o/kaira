@@ -23,6 +23,7 @@ int main()
     engine.setScene(&scene);
 
     while (engine.pollEvents()) {
+        engine.update();
         engine.renderFrame();
     }
 

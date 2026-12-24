@@ -8,6 +8,7 @@
 #include "kaira/shared/scene.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 
 namespace kaira::runtime
@@ -56,12 +57,31 @@ public:
     void setCamera(const shared::Camera2D &camera);
     /// sets a non-owning pointer to the scene rendered each frame (may be nullptr)
     void setScene(const shared::Scene *scene);
+    /// callback invoked once for each fixed-timestep simulation step
+    using FixedUpdateCallback = std::function<void(double fixedDeltaTime)>;
+
     /// processes pending window/input events; returns false when the window should close
     bool pollEvents();
+    /// ticks the frame timer and runs pending fixed-timestep update steps; returns the number of steps executed
+    uint32_t update();
     /// records and submits a single frame
     void renderFrame();
+    /// registers the callback invoked on each fixed-timestep step during `update()`
+    void setFixedUpdateCallback(FixedUpdateCallback callback);
+    /// sets the fixed simulation step duration in seconds (ignored if <= 0)
+    void setFixedDeltaTime(double seconds);
+    /// returns the fixed simulation step duration in seconds
+    [[nodiscard]] double fixedDeltaTime() const;
+    /// sets the maximum number of fixed steps executed per frame (ignored if == 0)
+    void setMaxFixedStepsPerFrame(uint32_t maxSteps);
+    /// returns the maximum number of fixed steps executed per frame
+    [[nodiscard]] uint32_t maxFixedStepsPerFrame() const;
+    /// returns the interpolation factor in [0, 1) between the previous and next fixed step
+    [[nodiscard]] double interpolationAlpha() const;
     /// returns the frame timer tracking delta time, elapsed time, and fps
     [[nodiscard]] const FrameTimer &frameTimer() const;
+    /// returns the fixed-timestep accumulator helper
+    [[nodiscard]] const FixedTimestep &fixedTimestep() const;
     /// releases renderer and window resources
     void shutdown();
 

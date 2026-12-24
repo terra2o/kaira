@@ -14,6 +14,9 @@ struct Engine::Impl {
     bool ownsSdl = false;
     VulkanRenderer renderer;
     FrameTimer frameTimer;
+    FixedTimestep fixedTimestep;
+    FixedUpdateCallback fixedUpdateCallback;
+    bool tickedThisFrame = false;
 };
 
 Engine::Engine()
@@ -55,6 +58,8 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->ownsSdl = true;
     m_initialized = true;
     m_impl->frameTimer.reset();
+    m_impl->fixedTimestep.reset();
+    m_impl->tickedThisFrame = false;
     return true;
 }
 
@@ -76,6 +81,8 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->ownsSdl = false;
     m_initialized = true;
     m_impl->frameTimer.reset();
+    m_impl->fixedTimestep.reset();
+    m_impl->tickedThisFrame = false;
     return true;
 }
 
@@ -124,17 +131,75 @@ bool Engine::pollEvents()
     return true;
 }
 
+uint32_t Engine::update()
+{
+    if (!m_initialized) {
+        return 0;
+    }
+
+    const double dt = m_impl->frameTimer.tick();
+    m_impl->tickedThisFrame = true;
+
+    const uint32_t steps = m_impl->fixedTimestep.advance(dt);
+    if (m_impl->fixedUpdateCallback) {
+        const double fixedDt = m_impl->fixedTimestep.fixedDeltaTime();
+        for (uint32_t i = 0; i < steps; ++i) {
+            m_impl->fixedUpdateCallback(fixedDt);
+        }
+    }
+    return steps;
+}
+
 void Engine::renderFrame()
 {
     if (m_initialized) {
-        m_impl->frameTimer.tick();
+        // tick here only when the caller drives rendering without update()
+        if (!m_impl->tickedThisFrame) {
+            m_impl->frameTimer.tick();
+        }
+        m_impl->tickedThisFrame = false;
         m_impl->renderer.drawFrame();
     }
+}
+
+void Engine::setFixedUpdateCallback(FixedUpdateCallback callback)
+{
+    m_impl->fixedUpdateCallback = std::move(callback);
+}
+
+void Engine::setFixedDeltaTime(double seconds)
+{
+    m_impl->fixedTimestep.setFixedDeltaTime(seconds);
+}
+
+double Engine::fixedDeltaTime() const
+{
+    return m_impl->fixedTimestep.fixedDeltaTime();
+}
+
+void Engine::setMaxFixedStepsPerFrame(uint32_t maxSteps)
+{
+    m_impl->fixedTimestep.setMaxStepsPerFrame(maxSteps);
+}
+
+uint32_t Engine::maxFixedStepsPerFrame() const
+{
+    return m_impl->fixedTimestep.maxStepsPerFrame();
+}
+
+double Engine::interpolationAlpha() const
+{
+    return m_impl->fixedTimestep.interpolationAlpha();
 }
 
 const FrameTimer &Engine::frameTimer() const
 {
     return m_impl->frameTimer;
+}
+
+const FixedTimestep &Engine::fixedTimestep() const
+{
+    return m_impl->fixedTimestep;
 }
 
 void Engine::shutdown()
