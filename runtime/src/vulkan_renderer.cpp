@@ -500,6 +500,7 @@ bool VulkanRenderer::createSwapchain()
 
     m_swapchainFormat = chosenFormat.format;
     m_swapchainExtent = extent;
+    m_camera.setViewportSize(static_cast<float>(extent.width), static_cast<float>(extent.height));
 
     uint32_t actualCount = 0;
     vkGetSwapchainImagesKHR(m_device, m_swapchain, &actualCount, nullptr);
@@ -800,12 +801,12 @@ bool VulkanRenderer::createFramebuffers()
 
 bool VulkanRenderer::createTestQuad()
 {
-    // smoke-test quad in clip space; replace once camera and sprite batching land
+    // smoke-test quad in world units centered at origin
     const SpriteVertex vertices[4] = {
-        {{-0.4f, -0.4f}, {0.0f, 0.0f}, {0.25f, 0.72f, 0.96f, 1.0f}},
-        {{0.4f, -0.4f}, {1.0f, 0.0f}, {0.38f, 0.85f, 0.70f, 1.0f}},
-        {{0.4f, 0.4f}, {1.0f, 1.0f}, {0.95f, 0.65f, 0.30f, 1.0f}},
-        {{-0.4f, 0.4f}, {0.0f, 1.0f}, {0.92f, 0.35f, 0.55f, 1.0f}},
+        {{-200.0f, -200.0f}, {0.0f, 0.0f}, {0.25f, 0.72f, 0.96f, 1.0f}},
+        {{200.0f, -200.0f}, {1.0f, 0.0f}, {0.38f, 0.85f, 0.70f, 1.0f}},
+        {{200.0f, 200.0f}, {1.0f, 1.0f}, {0.95f, 0.65f, 0.30f, 1.0f}},
+        {{-200.0f, 200.0f}, {0.0f, 1.0f}, {0.92f, 0.35f, 0.55f, 1.0f}},
     };
     const uint16_t indices[6] = {0, 1, 2, 2, 3, 0};
 
@@ -879,6 +880,21 @@ void VulkanRenderer::setSize(uint32_t width, uint32_t height)
     m_needsResize = true;
 }
 
+void VulkanRenderer::setCamera(const shared::Camera2D &camera)
+{
+    m_camera = camera;
+}
+
+shared::Camera2D &VulkanRenderer::camera()
+{
+    return m_camera;
+}
+
+const shared::Camera2D &VulkanRenderer::camera() const
+{
+    return m_camera;
+}
+
 void VulkanRenderer::drawFrame()
 {
     if (m_device == VK_NULL_HANDLE || m_swapchain == VK_NULL_HANDLE) {
@@ -948,7 +964,9 @@ void VulkanRenderer::drawFrame()
     vkCmdBindVertexBuffers(m_commandBuffer, 0, 1, vertexBuffers, offsets);
     vkCmdBindIndexBuffer(m_commandBuffer, m_testQuadIndexBuffer.buffer, 0, VK_INDEX_TYPE_UINT16);
 
-    const SpritePushConstants pc{shared::Mat4(1.0f)};
+    shared::Mat4 proj = m_camera.projectionMatrix();
+    proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
+    const SpritePushConstants pc{proj * m_camera.viewMatrix()};
     vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
 
     vkCmdDrawIndexed(m_commandBuffer, 6, 1, 0, 0, 0);

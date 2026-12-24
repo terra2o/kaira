@@ -4,6 +4,7 @@
 #pragma once
 
 #include "kaira/runtime/engine.hpp"
+#include "kaira/shared/camera2d.hpp"
 #include "vulkan_buffer.hpp"
 
 #include <vulkan/vulkan.h>
@@ -25,6 +26,9 @@ public:
     void drawFrame();
     void onResize();
     void setSize(uint32_t width, uint32_t height);
+    void setCamera(const shared::Camera2D &camera);
+    [[nodiscard]] shared::Camera2D &camera();
+    [[nodiscard]] const shared::Camera2D &camera() const;
     void shutdown();
 
 private:
@@ -89,6 +93,7 @@ private:
 
     bool m_validationEnabled = false;
     bool m_needsResize = false;
+    shared::Camera2D m_camera{};
 };
 
 } // namespace kaira::runtime

@@ -83,6 +83,21 @@ void Engine::resize(uint32_t width, uint32_t height)
     }
 }
 
+shared::Camera2D &Engine::camera()
+{
+    return m_impl->renderer.camera();
+}
+
+const shared::Camera2D &Engine::camera() const
+{
+    return m_impl->renderer.camera();
+}
+
+void Engine::setCamera(const shared::Camera2D &camera)
+{
+    m_impl->renderer.setCamera(camera);
+}
+
 bool Engine::pollEvents()
 {
     if (!m_impl->ownsSdl) {

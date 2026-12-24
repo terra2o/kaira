@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "kaira/shared/camera2d.hpp"
+
 #include <cstdint>
 #include <memory>
 
@@ -44,6 +46,12 @@ public:
     bool initEmbedded(const NativeWindowHandle &handle);
     /// notifies the renderer that the viewport size changed
     void resize(uint32_t width, uint32_t height);
+    /// returns the active 2D camera
+    [[nodiscard]] shared::Camera2D &camera();
+    /// returns the active 2D camera (const)
+    [[nodiscard]] const shared::Camera2D &camera() const;
+    /// replaces the active 2D camera
+    void setCamera(const shared::Camera2D &camera);
     /// processes pending window/input events; returns false when the window should close
     bool pollEvents();
     /// records and submits a single frame
