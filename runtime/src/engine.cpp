@@ -91,6 +91,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_initialized = true;
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
+    m_impl->inputState.reset();
     m_impl->tickedThisFrame = false;
     return true;
 }
@@ -130,11 +131,11 @@ const shared::Scene *Engine::scene() const
 
 bool Engine::pollEvents()
 {
+    m_impl->inputState.beginFrame();
+
     if (!m_impl->ownsSdl) {
         return true;
     }
-
-    m_impl->inputState.beginFrame();
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
@@ -240,6 +241,41 @@ const FixedTimestep &Engine::fixedTimestep() const
 const Input &Engine::input() const
 {
     return m_impl->input;
+}
+
+void Engine::forwardKeyEvent(KeyCode key, bool down, bool repeat)
+{
+    const SDL_Scancode scancode = toSdlScancode(key);
+    if (scancode != SDL_SCANCODE_UNKNOWN) {
+        m_impl->inputState.setKeyState(scancode, down, repeat);
+    }
+}
+
+void Engine::forwardTextInput(std::string_view utf8Text)
+{
+    if (!utf8Text.empty()) {
+        m_impl->inputState.appendTextInput(utf8Text);
+    }
+}
+
+void Engine::forwardMouseButtonEvent(MouseButton button, bool down, float x, float y)
+{
+    m_impl->inputState.setMouseButtonState(toSdlMouseButton(button), down, x, y);
+}
+
+void Engine::forwardMouseMotion(float x, float y, float deltaX, float deltaY)
+{
+    m_impl->inputState.addMouseMotion(x, y, deltaX, deltaY);
+}
+
+void Engine::forwardMouseWheel(float deltaX, float deltaY)
+{
+    m_impl->inputState.addScroll(deltaX, deltaY);
+}
+
+void Engine::forwardFocusLost()
+{
+    m_impl->inputState.clearHeld();
 }
 
 void Engine::shutdown()

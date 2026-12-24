@@ -10,8 +10,6 @@
 
 namespace kaira::runtime
 {
-namespace
-{
 
 SDL_Scancode toSdlScancode(KeyCode key)
 {
@@ -169,6 +167,9 @@ std::size_t toSdlMouseButton(MouseButton button)
     }
     return InputState::kMaxMouseButtons;
 }
+
+namespace
+{
 
 std::size_t toSdlGamepadButton(GamepadButton button)
 {

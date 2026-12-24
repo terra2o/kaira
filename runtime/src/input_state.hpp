@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "kaira/runtime/input.hpp"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -11,10 +13,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kaira::runtime
 {
+
+SDL_Scancode toSdlScancode(KeyCode key);
+std::size_t toSdlMouseButton(MouseButton button);
 
 /// internal per-gamepad button and axis state
 struct GamepadState {
@@ -165,58 +171,83 @@ struct InputState {
         return value;
     }
 
+    void setKeyState(SDL_Scancode scancode, bool down, bool repeat)
+    {
+        const auto idx = static_cast<std::size_t>(scancode);
+        if (idx >= kMaxKeys) {
+            return;
+        }
+        if (down) {
+            if (!repeat) {
+                if (!keysDown[idx]) {
+                    keysPressed[idx] = true;
+                }
+                keysDown[idx] = true;
+            }
+        } else {
+            if (keysDown[idx]) {
+                keysReleased[idx] = true;
+            }
+            keysDown[idx] = false;
+        }
+    }
+
+    void setMouseButtonState(std::size_t button, bool down, float x, float y)
+    {
+        mouseX = x;
+        mouseY = y;
+        if (button >= kMaxMouseButtons) {
+            return;
+        }
+        if (down) {
+            if (!mouseButtonsDown[button]) {
+                mouseButtonsPressed[button] = true;
+            }
+            mouseButtonsDown[button] = true;
+        } else {
+            if (mouseButtonsDown[button]) {
+                mouseButtonsReleased[button] = true;
+            }
+            mouseButtonsDown[button] = false;
+        }
+    }
+
+    void addMouseMotion(float x, float y, float dx, float dy)
+    {
+        mouseX = x;
+        mouseY = y;
+        mouseDeltaX += dx;
+        mouseDeltaY += dy;
+    }
+
+    void addScroll(float dx, float dy)
+    {
+        scrollX += dx;
+        scrollY += dy;
+    }
+
+    void appendTextInput(std::string_view utf8Text)
+    {
+        textInput.append(utf8Text);
+    }
+
     void handleEvent(const SDL_Event &event)
     {
         switch (event.type) {
-        case SDL_EVENT_KEY_DOWN: {
-            const auto scancode = static_cast<std::size_t>(event.key.scancode);
-            if (scancode < kMaxKeys && !event.key.repeat) {
-                if (!keysDown[scancode]) {
-                    keysPressed[scancode] = true;
-                }
-                keysDown[scancode] = true;
-            }
+        case SDL_EVENT_KEY_DOWN:
+            setKeyState(event.key.scancode, true, event.key.repeat);
             break;
-        }
-        case SDL_EVENT_KEY_UP: {
-            const auto scancode = static_cast<std::size_t>(event.key.scancode);
-            if (scancode < kMaxKeys) {
-                if (keysDown[scancode]) {
-                    keysReleased[scancode] = true;
-                }
-                keysDown[scancode] = false;
-            }
+        case SDL_EVENT_KEY_UP:
+            setKeyState(event.key.scancode, false, false);
             break;
-        }
-        case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-            const auto button = static_cast<std::size_t>(event.button.button);
-            mouseX = event.button.x;
-            mouseY = event.button.y;
-            if (button < kMaxMouseButtons) {
-                if (!mouseButtonsDown[button]) {
-                    mouseButtonsPressed[button] = true;
-                }
-                mouseButtonsDown[button] = true;
-            }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            setMouseButtonState(static_cast<std::size_t>(event.button.button), true, event.button.x, event.button.y);
             break;
-        }
-        case SDL_EVENT_MOUSE_BUTTON_UP: {
-            const auto button = static_cast<std::size_t>(event.button.button);
-            mouseX = event.button.x;
-            mouseY = event.button.y;
-            if (button < kMaxMouseButtons) {
-                if (mouseButtonsDown[button]) {
-                    mouseButtonsReleased[button] = true;
-                }
-                mouseButtonsDown[button] = false;
-            }
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            setMouseButtonState(static_cast<std::size_t>(event.button.button), false, event.button.x, event.button.y);
             break;
-        }
         case SDL_EVENT_MOUSE_MOTION:
-            mouseX = event.motion.x;
-            mouseY = event.motion.y;
-            mouseDeltaX += event.motion.xrel;
-            mouseDeltaY += event.motion.yrel;
+            addMouseMotion(event.motion.x, event.motion.y, event.motion.xrel, event.motion.yrel);
             break;
         case SDL_EVENT_MOUSE_WHEEL: {
             float dx = event.wheel.x;
@@ -225,8 +256,7 @@ struct InputState {
                 dx = -dx;
                 dy = -dy;
             }
-            scrollX += dx;
-            scrollY += dy;
+            addScroll(dx, dy);
             break;
         }
         case SDL_EVENT_GAMEPAD_ADDED:

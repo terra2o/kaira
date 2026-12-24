@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string_view>
 
 namespace kaira::runtime
 {
@@ -95,6 +96,18 @@ public:
     [[nodiscard]] const FixedTimestep &fixedTimestep() const;
     /// returns the read-only input query view
     [[nodiscard]] const Input &input() const;
+    /// forwards a keyboard press or release event when running embedded without SDL window events
+    void forwardKeyEvent(KeyCode key, bool down, bool repeat = false);
+    /// forwards UTF-8 text input when running embedded without SDL window events
+    void forwardTextInput(std::string_view utf8Text);
+    /// forwards a mouse button press or release event in viewport pixel coordinates
+    void forwardMouseButtonEvent(MouseButton button, bool down, float x, float y);
+    /// forwards a mouse motion event in viewport pixel coordinates
+    void forwardMouseMotion(float x, float y, float deltaX, float deltaY);
+    /// forwards a mouse wheel scroll delta
+    void forwardMouseWheel(float deltaX, float deltaY);
+    /// clears held input state when the embedded viewport loses focus
+    void forwardFocusLost();
     /// releases renderer and window resources
     void shutdown();
 
