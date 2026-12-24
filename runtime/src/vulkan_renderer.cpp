@@ -509,13 +509,16 @@ bool VulkanRenderer::createSwapchain()
     createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     createInfo.presentMode = VK_PRESENT_MODE_FIFO_KHR;
     createInfo.clipped = VK_TRUE;
+    createInfo.oldSwapchain = m_swapchain;
 
-    const VkResult result = vkCreateSwapchainKHR(m_device, &createInfo, nullptr, &m_swapchain);
+    VkSwapchainKHR newSwapchain = VK_NULL_HANDLE;
+    const VkResult result = vkCreateSwapchainKHR(m_device, &createInfo, nullptr, &newSwapchain);
     if (result != VK_SUCCESS) {
         SDL_Log("failed to create Vulkan swapchain (VkResult=%d)", static_cast<int>(result));
         return false;
     }
 
+    m_swapchain = newSwapchain;
     m_swapchainFormat = chosenFormat.format;
     m_swapchainExtent = extent;
     m_camera.setViewportSize(static_cast<float>(extent.width), static_cast<float>(extent.height));
@@ -578,18 +581,70 @@ void VulkanRenderer::destroySwapchain()
 
 bool VulkanRenderer::recreateSwapchain()
 {
+    VkSurfaceCapabilitiesKHR caps{};
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physicalDevice, m_surface, &caps) != VK_SUCCESS) {
+        return false;
+    }
+
     int w = static_cast<int>(m_width);
     int h = static_cast<int>(m_height);
     if (m_window) {
         SDL_GetWindowSizeInPixels(m_window, &w, &h);
     }
-    if (w == 0 || h == 0) {
+
+    const uint32_t extentWidth = caps.currentExtent.width != std::numeric_limits<uint32_t>::max()
+        ? caps.currentExtent.width
+        : static_cast<uint32_t>(w);
+    const uint32_t extentHeight = caps.currentExtent.height != std::numeric_limits<uint32_t>::max()
+        ? caps.currentExtent.height
+        : static_cast<uint32_t>(h);
+
+    if (extentWidth == 0 || extentHeight == 0) {
         return false;
     }
 
     vkDeviceWaitIdle(m_device);
-    destroySwapchain();
-    return createSwapchain() && createSwapchainImageViews() && createFramebuffers();
+
+    const VkSwapchainKHR oldSwapchain = m_swapchain;
+    const VkFormat oldFormat = m_swapchainFormat;
+
+    if (!createSwapchain()) {
+        return false;
+    }
+
+    for (VkFramebuffer framebuffer : m_framebuffers) {
+        vkDestroyFramebuffer(m_device, framebuffer, nullptr);
+    }
+    m_framebuffers.clear();
+
+    for (VkImageView imageView : m_swapchainImageViews) {
+        vkDestroyImageView(m_device, imageView, nullptr);
+    }
+    m_swapchainImageViews.clear();
+
+    if (oldSwapchain != VK_NULL_HANDLE) {
+        vkDestroySwapchainKHR(m_device, oldSwapchain, nullptr);
+    }
+
+    if (m_swapchainFormat != oldFormat) {
+        if (m_graphicsPipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(m_device, m_graphicsPipeline, nullptr);
+            m_graphicsPipeline = VK_NULL_HANDLE;
+        }
+        if (m_pipelineLayout != VK_NULL_HANDLE) {
+            vkDestroyPipelineLayout(m_device, m_pipelineLayout, nullptr);
+            m_pipelineLayout = VK_NULL_HANDLE;
+        }
+        if (m_renderPass != VK_NULL_HANDLE) {
+            vkDestroyRenderPass(m_device, m_renderPass, nullptr);
+            m_renderPass = VK_NULL_HANDLE;
+        }
+        if (!createRenderPass() || !createGraphicsPipeline()) {
+            return false;
+        }
+    }
+
+    return createSwapchainImageViews() && createFramebuffers();
 }
 
 bool VulkanRenderer::createRenderPass()
@@ -968,6 +1023,9 @@ void VulkanRenderer::onResize()
 
 void VulkanRenderer::setSize(uint32_t width, uint32_t height)
 {
+    if (width == m_width && height == m_height && m_swapchain != VK_NULL_HANDLE) {
+        return;
+    }
     m_width = width;
     m_height = height;
     m_needsResize = true;
@@ -995,10 +1053,10 @@ void VulkanRenderer::drawFrame()
     }
 
     if (m_needsResize) {
-        m_needsResize = false;
         if (!recreateSwapchain()) {
             return;
         }
+        m_needsResize = false;
     }
 
     vkWaitForFences(m_device, 1, &m_inFlight, VK_TRUE, UINT64_MAX);
@@ -1008,10 +1066,12 @@ void VulkanRenderer::drawFrame()
         m_device, m_swapchain, UINT64_MAX, m_imageAvailable, VK_NULL_HANDLE, &imageIndex);
 
     if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR) {
-        recreateSwapchain();
+        m_needsResize = !recreateSwapchain();
         return;
     }
-    if (acquireResult != VK_SUCCESS && acquireResult != VK_SUBOPTIMAL_KHR) {
+    if (acquireResult == VK_SUBOPTIMAL_KHR) {
+        m_needsResize = true;
+    } else if (acquireResult != VK_SUCCESS) {
         return;
     }
 
