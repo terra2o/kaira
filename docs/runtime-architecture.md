@@ -27,6 +27,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - GLSL shaders live in `runtime/shaders/` (`sprite.vert`, `sprite.frag`).
 - `runtime/cmake/EmbedSpirv.cmake` compiles shaders to SPIR-V and embeds them into the runtime build.
 - Buffer management lives in `runtime/src/vulkan_buffer.hpp` and `runtime/src/vulkan_buffer.cpp`.
+- 2D sprite/quad batching lives in `runtime/src/sprite_batch.hpp` and `runtime/src/sprite_batch.cpp`, merging consecutive quads that share a texture descriptor set into a single indexed draw call.
 - `VulkanRenderer` owns the swapchain image views, render pass, framebuffers, and 2D alpha-blended graphics pipeline with dynamic viewport/scissor state and vertex push constants (`SpritePushConstants`).
 
 ## Editor Layout

@@ -127,7 +127,7 @@ bool VulkanRenderer::init(SDL_Window *window)
     if (!createDefaultTexture()) {
         return false;
     }
-    if (!createTestQuad()) {
+    if (!m_spriteBatch.init(m_physicalDevice, m_device, m_commandPool, m_graphicsQueue)) {
         return false;
     }
     if (!createSyncObjects()) {
@@ -186,7 +186,7 @@ bool VulkanRenderer::init(const NativeWindowHandle &handle)
     if (!createDefaultTexture()) {
         return false;
     }
-    if (!createTestQuad()) {
+    if (!m_spriteBatch.init(m_physicalDevice, m_device, m_commandPool, m_graphicsQueue)) {
         return false;
     }
     if (!createSyncObjects()) {
@@ -916,30 +916,6 @@ bool VulkanRenderer::createFramebuffers()
     return true;
 }
 
-bool VulkanRenderer::createTestQuad()
-{
-    // smoke-test quad in world units centered at origin
-    const SpriteVertex vertices[4] = {
-        {{-200.0f, -200.0f}, {0.0f, 0.0f}, {0.25f, 0.72f, 0.96f, 1.0f}},
-        {{200.0f, -200.0f}, {1.0f, 0.0f}, {0.38f, 0.85f, 0.70f, 1.0f}},
-        {{200.0f, 200.0f}, {1.0f, 1.0f}, {0.95f, 0.65f, 0.30f, 1.0f}},
-        {{-200.0f, 200.0f}, {0.0f, 1.0f}, {0.92f, 0.35f, 0.55f, 1.0f}},
-    };
-    const uint16_t indices[6] = {0, 1, 2, 2, 3, 0};
-
-    if (!createVertexBuffer(m_physicalDevice, m_device, sizeof(vertices), true, m_testQuadVertexBuffer)) {
-        return false;
-    }
-    if (!uploadBufferData(m_device, m_testQuadVertexBuffer, vertices, sizeof(vertices))) {
-        return false;
-    }
-
-    if (!createIndexBuffer(m_physicalDevice, m_device, sizeof(indices), true, m_testQuadIndexBuffer)) {
-        return false;
-    }
-    return uploadBufferData(m_device, m_testQuadIndexBuffer, indices, sizeof(indices));
-}
-
 bool VulkanRenderer::createCommandPoolAndBuffer()
 {
     VkCommandPoolCreateInfo poolInfo{};
@@ -1076,25 +1052,20 @@ void VulkanRenderer::drawFrame()
     scissor.extent = m_swapchainExtent;
     vkCmdSetScissor(m_commandBuffer, 0, 1, &scissor);
 
-    const VkBuffer vertexBuffers[] = {m_testQuadVertexBuffer.buffer};
-    const VkDeviceSize offsets[] = {0};
-    vkCmdBindVertexBuffers(m_commandBuffer, 0, 1, vertexBuffers, offsets);
-    vkCmdBindIndexBuffer(m_commandBuffer, m_testQuadIndexBuffer.buffer, 0, VK_INDEX_TYPE_UINT16);
-
     shared::Mat4 proj = m_camera.projectionMatrix();
     proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
     const SpritePushConstants pc{proj * m_camera.viewMatrix()};
-    vkCmdBindDescriptorSets(m_commandBuffer,
-                            VK_PIPELINE_BIND_POINT_GRAPHICS,
-                            m_pipelineLayout,
-                            0,
-                            1,
-                            &m_whiteTexture.descriptorSet,
-                            0,
-                            nullptr);
     vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
 
-    vkCmdDrawIndexed(m_commandBuffer, 6, 1, 0, 0, 0);
+    m_spriteBatch.begin(m_whiteTexture.descriptorSet);
+    const SpriteVertex testVertices[4] = {
+        {{-200.0f, -200.0f}, {0.0f, 0.0f}, {0.25f, 0.72f, 0.96f, 1.0f}},
+        {{200.0f, -200.0f}, {1.0f, 0.0f}, {0.38f, 0.85f, 0.70f, 1.0f}},
+        {{200.0f, 200.0f}, {1.0f, 1.0f}, {0.95f, 0.65f, 0.30f, 1.0f}},
+        {{-200.0f, 200.0f}, {0.0f, 1.0f}, {0.92f, 0.35f, 0.55f, 1.0f}},
+    };
+    m_spriteBatch.drawQuadVertices(testVertices, m_whiteTexture.descriptorSet);
+    m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
     vkCmdEndRenderPass(m_commandBuffer);
 
     vkEndCommandBuffer(m_commandBuffer);
@@ -1146,8 +1117,7 @@ void VulkanRenderer::shutdown()
         vkDestroySemaphore(m_device, m_imageAvailable, nullptr);
         m_imageAvailable = VK_NULL_HANDLE;
     }
-    destroyBuffer(m_device, m_testQuadIndexBuffer);
-    destroyBuffer(m_device, m_testQuadVertexBuffer);
+    m_spriteBatch.shutdown(m_device);
     destroyTexture(m_device, m_whiteTexture);
 
     if (m_descriptorPool != VK_NULL_HANDLE) {

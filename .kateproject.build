@@ -1,0 +1,43 @@
+{
+    "Auto_generated": "This file is auto-generated. Any extra tags or formatting will be lost",
+    "target_sets": [
+        {
+            "cmake_config": "",
+            "directory": "/home/terra/Documents/cpp_projects/kaira/build",
+            "loaded_via_cmake": false,
+            "name": "kaira",
+            "targets": [
+                {
+                    "build_cmd": "cmake -B . -S .. -DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                    "name": "configure",
+                    "run_cmd": ""
+                },
+                {
+                    "build_cmd": "cmake --build . --parallel",
+                    "name": "build",
+                    "run_cmd": ""
+                },
+                {
+                    "build_cmd": "cmake -B . -S .. -DKAIRA_BUILD_EDITOR=OFF -DKAIRA_BUILD_TOOLS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                    "name": "configure-runtime-only",
+                    "run_cmd": ""
+                },
+                {
+                    "build_cmd": "cmake --build . --target clean",
+                    "name": "clean",
+                    "run_cmd": ""
+                },
+                {
+                    "build_cmd": "cmake --build . --target clang-format",
+                    "name": "clang-format",
+                    "run_cmd": ""
+                },
+                {
+                    "build_cmd": "cmake -B . -S .. -DKAIRA_BUILD_DOCS=ON && cmake --build . --target docs",
+                    "name": "docs",
+                    "run_cmd": ""
+                }
+            ]
+        }
+    ]
+}

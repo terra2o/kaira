@@ -5,6 +5,7 @@
 
 #include "kaira/runtime/engine.hpp"
 #include "kaira/shared/camera2d.hpp"
+#include "sprite_batch.hpp"
 #include "vulkan_buffer.hpp"
 #include "vulkan_texture.hpp"
 
@@ -50,7 +51,6 @@ private:
     bool createGraphicsPipeline();
     bool createFramebuffers();
     bool createCommandPoolAndBuffer();
-    bool createTestQuad();
     bool createSyncObjects();
     VkShaderModule createShaderModule(const uint32_t *code, size_t sizeInBytes);
 
@@ -92,8 +92,7 @@ private:
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
 
     VulkanTexture m_whiteTexture{};
-    VulkanBuffer m_testQuadVertexBuffer{};
-    VulkanBuffer m_testQuadIndexBuffer{};
+    SpriteBatch m_spriteBatch{};
 
     VkSemaphore m_imageAvailable = VK_NULL_HANDLE;
     VkSemaphore m_renderFinished = VK_NULL_HANDLE;
