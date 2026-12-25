@@ -21,10 +21,13 @@ public:
 
     void rebuild();
     void refreshEntityName(kaira::shared::EntityId id);
+    void refreshSceneName();
     [[nodiscard]] kaira::shared::EntityId selectedEntityId() const;
 
 Q_SIGNALS:
     void entitySelected(kaira::shared::EntityId id);
+    void sceneSelected();
+    void entityChanged(kaira::shared::EntityId id);
     void sceneModified();
 
 private Q_SLOTS:

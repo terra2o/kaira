@@ -120,8 +120,11 @@ void MainWindow::setupDocks()
     splitDockWidget(m_sceneHierarchyDock, m_assetBrowserDock, Qt::Vertical);
 
     connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_inspectorWidget, &InspectorWidget::setEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneSelected, m_inspectorWidget, &InspectorWidget::setSceneSelected);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entityChanged, m_inspectorWidget, &InspectorWidget::refreshEntity);
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_inspectorWidget, &InspectorWidget::entityRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshEntityName);
+    connect(m_inspectorWidget, &InspectorWidget::sceneRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshSceneName);
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_fileSystemWidget, &FileSystemWidget::sceneOpenRequested, this, &MainWindow::onOpenSceneFromBrowser);
 }

@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class QDoubleSpinBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QUndoStack;
@@ -20,9 +21,13 @@ public:
     explicit InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void setEntity(kaira::shared::EntityId id);
+    void setSceneSelected();
+    void refreshEntity(kaira::shared::EntityId id);
+    void refresh();
 
 Q_SIGNALS:
     void entityRenamed(kaira::shared::EntityId id);
+    void sceneRenamed();
     void sceneModified();
 
 private Q_SLOTS:
@@ -30,22 +35,36 @@ private Q_SLOTS:
     void onTransformEdited();
 
 private:
+    enum class Mode {
+        None,
+        Scene,
+        Entity,
+    };
+
     QDoubleSpinBox *createSpinBox(double value, double step = 0.1);
-    void setEditorVisible(bool visible);
+    void applyMode(Mode mode);
 
     kaira::shared::Scene *m_scene = nullptr;
     QUndoStack *m_undoStack = nullptr;
+    Mode m_mode = Mode::None;
     kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
 
     QLabel *m_emptyLabel = nullptr;
     QWidget *m_editorContainer = nullptr;
+    QFormLayout *m_form = nullptr;
     QLineEdit *m_nameEdit = nullptr;
 
+    QLabel *m_idLabel = nullptr;
+    QLabel *m_parentLabel = nullptr;
+    QLabel *m_entityCountLabel = nullptr;
+
+    QWidget *m_posRow = nullptr;
     QDoubleSpinBox *m_posX = nullptr;
     QDoubleSpinBox *m_posY = nullptr;
 
     QDoubleSpinBox *m_rot = nullptr;
 
+    QWidget *m_scaleRow = nullptr;
     QDoubleSpinBox *m_scaleX = nullptr;
     QDoubleSpinBox *m_scaleY = nullptr;
 

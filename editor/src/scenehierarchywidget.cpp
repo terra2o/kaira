@@ -202,6 +202,18 @@ void SceneHierarchyWidget::refreshEntityName(kaira::shared::EntityId id)
     m_updating = false;
 }
 
+void SceneHierarchyWidget::refreshSceneName()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (QTreeWidgetItem *rootItem = findItemById(kaira::shared::kInvalidEntityId)) {
+        m_updating = true;
+        rootItem->setText(0, QString::fromStdString(m_scene->name));
+        m_updating = false;
+    }
+}
+
 kaira::shared::EntityId SceneHierarchyWidget::selectedEntityId() const
 {
     const auto items = m_tree->selectedItems();
@@ -216,9 +228,19 @@ void SceneHierarchyWidget::onSelectionChanged()
     if (m_updating) {
         return;
     }
-    const auto id = selectedEntityId();
+    const auto items = m_tree->selectedItems();
+    if (items.isEmpty()) {
+        m_deleteButton->setEnabled(false);
+        Q_EMIT entitySelected(kaira::shared::kInvalidEntityId);
+        return;
+    }
+    const auto id = static_cast<kaira::shared::EntityId>(items.first()->data(0, kEntityIdRole).toULongLong());
     m_deleteButton->setEnabled(id != kaira::shared::kInvalidEntityId);
-    Q_EMIT entitySelected(id);
+    if (id == kaira::shared::kInvalidEntityId) {
+        Q_EMIT sceneSelected();
+    } else {
+        Q_EMIT entitySelected(id);
+    }
 }
 
 void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
@@ -240,10 +262,12 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
             const std::string oldName = m_scene->name;
             if (m_undoStack != nullptr) {
                 m_undoStack->push(new RenameSceneCommand(m_scene, oldName, newName, [this](kaira::shared::EntityId) {
-                    rebuild();
+                    refreshSceneName();
+                    Q_EMIT entityChanged(kaira::shared::kInvalidEntityId);
                 }));
             } else {
                 m_scene->name = newName;
+                Q_EMIT entityChanged(kaira::shared::kInvalidEntityId);
                 Q_EMIT sceneModified();
             }
         }
@@ -265,11 +289,11 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
         if (m_undoStack != nullptr) {
             m_undoStack->push(new RenameEntityCommand(m_scene, id, oldName, newName, [this](kaira::shared::EntityId targetId) {
                 refreshEntityName(targetId);
-                Q_EMIT entitySelected(targetId);
+                Q_EMIT entityChanged(targetId);
             }));
         } else {
             entity->name = newName;
-            Q_EMIT entitySelected(id);
+            Q_EMIT entityChanged(id);
             Q_EMIT sceneModified();
         }
     }
