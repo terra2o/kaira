@@ -194,7 +194,11 @@ ViewportWindow::~ViewportWindow()
 void ViewportWindow::setScene(const kaira::shared::Scene *scene)
 {
     m_scene = scene;
-    m_engine.setScene(scene);
+    if (m_scene != nullptr) {
+        m_engine.instantiateScene(*m_scene);
+    } else {
+        m_engine.runtimeScene().clear();
+    }
 }
 
 void ViewportWindow::exposeEvent(QExposeEvent * /*event*/)
@@ -447,6 +451,9 @@ void ViewportWindow::renderNow()
         return;
     }
 
+    if (m_scene != nullptr) {
+        m_engine.instantiateScene(*m_scene);
+    }
     m_engine.renderFrame();
     m_engine.pollEvents();
     requestUpdate();

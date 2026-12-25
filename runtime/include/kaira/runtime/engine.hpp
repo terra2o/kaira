@@ -5,12 +5,14 @@
 
 #include "kaira/runtime/frame_timer.hpp"
 #include "kaira/runtime/input.hpp"
+#include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace kaira::runtime
@@ -57,10 +59,14 @@ public:
     [[nodiscard]] const shared::Camera2D &camera() const;
     /// replaces the active 2D camera
     void setCamera(const shared::Camera2D &camera);
-    /// sets a non-owning pointer to the scene rendered each frame (may be nullptr)
-    void setScene(const shared::Scene *scene);
-    /// returns the currently bound scene, or nullptr if none is set
-    [[nodiscard]] const shared::Scene *scene() const;
+    /// loads a `.kscene` file and instantiates it as the active runtime scene
+    bool loadScene(const std::string &path, std::string *outError = nullptr);
+    /// instantiates an in-memory `kaira::shared::Scene` as the active runtime scene
+    bool instantiateScene(const shared::Scene &scene);
+    /// returns the active runtime scene
+    [[nodiscard]] RuntimeScene &runtimeScene();
+    /// returns the active runtime scene (const)
+    [[nodiscard]] const RuntimeScene &runtimeScene() const;
     /// callback invoked once per frame with variable delta time in seconds
     using UpdateCallback = std::function<void(double deltaTime)>;
     /// callback invoked once for each fixed-timestep simulation step

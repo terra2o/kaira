@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "kaira/shared/math.hpp"
+#include "kaira/shared/scene.hpp"
+
+#include <entt.hpp>
+
+#include <string>
+#include <unordered_map>
+
+namespace kaira::runtime
+{
+
+/// persistent scene identifier component matching `kaira::shared::EntityId`
+struct IdComponent {
+    shared::EntityId id = shared::kInvalidEntityId; ///< unique entity id within the scene
+};
+
+/// display name component for a runtime entity
+struct NameComponent {
+    std::string name; ///< entity name
+};
+
+/// local 2D transform component
+struct TransformComponent {
+    shared::Transform local{}; ///< local position, rotation, and scale
+};
+
+/// parent link component referencing another entity in the same `RuntimeScene`
+struct HierarchyComponent {
+    shared::EntityId parent = shared::kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for roots
+};
+
+/// cached world-space 3x3 affine transform matrix
+struct WorldTransformComponent {
+    shared::Mat3 world{1.0f}; ///< world-space matrix computed from the entity hierarchy
+};
+
+/// EnTT-backed runtime scene used for both simulation and rendering
+class RuntimeScene
+{
+public:
+    RuntimeScene() = default;
+
+    /// clears the current registry and instantiates all entities from `scene`
+    bool instantiate(const shared::Scene &scene);
+    /// loads a `.kscene` file from disk and instantiates it into this runtime scene
+    bool loadFromFile(const std::string &path, std::string *outError = nullptr);
+    /// removes all entities and clears the id lookup map
+    void clear();
+    /// recomputes world-space transform matrices for all entities in the hierarchy
+    void updateWorldTransforms();
+
+    /// finds the EnTT entity handle for a serialized `EntityId`, or `entt::null` if absent
+    [[nodiscard]] entt::entity findEntity(shared::EntityId id) const;
+    /// returns the scene display name
+    [[nodiscard]] const std::string &name() const
+    {
+        return m_name;
+    }
+    /// returns true when no entities are present
+    [[nodiscard]] bool empty() const
+    {
+        return m_idToEntity.empty();
+    }
+    /// returns the underlying EnTT registry
+    [[nodiscard]] entt::registry &registry()
+    {
+        return m_registry;
+    }
+    /// returns the underlying EnTT registry (const)
+    [[nodiscard]] const entt::registry &registry() const
+    {
+        return m_registry;
+    }
+
+private:
+    std::string m_name;
+    entt::registry m_registry;
+    std::unordered_map<shared::EntityId, entt::entity> m_idToEntity;
+};
+
+} // namespace kaira::runtime

@@ -22,6 +22,13 @@ editor/  (GPL-3.0-or-later, Qt6 Widgets + KF6)
 
 The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `NativeWindowHandle`.
 
+## Runtime Scene
+
+- `kaira::shared::Scene` is the serialized authoring format used for `.kscene` I/O and editor editing.
+- `kaira::runtime::RuntimeScene` (`runtime/include/kaira/runtime/runtime_scene.hpp`) is the EnTT-backed runtime scene used for both simulation and rendering.
+- `RuntimeScene::instantiate()` creates entities in two passes so parent order in `.kscene` files never matters, drops missing or cyclic parent links, and computes initial `WorldTransformComponent` matrices.
+- `Engine` owns a single `RuntimeScene` exposed via `loadScene()`, `instantiateScene()`, and `runtimeScene()`. `VulkanRenderer` reads `WorldTransformComponent` directly from that registry.
+
 ## Timing and Update Loop
 
 - `FrameTimer` (`runtime/include/kaira/runtime/frame_timer.hpp`) tracks monotonic delta time, clamped delta time, elapsed time, and smoothed FPS.

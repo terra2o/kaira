@@ -13,7 +13,7 @@ namespace kaira::runtime
 struct Engine::Impl {
     SDL_Window *window = nullptr;
     bool ownsSdl = false;
-    const shared::Scene *scene = nullptr;
+    RuntimeScene runtimeScene;
     VulkanRenderer renderer;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
@@ -63,6 +63,7 @@ bool Engine::init(const char *title, int width, int height)
 
     m_impl->ownsSdl = true;
     m_initialized = true;
+    m_impl->renderer.setScene(&m_impl->runtimeScene);
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
@@ -89,6 +90,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
 
     m_impl->ownsSdl = false;
     m_initialized = true;
+    m_impl->renderer.setScene(&m_impl->runtimeScene);
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
@@ -118,15 +120,24 @@ void Engine::setCamera(const shared::Camera2D &camera)
     m_impl->renderer.setCamera(camera);
 }
 
-void Engine::setScene(const shared::Scene *scene)
+bool Engine::loadScene(const std::string &path, std::string *outError)
 {
-    m_impl->scene = scene;
-    m_impl->renderer.setScene(scene);
+    return m_impl->runtimeScene.loadFromFile(path, outError);
 }
 
-const shared::Scene *Engine::scene() const
+bool Engine::instantiateScene(const shared::Scene &scene)
 {
-    return m_impl->scene;
+    return m_impl->runtimeScene.instantiate(scene);
+}
+
+RuntimeScene &Engine::runtimeScene()
+{
+    return m_impl->runtimeScene;
+}
+
+const RuntimeScene &Engine::runtimeScene() const
+{
+    return m_impl->runtimeScene;
 }
 
 bool Engine::pollEvents()
@@ -170,6 +181,7 @@ uint32_t Engine::update()
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);
     }
+    m_impl->runtimeScene.updateWorldTransforms();
     return steps;
 }
 

@@ -1046,7 +1046,7 @@ const shared::Camera2D &VulkanRenderer::camera() const
     return m_camera;
 }
 
-void VulkanRenderer::setScene(const shared::Scene *scene)
+void VulkanRenderer::setScene(const RuntimeScene *scene)
 {
     m_scene = scene;
 }
@@ -1139,8 +1139,9 @@ void VulkanRenderer::drawFrame()
         };
         const shared::Vec4 color{0.25f, 0.72f, 0.96f, 1.0f};
 
-        for (const auto &entity : m_scene->entities) {
-            const shared::Mat3 world = m_scene->worldMatrix(entity.id);
+        const auto view = m_scene->registry().view<WorldTransformComponent>();
+        for (const entt::entity entity : view) {
+            const shared::Mat3 &world = view.get<WorldTransformComponent>(entity).world;
             SpriteVertex vertices[4];
             for (int i = 0; i < 4; ++i) {
                 const float lx = localCorners[i].x;

@@ -13,7 +13,8 @@
 int main(int argc, char *argv[])
 {
     std::string windowTitle = "Kaira Runtime";
-    kaira::shared::Scene scene;
+    std::filesystem::path scenePath;
+    kaira::shared::Scene fallbackScene;
 
     if (argc > 1) {
         const std::filesystem::path projectPath(argv[1]);
@@ -29,22 +30,17 @@ int main(int argc, char *argv[])
         }
 
         if (!project.entryScene.empty()) {
-            std::filesystem::path scenePath(project.entryScene);
+            scenePath = project.entryScene;
             if (scenePath.is_relative()) {
                 scenePath = projectPath.parent_path() / scenePath;
             }
-            const auto sceneResult = kaira::shared::loadScene(scenePath.string(), scene);
-            if (!sceneResult.ok) {
-                std::cerr << "failed to load scene '" << scenePath.string() << "': " << sceneResult.error << '\n';
-                return 1;
-            }
         }
     } else {
-        auto &parent = scene.createEntity("Parent");
+        auto &parent = fallbackScene.createEntity("Parent");
         parent.transform.position = {0.0f, 0.0f};
         parent.transform.rotation = 0.25f;
 
-        auto &child = scene.createEntity("Child", parent.id);
+        auto &child = fallbackScene.createEntity("Child", parent.id);
         child.transform.position = {120.0f, 0.0f};
         child.transform.scale = {0.6f, 0.6f};
     }
@@ -54,7 +50,16 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    engine.setScene(&scene);
+    if (!scenePath.empty()) {
+        std::string error;
+        if (!engine.loadScene(scenePath.string(), &error)) {
+            std::cerr << "failed to load scene '" << scenePath.string() << "': " << error << '\n';
+            engine.shutdown();
+            return 1;
+        }
+    } else {
+        engine.instantiateScene(fallbackScene);
+    }
 
     while (engine.pollEvents()) {
         engine.update();
