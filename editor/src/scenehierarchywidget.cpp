@@ -6,6 +6,7 @@
 
 #include <KLocalizedString>
 
+#include <QDropEvent>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -15,10 +16,75 @@
 #include <QUndoStack>
 #include <QVBoxLayout>
 
+#include <functional>
+
 namespace
 {
 constexpr int kEntityIdRole = Qt::UserRole;
-}
+
+class SceneTreeWidget : public QTreeWidget
+{
+public:
+    using MoveCallback =
+        std::function<void(kaira::shared::EntityId, kaira::shared::EntityId, kaira::shared::EntityId)>;
+
+    explicit SceneTreeWidget(MoveCallback onMove, QWidget *parent = nullptr)
+        : QTreeWidget(parent)
+        , m_onMove(std::move(onMove))
+    {
+    }
+
+protected:
+    void dropEvent(QDropEvent *event) override
+    {
+        QTreeWidgetItem *draggedItem = currentItem();
+        if (draggedItem == nullptr) {
+            event->ignore();
+            return;
+        }
+        const auto draggedId =
+            static_cast<kaira::shared::EntityId>(draggedItem->data(0, kEntityIdRole).toULongLong());
+        if (draggedId == kaira::shared::kInvalidEntityId) {
+            event->ignore();
+            return;
+        }
+
+        QTreeWidgetItem *targetItem = itemAt(event->position().toPoint());
+        kaira::shared::EntityId newParentId = kaira::shared::kInvalidEntityId;
+        kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId;
+
+        if (targetItem != nullptr) {
+            const auto pos = dropIndicatorPosition();
+            if (pos == QAbstractItemView::OnItem) {
+                newParentId =
+                    static_cast<kaira::shared::EntityId>(targetItem->data(0, kEntityIdRole).toULongLong());
+            } else if (QTreeWidgetItem *parentItem = targetItem->parent()) {
+                newParentId =
+                    static_cast<kaira::shared::EntityId>(parentItem->data(0, kEntityIdRole).toULongLong());
+                if (pos == QAbstractItemView::AboveItem) {
+                    beforeId =
+                        static_cast<kaira::shared::EntityId>(targetItem->data(0, kEntityIdRole).toULongLong());
+                } else if (pos == QAbstractItemView::BelowItem) {
+                    const int nextIndex = parentItem->indexOfChild(targetItem) + 1;
+                    if (nextIndex < parentItem->childCount()) {
+                        beforeId = static_cast<kaira::shared::EntityId>(
+                            parentItem->child(nextIndex)->data(0, kEntityIdRole).toULongLong());
+                    }
+                }
+            }
+        }
+
+        // ignore Qt's internal move so the tree stays driven by shared::Scene
+        event->ignore();
+        if (m_onMove) {
+            m_onMove(draggedId, newParentId, beforeId);
+        }
+    }
+
+private:
+    MoveCallback m_onMove;
+};
+} // namespace
 
 SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent)
     : QWidget(parent)
@@ -48,10 +114,20 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
     toolbarLayout->addStretch();
     layout->addLayout(toolbarLayout);
 
-    m_tree = new QTreeWidget(this);
+    m_tree = new SceneTreeWidget(
+        [this](kaira::shared::EntityId entityId,
+               kaira::shared::EntityId newParentId,
+               kaira::shared::EntityId beforeId) {
+            reparentEntity(entityId, newParentId, beforeId);
+        },
+        this);
     m_tree->setHeaderHidden(true);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tree->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::DoubleClicked);
+    m_tree->setDragEnabled(true);
+    m_tree->setAcceptDrops(true);
+    m_tree->setDropIndicatorShown(true);
+    m_tree->setDragDropMode(QAbstractItemView::InternalMove);
     layout->addWidget(m_tree);
 
     connect(m_addButton, &QToolButton::clicked, this, &SceneHierarchyWidget::onCreateEntity);
@@ -72,7 +148,7 @@ void SceneHierarchyWidget::rebuild()
     if (m_scene != nullptr) {
         auto *rootItem = new QTreeWidgetItem(m_tree, {QString::fromStdString(m_scene->name)});
         rootItem->setIcon(0, QIcon::fromTheme(QStringLiteral("folder")));
-        rootItem->setFlags(rootItem->flags() | Qt::ItemIsEditable);
+        rootItem->setFlags((rootItem->flags() | Qt::ItemIsEditable | Qt::ItemIsDropEnabled) & ~Qt::ItemIsDragEnabled);
         rootItem->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(kaira::shared::kInvalidEntityId));
 
         QHash<kaira::shared::EntityId, QTreeWidgetItem *> itemsById;
@@ -83,7 +159,7 @@ void SceneHierarchyWidget::rebuild()
             auto *item = new QTreeWidgetItem();
             item->setText(0, QString::fromStdString(entity.name));
             item->setIcon(0, QIcon::fromTheme(QStringLiteral("draw-cuboid")));
-            item->setFlags(item->flags() | Qt::ItemIsEditable);
+            item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
             item->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(entity.id));
             itemsById.insert(entity.id, item);
         }
@@ -266,6 +342,74 @@ void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parent
             m_tree->setCurrentItem(item);
         }
         Q_EMIT entitySelected(newId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId,
+                                            kaira::shared::EntityId newParentId,
+                                            kaira::shared::EntityId beforeId)
+{
+    if (m_scene == nullptr || entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    const auto *entity = m_scene->findEntity(entityId);
+    if (entity == nullptr || entityId == newParentId || entityId == beforeId) {
+        return;
+    }
+    // reject cycles before pushing onto the undo stack
+    if (newParentId != kaira::shared::kInvalidEntityId) {
+        kaira::shared::EntityId currentId = newParentId;
+        std::size_t remaining = m_scene->entities.size();
+        while (currentId != kaira::shared::kInvalidEntityId && remaining > 0) {
+            if (currentId == entityId) {
+                return;
+            }
+            const auto *ancestor = m_scene->findEntity(currentId);
+            if (ancestor == nullptr) {
+                return;
+            }
+            currentId = ancestor->parent;
+            --remaining;
+        }
+    }
+
+    const auto oldParentId = entity->parent;
+    kaira::shared::EntityId oldBeforeId = kaira::shared::kInvalidEntityId;
+    if (QTreeWidgetItem *item = findItemById(entityId)) {
+        if (QTreeWidgetItem *parentItem = item->parent()) {
+            const int nextIndex = parentItem->indexOfChild(item) + 1;
+            if (nextIndex < parentItem->childCount()) {
+                oldBeforeId = static_cast<kaira::shared::EntityId>(
+                    parentItem->child(nextIndex)->data(0, kEntityIdRole).toULongLong());
+            }
+        }
+    }
+    if (oldParentId == newParentId && oldBeforeId == beforeId) {
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new ReparentEntityCommand(
+            m_scene,
+            entityId,
+            oldParentId,
+            newParentId,
+            oldBeforeId,
+            beforeId,
+            [this](kaira::shared::EntityId targetId) {
+                rebuild();
+                if (QTreeWidgetItem *item = findItemById(targetId)) {
+                    m_tree->setCurrentItem(item);
+                }
+                Q_EMIT entitySelected(targetId);
+            }));
+    } else if (m_scene->moveEntity(entityId, newParentId, beforeId)) {
+        rebuild();
+        if (QTreeWidgetItem *item = findItemById(entityId)) {
+            m_tree->setCurrentItem(item);
+        }
+        Q_EMIT entitySelected(entityId);
         Q_EMIT sceneModified();
     }
 }

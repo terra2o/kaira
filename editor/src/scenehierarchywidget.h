@@ -38,6 +38,9 @@ private Q_SLOTS:
 
 private:
     void createEntityWithParent(kaira::shared::EntityId parentId);
+    void reparentEntity(kaira::shared::EntityId entityId,
+                        kaira::shared::EntityId newParentId,
+                        kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId);
     QTreeWidgetItem *findItemById(kaira::shared::EntityId id) const;
 
     kaira::shared::Scene *m_scene = nullptr;

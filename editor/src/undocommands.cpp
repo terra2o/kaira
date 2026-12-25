@@ -157,6 +157,47 @@ void RenameEntityCommand::redo()
     }
 }
 
+ReparentEntityCommand::ReparentEntityCommand(kaira::shared::Scene *scene,
+                                             kaira::shared::EntityId entityId,
+                                             kaira::shared::EntityId oldParent,
+                                             kaira::shared::EntityId newParent,
+                                             kaira::shared::EntityId oldBeforeId,
+                                             kaira::shared::EntityId newBeforeId,
+                                             SceneSyncCallback onSync,
+                                             QUndoCommand *parent)
+    : QUndoCommand(i18n("Move Entity"), parent)
+    , m_scene(scene)
+    , m_entityId(entityId)
+    , m_oldParent(oldParent)
+    , m_newParent(newParent)
+    , m_oldBeforeId(oldBeforeId)
+    , m_newBeforeId(newBeforeId)
+    , m_onSync(std::move(onSync))
+{
+}
+
+void ReparentEntityCommand::undo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_scene->moveEntity(m_entityId, m_oldParent, m_oldBeforeId);
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}
+
+void ReparentEntityCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_scene->moveEntity(m_entityId, m_newParent, m_newBeforeId);
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}
+
 RenameSceneCommand::RenameSceneCommand(kaira::shared::Scene *scene,
                                        std::string oldName,
                                        std::string newName,

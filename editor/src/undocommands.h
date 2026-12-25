@@ -71,6 +71,31 @@ private:
     SceneSyncCallback m_onSync;
 };
 
+class ReparentEntityCommand : public QUndoCommand
+{
+public:
+    ReparentEntityCommand(kaira::shared::Scene *scene,
+                          kaira::shared::EntityId entityId,
+                          kaira::shared::EntityId oldParent,
+                          kaira::shared::EntityId newParent,
+                          kaira::shared::EntityId oldBeforeId,
+                          kaira::shared::EntityId newBeforeId,
+                          SceneSyncCallback onSync,
+                          QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    kaira::shared::Scene *m_scene = nullptr;
+    kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId m_oldParent = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId m_newParent = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId m_oldBeforeId = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId m_newBeforeId = kaira::shared::kInvalidEntityId;
+    SceneSyncCallback m_onSync;
+};
+
 class RenameSceneCommand : public QUndoCommand
 {
 public:

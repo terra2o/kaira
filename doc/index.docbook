@@ -60,7 +60,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <para><guilabel>Viewport</guilabel>: displays the embedded Vulkan game runtime.</para>
     </listitem>
     <listitem>
-      <para><guilabel>Scene Hierarchy</guilabel>: lists and manages entities in the active <filename>.kscene</filename> file.</para>
+      <para><guilabel>Scene Hierarchy</guilabel>: lists and manages entities in the active <filename>.kscene</filename> file, including drag-and-drop reparenting.</para>
     </listitem>
     <listitem>
       <para><guilabel>Inspector</guilabel>: edits the selected entity's name and 2D transform.</para>

@@ -94,6 +94,72 @@ public:
         return true;
     }
 
+    /// reparents `id` under `newParent` (`kInvalidEntityId` for root); returns false if invalid or would create a cycle
+    bool reparentEntity(EntityId id, EntityId newParent)
+    {
+        if (id == kInvalidEntityId || id == newParent) {
+            return false;
+        }
+        Entity *entity = findEntity(id);
+        if (entity == nullptr) {
+            return false;
+        }
+        if (newParent != kInvalidEntityId) {
+            if (findEntity(newParent) == nullptr) {
+                return false;
+            }
+            EntityId currentId = newParent;
+            std::size_t remaining = entities.size();
+            while (currentId != kInvalidEntityId && remaining > 0) {
+                if (currentId == id) {
+                    return false;
+                }
+                const Entity *ancestor = findEntity(currentId);
+                if (ancestor == nullptr) {
+                    break;
+                }
+                currentId = ancestor->parent;
+                --remaining;
+            }
+        }
+        entity->parent = newParent;
+        return true;
+    }
+
+    /// moves `id` to `newParent` and places it before `beforeId` (or at the end when `beforeId` is invalid)
+    bool moveEntity(EntityId id, EntityId newParent, EntityId beforeId = kInvalidEntityId)
+    {
+        if (!reparentEntity(id, newParent)) {
+            return false;
+        }
+        if (id == beforeId) {
+            return true;
+        }
+
+        auto srcIt = std::find_if(entities.begin(), entities.end(), [id](const Entity &e) {
+            return e.id == id;
+        });
+        if (srcIt == entities.end()) {
+            return false;
+        }
+
+        Entity moved = std::move(*srcIt);
+        entities.erase(srcIt);
+
+        if (beforeId != kInvalidEntityId) {
+            auto dstIt = std::find_if(entities.begin(), entities.end(), [beforeId](const Entity &e) {
+                return e.id == beforeId;
+            });
+            if (dstIt != entities.end()) {
+                entities.insert(dstIt, std::move(moved));
+                return true;
+            }
+        }
+
+        entities.push_back(std::move(moved));
+        return true;
+    }
+
     [[nodiscard]] Entity *findEntity(EntityId id)
     {
         for (auto &e : entities) {
