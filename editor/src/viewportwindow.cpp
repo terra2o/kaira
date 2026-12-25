@@ -9,9 +9,13 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
+#include <QNativeGestureEvent>
 #include <QResizeEvent>
 #include <QWheelEvent>
 #include <QtGlobal>
+
+#include <algorithm>
+#include <cmath>
 
 #if defined(Q_OS_LINUX)
 #include <QtGui/qguiapplication_platform.h>
@@ -189,6 +193,7 @@ ViewportWindow::~ViewportWindow()
 
 void ViewportWindow::setScene(const kaira::shared::Scene *scene)
 {
+    m_scene = scene;
     m_engine.setScene(scene);
 }
 
@@ -226,11 +231,28 @@ bool ViewportWindow::event(QEvent *event)
         renderNow();
         return true;
     }
+    if (event->type() == QEvent::NativeGesture && m_engine.isInitialized()) {
+        auto *gesture = static_cast<QNativeGestureEvent *>(event);
+        if (gesture->gestureType() == Qt::ZoomNativeGesture) {
+            const qreal dpr = devicePixelRatio();
+            const QPointF pos = gesture->position() * dpr;
+            const float factor = static_cast<float>(1.0 + gesture->value());
+            zoomAt(pos, factor);
+            event->accept();
+            return true;
+        }
+    }
     return QWindow::event(event);
 }
 
 void ViewportWindow::keyPressEvent(QKeyEvent *event)
 {
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
+        m_spaceHeld = true;
+        if (!m_isPanning) {
+            setCursor(Qt::OpenHandCursor);
+        }
+    }
     if (m_engine.isInitialized()) {
         const auto key = qtKeyToKeyCode(event->key());
         if (key != kaira::runtime::KeyCode::Unknown) {
@@ -247,6 +269,12 @@ void ViewportWindow::keyPressEvent(QKeyEvent *event)
 
 void ViewportWindow::keyReleaseEvent(QKeyEvent *event)
 {
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
+        m_spaceHeld = false;
+        if (!m_isPanning) {
+            unsetCursor();
+        }
+    }
     if (m_engine.isInitialized()) {
         const auto key = qtKeyToKeyCode(event->key());
         if (key != kaira::runtime::KeyCode::Unknown) {
@@ -259,13 +287,25 @@ void ViewportWindow::keyReleaseEvent(QKeyEvent *event)
 void ViewportWindow::mousePressEvent(QMouseEvent *event)
 {
     if (m_engine.isInitialized()) {
+        const qreal dpr = devicePixelRatio();
+        const QPointF pos = event->position() * dpr;
+        m_lastMousePos = pos;
+        m_hasLastMousePos = true;
+
+        if (event->button() == Qt::MiddleButton || (event->button() == Qt::LeftButton && m_spaceHeld)) {
+            m_isPanning = true;
+            setCursor(Qt::ClosedHandCursor);
+            event->accept();
+            return;
+        }
+
+        if (event->button() == Qt::LeftButton) {
+            Q_EMIT entitySelected(pickEntityAt(pos));
+        }
+
         const auto button = qtButtonToMouseButton(event->button());
         if (button != kaira::runtime::MouseButton::Count) {
-            const qreal dpr = devicePixelRatio();
-            const QPointF pos = event->position() * dpr;
             m_engine.forwardMouseButtonEvent(button, true, static_cast<float>(pos.x()), static_cast<float>(pos.y()));
-            m_lastMousePos = pos;
-            m_hasLastMousePos = true;
         }
     }
     QWindow::mousePressEvent(event);
@@ -273,6 +313,17 @@ void ViewportWindow::mousePressEvent(QMouseEvent *event)
 
 void ViewportWindow::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_isPanning && (event->button() == Qt::MiddleButton || event->button() == Qt::LeftButton)) {
+        m_isPanning = false;
+        if (m_spaceHeld) {
+            setCursor(Qt::OpenHandCursor);
+        } else {
+            unsetCursor();
+        }
+        event->accept();
+        return;
+    }
+
     if (m_engine.isInitialized()) {
         const auto button = qtButtonToMouseButton(event->button());
         if (button != kaira::runtime::MouseButton::Count) {
@@ -294,6 +345,13 @@ void ViewportWindow::mouseMoveEvent(QMouseEvent *event)
         const QPointF delta = m_hasLastMousePos ? (pos - m_lastMousePos) : QPointF(0.0, 0.0);
         m_lastMousePos = pos;
         m_hasLastMousePos = true;
+
+        if (m_isPanning) {
+            panByPixels(delta);
+            event->accept();
+            return;
+        }
+
         m_engine.forwardMouseMotion(static_cast<float>(pos.x()),
                                     static_cast<float>(pos.y()),
                                     static_cast<float>(delta.x()),
@@ -305,10 +363,23 @@ void ViewportWindow::mouseMoveEvent(QMouseEvent *event)
 void ViewportWindow::wheelEvent(QWheelEvent *event)
 {
     if (m_engine.isInitialized()) {
+        const qreal dpr = devicePixelRatio();
+        const QPoint pixelDelta = event->pixelDelta();
         const QPoint angleDelta = event->angleDelta();
-        const float dx = static_cast<float>(angleDelta.x()) / 120.0f;
-        const float dy = static_cast<float>(angleDelta.y()) / 120.0f;
-        m_engine.forwardMouseWheel(dx, dy);
+        const bool ctrlHeld = event->modifiers().testFlag(Qt::ControlModifier);
+
+        if (!ctrlHeld && !pixelDelta.isNull()) {
+            // two-finger touchpad scroll pans the camera
+            panByPixels(QPointF(pixelDelta) * dpr);
+        } else if (!angleDelta.isNull()) {
+            const float steps = static_cast<float>(angleDelta.y()) / 120.0f;
+            if (steps != 0.0f) {
+                const float factor = std::pow(1.1f, steps);
+                zoomAt(event->position() * dpr, factor);
+            }
+        }
+        event->accept();
+        return;
     }
     QWindow::wheelEvent(event);
 }
@@ -316,6 +387,9 @@ void ViewportWindow::wheelEvent(QWheelEvent *event)
 void ViewportWindow::focusOutEvent(QFocusEvent *event)
 {
     m_hasLastMousePos = false;
+    m_isPanning = false;
+    m_spaceHeld = false;
+    unsetCursor();
     if (m_engine.isInitialized()) {
         m_engine.forwardFocusLost();
     }
@@ -376,4 +450,47 @@ void ViewportWindow::renderNow()
     m_engine.renderFrame();
     m_engine.pollEvents();
     requestUpdate();
+}
+
+void ViewportWindow::panByPixels(const QPointF &pixelDelta)
+{
+    auto &cam = m_engine.camera();
+    const float safeZoom = std::max(cam.zoom, 0.0001f);
+    cam.position.x -= static_cast<float>(pixelDelta.x()) / safeZoom;
+    cam.position.y += static_cast<float>(pixelDelta.y()) / safeZoom;
+}
+
+void ViewportWindow::zoomAt(const QPointF &pixelPos, float factor)
+{
+    auto &cam = m_engine.camera();
+    const kaira::shared::Vec2 screenPos{static_cast<float>(pixelPos.x()), static_cast<float>(pixelPos.y())};
+    const kaira::shared::Vec2 worldBefore = cam.screenToWorld(screenPos);
+    cam.zoom = std::clamp(cam.zoom * factor, 0.05f, 20.0f);
+    const kaira::shared::Vec2 worldAfter = cam.screenToWorld(screenPos);
+    cam.position += (worldBefore - worldAfter);
+}
+
+kaira::shared::EntityId ViewportWindow::pickEntityAt(const QPointF &pixelPos) const
+{
+    if (m_scene == nullptr) {
+        return kaira::shared::kInvalidEntityId;
+    }
+
+    const auto &cam = m_engine.camera();
+    const kaira::shared::Vec2 worldPos =
+        cam.screenToWorld({static_cast<float>(pixelPos.x()), static_cast<float>(pixelPos.y())});
+
+    constexpr float kPickHalfExtent = 32.0f;
+    for (auto it = m_scene->entities.rbegin(); it != m_scene->entities.rend(); ++it) {
+        const kaira::shared::Mat3 worldMat = m_scene->worldMatrix(it->id);
+        const float det = glm::determinant(worldMat);
+        if (std::abs(det) < 1e-6f) {
+            continue;
+        }
+        const glm::vec3 local = glm::inverse(worldMat) * glm::vec3(worldPos.x, worldPos.y, 1.0f);
+        if (std::abs(local.x) <= kPickHalfExtent && std::abs(local.y) <= kPickHalfExtent) {
+            return it->id;
+        }
+    }
+    return kaira::shared::kInvalidEntityId;
 }

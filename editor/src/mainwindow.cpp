@@ -139,6 +139,7 @@ void MainWindow::setupDocks()
     connect(m_inspectorWidget, &InspectorWidget::sceneRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshSceneName);
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_fileSystemWidget, &FileSystemWidget::sceneOpenRequested, this, &MainWindow::onOpenSceneFromBrowser);
+    connect(m_viewportWindow, &ViewportWindow::entitySelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntity);
 }
 
 void MainWindow::setupActions()

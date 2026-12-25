@@ -20,6 +20,10 @@ public:
     /// sets a non-owning pointer to the scene rendered in the viewport
     void setScene(const kaira::shared::Scene *scene);
 
+Q_SIGNALS:
+    /// emitted when the user clicks an entity in the viewport, or `kInvalidEntityId` on empty space
+    void entitySelected(kaira::shared::EntityId id);
+
 protected:
     void exposeEvent(QExposeEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
@@ -36,9 +40,15 @@ private:
     bool initEngine();
     kaira::runtime::NativeWindowHandle nativeHandle() const;
     void renderNow();
+    void panByPixels(const QPointF &pixelDelta);
+    void zoomAt(const QPointF &pixelPos, float factor);
+    kaira::shared::EntityId pickEntityAt(const QPointF &pixelPos) const;
 
     kaira::runtime::Engine m_engine;
+    const kaira::shared::Scene *m_scene = nullptr;
     QPointF m_lastMousePos;
     bool m_hasLastMousePos = false;
+    bool m_isPanning = false;
+    bool m_spaceHeld = false;
     bool m_initFailed = false;
 };

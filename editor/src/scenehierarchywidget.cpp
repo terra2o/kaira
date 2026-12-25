@@ -214,6 +214,21 @@ void SceneHierarchyWidget::refreshSceneName()
     }
 }
 
+void SceneHierarchyWidget::selectEntity(kaira::shared::EntityId id)
+{
+    m_updating = true;
+    m_tree->clearSelection();
+    if (id != kaira::shared::kInvalidEntityId) {
+        if (QTreeWidgetItem *item = findItemById(id)) {
+            item->setSelected(true);
+            m_tree->setCurrentItem(item);
+            m_tree->scrollToItem(item);
+        }
+    }
+    m_updating = false;
+    onSelectionChanged();
+}
+
 kaira::shared::EntityId SceneHierarchyWidget::selectedEntityId() const
 {
     const auto items = m_tree->selectedItems();

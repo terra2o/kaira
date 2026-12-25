@@ -22,6 +22,7 @@ public:
     void rebuild();
     void refreshEntityName(kaira::shared::EntityId id);
     void refreshSceneName();
+    void selectEntity(kaira::shared::EntityId id);
     [[nodiscard]] kaira::shared::EntityId selectedEntityId() const;
 
 Q_SIGNALS:
