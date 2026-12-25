@@ -68,6 +68,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <listitem>
       <para><guilabel>Filesystem</guilabel>: browses project files and performs file operations using KIO.</para>
     </listitem>
+    <listitem>
+      <para><guilabel>Output</guilabel>: displays runtime and build messages, including stdout, stderr, and exit status from <command>kaira_runtime_runner</command>.</para>
+    </listitem>
   </itemizedlist>
 </chapter>
 

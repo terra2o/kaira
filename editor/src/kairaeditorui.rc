@@ -31,6 +31,7 @@
       <Action name="view_scene_hierarchy"/>
       <Action name="view_inspector"/>
       <Action name="view_asset_browser"/>
+      <Action name="view_output_log"/>
     </Menu>
   </MenuBar>
 

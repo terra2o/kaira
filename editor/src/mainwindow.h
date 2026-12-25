@@ -12,6 +12,7 @@
 class FileSystemWidget;
 class InspectorWidget;
 class KRecentFilesAction;
+class OutputLogWidget;
 class QAction;
 class QDockWidget;
 class QProcess;
@@ -88,7 +89,9 @@ private:
     QDockWidget *m_sceneHierarchyDock = nullptr;
     QDockWidget *m_inspectorDock = nullptr;
     QDockWidget *m_assetBrowserDock = nullptr;
+    QDockWidget *m_outputDock = nullptr;
     SceneHierarchyWidget *m_hierarchyWidget = nullptr;
     InspectorWidget *m_inspectorWidget = nullptr;
     FileSystemWidget *m_fileSystemWidget = nullptr;
+    OutputLogWidget *m_outputWidget = nullptr;
 };

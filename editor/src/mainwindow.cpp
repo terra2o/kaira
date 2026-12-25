@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "filesystemwidget.h"
 #include "inspectorwidget.h"
+#include "outputlogwidget.h"
 #include "scenehierarchywidget.h"
 #include "viewportwindow.h"
 
@@ -129,6 +130,13 @@ void MainWindow::setupDocks()
     m_assetBrowserDock->setWidget(m_fileSystemWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_assetBrowserDock);
 
+    m_outputDock = new QDockWidget(i18n("Output"), this);
+    m_outputDock->setObjectName(QStringLiteral("OutputLogDock"));
+    m_outputDock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    m_outputWidget = new OutputLogWidget(m_outputDock);
+    m_outputDock->setWidget(m_outputWidget);
+    addDockWidget(Qt::BottomDockWidgetArea, m_outputDock);
+
     splitDockWidget(m_sceneHierarchyDock, m_assetBrowserDock, Qt::Vertical);
 
     connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_inspectorWidget, &InspectorWidget::setEntity);
@@ -185,6 +193,10 @@ void MainWindow::setupActions()
     toggleAssets->setIcon(QIcon::fromTheme(QStringLiteral("folder-open")));
     actions->addAction(QStringLiteral("view_asset_browser"), toggleAssets);
 
+    auto *toggleOutput = m_outputDock->toggleViewAction();
+    toggleOutput->setIcon(QIcon::fromTheme(QStringLiteral("utilities-log-viewer")));
+    actions->addAction(QStringLiteral("view_output_log"), toggleOutput);
+
     m_newSceneAction = new QAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this);
     connect(m_newSceneAction, &QAction::triggered, this, &MainWindow::onNewScene);
     actions->addAction(QStringLiteral("scene_new"), m_newSceneAction);
@@ -211,14 +223,33 @@ void MainWindow::setupActions()
     actions->addAction(QStringLiteral("scene_stop"), m_stopAction);
 
     m_runnerProcess = new QProcess(this);
-    connect(m_runnerProcess, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+    connect(m_runnerProcess, &QProcess::readyReadStandardOutput, this, [this]() {
+        m_outputWidget->appendProcessOutput(QString::fromLocal8Bit(m_runnerProcess->readAllStandardOutput()), false);
+    });
+    connect(m_runnerProcess, &QProcess::readyReadStandardError, this, [this]() {
+        m_outputWidget->appendProcessOutput(QString::fromLocal8Bit(m_runnerProcess->readAllStandardError()), true);
+    });
+    connect(m_runnerProcess, &QProcess::started, this, [this]() {
+        m_outputWidget->appendMessage(i18n("Runtime started."), OutputLogWidget::LogLevel::Info);
+        updateActionStates();
+    });
+    connect(m_runnerProcess, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (exitStatus == QProcess::CrashExit) {
+            m_outputWidget->appendMessage(i18n("Runtime crashed (exit code %1).", exitCode), OutputLogWidget::LogLevel::Error);
+        } else if (exitCode != 0) {
+            m_outputWidget->appendMessage(i18n("Runtime exited with code %1.", exitCode), OutputLogWidget::LogLevel::Warning);
+        } else {
+            m_outputWidget->appendMessage(i18n("Runtime finished."), OutputLogWidget::LogLevel::Info);
+        }
         updateActionStates();
     });
     connect(m_runnerProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) {
-            KMessageBox::error(this,
-                               i18n("Could not start kaira_runtime_runner:\n%1", m_runnerProcess->errorString()),
-                               i18n("Failed to Run Project"));
+            const QString msg = i18n("Could not start kaira_runtime_runner:\n%1", m_runnerProcess->errorString());
+            m_outputDock->show();
+            m_outputDock->raise();
+            m_outputWidget->appendMessage(msg, OutputLogWidget::LogLevel::Error);
+            KMessageBox::error(this, msg, i18n("Failed to Run Project"));
         }
         updateActionStates();
     });
@@ -689,8 +720,13 @@ void MainWindow::onPlayProject()
         return;
     }
 
+    m_outputWidget->clear();
+    m_outputDock->show();
+    m_outputDock->raise();
+    m_outputWidget->appendMessage(i18n("Launching %1...", runnerPath), OutputLogWidget::LogLevel::Info);
+
     m_runnerProcess->setWorkingDirectory(projectDir());
-    m_runnerProcess->setProcessChannelMode(QProcess::ForwardedChannels);
+    m_runnerProcess->setProcessChannelMode(QProcess::SeparateChannels);
     m_runnerProcess->start(runnerPath, {m_projectPath});
     updateActionStates();
 }
