@@ -6,7 +6,7 @@
 shared/  (MIT, pure C++20, GLM)
    ^
    |
-runtime/ (MIT, pure C++20, SDL3, Vulkan)
+runtime/ (MIT, pure C++20, SDL3, Vulkan, EnTT)
    ^
    |
 editor/  (GPL-3.0-or-later, Qt6 Widgets + KF6)

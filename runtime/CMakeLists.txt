@@ -72,6 +72,7 @@ add_dependencies(kaira_runtime kaira_runtime_shaders)
 target_include_directories(kaira_runtime
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/third_party/entt
     PRIVATE
         ${KAIRA_SHADER_HEADER_DIR}
         ${CMAKE_SOURCE_DIR}/third_party/stb
