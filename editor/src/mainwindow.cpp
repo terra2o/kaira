@@ -33,6 +33,7 @@
 #include <QStandardPaths>
 #include <QUndoStack>
 #include <QUrl>
+#include <QVBoxLayout>
 #include <QWidget>
 
 namespace
@@ -90,29 +91,40 @@ void MainWindow::setupViewport()
 {
     m_viewportWindow = new ViewportWindow();
     m_viewportWindow->setScene(&m_scene);
-    auto *container = QWidget::createWindowContainer(m_viewportWindow, this);
+    // wrap the native window container in a plain widget with margins so docking to empty sides works
+    auto *wrapper = new QWidget(this);
+    wrapper->setObjectName(QStringLiteral("ViewportWrapper"));
+    auto *layout = new QVBoxLayout(wrapper);
+    layout->setContentsMargins(4, 4, 4, 4);
+    auto *container = QWidget::createWindowContainer(m_viewportWindow, wrapper);
     container->setObjectName(QStringLiteral("ViewportContainer"));
     container->setFocusPolicy(Qt::StrongFocus);
-    setCentralWidget(container);
+    layout->addWidget(container);
+    setCentralWidget(wrapper);
 }
 
 void MainWindow::setupDocks()
 {
+    setDockNestingEnabled(true);
+
     // object names are required for dock state persistence via KConfig
     m_sceneHierarchyDock = new QDockWidget(i18n("Scene Hierarchy"), this);
     m_sceneHierarchyDock->setObjectName(QStringLiteral("SceneHierarchyDock"));
+    m_sceneHierarchyDock->setAllowedAreas(Qt::AllDockWidgetAreas);
     m_hierarchyWidget = new SceneHierarchyWidget(&m_scene, m_undoStack, m_sceneHierarchyDock);
     m_sceneHierarchyDock->setWidget(m_hierarchyWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_sceneHierarchyDock);
 
     m_inspectorDock = new QDockWidget(i18n("Inspector"), this);
     m_inspectorDock->setObjectName(QStringLiteral("InspectorDock"));
+    m_inspectorDock->setAllowedAreas(Qt::AllDockWidgetAreas);
     m_inspectorWidget = new InspectorWidget(&m_scene, m_undoStack, m_inspectorDock);
     m_inspectorDock->setWidget(m_inspectorWidget);
     addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
 
     m_assetBrowserDock = new QDockWidget(i18n("FileSystem"), this);
     m_assetBrowserDock->setObjectName(QStringLiteral("AssetBrowserDock"));
+    m_assetBrowserDock->setAllowedAreas(Qt::AllDockWidgetAreas);
     m_fileSystemWidget = new FileSystemWidget(m_assetBrowserDock);
     m_assetBrowserDock->setWidget(m_fileSystemWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_assetBrowserDock);
