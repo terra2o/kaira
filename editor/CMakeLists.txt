@@ -25,6 +25,7 @@ add_executable(kaira_editor
     src/scenehierarchywidget.cpp
     src/inspectorwidget.cpp
     src/filesystemwidget.cpp
+    src/undocommands.cpp
     src/kairaeditor.qrc
 )
 

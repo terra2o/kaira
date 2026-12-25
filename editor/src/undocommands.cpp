@@ -1,0 +1,252 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "undocommands.h"
+
+#include <KLocalizedString>
+
+#include <algorithm>
+#include <utility>
+
+namespace
+{
+std::vector<kaira::shared::Entity> captureSubtree(const kaira::shared::Scene *scene, kaira::shared::EntityId rootId)
+{
+    std::vector<kaira::shared::Entity> result;
+    if (scene == nullptr) {
+        return result;
+    }
+
+    std::vector<kaira::shared::EntityId> ids{rootId};
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        const auto current = ids[i];
+        const auto *entity = scene->findEntity(current);
+        if (entity == nullptr) {
+            continue;
+        }
+        result.push_back(*entity);
+        for (const auto &candidate : scene->entities) {
+            if (candidate.parent == current) {
+                ids.push_back(candidate.id);
+            }
+        }
+    }
+    return result;
+}
+} // namespace
+
+CreateEntityCommand::CreateEntityCommand(kaira::shared::Scene *scene,
+                                         std::string name,
+                                         kaira::shared::EntityId parentId,
+                                         SceneSyncCallback onSync,
+                                         QUndoCommand *parent)
+    : QUndoCommand(i18n("Create Entity"), parent)
+    , m_scene(scene)
+    , m_onSync(std::move(onSync))
+{
+    m_entity.name = std::move(name);
+    m_entity.parent = parentId;
+}
+
+void CreateEntityCommand::undo()
+{
+    if (m_scene == nullptr || !m_initialized) {
+        return;
+    }
+    m_scene->removeEntity(m_entity.id);
+    if (m_onSync) {
+        m_onSync(kaira::shared::kInvalidEntityId);
+    }
+}
+
+void CreateEntityCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (!m_initialized) {
+        const auto &created = m_scene->createEntity(m_entity.name, m_entity.parent);
+        m_entity = created;
+        m_initialized = true;
+    } else if (m_scene->findEntity(m_entity.id) == nullptr) {
+        m_scene->entities.push_back(m_entity);
+        m_scene->syncNextId();
+    }
+    if (m_onSync) {
+        m_onSync(m_entity.id);
+    }
+}
+
+DeleteEntityCommand::DeleteEntityCommand(kaira::shared::Scene *scene,
+                                         kaira::shared::EntityId entityId,
+                                         SceneSyncCallback onSync,
+                                         QUndoCommand *parent)
+    : QUndoCommand(i18n("Delete Entity"), parent)
+    , m_scene(scene)
+    , m_rootId(entityId)
+    , m_snapshot(captureSubtree(scene, entityId))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void DeleteEntityCommand::undo()
+{
+    if (m_scene == nullptr || m_snapshot.empty()) {
+        return;
+    }
+    for (const auto &entity : m_snapshot) {
+        if (m_scene->findEntity(entity.id) == nullptr) {
+            m_scene->entities.push_back(entity);
+        }
+    }
+    m_scene->syncNextId();
+    if (m_onSync) {
+        m_onSync(m_rootId);
+    }
+}
+
+void DeleteEntityCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_scene->removeEntity(m_rootId);
+    if (m_onSync) {
+        m_onSync(kaira::shared::kInvalidEntityId);
+    }
+}
+
+RenameEntityCommand::RenameEntityCommand(kaira::shared::Scene *scene,
+                                         kaira::shared::EntityId entityId,
+                                         std::string oldName,
+                                         std::string newName,
+                                         SceneSyncCallback onSync,
+                                         QUndoCommand *parent)
+    : QUndoCommand(i18n("Rename Entity"), parent)
+    , m_scene(scene)
+    , m_entityId(entityId)
+    , m_oldName(std::move(oldName))
+    , m_newName(std::move(newName))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void RenameEntityCommand::undo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->name = m_oldName;
+    }
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}
+
+void RenameEntityCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->name = m_newName;
+    }
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}
+
+RenameSceneCommand::RenameSceneCommand(kaira::shared::Scene *scene,
+                                       std::string oldName,
+                                       std::string newName,
+                                       SceneSyncCallback onSync,
+                                       QUndoCommand *parent)
+    : QUndoCommand(i18n("Rename Scene"), parent)
+    , m_scene(scene)
+    , m_oldName(std::move(oldName))
+    , m_newName(std::move(newName))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void RenameSceneCommand::undo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_scene->name = m_oldName;
+    if (m_onSync) {
+        m_onSync(kaira::shared::kInvalidEntityId);
+    }
+}
+
+void RenameSceneCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_scene->name = m_newName;
+    if (m_onSync) {
+        m_onSync(kaira::shared::kInvalidEntityId);
+    }
+}
+
+SetTransformCommand::SetTransformCommand(kaira::shared::Scene *scene,
+                                         kaira::shared::EntityId entityId,
+                                         kaira::shared::Transform oldTransform,
+                                         kaira::shared::Transform newTransform,
+                                         SceneSyncCallback onSync,
+                                         QUndoCommand *parent)
+    : QUndoCommand(i18n("Change Transform"), parent)
+    , m_scene(scene)
+    , m_entityId(entityId)
+    , m_oldTransform(oldTransform)
+    , m_newTransform(newTransform)
+    , m_onSync(std::move(onSync))
+{
+}
+
+int SetTransformCommand::id() const
+{
+    return kCommandId;
+}
+
+bool SetTransformCommand::mergeWith(const QUndoCommand *other)
+{
+    if (other->id() != id()) {
+        return false;
+    }
+    const auto *otherCmd = static_cast<const SetTransformCommand *>(other);
+    if (otherCmd->m_entityId != m_entityId) {
+        return false;
+    }
+    m_newTransform = otherCmd->m_newTransform;
+    return true;
+}
+
+void SetTransformCommand::undo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->transform = m_oldTransform;
+    }
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}
+
+void SetTransformCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->transform = m_newTransform;
+    }
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}

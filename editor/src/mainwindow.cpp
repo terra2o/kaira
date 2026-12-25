@@ -31,6 +31,7 @@
 #include <QListWidget>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QUndoStack>
 #include <QUrl>
 #include <QWidget>
 
@@ -43,6 +44,12 @@ MainWindow::MainWindow(QWidget *parent)
     : KXmlGuiWindow(parent)
 {
     resize(1280, 720);
+
+    m_undoStack = new QUndoStack(this);
+    connect(m_undoStack, &QUndoStack::cleanChanged, this, [this](bool clean) {
+        m_isDirty = !clean;
+        updateWindowTitle();
+    });
 
     setupViewport();
     setupDocks();
@@ -94,13 +101,13 @@ void MainWindow::setupDocks()
     // object names are required for dock state persistence via KConfig
     m_sceneHierarchyDock = new QDockWidget(i18n("Scene Hierarchy"), this);
     m_sceneHierarchyDock->setObjectName(QStringLiteral("SceneHierarchyDock"));
-    m_hierarchyWidget = new SceneHierarchyWidget(&m_scene, m_sceneHierarchyDock);
+    m_hierarchyWidget = new SceneHierarchyWidget(&m_scene, m_undoStack, m_sceneHierarchyDock);
     m_sceneHierarchyDock->setWidget(m_hierarchyWidget);
     addDockWidget(Qt::LeftDockWidgetArea, m_sceneHierarchyDock);
 
     m_inspectorDock = new QDockWidget(i18n("Inspector"), this);
     m_inspectorDock->setObjectName(QStringLiteral("InspectorDock"));
-    m_inspectorWidget = new InspectorWidget(&m_scene, m_inspectorDock);
+    m_inspectorWidget = new InspectorWidget(&m_scene, m_undoStack, m_inspectorDock);
     m_inspectorDock->setWidget(m_inspectorWidget);
     addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
 
@@ -139,6 +146,16 @@ void MainWindow::setupActions()
     m_closeProjectAction->setText(i18n("Close Project"));
 
     KStandardAction::quit(this, &MainWindow::close, actions);
+
+    QAction *undoAction = m_undoStack->createUndoAction(this, i18n("&Undo"));
+    undoAction->setShortcuts(QKeySequence::Undo);
+    undoAction->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+    actions->addAction(QStringLiteral("edit_undo"), undoAction);
+
+    QAction *redoAction = m_undoStack->createRedoAction(this, i18n("&Redo"));
+    redoAction->setShortcuts(QKeySequence::Redo);
+    redoAction->setIcon(QIcon::fromTheme(QStringLiteral("edit-redo")));
+    actions->addAction(QStringLiteral("edit_redo"), redoAction);
 
     auto *toggleHierarchy = m_sceneHierarchyDock->toggleViewAction();
     toggleHierarchy->setIcon(QIcon::fromTheme(QStringLiteral("view-list-tree")));
@@ -255,6 +272,8 @@ void MainWindow::onNewProject()
     m_scenePath = QFileInfo(scenePath).absoluteFilePath();
     m_hasProject = true;
     m_isDirty = false;
+    m_undoStack->clear();
+    m_undoStack->setClean();
     m_fileSystemWidget->setRootPath(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     resetSceneView();
@@ -318,6 +337,8 @@ bool MainWindow::openProjectFromPath(const QString &path)
     }
 
     resetSceneView();
+    m_undoStack->clear();
+    m_undoStack->setClean();
     m_fileSystemWidget->setRootPath(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
@@ -387,6 +408,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_projectPath = QFileInfo(path).absoluteFilePath();
     m_hasProject = true;
     m_isDirty = false;
+    m_undoStack->setClean();
     m_fileSystemWidget->setRootPath(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
@@ -406,6 +428,8 @@ void MainWindow::onCloseProject()
     m_scenePath.clear();
     m_hasProject = false;
     m_isDirty = false;
+    m_undoStack->clear();
+    m_undoStack->setClean();
     m_fileSystemWidget->clearRootPath();
     resetSceneView();
     updateActionStates();
@@ -420,6 +444,8 @@ void MainWindow::onOpenSceneFromBrowser(const QString &path)
 
     if (loadSceneFromPath(path)) {
         m_isDirty = false;
+        m_undoStack->clear();
+        m_undoStack->setClean();
         resetSceneView();
         updateWindowTitle();
     }
@@ -446,6 +472,7 @@ void MainWindow::onNewScene()
     m_scene.clear();
     m_scene.name = sceneName.toStdString();
     m_scenePath.clear();
+    m_undoStack->clear();
     m_isDirty = true;
     resetSceneView();
     updateWindowTitle();
@@ -470,6 +497,8 @@ void MainWindow::onOpenScene()
 
     if (loadSceneFromPath(path)) {
         m_isDirty = false;
+        m_undoStack->clear();
+        m_undoStack->setClean();
         resetSceneView();
         updateWindowTitle();
     }
@@ -538,6 +567,7 @@ bool MainWindow::saveSceneToPath(const QString &path)
 
     m_scenePath = QFileInfo(path).absoluteFilePath();
     m_isDirty = false;
+    m_undoStack->setClean();
     KSharedConfig::openConfig()->group(QStringLiteral("Paths")).writeEntry(QStringLiteral("LastSceneDir"), QFileInfo(m_scenePath).absolutePath());
 
     if (m_hasProject && m_project.entryScene.empty()) {

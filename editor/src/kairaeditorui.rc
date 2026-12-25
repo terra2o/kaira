@@ -14,6 +14,10 @@
       <Separator/>
       <Action name="file_quit"/>
     </Menu>
+    <Menu name="edit">
+      <Action name="edit_undo"/>
+      <Action name="edit_redo"/>
+    </Menu>
     <Menu name="scene">
       <text>&amp;Scene</text>
       <Action name="scene_new"/>
@@ -34,7 +38,11 @@
     <text>Main Toolbar</text>
     <Action name="file_new"/>
     <Action name="file_open"/>
+    <Separator/>
     <Action name="file_save"/>
+    <Separator/>
+    <Action name="edit_undo"/>
+    <Action name="edit_redo"/>
     <Separator/>
     <Action name="scene_play"/>
     <Action name="scene_stop"/>

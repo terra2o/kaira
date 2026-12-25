@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "inspectorwidget.h"
+#include "undocommands.h"
 
 #include <KLocalizedString>
 
@@ -10,13 +11,15 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QUndoStack>
 #include <QVBoxLayout>
 
 #include <limits>
 
-InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QWidget *parent)
+InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent)
     : QWidget(parent)
     , m_scene(scene)
+    , m_undoStack(undoStack)
 {
     auto *rootLayout = new QVBoxLayout(this);
 
@@ -130,9 +133,19 @@ void InspectorWidget::onNameEdited()
         return;
     }
     if (entity->name != newName) {
-        entity->name = newName;
-        Q_EMIT entityRenamed(m_entityId);
-        Q_EMIT sceneModified();
+        const std::string oldName = entity->name;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new RenameEntityCommand(m_scene, m_entityId, oldName, newName, [this](kaira::shared::EntityId targetId) {
+                if (targetId == m_entityId) {
+                    setEntity(targetId);
+                }
+                Q_EMIT entityRenamed(targetId);
+            }));
+        } else {
+            entity->name = newName;
+            Q_EMIT entityRenamed(m_entityId);
+            Q_EMIT sceneModified();
+        }
     }
 }
 
@@ -146,17 +159,26 @@ void InspectorWidget::onTransformEdited()
         return;
     }
 
-    entity->transform.position = {
+    const kaira::shared::Transform oldTransform = entity->transform;
+    kaira::shared::Transform newTransform;
+    newTransform.position = {
         static_cast<float>(m_posX->value()),
         static_cast<float>(m_posY->value()),
     };
-
-    entity->transform.rotation = glm::radians(static_cast<float>(m_rot->value()));
-
-    entity->transform.scale = {
+    newTransform.rotation = glm::radians(static_cast<float>(m_rot->value()));
+    newTransform.scale = {
         static_cast<float>(m_scaleX->value()),
         static_cast<float>(m_scaleY->value()),
     };
 
-    Q_EMIT sceneModified();
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetTransformCommand(m_scene, m_entityId, oldTransform, newTransform, [this](kaira::shared::EntityId targetId) {
+            if (targetId == m_entityId) {
+                setEntity(targetId);
+            }
+        }));
+    } else {
+        entity->transform = newTransform;
+        Q_EMIT sceneModified();
+    }
 }

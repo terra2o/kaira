@@ -10,13 +10,14 @@
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
+class QUndoStack;
 
 class InspectorWidget : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit InspectorWidget(kaira::shared::Scene *scene, QWidget *parent = nullptr);
+    explicit InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void setEntity(kaira::shared::EntityId id);
 
@@ -33,6 +34,7 @@ private:
     void setEditorVisible(bool visible);
 
     kaira::shared::Scene *m_scene = nullptr;
+    QUndoStack *m_undoStack = nullptr;
     kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
 
     QLabel *m_emptyLabel = nullptr;

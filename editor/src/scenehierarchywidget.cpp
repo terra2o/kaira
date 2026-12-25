@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "scenehierarchywidget.h"
+#include "undocommands.h"
 
 #include <KLocalizedString>
 
@@ -11,6 +12,7 @@
 #include <QMenu>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QUndoStack>
 #include <QVBoxLayout>
 
 namespace
@@ -18,9 +20,10 @@ namespace
 constexpr int kEntityIdRole = Qt::UserRole;
 }
 
-SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QWidget *parent)
+SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent)
     : QWidget(parent)
     , m_scene(scene)
+    , m_undoStack(undoStack)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -158,8 +161,15 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
             return;
         }
         if (m_scene->name != newName) {
-            m_scene->name = newName;
-            Q_EMIT sceneModified();
+            const std::string oldName = m_scene->name;
+            if (m_undoStack != nullptr) {
+                m_undoStack->push(new RenameSceneCommand(m_scene, oldName, newName, [this](kaira::shared::EntityId) {
+                    rebuild();
+                }));
+            } else {
+                m_scene->name = newName;
+                Q_EMIT sceneModified();
+            }
         }
         return;
     }
@@ -175,9 +185,17 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
         return;
     }
     if (entity->name != newName) {
-        entity->name = newName;
-        Q_EMIT entitySelected(id);
-        Q_EMIT sceneModified();
+        const std::string oldName = entity->name;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new RenameEntityCommand(m_scene, id, oldName, newName, [this](kaira::shared::EntityId targetId) {
+                refreshEntityName(targetId);
+                Q_EMIT entitySelected(targetId);
+            }));
+        } else {
+            entity->name = newName;
+            Q_EMIT entitySelected(id);
+            Q_EMIT sceneModified();
+        }
     }
 }
 
@@ -229,14 +247,27 @@ void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parent
     if (m_scene == nullptr) {
         return;
     }
-    const auto &entity = m_scene->createEntity(i18n("Entity").toStdString(), parentId);
-    const auto newId = entity.id;
-    rebuild();
-    if (QTreeWidgetItem *item = findItemById(newId)) {
-        m_tree->setCurrentItem(item);
+    const std::string name = i18n("Entity").toStdString();
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new CreateEntityCommand(m_scene, name, parentId, [this](kaira::shared::EntityId targetId) {
+            rebuild();
+            if (targetId != kaira::shared::kInvalidEntityId) {
+                if (QTreeWidgetItem *item = findItemById(targetId)) {
+                    m_tree->setCurrentItem(item);
+                }
+            }
+            Q_EMIT entitySelected(targetId);
+        }));
+    } else {
+        const auto &entity = m_scene->createEntity(name, parentId);
+        const auto newId = entity.id;
+        rebuild();
+        if (QTreeWidgetItem *item = findItemById(newId)) {
+            m_tree->setCurrentItem(item);
+        }
+        Q_EMIT entitySelected(newId);
+        Q_EMIT sceneModified();
     }
-    Q_EMIT entitySelected(newId);
-    Q_EMIT sceneModified();
 }
 
 void SceneHierarchyWidget::onRenameEntity()
@@ -259,7 +290,17 @@ void SceneHierarchyWidget::onDeleteEntity()
     if (id == kaira::shared::kInvalidEntityId) {
         return;
     }
-    if (m_scene->removeEntity(id)) {
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new DeleteEntityCommand(m_scene, id, [this](kaira::shared::EntityId targetId) {
+            rebuild();
+            if (targetId != kaira::shared::kInvalidEntityId) {
+                if (QTreeWidgetItem *item = findItemById(targetId)) {
+                    m_tree->setCurrentItem(item);
+                }
+            }
+            Q_EMIT entitySelected(targetId);
+        }));
+    } else if (m_scene->removeEntity(id)) {
         rebuild();
         Q_EMIT entitySelected(kaira::shared::kInvalidEntityId);
         Q_EMIT sceneModified();

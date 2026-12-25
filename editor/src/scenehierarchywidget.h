@@ -10,13 +10,14 @@
 class QTreeWidget;
 class QTreeWidgetItem;
 class QToolButton;
+class QUndoStack;
 
 class SceneHierarchyWidget : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit SceneHierarchyWidget(kaira::shared::Scene *scene, QWidget *parent = nullptr);
+    explicit SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void rebuild();
     void refreshEntityName(kaira::shared::EntityId id);
@@ -40,6 +41,7 @@ private:
     QTreeWidgetItem *findItemById(kaira::shared::EntityId id) const;
 
     kaira::shared::Scene *m_scene = nullptr;
+    QUndoStack *m_undoStack = nullptr;
     QTreeWidget *m_tree = nullptr;
     QToolButton *m_addButton = nullptr;
     QToolButton *m_deleteButton = nullptr;

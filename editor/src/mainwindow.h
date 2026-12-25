@@ -15,6 +15,7 @@ class KRecentFilesAction;
 class QAction;
 class QDockWidget;
 class QProcess;
+class QUndoStack;
 class QUrl;
 class SceneHierarchyWidget;
 class ViewportWindow;
@@ -69,6 +70,7 @@ private:
 
     kaira::shared::Scene m_scene;
     QString m_scenePath;
+    QUndoStack *m_undoStack = nullptr;
 
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;
