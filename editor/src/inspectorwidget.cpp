@@ -200,21 +200,22 @@ void InspectorWidget::onNameEdited()
             m_updating = false;
             return;
         }
-        if (m_scene->name != newName) {
-            const std::string oldName = m_scene->name;
-            if (m_undoStack != nullptr) {
-                m_undoStack->push(new RenameSceneCommand(m_scene, oldName, newName, [this](kaira::shared::EntityId) {
-                    if (m_mode == Mode::Scene) {
-                        setSceneSelected();
-                    }
-                    Q_EMIT sceneRenamed();
-                }));
-            } else {
-                m_scene->name = newName;
-                Q_EMIT sceneRenamed();
-                Q_EMIT sceneModified();
-            }
+        if (m_scene->name == newName) {
+            return;
         }
+        const std::string oldName = m_scene->name;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new RenameSceneCommand(m_scene, oldName, newName, [this](kaira::shared::EntityId) {
+                if (m_mode == Mode::Scene) {
+                    setSceneSelected();
+                }
+                Q_EMIT sceneRenamed();
+            }));
+            return;
+        }
+        m_scene->name = newName;
+        Q_EMIT sceneRenamed();
+        Q_EMIT sceneModified();
         return;
     }
 
@@ -228,19 +229,20 @@ void InspectorWidget::onNameEdited()
         m_updating = false;
         return;
     }
-    if (entity->name != newName) {
-        const std::string oldName = entity->name;
-        if (m_undoStack != nullptr) {
-            m_undoStack->push(new RenameEntityCommand(m_scene, m_entityId, oldName, newName, [this](kaira::shared::EntityId targetId) {
-                refreshEntity(targetId);
-                Q_EMIT entityRenamed(targetId);
-            }));
-        } else {
-            entity->name = newName;
-            Q_EMIT entityRenamed(m_entityId);
-            Q_EMIT sceneModified();
-        }
+    if (entity->name == newName) {
+        return;
     }
+    const std::string oldName = entity->name;
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new RenameEntityCommand(m_scene, m_entityId, oldName, newName, [this](kaira::shared::EntityId targetId) {
+            refreshEntity(targetId);
+            Q_EMIT entityRenamed(targetId);
+        }));
+        return;
+    }
+    entity->name = newName;
+    Q_EMIT entityRenamed(m_entityId);
+    Q_EMIT sceneModified();
 }
 
 void InspectorWidget::onTransformEdited()

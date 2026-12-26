@@ -116,14 +116,12 @@ bool createBuffer(VkPhysicalDevice physicalDevice,
     outBuffer.size = size;
     outBuffer.mapped = nullptr;
 
-    if (persistentMap) {
-        if (vkMapMemory(device, outBuffer.memory, 0, size, 0, &outBuffer.mapped) != VK_SUCCESS) {
-            SDL_Log("failed to persistently map Vulkan buffer memory");
-            vkFreeMemory(device, outBuffer.memory, nullptr);
-            vkDestroyBuffer(device, outBuffer.buffer, nullptr);
-            outBuffer = {};
-            return false;
-        }
+    if (persistentMap && vkMapMemory(device, outBuffer.memory, 0, size, 0, &outBuffer.mapped) != VK_SUCCESS) {
+        SDL_Log("failed to persistently map Vulkan buffer memory");
+        vkFreeMemory(device, outBuffer.memory, nullptr);
+        vkDestroyBuffer(device, outBuffer.buffer, nullptr);
+        outBuffer = {};
+        return false;
     }
 
     return true;

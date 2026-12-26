@@ -66,6 +66,36 @@ bool deviceSupportsSwapchain(VkPhysicalDevice device)
     return false;
 }
 
+bool findQueueFamilies(VkPhysicalDevice device,
+                       VkSurfaceKHR surface,
+                       uint32_t &outGraphics,
+                       uint32_t &outPresent)
+{
+    uint32_t queueCount = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &queueCount, nullptr);
+    std::vector<VkQueueFamilyProperties> queues(queueCount);
+    vkGetPhysicalDeviceQueueFamilyProperties(device, &queueCount, queues.data());
+
+    uint32_t graphics = UINT32_MAX;
+    uint32_t present = UINT32_MAX;
+    for (uint32_t i = 0; i < queueCount; ++i) {
+        if (queues[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
+            graphics = i;
+        }
+        VkBool32 supported = VK_FALSE;
+        vkGetPhysicalDeviceSurfaceSupportKHR(device, i, surface, &supported);
+        if (supported) {
+            present = i;
+        }
+        if (graphics != UINT32_MAX && present != UINT32_MAX) {
+            outGraphics = graphics;
+            outPresent = present;
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 VKAPI_ATTR VkBool32 VKAPI_CALL VulkanRenderer::debugCallback(
@@ -333,28 +363,9 @@ bool VulkanRenderer::pickPhysicalDevice()
             continue;
         }
 
-        uint32_t queueCount = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &queueCount, nullptr);
-        std::vector<VkQueueFamilyProperties> queues(queueCount);
-        vkGetPhysicalDeviceQueueFamilyProperties(device, &queueCount, queues.data());
-
         uint32_t graphics = UINT32_MAX;
         uint32_t present = UINT32_MAX;
-        for (uint32_t i = 0; i < queueCount; ++i) {
-            if (queues[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) {
-                graphics = i;
-            }
-            VkBool32 supported = VK_FALSE;
-            vkGetPhysicalDeviceSurfaceSupportKHR(device, i, m_surface, &supported);
-            if (supported) {
-                present = i;
-            }
-            if (graphics != UINT32_MAX && present != UINT32_MAX) {
-                break;
-            }
-        }
-
-        if (graphics != UINT32_MAX && present != UINT32_MAX) {
+        if (findQueueFamilies(device, m_surface, graphics, present)) {
             m_physicalDevice = device;
             m_graphicsFamily = graphics;
             m_presentFamily = present;

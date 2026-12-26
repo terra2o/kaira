@@ -60,28 +60,42 @@ protected:
         kaira::shared::EntityId newParentId = kaira::shared::kInvalidEntityId;
         kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId;
 
-        if (targetItem != nullptr) {
-            const auto pos = dropIndicatorPosition();
-            if (pos == QAbstractItemView::OnItem) {
-                newParentId = entityIdFromItem(targetItem);
-            } else if (QTreeWidgetItem *parentItem = targetItem->parent()) {
-                newParentId = entityIdFromItem(parentItem);
-                if (pos == QAbstractItemView::AboveItem) {
-                    beforeId = entityIdFromItem(targetItem);
-                } else if (pos == QAbstractItemView::BelowItem) {
-                    const int nextIndex = parentItem->indexOfChild(targetItem) + 1;
-                    if (nextIndex < parentItem->childCount()) {
-                        beforeId = entityIdFromItem(parentItem->child(nextIndex));
-                    }
-                }
+        const auto finishDrop = [&]() {
+            // ignore Qt's internal move so the tree stays driven by shared::Scene
+            event->ignore();
+            if (m_onMove) {
+                m_onMove(draggedId, newParentId, beforeId);
             }
+        };
+
+        if (targetItem == nullptr) {
+            finishDrop();
+            return;
         }
 
-        // ignore Qt's internal move so the tree stays driven by shared::Scene
-        event->ignore();
-        if (m_onMove) {
-            m_onMove(draggedId, newParentId, beforeId);
+        const auto pos = dropIndicatorPosition();
+        if (pos == QAbstractItemView::OnItem) {
+            newParentId = entityIdFromItem(targetItem);
+            finishDrop();
+            return;
         }
+
+        QTreeWidgetItem *parentItem = targetItem->parent();
+        if (parentItem == nullptr) {
+            finishDrop();
+            return;
+        }
+
+        newParentId = entityIdFromItem(parentItem);
+        if (pos == QAbstractItemView::AboveItem) {
+            beforeId = entityIdFromItem(targetItem);
+        } else if (pos == QAbstractItemView::BelowItem) {
+            const int nextIndex = parentItem->indexOfChild(targetItem) + 1;
+            if (nextIndex < parentItem->childCount()) {
+                beforeId = entityIdFromItem(parentItem->child(nextIndex));
+            }
+        }
+        finishDrop();
     }
 
 private:
@@ -276,19 +290,20 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
             m_updating = false;
             return;
         }
-        if (m_scene->name != newName) {
-            const std::string oldName = m_scene->name;
-            if (m_undoStack != nullptr) {
-                m_undoStack->push(new RenameSceneCommand(m_scene, oldName, newName, [this](kaira::shared::EntityId) {
-                    refreshSceneName();
-                    Q_EMIT entityChanged(kaira::shared::kInvalidEntityId);
-                }));
-            } else {
-                m_scene->name = newName;
-                Q_EMIT entityChanged(kaira::shared::kInvalidEntityId);
-                Q_EMIT sceneModified();
-            }
+        if (m_scene->name == newName) {
+            return;
         }
+        const std::string oldName = m_scene->name;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new RenameSceneCommand(m_scene, oldName, newName, [this](kaira::shared::EntityId) {
+                refreshSceneName();
+                Q_EMIT entityChanged(kaira::shared::kInvalidEntityId);
+            }));
+            return;
+        }
+        m_scene->name = newName;
+        Q_EMIT entityChanged(kaira::shared::kInvalidEntityId);
+        Q_EMIT sceneModified();
         return;
     }
 
@@ -302,19 +317,20 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
         m_updating = false;
         return;
     }
-    if (entity->name != newName) {
-        const std::string oldName = entity->name;
-        if (m_undoStack != nullptr) {
-            m_undoStack->push(new RenameEntityCommand(m_scene, id, oldName, newName, [this](kaira::shared::EntityId targetId) {
-                refreshEntityName(targetId);
-                Q_EMIT entityChanged(targetId);
-            }));
-        } else {
-            entity->name = newName;
-            Q_EMIT entityChanged(id);
-            Q_EMIT sceneModified();
-        }
+    if (entity->name == newName) {
+        return;
     }
+    const std::string oldName = entity->name;
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new RenameEntityCommand(m_scene, id, oldName, newName, [this](kaira::shared::EntityId targetId) {
+            refreshEntityName(targetId);
+            Q_EMIT entityChanged(targetId);
+        }));
+        return;
+    }
+    entity->name = newName;
+    Q_EMIT entityChanged(id);
+    Q_EMIT sceneModified();
 }
 
 void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
