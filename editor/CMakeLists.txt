@@ -19,6 +19,7 @@ find_package(KF6 REQUIRED COMPONENTS
     IconThemes
     ColorScheme
     TextEditor
+    ThreadWeaver
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -33,6 +34,8 @@ add_executable(kaira_editor
     src/scenehierarchywidget.cpp
     src/inspectorwidget.cpp
     src/filesystemwidget.cpp
+    src/jobmanager.cpp
+    src/thumbnailprovider.cpp
     src/outputlogwidget.cpp
     src/scripteditorwidget.cpp
     src/undocommands.cpp
@@ -62,6 +65,7 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::IconThemes
     KF6::ColorScheme
     KF6::TextEditor
+    KF6::ThreadWeaver
 )
 
 target_compile_definitions(kaira_editor PRIVATE

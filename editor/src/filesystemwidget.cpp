@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "filesystemwidget.h"
+#include "jobmanager.h"
+#include "thumbnailprovider.h"
 
 #include <kaira/shared/scene.hpp>
 #include <kaira/shared/scene_serializer.hpp>
@@ -15,6 +17,8 @@
 
 #include <QClipboard>
 #include <QDir>
+#include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QGuiApplication>
@@ -30,6 +34,37 @@
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
+
+namespace
+{
+class ThumbnailProxyModel : public QSortFilterProxyModel
+{
+public:
+    ThumbnailProxyModel(QFileSystemModel *fsModel, ThumbnailProvider *thumbnails, QObject *parent = nullptr)
+        : QSortFilterProxyModel(parent)
+        , m_fsModel(fsModel)
+        , m_thumbnails(thumbnails)
+    {
+    }
+
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override
+    {
+        if (role == Qt::DecorationRole && index.isValid() && index.column() == 0 && m_fsModel != nullptr && m_thumbnails != nullptr) {
+            const QModelIndex sourceIndex = mapToSource(index);
+            const QString path = m_fsModel->filePath(sourceIndex);
+            const QIcon thumb = m_thumbnails->thumbnailForFile(path);
+            if (!thumb.isNull()) {
+                return thumb;
+            }
+        }
+        return QSortFilterProxyModel::data(index, role);
+    }
+
+private:
+    QFileSystemModel *m_fsModel = nullptr;
+    ThumbnailProvider *m_thumbnails = nullptr;
+};
+} // namespace
 
 FileSystemWidget::FileSystemWidget(QWidget *parent)
     : QWidget(parent)
@@ -62,6 +97,8 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     auto *newMenu = new QMenu(m_newButton);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
+    newMenu->addSeparator();
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-import")), i18n("Import Assets..."), this, &FileSystemWidget::onImportAssets);
     m_newButton->setMenu(newMenu);
     toolbarLayout->addWidget(m_newButton);
 
@@ -71,10 +108,22 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     m_model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot);
     m_model->setReadOnly(false);
 
-    m_proxyModel = new QSortFilterProxyModel(this);
+    m_thumbnails = new ThumbnailProvider(24, this);
+    m_proxyModel = new ThumbnailProxyModel(m_model, m_thumbnails, this);
     m_proxyModel->setSourceModel(m_model);
     m_proxyModel->setRecursiveFilteringEnabled(true);
     m_proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
+
+    connect(m_thumbnails, &ThumbnailProvider::thumbnailReady, this, [this](const QString &filePath) {
+        const QModelIndex sourceIndex = m_model->index(filePath);
+        if (!sourceIndex.isValid()) {
+            return;
+        }
+        const QModelIndex proxyIndex = m_proxyModel->mapFromSource(sourceIndex);
+        if (proxyIndex.isValid()) {
+            Q_EMIT m_proxyModel->dataChanged(proxyIndex, proxyIndex, {Qt::DecorationRole});
+        }
+    });
 
     m_treeView = new QTreeView(this);
     m_treeView->setModel(m_proxyModel);
@@ -183,6 +232,7 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     QMenu menu(this);
     menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("document-import")), i18n("Import Assets..."), this, &FileSystemWidget::onImportAssets);
 
     if (hasSelection) {
         const QString path = filePathForProxyIndex(index);
@@ -263,6 +313,41 @@ void FileSystemWidget::onNewScene()
     }
 
     Q_EMIT sceneOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onImportAssets()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    const QStringList files = QFileDialog::getOpenFileNames(this, i18n("Import Assets"));
+    if (files.isEmpty()) {
+        return;
+    }
+
+    const QString targetDir = selectedDirectory();
+    auto *jobManager = JobManager::instance();
+    if (jobManager == nullptr) {
+        return;
+    }
+
+    const QString label = i18np("Import %1 asset", "Import %1 assets", files.size());
+    jobManager->enqueueTask(label, [files, targetDir]() -> QString {
+        QStringList errors;
+        for (const QString &srcPath : files) {
+            const QFileInfo info(srcPath);
+            const QString destPath = QDir(targetDir).filePath(info.fileName());
+            if (QFileInfo::exists(destPath)) {
+                errors.append(i18n("Skipped existing file: %1", info.fileName()));
+                continue;
+            }
+            if (!QFile::copy(srcPath, destPath)) {
+                errors.append(i18n("Failed to copy: %1", info.fileName()));
+            }
+        }
+        return errors.join(QStringLiteral("\n"));
+    });
 }
 
 void FileSystemWidget::onRenameSelected()

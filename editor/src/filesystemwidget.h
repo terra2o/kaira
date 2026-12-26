@@ -14,6 +14,7 @@ class QSortFilterProxyModel;
 class QStackedWidget;
 class QToolButton;
 class QTreeView;
+class ThumbnailProvider;
 
 class FileSystemWidget : public QWidget
 {
@@ -35,6 +36,7 @@ private Q_SLOTS:
     void onContextMenuRequested(const QPoint &pos);
     void onNewFolder();
     void onNewScene();
+    void onImportAssets();
     void onRenameSelected();
     void onDeleteSelected();
     void onCopyRelativePath();
@@ -54,4 +56,5 @@ private:
     QTreeView *m_treeView = nullptr;
     QFileSystemModel *m_model = nullptr;
     QSortFilterProxyModel *m_proxyModel = nullptr;
+    ThumbnailProvider *m_thumbnails = nullptr;
 };

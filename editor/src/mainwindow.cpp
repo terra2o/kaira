@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "filesystemwidget.h"
 #include "inspectorwidget.h"
+#include "jobmanager.h"
 #include "kairaeditorsettings.h"
 #include "notifications.h"
 #include "outputlogwidget.h"
@@ -56,6 +57,8 @@ MainWindow::MainWindow(QWidget *parent)
 {
     resize(1280, 720);
 
+    m_jobManager = new JobManager(this);
+
     m_undoStack = new QUndoStack(this);
     connect(m_undoStack, &QUndoStack::cleanChanged, this, [this](bool clean) {
         m_isDirty = !clean;
@@ -65,6 +68,22 @@ MainWindow::MainWindow(QWidget *parent)
     setupViewport();
     setupDocks();
     setupActions();
+
+    connect(m_jobManager, &JobManager::jobStarted, this, [this](const QString &label) {
+        if (m_outputWidget != nullptr) {
+            m_outputWidget->appendMessage(i18n("Started: %1", label), OutputLogWidget::LogLevel::Info);
+        }
+    });
+    connect(m_jobManager, &JobManager::jobFinished, this, [this](const QString &label) {
+        if (m_outputWidget != nullptr) {
+            m_outputWidget->appendMessage(i18n("Finished: %1", label), OutputLogWidget::LogLevel::Info);
+        }
+    });
+    connect(m_jobManager, &JobManager::jobFailed, this, [this](const QString &label, const QString &error) {
+        if (m_outputWidget != nullptr) {
+            m_outputWidget->appendMessage(i18n("Failed: %1 (%2)", label, error), OutputLogWidget::LogLevel::Error);
+        }
+    });
 
     setupGUI(Default, QStringLiteral("kairaeditorui.rc"));
     if (auto *donateAction = actionCollection()->action(QStringLiteral("help_donate"))) {
@@ -87,6 +106,9 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    if (m_jobManager != nullptr) {
+        m_jobManager->shutdown();
+    }
     if (m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning) {
         m_runnerProcess->terminate();
         if (!m_runnerProcess->waitForFinished(2000)) {

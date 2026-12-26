@@ -14,6 +14,7 @@ class QVBoxLayout;
 
 class FileSystemWidget;
 class InspectorWidget;
+class JobManager;
 class KRecentFilesAction;
 class OutputLogWidget;
 class QAction;
@@ -89,6 +90,7 @@ private:
     kaira::shared::Scene m_scene;
     QString m_scenePath;
     QUndoStack *m_undoStack = nullptr;
+    JobManager *m_jobManager = nullptr;
 
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;
