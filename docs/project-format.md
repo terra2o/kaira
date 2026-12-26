@@ -32,12 +32,12 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `2` (supported range: `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`2`)).
+Current format version: `3` (supported range: `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`3`)).
 
 Saves always write `kSceneFormatVersion`. When an older version is loaded, `loadScene()` runs sequential `v -> v + 1` migration steps and reports `loadedVersion` and `migrated` on `SceneIoResult`.
 
 ```text
-kaira_scene 2
+kaira_scene 3
 name "Main Scene"
 entity 1 0 "Player"
   pos 0 0
@@ -45,6 +45,7 @@ entity 1 0 "Player"
   scale 1 1
   sprite "" 1 1 1 1 1 1 0 0 0 1
   collider2d box 0 0 1 1 0.5 0
+  script "scripts/player.lua"
 entity 2 0 "Main Camera"
   pos 0 0
   rot 0
@@ -53,10 +54,11 @@ entity 2 0 "Main Camera"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; versions `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`2`) are accepted on load, and saves always write `2`
+- `kaira_scene <version>`: required header with no trailing tokens; versions `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`3`) are accepted on load, and saves always write `3`
 - `name "<scene name>"`: display name
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
 - `camera2d <zoom> <near> <far> <primary>`: optional 2D orthographic camera component
 - `collider2d <box|circle> <ox> <oy> <w> <h> <radius> <isTrigger>`: optional 2D collider component
+- `script "<script_path>"`: optional Lua script component referencing a project-relative `.lua` file

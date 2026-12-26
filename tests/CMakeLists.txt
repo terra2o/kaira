@@ -28,3 +28,7 @@ add_test(NAME runtime.runtime_scene COMMAND test_runtime_scene)
 add_executable(test_physics_world runtime/test_physics_world.cpp)
 target_link_libraries(test_physics_world PRIVATE kaira::runtime)
 add_test(NAME runtime.physics_world COMMAND test_physics_world)
+
+add_executable(test_script_engine runtime/test_script_engine.cpp)
+target_link_libraries(test_script_engine PRIVATE kaira::runtime)
+add_test(NAME runtime.script_engine COMMAND test_script_engine)

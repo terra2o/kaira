@@ -69,6 +69,11 @@ struct Collider2DComponent {
     bool isTrigger = false;                                       ///< true for non-solid overlap/trigger volumes
 };
 
+/// runtime Lua script component referencing a project-relative `.lua` file
+struct ScriptComponent {
+    std::string scriptPath; ///< project-relative path to a `.lua` script file
+};
+
 /// EnTT-backed runtime scene used for both simulation and rendering
 class RuntimeScene
 {

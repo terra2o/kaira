@@ -9,6 +9,7 @@
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
+#include "kaira/runtime/script_engine.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
 
@@ -82,6 +83,10 @@ public:
     [[nodiscard]] PhysicsWorld2D &physics();
     /// returns the 2D physics world (const)
     [[nodiscard]] const PhysicsWorld2D &physics() const;
+    /// returns the Lua scripting engine
+    [[nodiscard]] ScriptEngine &scripts();
+    /// returns the Lua scripting engine (const)
+    [[nodiscard]] const ScriptEngine &scripts() const;
     /// callback invoked once per frame with variable delta time in seconds
     using UpdateCallback = std::function<void(double deltaTime)>;
     /// callback invoked once for each fixed-timestep simulation step

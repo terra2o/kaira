@@ -51,6 +51,11 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                           });
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ScriptComponent &script)
+{
+    registry.emplace<ScriptComponent>(handle, ScriptComponent{script.scriptPath});
+}
+
 bool hasParentCycle(entt::registry &registry,
                     entt::entity entity,
                     shared::EntityId entityId,

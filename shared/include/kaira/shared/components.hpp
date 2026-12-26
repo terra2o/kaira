@@ -49,7 +49,13 @@ struct Collider2DComponent
     bool isTrigger = false;                       ///< true for non-solid overlap/trigger volumes
 };
 
+/// authored Lua script component referencing a project-relative script file
+struct ScriptComponent
+{
+    std::string scriptPath; ///< project-relative path to a `.lua` script file
+};
+
 /// tagged union of all authored optional components stored on a `shared::Entity`
-using ComponentData = std::variant<SpriteComponent, Camera2DComponent, Collider2DComponent>;
+using ComponentData = std::variant<SpriteComponent, Camera2DComponent, Collider2DComponent, ScriptComponent>;
 
 } // namespace kaira::shared

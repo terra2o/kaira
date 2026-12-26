@@ -58,6 +58,8 @@ kaira_add_shader(sprite.frag sprite_frag.hpp kSpriteFragSpv)
 
 add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
 
+file(GLOB KAIRA_LUA_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/third_party/lua/*.c")
+
 add_library(kaira_runtime STATIC
     src/audio_engine.cpp
     src/engine.cpp
@@ -66,10 +68,12 @@ add_library(kaira_runtime STATIC
     src/physics_world.cpp
     src/resource_manager.cpp
     src/runtime_scene.cpp
+    src/script_engine.cpp
     src/sprite_batch.cpp
     src/vulkan_buffer.cpp
     src/vulkan_renderer.cpp
     src/vulkan_texture.cpp
+    ${KAIRA_LUA_SOURCES}
 )
 add_library(kaira::runtime ALIAS kaira_runtime)
 add_dependencies(kaira_runtime kaira_runtime_shaders)
@@ -80,6 +84,7 @@ target_include_directories(kaira_runtime
         ${CMAKE_SOURCE_DIR}/third_party/entt
     PRIVATE
         ${KAIRA_SHADER_HEADER_DIR}
+        ${CMAKE_SOURCE_DIR}/third_party/lua
         ${CMAKE_SOURCE_DIR}/third_party/miniaudio
         ${CMAKE_SOURCE_DIR}/third_party/stb
 )

@@ -18,6 +18,7 @@ struct Engine::Impl {
     ResourceManager resources;
     AudioEngine audio;
     PhysicsWorld2D physics;
+    ScriptEngine scripts;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
     InputState inputState;
@@ -100,6 +101,8 @@ bool Engine::init(const char *title, int width, int height)
         SDL_Log("audio backend unavailable; continuing without audio");
     }
     m_impl->physics.init();
+    m_impl->scripts.init();
+    m_impl->scripts.setInput(&m_impl->input);
     return true;
 }
 
@@ -151,6 +154,8 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
         SDL_Log("audio backend unavailable; continuing without audio");
     }
     m_impl->physics.init();
+    m_impl->scripts.init();
+    m_impl->scripts.setInput(&m_impl->input);
     return true;
 }
 
@@ -178,12 +183,22 @@ void Engine::setCamera(const shared::Camera2D &camera)
 
 bool Engine::loadScene(const std::string &path, std::string *outError)
 {
-    return m_impl->runtimeScene.loadFromFile(path, outError);
+    m_impl->scripts.clearScene();
+    const bool ok = m_impl->runtimeScene.loadFromFile(path, outError);
+    if (ok) {
+        m_impl->scripts.bindScene(m_impl->runtimeScene);
+    }
+    return ok;
 }
 
 bool Engine::instantiateScene(const shared::Scene &scene)
 {
-    return m_impl->runtimeScene.instantiate(scene);
+    m_impl->scripts.clearScene();
+    const bool ok = m_impl->runtimeScene.instantiate(scene);
+    if (ok) {
+        m_impl->scripts.bindScene(m_impl->runtimeScene);
+    }
+    return ok;
 }
 
 RuntimeScene &Engine::runtimeScene()
@@ -226,6 +241,16 @@ const PhysicsWorld2D &Engine::physics() const
     return m_impl->physics;
 }
 
+ScriptEngine &Engine::scripts()
+{
+    return m_impl->scripts;
+}
+
+const ScriptEngine &Engine::scripts() const
+{
+    return m_impl->scripts;
+}
+
 bool Engine::pollEvents()
 {
     m_impl->inputState.beginFrame();
@@ -262,10 +287,12 @@ uint32_t Engine::update()
     for (uint32_t i = 0; i < steps; ++i) {
         m_impl->physics.step(static_cast<float>(fixedDt));
         m_impl->physics.syncToScene(m_impl->runtimeScene);
+        m_impl->scripts.fixedUpdate(fixedDt);
         if (m_impl->fixedUpdateCallback) {
             m_impl->fixedUpdateCallback(fixedDt);
         }
     }
+    m_impl->scripts.update(dt);
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);
     }
@@ -384,6 +411,7 @@ void Engine::shutdown()
         return;
     }
 
+    m_impl->scripts.shutdown();
     m_impl->physics.shutdown();
     m_impl->audio.shutdown();
     m_impl->resources.clear();

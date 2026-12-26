@@ -19,7 +19,7 @@ namespace kaira::shared
 /// oldest `.kscene` text format version that can be loaded and migrated
 inline constexpr int kMinSceneFormatVersion = 1;
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 2;
+inline constexpr int kSceneFormatVersion = 3;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult
@@ -72,8 +72,8 @@ inline SceneIoResult migrateScene(Scene &scene, int fromVersion)
 {
     (void)scene;
     for (int version = fromVersion; version < kSceneFormatVersion; ++version) {
-        // v1 -> v2 only added optional component lines, so loaded v1 scenes are already compatible
-        if (version == 1) {
+        // v1 -> v2 and v2 -> v3 only added optional component lines, so older scenes are already compatible
+        if (version == 1 || version == 2) {
             continue;
         }
         return {false,
@@ -156,6 +156,16 @@ inline SceneIoResult parseCollider2DLine(std::istringstream &iss, std::size_t li
     return {true, {}};
 }
 
+inline SceneIoResult parseScriptLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    ScriptComponent script;
+    if (!(iss >> std::quoted(script.scriptPath))) {
+        return {false, "invalid script on line " + std::to_string(lineNumber)};
+    }
+    entity.setComponent(std::move(script));
+    return {true, {}};
+}
+
 inline SceneIoResult parseSceneLine(const std::string &line,
                                     std::size_t lineNumber,
                                     Scene &loaded,
@@ -182,7 +192,8 @@ inline SceneIoResult parseSceneLine(const std::string &line,
 
     if (currentEntity == nullptr) {
         if (keyword == "pos" || keyword == "rot" || keyword == "scale"
-            || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d") {
+            || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
+            || keyword == "script") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -208,6 +219,8 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         return parseCamera2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "collider2d") {
         return parseCollider2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "script") {
+        return parseScriptLine(iss, lineNumber, *currentEntity);
     }
 
     return {true, {}};
@@ -245,6 +258,13 @@ inline void writeComponent(std::ostream &out, const Collider2DComponent &collide
         << ' ' << collider.size.x << ' ' << collider.size.y
         << ' ' << collider.radius
         << ' ' << boolToInt(collider.isTrigger)
+        << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const ScriptComponent &script)
+{
+    out << "  script"
+        << ' ' << std::quoted(script.scriptPath)
         << '\n';
 }
 

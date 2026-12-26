@@ -1,0 +1,91 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "kaira/shared/scene.hpp"
+
+#include <entt.hpp>
+
+#include <functional>
+#include <string>
+#include <unordered_map>
+
+struct lua_State;
+
+namespace kaira::runtime
+{
+
+class Input;
+class RuntimeScene;
+
+/// Lua 5.4 scripting runtime that attaches isolated script environments to scene entities
+class ScriptEngine
+{
+public:
+    /// callback receiving script log output and runtime error messages
+    using LogCallback = std::function<void(const std::string &message)>;
+
+    ScriptEngine();
+    ~ScriptEngine();
+
+    ScriptEngine(const ScriptEngine &) = delete;
+    ScriptEngine &operator=(const ScriptEngine &) = delete;
+
+    /// initializes the Lua VM and registers core `scene`, `input`, and `log` modules
+    bool init();
+    /// tears down all script instances and closes the Lua VM
+    void shutdown();
+
+    /// returns true when the Lua VM is initialized
+    [[nodiscard]] bool isInitialized() const
+    {
+        return m_lua != nullptr;
+    }
+
+    /// sets the callback invoked for `log(...)`, `print(...)`, and Lua errors
+    void setLogCallback(LogCallback callback);
+    /// binds the optional read-only input view exposed to Lua scripts
+    void setInput(const Input *input);
+
+    /// instantiates scripts for all entities in `scene` that carry a `ScriptComponent` and calls `onReady()`
+    void bindScene(RuntimeScene &scene);
+    /// calls `onDestroy()` on all active script instances and releases their Lua references
+    void clearScene();
+
+    /// loads and executes a Lua script string for `entity`, returning true on success
+    bool loadScriptString(RuntimeScene &scene,
+                          entt::entity entity,
+                          const std::string &source,
+                          const std::string &chunkName = "<script>");
+
+    /// invokes `onUpdate(dt)` on every active script instance
+    void update(double deltaTime);
+    /// invokes `onFixedUpdate(fixedDt)` on every active script instance
+    void fixedUpdate(double fixedDeltaTime);
+
+    /// returns the number of currently bound script instances
+    [[nodiscard]] std::size_t activeScriptCount() const
+    {
+        return m_instances.size();
+    }
+
+private:
+    struct ScriptInstance {
+        entt::entity entity = entt::null;
+        int envRef = -1;
+        bool readyCalled = false;
+    };
+
+    void logMessage(const std::string &message) const;
+    bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
+    bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef);
+
+    lua_State *m_lua = nullptr;
+    RuntimeScene *m_scene = nullptr;
+    const Input *m_input = nullptr;
+    LogCallback m_logCallback;
+    std::unordered_map<entt::entity, ScriptInstance> m_instances;
+};
+
+} // namespace kaira::runtime
