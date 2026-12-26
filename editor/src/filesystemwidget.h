@@ -27,6 +27,7 @@ public:
 
 Q_SIGNALS:
     void sceneOpenRequested(const QString &path);
+    void fileOpenRequested(const QString &path);
 
 private Q_SLOTS:
     void onFilterChanged(const QString &text);

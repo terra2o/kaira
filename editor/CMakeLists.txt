@@ -18,6 +18,7 @@ find_package(KF6 REQUIRED COMPONENTS
     Notifications
     IconThemes
     ColorScheme
+    TextEditor
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -33,6 +34,7 @@ add_executable(kaira_editor
     src/inspectorwidget.cpp
     src/filesystemwidget.cpp
     src/outputlogwidget.cpp
+    src/scripteditorwidget.cpp
     src/undocommands.cpp
     src/kairaeditor.qrc
 )
@@ -59,6 +61,7 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::Notifications
     KF6::IconThemes
     KF6::ColorScheme
+    KF6::TextEditor
 )
 
 target_compile_definitions(kaira_editor PRIVATE

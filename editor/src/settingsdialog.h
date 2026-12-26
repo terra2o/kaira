@@ -4,8 +4,14 @@
 #pragma once
 
 #include <KConfigDialog>
+#include <QList>
 
 class QWidget;
+
+namespace KTextEditor
+{
+class ConfigPage;
+}
 
 class SettingsDialog : public KConfigDialog
 {
@@ -14,8 +20,19 @@ class SettingsDialog : public KConfigDialog
 public:
     explicit SettingsDialog(QWidget *parent = nullptr);
 
+protected Q_SLOTS:
+    void updateSettings() override;
+    void updateWidgetsDefault() override;
+
+protected:
+    bool hasChanged() override;
+
 private:
     QWidget *createGeneralPage();
     QWidget *createPathsPage();
     QWidget *createViewportPage();
+    void addTextEditorPages();
+
+    QList<KTextEditor::ConfigPage *> m_editorConfigPages;
+    bool m_editorConfigChanged = false;
 };

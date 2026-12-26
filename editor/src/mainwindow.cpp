@@ -8,6 +8,7 @@
 #include "notifications.h"
 #include "outputlogwidget.h"
 #include "scenehierarchywidget.h"
+#include "scripteditorwidget.h"
 #include "settingsdialog.h"
 #include "viewportwindow.h"
 
@@ -23,19 +24,23 @@
 #include <KStandardAction>
 
 #include <QAction>
+#include <QActionGroup>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
 #include <QKeySequence>
 #include <QListWidget>
 #include <QProcess>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QToolButton>
 #include <QUndoStack>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -101,10 +106,37 @@ bool MainWindow::queryClose()
 
 void MainWindow::setupViewport()
 {
+    auto *workspaceRoot = new QWidget(this);
+    workspaceRoot->setObjectName(QStringLiteral("CentralWorkspace"));
+    auto *workspaceLayout = new QVBoxLayout(workspaceRoot);
+    workspaceLayout->setContentsMargins(0, 0, 0, 0);
+    workspaceLayout->setSpacing(0);
+
+    m_workspaceActionGroup = new QActionGroup(this);
+    m_workspaceActionGroup->setExclusive(true);
+
+    m_view2DAction = new QAction(QIcon::fromTheme(QStringLiteral("view-preview")), i18n("2D"), this);
+    m_view2DAction->setCheckable(true);
+    m_view2DAction->setChecked(true);
+    m_view2DAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_1));
+    connect(m_view2DAction, &QAction::triggered, this, &MainWindow::onSwitchToViewport);
+    m_workspaceActionGroup->addAction(m_view2DAction);
+
+    m_viewScriptAction = new QAction(QIcon::fromTheme(QStringLiteral("document-edit")), i18n("Script"), this);
+    m_viewScriptAction->setCheckable(true);
+    m_viewScriptAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_2));
+    connect(m_viewScriptAction, &QAction::triggered, this, &MainWindow::onSwitchToScriptEditor);
+    m_workspaceActionGroup->addAction(m_viewScriptAction);
+
+    setupWorkspaceSwitcher(workspaceLayout);
+
+    m_centerStack = new QStackedWidget(workspaceRoot);
+    m_centerStack->setObjectName(QStringLiteral("CenterWorkspaceStack"));
+
     m_viewportWindow = new ViewportWindow();
     m_viewportWindow->setScene(&m_scene);
     // wrap the native window container in a plain widget with margins so docking to empty sides works
-    auto *wrapper = new QWidget(this);
+    auto *wrapper = new QWidget(m_centerStack);
     wrapper->setObjectName(QStringLiteral("ViewportWrapper"));
     auto *layout = new QVBoxLayout(wrapper);
     layout->setContentsMargins(4, 4, 4, 4);
@@ -112,7 +144,38 @@ void MainWindow::setupViewport()
     container->setObjectName(QStringLiteral("ViewportContainer"));
     container->setFocusPolicy(Qt::StrongFocus);
     layout->addWidget(container);
-    setCentralWidget(wrapper);
+    m_centerStack->addWidget(wrapper);
+
+    m_scriptEditor = new ScriptEditorWidget(m_centerStack);
+    m_scriptEditor->setObjectName(QStringLiteral("ScriptEditorWidget"));
+    m_centerStack->addWidget(m_scriptEditor);
+
+    workspaceLayout->addWidget(m_centerStack, 1);
+    setCentralWidget(workspaceRoot);
+}
+
+void MainWindow::setupWorkspaceSwitcher(QVBoxLayout *parentLayout)
+{
+    auto *bar = new QWidget(this);
+    auto *barLayout = new QHBoxLayout(bar);
+    barLayout->setContentsMargins(4, 2, 4, 2);
+    barLayout->setSpacing(4);
+    barLayout->addStretch();
+
+    auto *button2D = new QToolButton(bar);
+    button2D->setDefaultAction(m_view2DAction);
+    button2D->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button2D->setAutoRaise(true);
+    barLayout->addWidget(button2D);
+
+    auto *buttonScript = new QToolButton(bar);
+    buttonScript->setDefaultAction(m_viewScriptAction);
+    buttonScript->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    buttonScript->setAutoRaise(true);
+    barLayout->addWidget(buttonScript);
+
+    barLayout->addStretch();
+    parentLayout->addWidget(bar);
 }
 
 void MainWindow::setupDocks()
@@ -158,6 +221,7 @@ void MainWindow::setupDocks()
     connect(m_inspectorWidget, &InspectorWidget::sceneRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshSceneName);
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_fileSystemWidget, &FileSystemWidget::sceneOpenRequested, this, &MainWindow::onOpenSceneFromBrowser);
+    connect(m_fileSystemWidget, &FileSystemWidget::fileOpenRequested, this, &MainWindow::onOpenFileInScriptEditor);
     connect(m_viewportWindow, &ViewportWindow::entitySelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntity);
 }
 
@@ -217,6 +281,9 @@ void MainWindow::setupDockToggleActions()
     auto *toggleOutput = m_outputDock->toggleViewAction();
     toggleOutput->setIcon(QIcon::fromTheme(QStringLiteral("utilities-log-viewer")));
     actions->addAction(QStringLiteral("view_output_log"), toggleOutput);
+
+    actions->addAction(QStringLiteral("view_mode_2d"), m_view2DAction);
+    actions->addAction(QStringLiteral("view_mode_script"), m_viewScriptAction);
 }
 
 void MainWindow::setupSceneActions()
@@ -440,6 +507,11 @@ bool MainWindow::openProjectFromPath(const QString &path)
 
 bool MainWindow::onSaveProject()
 {
+    if (m_centerStack != nullptr && m_centerStack->currentWidget() == m_scriptEditor && m_scriptEditor != nullptr
+        && !m_scriptEditor->currentFilePath().isEmpty()) {
+        return m_scriptEditor->saveCurrentFile();
+    }
+
     if (!m_hasProject) {
         return false;
     }
@@ -539,7 +611,39 @@ void MainWindow::onOpenSceneFromBrowser(const QString &path)
         m_undoStack->clear();
         m_undoStack->setClean();
         resetSceneView();
+        onSwitchToViewport();
         updateWindowTitle();
+    }
+}
+
+void MainWindow::onOpenFileInScriptEditor(const QString &path)
+{
+    if (m_scriptEditor == nullptr) {
+        return;
+    }
+
+    if (m_scriptEditor->openFile(path)) {
+        onSwitchToScriptEditor();
+    }
+}
+
+void MainWindow::onSwitchToViewport()
+{
+    if (m_centerStack != nullptr) {
+        m_centerStack->setCurrentIndex(0);
+    }
+    if (m_view2DAction != nullptr) {
+        m_view2DAction->setChecked(true);
+    }
+}
+
+void MainWindow::onSwitchToScriptEditor()
+{
+    if (m_centerStack != nullptr) {
+        m_centerStack->setCurrentIndex(1);
+    }
+    if (m_viewScriptAction != nullptr) {
+        m_viewScriptAction->setChecked(true);
     }
 }
 
@@ -705,6 +809,10 @@ void MainWindow::resetSceneView()
 
 bool MainWindow::maybeSaveChanges()
 {
+    if (m_scriptEditor != nullptr && !m_scriptEditor->closeAllTabs()) {
+        return false;
+    }
+
     if (!m_isDirty) {
         return true;
     }

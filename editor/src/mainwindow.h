@@ -9,17 +9,23 @@
 #include <KXmlGuiWindow>
 #include <QString>
 
+class QWidget;
+class QVBoxLayout;
+
 class FileSystemWidget;
 class InspectorWidget;
 class KRecentFilesAction;
 class OutputLogWidget;
 class QAction;
+class QActionGroup;
 class QDockWidget;
 class QProcess;
+class QStackedWidget;
 class QTimer;
 class QUndoStack;
 class QUrl;
 class SceneHierarchyWidget;
+class ScriptEditorWidget;
 class ViewportWindow;
 
 class MainWindow : public KXmlGuiWindow
@@ -48,11 +54,15 @@ private Q_SLOTS:
     void onStopProject();
     void onSceneModified();
     void onOpenSceneFromBrowser(const QString &path);
+    void onOpenFileInScriptEditor(const QString &path);
+    void onSwitchToViewport();
+    void onSwitchToScriptEditor();
     void onOpenSettings();
     void onSettingsChanged();
 
 private:
     void setupViewport();
+    void setupWorkspaceSwitcher(QVBoxLayout *parentLayout);
     void setupDocks();
     void setupActions();
     void setupDockToggleActions();
@@ -94,6 +104,11 @@ private:
     KRecentFilesAction *m_recentProjectsAction = nullptr;
 
     ViewportWindow *m_viewportWindow = nullptr;
+    QStackedWidget *m_centerStack = nullptr;
+    ScriptEditorWidget *m_scriptEditor = nullptr;
+    QActionGroup *m_workspaceActionGroup = nullptr;
+    QAction *m_view2DAction = nullptr;
+    QAction *m_viewScriptAction = nullptr;
     QDockWidget *m_sceneHierarchyDock = nullptr;
     QDockWidget *m_inspectorDock = nullptr;
     QDockWidget *m_assetBrowserDock = nullptr;

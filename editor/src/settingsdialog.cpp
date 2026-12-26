@@ -5,6 +5,8 @@
 #include "kairaeditorsettings.h"
 
 #include <KLocalizedString>
+#include <KTextEditor/ConfigPage>
+#include <KTextEditor/Editor>
 #include <KUrlRequester>
 
 #include <QCheckBox>
@@ -12,6 +14,8 @@
 #include <QFormLayout>
 #include <QIcon>
 #include <QSpinBox>
+#include <QTabWidget>
+#include <QVBoxLayout>
 #include <QWidget>
 
 SettingsDialog::SettingsDialog(QWidget *parent)
@@ -22,6 +26,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     addPage(createGeneralPage(), i18n("General"), QStringLiteral("preferences-system"), i18n("General editor preferences"));
     addPage(createPathsPage(), i18n("Paths"), QStringLiteral("folder"), i18n("External tool paths"));
     addPage(createViewportPage(), i18n("Viewport"), QStringLiteral("view-grid"), i18n("Viewport navigation settings"));
+    addTextEditorPages();
 }
 
 QWidget *SettingsDialog::createGeneralPage()
@@ -71,4 +76,60 @@ QWidget *SettingsDialog::createViewportPage()
     layout->addRow(i18n("Zoom step:"), zoomStepSpin);
 
     return page;
+}
+
+void SettingsDialog::addTextEditorPages()
+{
+    auto *editor = KTextEditor::Editor::instance();
+    if (editor == nullptr) {
+        return;
+    }
+
+    const int pageCount = editor->configPages();
+    if (pageCount <= 0) {
+        return;
+    }
+
+    auto *container = new QWidget(this);
+    auto *layout = new QVBoxLayout(container);
+    layout->setContentsMargins(0, 0, 0, 0);
+
+    auto *tabs = new QTabWidget(container);
+    for (int i = 0; i < pageCount; ++i) {
+        KTextEditor::ConfigPage *configPage = editor->configPage(i, tabs);
+        if (configPage == nullptr) {
+            continue;
+        }
+        m_editorConfigPages.append(configPage);
+        tabs->addTab(configPage, configPage->icon(), configPage->name());
+        connect(configPage, &KTextEditor::ConfigPage::changed, this, [this]() {
+            m_editorConfigChanged = true;
+            updateButtons();
+        });
+    }
+
+    layout->addWidget(tabs);
+    addPage(container, i18n("Script Editor"), QStringLiteral("document-edit"), i18n("Built-in script editor settings"));
+}
+
+void SettingsDialog::updateSettings()
+{
+    KConfigDialog::updateSettings();
+    for (KTextEditor::ConfigPage *configPage : std::as_const(m_editorConfigPages)) {
+        configPage->apply();
+    }
+    m_editorConfigChanged = false;
+}
+
+void SettingsDialog::updateWidgetsDefault()
+{
+    KConfigDialog::updateWidgetsDefault();
+    for (KTextEditor::ConfigPage *configPage : std::as_const(m_editorConfigPages)) {
+        configPage->defaults();
+    }
+}
+
+bool SettingsDialog::hasChanged()
+{
+    return KConfigDialog::hasChanged() || m_editorConfigChanged;
 }

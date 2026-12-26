@@ -57,7 +57,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <para>The editor window is organized around a central viewport and dockable panels:</para>
   <itemizedlist>
     <listitem>
-      <para><guilabel>Viewport</guilabel>: displays the embedded Vulkan game runtime.</para>
+      <para><guilabel>Viewport</guilabel>: displays the embedded Vulkan game runtime. Use the <guibutton>2D</guibutton> (<keycombo action="simul">&Ctrl;<keycap>1</keycap></keycombo>) and <guibutton>Script</guibutton> (<keycombo action="simul">&Ctrl;<keycap>2</keycap></keycombo>) buttons above the central area to switch between the scene viewport and the built-in tabbed script editor powered by KTextEditor.</para>
     </listitem>
     <listitem>
       <para><guilabel>Scene Hierarchy</guilabel>: lists and manages entities in the active <filename>.kscene</filename> file, including drag-and-drop reparenting.</para>
@@ -104,6 +104,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <listitem><para><guilabel>General</guilabel>: Enable or disable automatic saving and set the auto-save interval.</para></listitem>
   <listitem><para><guilabel>Paths</guilabel>: Override the path to <command>kaira_runtime_runner</command> if it is not in the default build location or <envar>PATH</envar>.</para></listitem>
   <listitem><para><guilabel>Viewport</guilabel>: Adjust the mouse wheel zoom step multiplier.</para></listitem>
+  <listitem><para><guilabel>Script Editor</guilabel>: Configure KTextEditor appearance, fonts, color themes, editing, indentation, and open/save options.</para></listitem>
 </itemizedlist>
 </sect1>
 

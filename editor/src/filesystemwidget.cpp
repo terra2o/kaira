@@ -150,8 +150,24 @@ void FileSystemWidget::onDoubleClicked(const QModelIndex &proxyIndex)
     }
 
     const QFileInfo info(path);
-    if (info.isFile() && info.suffix().compare(QStringLiteral("kscene"), Qt::CaseInsensitive) == 0) {
+    if (!info.isFile()) {
+        return;
+    }
+
+    const QString suffix = info.suffix().toLower();
+    if (suffix == QStringLiteral("kscene")) {
         Q_EMIT sceneOpenRequested(path);
+        return;
+    }
+
+    static const QStringList kTextExtensions = {
+        QStringLiteral("kaira"), QStringLiteral("glsl"), QStringLiteral("vert"), QStringLiteral("frag"),
+        QStringLiteral("comp"),  QStringLiteral("lua"),  QStringLiteral("py"),   QStringLiteral("js"),
+        QStringLiteral("json"),  QStringLiteral("toml"), QStringLiteral("yaml"), QStringLiteral("yml"),
+        QStringLiteral("txt"),   QStringLiteral("md"),   QStringLiteral("cfg"),  QStringLiteral("ini"),
+    };
+    if (kTextExtensions.contains(suffix)) {
+        Q_EMIT fileOpenRequested(path);
     }
 }
 
@@ -169,6 +185,17 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
 
     if (hasSelection) {
+        const QString path = filePathForProxyIndex(index);
+        if (QFileInfo(path).isFile()) {
+            menu.addSeparator();
+            menu.addAction(QIcon::fromTheme(QStringLiteral("document-edit")),
+                           i18n("Open in Script Editor"),
+                           this,
+                           [this, path]() {
+                               Q_EMIT fileOpenRequested(path);
+                           });
+        }
+
         menu.addSeparator();
         menu.addAction(QIcon::fromTheme(QStringLiteral("edit-rename")), i18n("Rename"), this, &FileSystemWidget::onRenameSelected);
         menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Copy Relative Path"), this, &FileSystemWidget::onCopyRelativePath);
