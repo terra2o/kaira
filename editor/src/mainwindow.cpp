@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "filesystemwidget.h"
 #include "inspectorwidget.h"
+#include "notifications.h"
 #include "outputlogwidget.h"
 #include "scenehierarchywidget.h"
 #include "viewportwindow.h"
@@ -252,11 +253,17 @@ void MainWindow::setupRunnerProcess()
     });
     connect(m_runnerProcess, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
         if (exitStatus == QProcess::CrashExit) {
-            m_outputWidget->appendMessage(i18n("Runtime crashed (exit code %1).", exitCode), OutputLogWidget::LogLevel::Error);
+            const QString msg = i18n("Runtime crashed (exit code %1).", exitCode);
+            m_outputWidget->appendMessage(msg, OutputLogWidget::LogLevel::Error);
+            notifications::notifyRunnerError(i18n("Runtime Crashed"), msg);
         } else if (exitCode != 0) {
-            m_outputWidget->appendMessage(i18n("Runtime exited with code %1.", exitCode), OutputLogWidget::LogLevel::Warning);
+            const QString msg = i18n("Runtime exited with code %1.", exitCode);
+            m_outputWidget->appendMessage(msg, OutputLogWidget::LogLevel::Warning);
+            notifications::notifyRunnerError(i18n("Runtime Exited With Error"), msg);
         } else {
-            m_outputWidget->appendMessage(i18n("Runtime finished."), OutputLogWidget::LogLevel::Info);
+            const QString msg = i18n("Runtime finished.");
+            m_outputWidget->appendMessage(msg, OutputLogWidget::LogLevel::Info);
+            notifications::notifyRunnerFinished(i18n("Runtime Finished"), msg);
         }
         updateActionStates();
     });
@@ -266,6 +273,7 @@ void MainWindow::setupRunnerProcess()
             m_outputDock->show();
             m_outputDock->raise();
             m_outputWidget->appendMessage(msg, OutputLogWidget::LogLevel::Error);
+            notifications::notifyRunnerError(i18n("Failed to Run Project"), msg);
             KMessageBox::error(this, msg, i18n("Failed to Run Project"));
         }
         updateActionStates();

@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Global]
+IconName=applications-games
+Name=Kaira
+Comment=Kaira game engine editor
+
+[Event/runnerFinished]
+Name=Runtime Finished
+Comment=The project runtime finished running
+Action=Popup
+
+[Event/runnerError]
+Name=Runtime Error
+Comment=The project runtime failed to start, exited with an error, or crashed
+Action=Popup
+
+[Event/buildFinished]
+Name=Build Finished
+Comment=A project build completed
+Action=Popup
+
+[Event/exportFinished]
+Name=Export Finished
+Comment=A project export completed
+Action=Popup
+
+[Event/editorError]
+Name=Editor Error
+Comment=An error occurred in the editor
+Action=Popup

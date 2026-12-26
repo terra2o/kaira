@@ -3,6 +3,7 @@
 
 find_package(ECM REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
+include(KDEInstallDirs6)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets GuiPrivate)
 find_package(KF6 REQUIRED COMPONENTS
@@ -14,6 +15,7 @@ find_package(KF6 REQUIRED COMPONENTS
     WidgetsAddons
     KIO
     Crash
+    Notifications
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -22,6 +24,7 @@ set(CMAKE_AUTORCC ON)
 add_executable(kaira_editor
     src/main.cpp
     src/mainwindow.cpp
+    src/notifications.cpp
     src/viewportwindow.cpp
     src/scenehierarchywidget.cpp
     src/inspectorwidget.cpp
@@ -44,11 +47,14 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::KIOGui
     KF6::KIOWidgets
     KF6::Crash
+    KF6::Notifications
 )
 
 target_compile_definitions(kaira_editor PRIVATE
     KAIRA_VERSION="${PROJECT_VERSION}"
 )
+
+install(FILES src/kaira_editor.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
 
 find_package(KF6DocTools QUIET)
 if(KF6DocTools_FOUND)
