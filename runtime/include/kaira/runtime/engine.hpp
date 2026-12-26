@@ -6,6 +6,7 @@
 #include "kaira/runtime/audio_engine.hpp"
 #include "kaira/runtime/frame_timer.hpp"
 #include "kaira/runtime/input.hpp"
+#include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/shared/camera2d.hpp"
@@ -77,6 +78,10 @@ public:
     [[nodiscard]] AudioEngine &audio();
     /// returns the runtime audio backend (const)
     [[nodiscard]] const AudioEngine &audio() const;
+    /// returns the 2D physics world
+    [[nodiscard]] PhysicsWorld2D &physics();
+    /// returns the 2D physics world (const)
+    [[nodiscard]] const PhysicsWorld2D &physics() const;
     /// callback invoked once per frame with variable delta time in seconds
     using UpdateCallback = std::function<void(double deltaTime)>;
     /// callback invoked once for each fixed-timestep simulation step

@@ -17,6 +17,7 @@ struct Engine::Impl {
     VulkanRenderer renderer;
     ResourceManager resources;
     AudioEngine audio;
+    PhysicsWorld2D physics;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
     InputState inputState;
@@ -56,7 +57,8 @@ bool Engine::init(const char *title, int width, int height)
     }
 
     if (!m_impl->renderer.init(m_impl->window)) {
-        m_impl->audio.shutdown();
+        m_impl->physics.shutdown();
+    m_impl->audio.shutdown();
     m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();
@@ -97,6 +99,7 @@ bool Engine::init(const char *title, int width, int height)
     if (!m_impl->audio.init()) {
         SDL_Log("audio backend unavailable; continuing without audio");
     }
+    m_impl->physics.init();
     return true;
 }
 
@@ -111,7 +114,8 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     }
 
     if (!m_impl->renderer.init(handle)) {
-        m_impl->audio.shutdown();
+        m_impl->physics.shutdown();
+    m_impl->audio.shutdown();
     m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();
@@ -146,6 +150,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     if (!m_impl->audio.init()) {
         SDL_Log("audio backend unavailable; continuing without audio");
     }
+    m_impl->physics.init();
     return true;
 }
 
@@ -211,6 +216,16 @@ const AudioEngine &Engine::audio() const
     return m_impl->audio;
 }
 
+PhysicsWorld2D &Engine::physics()
+{
+    return m_impl->physics;
+}
+
+const PhysicsWorld2D &Engine::physics() const
+{
+    return m_impl->physics;
+}
+
 bool Engine::pollEvents()
 {
     m_impl->inputState.beginFrame();
@@ -243,9 +258,11 @@ uint32_t Engine::update()
     m_impl->tickedThisFrame = true;
 
     const uint32_t steps = m_impl->fixedTimestep.advance(dt);
-    if (m_impl->fixedUpdateCallback) {
-        const double fixedDt = m_impl->fixedTimestep.fixedDeltaTime();
-        for (uint32_t i = 0; i < steps; ++i) {
+    const double fixedDt = m_impl->fixedTimestep.fixedDeltaTime();
+    for (uint32_t i = 0; i < steps; ++i) {
+        m_impl->physics.step(static_cast<float>(fixedDt));
+        m_impl->physics.syncToScene(m_impl->runtimeScene);
+        if (m_impl->fixedUpdateCallback) {
             m_impl->fixedUpdateCallback(fixedDt);
         }
     }
@@ -367,6 +384,7 @@ void Engine::shutdown()
         return;
     }
 
+    m_impl->physics.shutdown();
     m_impl->audio.shutdown();
     m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});

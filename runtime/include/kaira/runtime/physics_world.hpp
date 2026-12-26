@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "kaira/shared/components.hpp"
+#include "kaira/shared/math.hpp"
+#include "kaira/shared/scene.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace kaira::runtime
+{
+
+class RuntimeScene;
+
+/// simulation type for a 2D physics body
+enum class BodyType2D {
+    Static,    ///< zero mass, zero velocity, immovable geometry
+    Kinematic, ///< zero mass, non-zero velocity driven by gameplay code
+    Dynamic,   ///< positive mass, responds to forces, gravity, and collisions
+};
+
+/// surface properties applied to a 2D collider shape
+struct PhysicsMaterial2D {
+    float density = 1.0f;     ///< mass density in kg/m^2 for dynamic bodies
+    float friction = 0.6f;    ///< coulomb friction coefficient
+    float restitution = 0.0f; ///< bounciness factor in [0, 1]
+};
+
+/// event payload emitted when two solid shapes begin or end contact, or overlap a sensor
+struct CollisionEvent2D {
+    shared::EntityId entityA = shared::kInvalidEntityId; ///< first entity in the pair
+    shared::EntityId entityB = shared::kInvalidEntityId; ///< second entity in the pair
+    shared::Vec2 normal{0.0f, 0.0f};                     ///< contact normal pointing from A toward B (solid begin events)
+    shared::Vec2 point{0.0f, 0.0f};                      ///< world-space contact point when available
+    bool isSensor = false;                               ///< true for sensor/trigger overlap events
+    bool isBegin = true;                                 ///< true on contact/overlap begin, false on end
+};
+
+/// result returned by a closest-hit 2D raycast query
+struct RaycastHit2D {
+    bool hit = false;                                   ///< true when the ray intersected a shape
+    shared::EntityId entity = shared::kInvalidEntityId; ///< hit entity id
+    shared::Vec2 point{0.0f, 0.0f};                     ///< world-space hit point
+    shared::Vec2 normal{0.0f, 0.0f};                    ///< world-space surface normal at the hit point
+    float fraction = 1.0f;                              ///< normalized distance along the ray in [0, 1]
+};
+
+/// 2D physics world backed by Box2D v3 (no Box2D types exposed in this header)
+class PhysicsWorld2D
+{
+public:
+    using ContactCallback = std::function<void(const CollisionEvent2D &event)>;
+
+    PhysicsWorld2D();
+    ~PhysicsWorld2D();
+
+    PhysicsWorld2D(const PhysicsWorld2D &) = delete;
+    PhysicsWorld2D &operator=(const PhysicsWorld2D &) = delete;
+
+    /// creates the underlying physics world with the given gravity vector (m/s^2)
+    bool init(shared::Vec2 gravity = {0.0f, -9.81f});
+    /// destroys the physics world and releases all bodies and shapes
+    void shutdown();
+    /// returns true when the world is initialized
+    [[nodiscard]] bool isInitialized() const;
+
+    /// sets world gravity in m/s^2
+    void setGravity(shared::Vec2 gravity);
+    /// returns current world gravity in m/s^2
+    [[nodiscard]] shared::Vec2 gravity() const;
+
+    /// advances the simulation by `deltaTime` seconds and dispatches queued contact/sensor events
+    void step(float deltaTime, int subStepCount = 4);
+
+    /// creates or replaces a body for `entityId` using the given transform and collider
+    bool createBodyForEntity(shared::EntityId entityId,
+                             const shared::Transform &transform,
+                             const shared::Collider2DComponent &collider,
+                             BodyType2D bodyType = BodyType2D::Static,
+                             const PhysicsMaterial2D &material = {});
+    /// removes the physics body associated with `entityId`, if present
+    void destroyBodyForEntity(shared::EntityId entityId);
+    /// returns true when `entityId` has an active physics body
+    [[nodiscard]] bool hasBody(shared::EntityId entityId) const;
+    /// removes all physics bodies from the world
+    void clearBodies();
+
+    /// creates static bodies for every entity in `scene` that carries a `Collider2DComponent`
+    void syncFromScene(const RuntimeScene &scene);
+    /// writes simulated body positions and rotations back into `scene` transforms
+    void syncToScene(RuntimeScene &scene) const;
+
+    /// sets the linear velocity of `entityId` if it has a body
+    void setLinearVelocity(shared::EntityId entityId, shared::Vec2 velocity);
+    /// returns the linear velocity of `entityId`, or `{0, 0}` if absent
+    [[nodiscard]] shared::Vec2 linearVelocity(shared::EntityId entityId) const;
+
+    /// casts a ray from `origin` along `translation` and returns the closest hit
+    [[nodiscard]] RaycastHit2D raycastClosest(shared::Vec2 origin, shared::Vec2 translation) const;
+    /// returns all entity ids whose shapes overlap the given world-space AABB
+    [[nodiscard]] std::vector<shared::EntityId> overlapAabb(shared::Vec2 minCorner, shared::Vec2 maxCorner) const;
+
+    /// registers the callback invoked when two solid shapes begin touching
+    void setContactBeginCallback(ContactCallback callback);
+    /// registers the callback invoked when two solid shapes stop touching
+    void setContactEndCallback(ContactCallback callback);
+    /// registers the callback invoked when a shape enters a sensor/trigger volume
+    void setSensorBeginCallback(ContactCallback callback);
+    /// registers the callback invoked when a shape leaves a sensor/trigger volume
+    void setSensorEndCallback(ContactCallback callback);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
+} // namespace kaira::runtime

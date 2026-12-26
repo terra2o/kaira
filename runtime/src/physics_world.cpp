@@ -1,0 +1,420 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: MIT
+
+#include "kaira/runtime/physics_world.hpp"
+
+#include "kaira/runtime/runtime_scene.hpp"
+
+#include <box2d/box2d.h>
+
+#include <cmath>
+#include <cstdint>
+#include <unordered_map>
+
+namespace kaira::runtime
+{
+
+namespace
+{
+
+b2Vec2 toB2(shared::Vec2 v)
+{
+    return b2Vec2{v.x, v.y};
+}
+
+shared::Vec2 fromB2(b2Vec2 v)
+{
+    return shared::Vec2{v.x, v.y};
+}
+
+b2BodyType toB2BodyType(BodyType2D type)
+{
+    switch (type) {
+    case BodyType2D::Static:
+        return b2_staticBody;
+    case BodyType2D::Kinematic:
+        return b2_kinematicBody;
+    case BodyType2D::Dynamic:
+        return b2_dynamicBody;
+    }
+    return b2_staticBody;
+}
+
+void *encodeEntityId(shared::EntityId id)
+{
+    return reinterpret_cast<void *>(static_cast<std::uintptr_t>(id));
+}
+
+shared::EntityId decodeEntityId(void *userData)
+{
+    return static_cast<shared::EntityId>(reinterpret_cast<std::uintptr_t>(userData));
+}
+
+struct OverlapContext {
+    std::vector<shared::EntityId> *results = nullptr;
+};
+
+bool overlapCallback(b2ShapeId shapeId, void *context)
+{
+    if (!b2Shape_IsValid(shapeId) || context == nullptr) {
+        return true;
+    }
+    auto *ctx = static_cast<OverlapContext *>(context);
+    const shared::EntityId id = decodeEntityId(b2Shape_GetUserData(shapeId));
+    if (id != shared::kInvalidEntityId) {
+        ctx->results->push_back(id);
+    }
+    return true;
+}
+
+} // namespace
+
+struct PhysicsWorld2D::Impl {
+    b2WorldId worldId = b2_nullWorldId;
+    std::unordered_map<shared::EntityId, b2BodyId> entityBodies;
+
+    ContactCallback contactBegin;
+    ContactCallback contactEnd;
+    ContactCallback sensorBegin;
+    ContactCallback sensorEnd;
+
+    void dispatchEvents() const
+    {
+        if (b2World_IsValid(worldId) == false) {
+            return;
+        }
+
+        if (contactBegin || contactEnd) {
+            const b2ContactEvents events = b2World_GetContactEvents(worldId);
+            if (contactBegin) {
+                for (int i = 0; i < events.beginCount; ++i) {
+                    const b2ContactBeginTouchEvent &ev = events.beginEvents[i];
+                    if (!b2Shape_IsValid(ev.shapeIdA) || !b2Shape_IsValid(ev.shapeIdB)) {
+                        continue;
+                    }
+                    CollisionEvent2D out;
+                    out.entityA = decodeEntityId(b2Shape_GetUserData(ev.shapeIdA));
+                    out.entityB = decodeEntityId(b2Shape_GetUserData(ev.shapeIdB));
+                    out.normal = fromB2(ev.manifold.normal);
+                    if (ev.manifold.pointCount > 0) {
+                        out.point = fromB2(ev.manifold.points[0].point);
+                    }
+                    out.isSensor = false;
+                    out.isBegin = true;
+                    contactBegin(out);
+                }
+            }
+            if (contactEnd) {
+                for (int i = 0; i < events.endCount; ++i) {
+                    const b2ContactEndTouchEvent &ev = events.endEvents[i];
+                    if (!b2Shape_IsValid(ev.shapeIdA) || !b2Shape_IsValid(ev.shapeIdB)) {
+                        continue;
+                    }
+                    CollisionEvent2D out;
+                    out.entityA = decodeEntityId(b2Shape_GetUserData(ev.shapeIdA));
+                    out.entityB = decodeEntityId(b2Shape_GetUserData(ev.shapeIdB));
+                    out.isSensor = false;
+                    out.isBegin = false;
+                    contactEnd(out);
+                }
+            }
+        }
+
+        if (sensorBegin || sensorEnd) {
+            const b2SensorEvents events = b2World_GetSensorEvents(worldId);
+            if (sensorBegin) {
+                for (int i = 0; i < events.beginCount; ++i) {
+                    const b2SensorBeginTouchEvent &ev = events.beginEvents[i];
+                    if (!b2Shape_IsValid(ev.sensorShapeId) || !b2Shape_IsValid(ev.visitorShapeId)) {
+                        continue;
+                    }
+                    CollisionEvent2D out;
+                    out.entityA = decodeEntityId(b2Shape_GetUserData(ev.sensorShapeId));
+                    out.entityB = decodeEntityId(b2Shape_GetUserData(ev.visitorShapeId));
+                    out.isSensor = true;
+                    out.isBegin = true;
+                    sensorBegin(out);
+                }
+            }
+            if (sensorEnd) {
+                for (int i = 0; i < events.endCount; ++i) {
+                    const b2SensorEndTouchEvent &ev = events.endEvents[i];
+                    if (!b2Shape_IsValid(ev.sensorShapeId) || !b2Shape_IsValid(ev.visitorShapeId)) {
+                        continue;
+                    }
+                    CollisionEvent2D out;
+                    out.entityA = decodeEntityId(b2Shape_GetUserData(ev.sensorShapeId));
+                    out.entityB = decodeEntityId(b2Shape_GetUserData(ev.visitorShapeId));
+                    out.isSensor = true;
+                    out.isBegin = false;
+                    sensorEnd(out);
+                }
+            }
+        }
+    }
+};
+
+PhysicsWorld2D::PhysicsWorld2D()
+    : m_impl(std::make_unique<Impl>())
+{
+}
+
+PhysicsWorld2D::~PhysicsWorld2D()
+{
+    shutdown();
+}
+
+bool PhysicsWorld2D::init(shared::Vec2 gravity)
+{
+    shutdown();
+
+    b2WorldDef worldDef = b2DefaultWorldDef();
+    worldDef.gravity = toB2(gravity);
+    m_impl->worldId = b2CreateWorld(&worldDef);
+    return b2World_IsValid(m_impl->worldId);
+}
+
+void PhysicsWorld2D::shutdown()
+{
+    if (!m_impl) {
+        return;
+    }
+    m_impl->entityBodies.clear();
+    if (b2World_IsValid(m_impl->worldId)) {
+        b2DestroyWorld(m_impl->worldId);
+        m_impl->worldId = b2_nullWorldId;
+    }
+}
+
+bool PhysicsWorld2D::isInitialized() const
+{
+    return m_impl && b2World_IsValid(m_impl->worldId);
+}
+
+void PhysicsWorld2D::setGravity(shared::Vec2 gravity)
+{
+    if (isInitialized()) {
+        b2World_SetGravity(m_impl->worldId, toB2(gravity));
+    }
+}
+
+shared::Vec2 PhysicsWorld2D::gravity() const
+{
+    if (!isInitialized()) {
+        return shared::Vec2{0.0f, 0.0f};
+    }
+    return fromB2(b2World_GetGravity(m_impl->worldId));
+}
+
+void PhysicsWorld2D::step(float deltaTime, int subStepCount)
+{
+    if (!isInitialized() || deltaTime <= 0.0f) {
+        return;
+    }
+    b2World_Step(m_impl->worldId, deltaTime, subStepCount);
+    m_impl->dispatchEvents();
+}
+
+bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
+                                         const shared::Transform &transform,
+                                         const shared::Collider2DComponent &collider,
+                                         BodyType2D bodyType,
+                                         const PhysicsMaterial2D &material)
+{
+    if (!isInitialized() || entityId == shared::kInvalidEntityId) {
+        return false;
+    }
+
+    destroyBodyForEntity(entityId);
+
+    b2BodyDef bodyDef = b2DefaultBodyDef();
+    bodyDef.type = toB2BodyType(bodyType);
+    bodyDef.position = toB2(transform.position);
+    bodyDef.rotation = b2MakeRot(transform.rotation);
+    bodyDef.userData = encodeEntityId(entityId);
+
+    const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
+    if (!b2Body_IsValid(bodyId)) {
+        return false;
+    }
+
+    b2ShapeDef shapeDef = b2DefaultShapeDef();
+    shapeDef.density = material.density;
+    shapeDef.material.friction = material.friction;
+    shapeDef.material.restitution = material.restitution;
+    shapeDef.isSensor = collider.isTrigger;
+    shapeDef.enableContactEvents = true;
+    shapeDef.enableSensorEvents = true;
+    shapeDef.userData = encodeEntityId(entityId);
+
+    const float scaleX = std::fabs(transform.scale.x);
+    const float scaleY = std::fabs(transform.scale.y);
+
+    if (collider.shape == shared::Collider2DShape::Circle) {
+        const float maxScale = scaleX > scaleY ? scaleX : scaleY;
+        const b2Circle circle{toB2(collider.offset), collider.radius * maxScale};
+        b2CreateCircleShape(bodyId, &shapeDef, &circle);
+    } else {
+        const float halfW = collider.size.x * 0.5f * scaleX;
+        const float halfH = collider.size.y * 0.5f * scaleY;
+        const b2Polygon box = b2MakeOffsetBox(halfW, halfH, toB2(collider.offset), b2Rot_identity);
+        b2CreatePolygonShape(bodyId, &shapeDef, &box);
+    }
+
+    m_impl->entityBodies.emplace(entityId, bodyId);
+    return true;
+}
+
+void PhysicsWorld2D::destroyBodyForEntity(shared::EntityId entityId)
+{
+    if (!isInitialized()) {
+        return;
+    }
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it == m_impl->entityBodies.end()) {
+        return;
+    }
+    if (b2Body_IsValid(it->second)) {
+        b2DestroyBody(it->second);
+    }
+    m_impl->entityBodies.erase(it);
+}
+
+bool PhysicsWorld2D::hasBody(shared::EntityId entityId) const
+{
+    return m_impl && m_impl->entityBodies.contains(entityId);
+}
+
+void PhysicsWorld2D::clearBodies()
+{
+    if (!isInitialized()) {
+        return;
+    }
+    for (const auto &[id, bodyId] : m_impl->entityBodies) {
+        if (b2Body_IsValid(bodyId)) {
+            b2DestroyBody(bodyId);
+        }
+    }
+    m_impl->entityBodies.clear();
+}
+
+void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene)
+{
+    if (!isInitialized()) {
+        return;
+    }
+    clearBodies();
+
+    const auto view = scene.registry().view<IdComponent, TransformComponent, Collider2DComponent>();
+    for (const entt::entity entity : view) {
+        const auto &idComp = view.get<IdComponent>(entity);
+        const auto &transformComp = view.get<TransformComponent>(entity);
+        const auto &colliderComp = view.get<Collider2DComponent>(entity);
+
+        const shared::Collider2DComponent sharedCollider{
+            .shape = colliderComp.shape,
+            .offset = colliderComp.offset,
+            .size = colliderComp.size,
+            .radius = colliderComp.radius,
+            .isTrigger = colliderComp.isTrigger,
+        };
+        createBodyForEntity(idComp.id, transformComp.local, sharedCollider, BodyType2D::Static);
+    }
+}
+
+void PhysicsWorld2D::syncToScene(RuntimeScene &scene) const
+{
+    if (!isInitialized()) {
+        return;
+    }
+    auto &registry = scene.registry();
+    for (const auto &[entityId, bodyId] : m_impl->entityBodies) {
+        if (!b2Body_IsValid(bodyId) || b2Body_GetType(bodyId) == b2_staticBody) {
+            continue;
+        }
+        const entt::entity entity = scene.findEntity(entityId);
+        if (entity == entt::null) {
+            continue;
+        }
+        auto *transform = registry.try_get<TransformComponent>(entity);
+        if (!transform) {
+            continue;
+        }
+        transform->local.position = fromB2(b2Body_GetPosition(bodyId));
+        transform->local.rotation = b2Rot_GetAngle(b2Body_GetRotation(bodyId));
+    }
+}
+
+void PhysicsWorld2D::setLinearVelocity(shared::EntityId entityId, shared::Vec2 velocity)
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        b2Body_SetLinearVelocity(it->second, toB2(velocity));
+    }
+}
+
+shared::Vec2 PhysicsWorld2D::linearVelocity(shared::EntityId entityId) const
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        return fromB2(b2Body_GetLinearVelocity(it->second));
+    }
+    return shared::Vec2{0.0f, 0.0f};
+}
+
+RaycastHit2D PhysicsWorld2D::raycastClosest(shared::Vec2 origin, shared::Vec2 translation) const
+{
+    RaycastHit2D result;
+    if (!isInitialized()) {
+        return result;
+    }
+
+    const b2QueryFilter filter = b2DefaultQueryFilter();
+    const b2RayResult hit = b2World_CastRayClosest(m_impl->worldId, toB2(origin), toB2(translation), filter);
+    if (!hit.hit || !b2Shape_IsValid(hit.shapeId)) {
+        return result;
+    }
+
+    result.hit = true;
+    result.entity = decodeEntityId(b2Shape_GetUserData(hit.shapeId));
+    result.point = fromB2(hit.point);
+    result.normal = fromB2(hit.normal);
+    result.fraction = hit.fraction;
+    return result;
+}
+
+std::vector<shared::EntityId> PhysicsWorld2D::overlapAabb(shared::Vec2 minCorner, shared::Vec2 maxCorner) const
+{
+    std::vector<shared::EntityId> results;
+    if (!isInitialized()) {
+        return results;
+    }
+
+    const b2AABB aabb{toB2(minCorner), toB2(maxCorner)};
+    const b2QueryFilter filter = b2DefaultQueryFilter();
+    OverlapContext ctx{&results};
+    b2World_OverlapAABB(m_impl->worldId, aabb, filter, overlapCallback, &ctx);
+    return results;
+}
+
+void PhysicsWorld2D::setContactBeginCallback(ContactCallback callback)
+{
+    m_impl->contactBegin = std::move(callback);
+}
+
+void PhysicsWorld2D::setContactEndCallback(ContactCallback callback)
+{
+    m_impl->contactEnd = std::move(callback);
+}
+
+void PhysicsWorld2D::setSensorBeginCallback(ContactCallback callback)
+{
+    m_impl->sensorBegin = std::move(callback);
+}
+
+void PhysicsWorld2D::setSensorEndCallback(ContactCallback callback)
+{
+    m_impl->sensorEnd = std::move(callback);
+}
+
+} // namespace kaira::runtime
