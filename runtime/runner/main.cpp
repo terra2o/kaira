@@ -56,7 +56,8 @@ int main(int argc, char *argv[])
         if (level == kaira::runtime::ScriptLogLevel::Error) {
             std::cerr << message << '\n';
         } else {
-            std::cout << message << '\n';
+            // flush immediately so piped output shows up in the editor while the game runs
+            std::cout << message << std::endl;
         }
     });
     if (!projectDir.empty()) {
