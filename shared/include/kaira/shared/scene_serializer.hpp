@@ -19,7 +19,7 @@ namespace kaira::shared
 /// oldest `.kscene` text format version that can be loaded and migrated
 inline constexpr int kMinSceneFormatVersion = 1;
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 3;
+inline constexpr int kSceneFormatVersion = 4;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult
@@ -72,8 +72,8 @@ inline SceneIoResult migrateScene(Scene &scene, int fromVersion)
 {
     (void)scene;
     for (int version = fromVersion; version < kSceneFormatVersion; ++version) {
-        // v1 -> v2 and v2 -> v3 only added optional component lines, so older scenes are already compatible
-        if (version == 1 || version == 2) {
+        // v1 -> v2, v2 -> v3, and v3 -> v4 only added optional component lines, so older scenes are already compatible
+        if (version == 1 || version == 2 || version == 3) {
             continue;
         }
         return {false,
@@ -156,6 +156,52 @@ inline SceneIoResult parseCollider2DLine(std::istringstream &iss, std::size_t li
     return {true, {}};
 }
 
+inline SceneIoResult parseRigidBody2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    RigidBody2DComponent body;
+    std::string typeName;
+    int fixedRotation = 0;
+    if (!(iss >> typeName
+          >> body.gravityScale
+          >> body.mass
+          >> body.linearDamping
+          >> body.friction
+          >> body.restitution
+          >> fixedRotation)) {
+        return {false, "invalid rigidbody2d on line " + std::to_string(lineNumber)};
+    }
+    if (typeName == "static") {
+        body.bodyType = RigidBody2DType::Static;
+    } else if (typeName == "kinematic") {
+        body.bodyType = RigidBody2DType::Kinematic;
+    } else if (typeName == "dynamic") {
+        body.bodyType = RigidBody2DType::Dynamic;
+    } else {
+        return {false, "invalid rigidbody2d type on line " + std::to_string(lineNumber)};
+    }
+    body.fixedRotation = intToBool(fixedRotation);
+    entity.setComponent(body);
+    return {true, {}};
+}
+
+inline SceneIoResult parseAudioSourceLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    AudioSourceComponent source;
+    int loop = 0;
+    int playOnStart = 0;
+    if (!(iss >> std::quoted(source.audioPath)
+          >> source.volume
+          >> source.pitch
+          >> loop
+          >> playOnStart)) {
+        return {false, "invalid audio_source on line " + std::to_string(lineNumber)};
+    }
+    source.loop = intToBool(loop);
+    source.playOnStart = intToBool(playOnStart);
+    entity.setComponent(std::move(source));
+    return {true, {}};
+}
+
 inline SceneIoResult parseScriptLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     ScriptComponent script;
@@ -193,7 +239,7 @@ inline SceneIoResult parseSceneLine(const std::string &line,
     if (currentEntity == nullptr) {
         if (keyword == "pos" || keyword == "rot" || keyword == "scale"
             || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
-            || keyword == "script") {
+            || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -219,6 +265,10 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         return parseCamera2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "collider2d") {
         return parseCollider2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "rigidbody2d") {
+        return parseRigidBody2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "audio_source") {
+        return parseAudioSourceLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "script") {
         return parseScriptLine(iss, lineNumber, *currentEntity);
     }
@@ -258,6 +308,36 @@ inline void writeComponent(std::ostream &out, const Collider2DComponent &collide
         << ' ' << collider.size.x << ' ' << collider.size.y
         << ' ' << collider.radius
         << ' ' << boolToInt(collider.isTrigger)
+        << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const RigidBody2DComponent &body)
+{
+    const char *typeName = "dynamic";
+    if (body.bodyType == RigidBody2DType::Static) {
+        typeName = "static";
+    } else if (body.bodyType == RigidBody2DType::Kinematic) {
+        typeName = "kinematic";
+    }
+    out << "  rigidbody2d"
+        << ' ' << typeName
+        << ' ' << body.gravityScale
+        << ' ' << body.mass
+        << ' ' << body.linearDamping
+        << ' ' << body.friction
+        << ' ' << body.restitution
+        << ' ' << boolToInt(body.fixedRotation)
+        << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const AudioSourceComponent &source)
+{
+    out << "  audio_source"
+        << ' ' << std::quoted(source.audioPath)
+        << ' ' << source.volume
+        << ' ' << source.pitch
+        << ' ' << boolToInt(source.loop)
+        << ' ' << boolToInt(source.playOnStart)
         << '\n';
 }
 

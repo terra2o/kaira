@@ -51,6 +51,32 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                           });
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::RigidBody2DComponent &body)
+{
+    registry.emplace<RigidBody2DComponent>(handle,
+                                           RigidBody2DComponent{
+                                               body.bodyType,
+                                               body.gravityScale,
+                                               body.mass,
+                                               body.linearDamping,
+                                               body.friction,
+                                               body.restitution,
+                                               body.fixedRotation,
+                                           });
+}
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AudioSourceComponent &source)
+{
+    registry.emplace<AudioSourceComponent>(handle,
+                                           AudioSourceComponent{
+                                               source.audioPath,
+                                               source.volume,
+                                               source.pitch,
+                                               source.loop,
+                                               source.playOnStart,
+                                           });
+}
+
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ScriptComponent &script)
 {
     registry.emplace<ScriptComponent>(handle, ScriptComponent{script.scriptPath});

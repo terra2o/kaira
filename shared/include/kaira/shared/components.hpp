@@ -49,6 +49,36 @@ struct Collider2DComponent
     bool isTrigger = false;                       ///< true for non-solid overlap/trigger volumes
 };
 
+/// supported motion types for a 2D rigid body
+enum class RigidBody2DType
+{
+    Static,    ///< immovable body
+    Kinematic, ///< moved directly by scripts or animation
+    Dynamic,   ///< simulated by forces and gravity
+};
+
+/// authored 2D rigid body component describing physics simulation properties
+struct RigidBody2DComponent
+{
+    RigidBody2DType bodyType = RigidBody2DType::Dynamic; ///< simulation mode
+    float gravityScale = 1.0f;                           ///< multiplier applied to world gravity
+    float mass = 1.0f;                                   ///< body mass used when `bodyType` is `Dynamic`
+    float linearDamping = 0.0f;                          ///< velocity damping factor
+    float friction = 0.3f;                               ///< surface friction coefficient
+    float restitution = 0.0f;                            ///< bounciness coefficient (0..1)
+    bool fixedRotation = false;                          ///< prevents angular rotation when true
+};
+
+/// authored audio source component referencing a project-relative sound file
+struct AudioSourceComponent
+{
+    std::string audioPath;   ///< project-relative path to an audio file
+    float volume = 1.0f;     ///< playback volume multiplier (0..1)
+    float pitch = 1.0f;      ///< playback pitch/speed multiplier
+    bool loop = false;       ///< repeat playback continuously when true
+    bool playOnStart = false; ///< start playback automatically when the scene starts
+};
+
 /// authored Lua script component referencing a project-relative script file
 struct ScriptComponent
 {
@@ -56,6 +86,11 @@ struct ScriptComponent
 };
 
 /// tagged union of all authored optional components stored on a `shared::Entity`
-using ComponentData = std::variant<SpriteComponent, Camera2DComponent, Collider2DComponent, ScriptComponent>;
+using ComponentData = std::variant<SpriteComponent,
+                                   Camera2DComponent,
+                                   Collider2DComponent,
+                                   RigidBody2DComponent,
+                                   AudioSourceComponent,
+                                   ScriptComponent>;
 
 } // namespace kaira::shared

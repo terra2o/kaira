@@ -69,6 +69,26 @@ struct Collider2DComponent {
     bool isTrigger = false;                                       ///< true for non-solid overlap/trigger volumes
 };
 
+/// runtime 2D rigid body component describing physics simulation properties
+struct RigidBody2DComponent {
+    shared::RigidBody2DType bodyType = shared::RigidBody2DType::Dynamic; ///< simulation mode
+    float gravityScale = 1.0f;                                           ///< multiplier applied to world gravity
+    float mass = 1.0f;                                                   ///< body mass used when `bodyType` is `Dynamic`
+    float linearDamping = 0.0f;                                          ///< velocity damping factor
+    float friction = 0.3f;                                               ///< surface friction coefficient
+    float restitution = 0.0f;                                            ///< bounciness coefficient (0..1)
+    bool fixedRotation = false;                                          ///< prevents angular rotation when true
+};
+
+/// runtime audio source component referencing a project-relative sound file
+struct AudioSourceComponent {
+    std::string audioPath;    ///< project-relative path to an audio file
+    float volume = 1.0f;      ///< playback volume multiplier (0..1)
+    float pitch = 1.0f;       ///< playback pitch/speed multiplier
+    bool loop = false;        ///< repeat playback continuously when true
+    bool playOnStart = false; ///< start playback automatically when the scene starts
+};
+
 /// runtime Lua script component referencing a project-relative `.lua` file
 struct ScriptComponent {
     std::string scriptPath; ///< project-relative path to a `.lua` script file
