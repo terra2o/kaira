@@ -22,6 +22,14 @@ namespace
 {
 constexpr int kEntityIdRole = Qt::UserRole;
 
+kaira::shared::EntityId entityIdFromItem(const QTreeWidgetItem *item)
+{
+    if (item == nullptr) {
+        return kaira::shared::kInvalidEntityId;
+    }
+    return static_cast<kaira::shared::EntityId>(item->data(0, kEntityIdRole).toULongLong());
+}
+
 class SceneTreeWidget : public QTreeWidget
 {
 public:
@@ -42,8 +50,7 @@ protected:
             event->ignore();
             return;
         }
-        const auto draggedId =
-            static_cast<kaira::shared::EntityId>(draggedItem->data(0, kEntityIdRole).toULongLong());
+        const auto draggedId = entityIdFromItem(draggedItem);
         if (draggedId == kaira::shared::kInvalidEntityId) {
             event->ignore();
             return;
@@ -56,19 +63,15 @@ protected:
         if (targetItem != nullptr) {
             const auto pos = dropIndicatorPosition();
             if (pos == QAbstractItemView::OnItem) {
-                newParentId =
-                    static_cast<kaira::shared::EntityId>(targetItem->data(0, kEntityIdRole).toULongLong());
+                newParentId = entityIdFromItem(targetItem);
             } else if (QTreeWidgetItem *parentItem = targetItem->parent()) {
-                newParentId =
-                    static_cast<kaira::shared::EntityId>(parentItem->data(0, kEntityIdRole).toULongLong());
+                newParentId = entityIdFromItem(parentItem);
                 if (pos == QAbstractItemView::AboveItem) {
-                    beforeId =
-                        static_cast<kaira::shared::EntityId>(targetItem->data(0, kEntityIdRole).toULongLong());
+                    beforeId = entityIdFromItem(targetItem);
                 } else if (pos == QAbstractItemView::BelowItem) {
                     const int nextIndex = parentItem->indexOfChild(targetItem) + 1;
                     if (nextIndex < parentItem->childCount()) {
-                        beforeId = static_cast<kaira::shared::EntityId>(
-                            parentItem->child(nextIndex)->data(0, kEntityIdRole).toULongLong());
+                        beforeId = entityIdFromItem(parentItem->child(nextIndex));
                     }
                 }
             }
@@ -235,7 +238,7 @@ kaira::shared::EntityId SceneHierarchyWidget::selectedEntityId() const
     if (items.isEmpty()) {
         return kaira::shared::kInvalidEntityId;
     }
-    return static_cast<kaira::shared::EntityId>(items.first()->data(0, kEntityIdRole).toULongLong());
+    return entityIdFromItem(items.first());
 }
 
 void SceneHierarchyWidget::onSelectionChanged()
@@ -249,7 +252,7 @@ void SceneHierarchyWidget::onSelectionChanged()
         Q_EMIT entitySelected(kaira::shared::kInvalidEntityId);
         return;
     }
-    const auto id = static_cast<kaira::shared::EntityId>(items.first()->data(0, kEntityIdRole).toULongLong());
+    const auto id = entityIdFromItem(items.first());
     m_deleteButton->setEnabled(id != kaira::shared::kInvalidEntityId);
     if (id == kaira::shared::kInvalidEntityId) {
         Q_EMIT sceneSelected();
@@ -263,7 +266,7 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
     if (m_updating || m_scene == nullptr || column != 0) {
         return;
     }
-    const auto id = static_cast<kaira::shared::EntityId>(item->data(0, kEntityIdRole).toULongLong());
+    const auto id = entityIdFromItem(item);
     const std::string newName = item->text(0).trimmed().toStdString();
 
     if (id == kaira::shared::kInvalidEntityId) {
@@ -317,8 +320,7 @@ void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
 void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
 {
     QTreeWidgetItem *item = m_tree->itemAt(pos);
-    const auto id = item ? static_cast<kaira::shared::EntityId>(item->data(0, kEntityIdRole).toULongLong())
-                         : kaira::shared::kInvalidEntityId;
+    const auto id = entityIdFromItem(item);
 
     QMenu menu(this);
     QAction *createAction = menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Entity"));
@@ -419,8 +421,7 @@ void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId,
         if (QTreeWidgetItem *parentItem = item->parent()) {
             const int nextIndex = parentItem->indexOfChild(item) + 1;
             if (nextIndex < parentItem->childCount()) {
-                oldBeforeId = static_cast<kaira::shared::EntityId>(
-                    parentItem->child(nextIndex)->data(0, kEntityIdRole).toULongLong());
+                oldBeforeId = entityIdFromItem(parentItem->child(nextIndex));
             }
         }
     }
@@ -494,8 +495,7 @@ QTreeWidgetItem *SceneHierarchyWidget::findItemById(kaira::shared::EntityId id) 
 {
     QTreeWidgetItemIterator it(m_tree);
     while (*it != nullptr) {
-        const auto itemId = static_cast<kaira::shared::EntityId>((*it)->data(0, kEntityIdRole).toULongLong());
-        if (itemId == id) {
+        if (entityIdFromItem(*it) == id) {
             return *it;
         }
         ++it;

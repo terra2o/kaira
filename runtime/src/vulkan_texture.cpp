@@ -12,52 +12,6 @@
 
 namespace kaira::runtime
 {
-namespace
-{
-
-VkCommandBuffer beginSingleTimeCommands(VkDevice device, VkCommandPool commandPool)
-{
-    VkCommandBufferAllocateInfo allocInfo{};
-    allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    allocInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocInfo.commandPool = commandPool;
-    allocInfo.commandBufferCount = 1;
-
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    if (vkAllocateCommandBuffers(device, &allocInfo, &cmd) != VK_SUCCESS) {
-        SDL_Log("failed to allocate transient command buffer");
-        return VK_NULL_HANDLE;
-    }
-
-    VkCommandBufferBeginInfo beginInfo{};
-    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-
-    vkBeginCommandBuffer(cmd, &beginInfo);
-    return cmd;
-}
-
-bool endSingleTimeCommands(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkCommandBuffer cmd)
-{
-    vkEndCommandBuffer(cmd);
-
-    VkSubmitInfo submitInfo{};
-    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submitInfo.commandBufferCount = 1;
-    submitInfo.pCommandBuffers = &cmd;
-
-    const VkResult result = vkQueueSubmit(queue, 1, &submitInfo, VK_NULL_HANDLE);
-    if (result == VK_SUCCESS) {
-        vkQueueWaitIdle(queue);
-    } else {
-        SDL_Log("failed to submit transient command buffer");
-    }
-
-    vkFreeCommandBuffers(device, commandPool, 1, &cmd);
-    return result == VK_SUCCESS;
-}
-
-} // namespace
 
 bool createImage(VkPhysicalDevice physicalDevice,
                  VkDevice device,

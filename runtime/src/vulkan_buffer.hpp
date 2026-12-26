@@ -53,6 +53,9 @@ bool uploadBufferData(VkDevice device,
                       VkDeviceSize size,
                       VkDeviceSize offset = 0);
 
+VkCommandBuffer beginSingleTimeCommands(VkDevice device, VkCommandPool commandPool);
+bool endSingleTimeCommands(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkCommandBuffer cmd);
+
 bool copyBuffer(VkDevice device,
                 VkCommandPool commandPool,
                 VkQueue queue,

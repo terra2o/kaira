@@ -171,12 +171,7 @@ bool uploadBufferData(VkDevice device,
     return true;
 }
 
-bool copyBuffer(VkDevice device,
-                VkCommandPool commandPool,
-                VkQueue queue,
-                VkBuffer srcBuffer,
-                VkBuffer dstBuffer,
-                VkDeviceSize size)
+VkCommandBuffer beginSingleTimeCommands(VkDevice device, VkCommandPool commandPool)
 {
     VkCommandBufferAllocateInfo allocInfo{};
     allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
@@ -186,8 +181,8 @@ bool copyBuffer(VkDevice device,
 
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     if (vkAllocateCommandBuffers(device, &allocInfo, &cmd) != VK_SUCCESS) {
-        SDL_Log("failed to allocate transient command buffer for copy");
-        return false;
+        SDL_Log("failed to allocate transient command buffer");
+        return VK_NULL_HANDLE;
     }
 
     VkCommandBufferBeginInfo beginInfo{};
@@ -195,13 +190,11 @@ bool copyBuffer(VkDevice device,
     beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 
     vkBeginCommandBuffer(cmd, &beginInfo);
+    return cmd;
+}
 
-    VkBufferCopy region{};
-    region.srcOffset = 0;
-    region.dstOffset = 0;
-    region.size = size;
-    vkCmdCopyBuffer(cmd, srcBuffer, dstBuffer, 1, &region);
-
+bool endSingleTimeCommands(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkCommandBuffer cmd)
+{
     vkEndCommandBuffer(cmd);
 
     VkSubmitInfo submitInfo{};
@@ -209,15 +202,36 @@ bool copyBuffer(VkDevice device,
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &cmd;
 
-    const VkResult submitResult = vkQueueSubmit(queue, 1, &submitInfo, VK_NULL_HANDLE);
-    if (submitResult == VK_SUCCESS) {
+    const VkResult result = vkQueueSubmit(queue, 1, &submitInfo, VK_NULL_HANDLE);
+    if (result == VK_SUCCESS) {
         vkQueueWaitIdle(queue);
     } else {
-        SDL_Log("failed to submit buffer copy command");
+        SDL_Log("failed to submit transient command buffer");
     }
 
     vkFreeCommandBuffers(device, commandPool, 1, &cmd);
-    return submitResult == VK_SUCCESS;
+    return result == VK_SUCCESS;
+}
+
+bool copyBuffer(VkDevice device,
+                VkCommandPool commandPool,
+                VkQueue queue,
+                VkBuffer srcBuffer,
+                VkBuffer dstBuffer,
+                VkDeviceSize size)
+{
+    VkCommandBuffer cmd = beginSingleTimeCommands(device, commandPool);
+    if (cmd == VK_NULL_HANDLE) {
+        return false;
+    }
+
+    VkBufferCopy region{};
+    region.srcOffset = 0;
+    region.dstOffset = 0;
+    region.size = size;
+    vkCmdCopyBuffer(cmd, srcBuffer, dstBuffer, 1, &region);
+
+    return endSingleTimeCommands(device, commandPool, queue, cmd);
 }
 
 bool createVertexBuffer(VkPhysicalDevice physicalDevice,

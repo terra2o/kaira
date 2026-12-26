@@ -171,45 +171,42 @@ struct InputState {
         return value;
     }
 
-    void setKeyState(SDL_Scancode scancode, bool down, bool repeat)
+    template <std::size_t N>
+    static void updateButtonState(std::array<bool, N> &downState,
+                                  std::array<bool, N> &pressedState,
+                                  std::array<bool, N> &releasedState,
+                                  std::size_t index,
+                                  bool down)
     {
-        const auto idx = static_cast<std::size_t>(scancode);
-        if (idx >= kMaxKeys) {
+        if (index >= N) {
             return;
         }
         if (down) {
-            if (!repeat) {
-                if (!keysDown[idx]) {
-                    keysPressed[idx] = true;
-                }
-                keysDown[idx] = true;
+            if (!downState[index]) {
+                pressedState[index] = true;
             }
+            downState[index] = true;
         } else {
-            if (keysDown[idx]) {
-                keysReleased[idx] = true;
+            if (downState[index]) {
+                releasedState[index] = true;
             }
-            keysDown[idx] = false;
+            downState[index] = false;
         }
+    }
+
+    void setKeyState(SDL_Scancode scancode, bool down, bool repeat)
+    {
+        if (down && repeat) {
+            return;
+        }
+        updateButtonState(keysDown, keysPressed, keysReleased, static_cast<std::size_t>(scancode), down);
     }
 
     void setMouseButtonState(std::size_t button, bool down, float x, float y)
     {
         mouseX = x;
         mouseY = y;
-        if (button >= kMaxMouseButtons) {
-            return;
-        }
-        if (down) {
-            if (!mouseButtonsDown[button]) {
-                mouseButtonsPressed[button] = true;
-            }
-            mouseButtonsDown[button] = true;
-        } else {
-            if (mouseButtonsDown[button]) {
-                mouseButtonsReleased[button] = true;
-            }
-            mouseButtonsDown[button] = false;
-        }
+        updateButtonState(mouseButtonsDown, mouseButtonsPressed, mouseButtonsReleased, button, down);
     }
 
     void addMouseMotion(float x, float y, float dx, float dy)
@@ -265,30 +262,24 @@ struct InputState {
         case SDL_EVENT_GAMEPAD_REMOVED:
             removeGamepad(event.gdevice.which);
             break;
-        case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
             if (auto *pad = findGamepad(event.gbutton.which)) {
-                const auto button = static_cast<std::size_t>(event.gbutton.button);
-                if (button < GamepadState::kMaxButtons) {
-                    if (!pad->buttonsDown[button]) {
-                        pad->buttonsPressed[button] = true;
-                    }
-                    pad->buttonsDown[button] = true;
-                }
+                updateButtonState(pad->buttonsDown,
+                                  pad->buttonsPressed,
+                                  pad->buttonsReleased,
+                                  static_cast<std::size_t>(event.gbutton.button),
+                                  true);
             }
             break;
-        }
-        case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
             if (auto *pad = findGamepad(event.gbutton.which)) {
-                const auto button = static_cast<std::size_t>(event.gbutton.button);
-                if (button < GamepadState::kMaxButtons) {
-                    if (pad->buttonsDown[button]) {
-                        pad->buttonsReleased[button] = true;
-                    }
-                    pad->buttonsDown[button] = false;
-                }
+                updateButtonState(pad->buttonsDown,
+                                  pad->buttonsPressed,
+                                  pad->buttonsReleased,
+                                  static_cast<std::size_t>(event.gbutton.button),
+                                  false);
             }
             break;
-        }
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             if (auto *pad = findGamepad(event.gaxis.which)) {
                 const auto axis = static_cast<std::size_t>(event.gaxis.axis);
