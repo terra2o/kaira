@@ -44,12 +44,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto makeVec2Row = [this](QDoubleSpinBox *&x, QDoubleSpinBox *&y, double defaultVal, double step) {
         auto *row = new QWidget(m_editorContainer);
-        auto *h = new QHBoxLayout(row);
-        h->setContentsMargins(0, 0, 0, 0);
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
         x = createSpinBox(defaultVal, step);
         y = createSpinBox(defaultVal, step);
-        h->addWidget(x);
-        h->addWidget(y);
+        rowLayout->addWidget(x);
+        rowLayout->addWidget(y);
         return row;
     };
 

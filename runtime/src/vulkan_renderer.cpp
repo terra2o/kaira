@@ -1106,8 +1106,13 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
 
     shared::Mat4 proj = m_camera.projectionMatrix();
     proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
-    const SpritePushConstants pc{proj * m_camera.viewMatrix()};
-    vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+    const SpritePushConstants pushConstants{proj * m_camera.viewMatrix()};
+    vkCmdPushConstants(m_commandBuffer,
+                       m_pipelineLayout,
+                       VK_SHADER_STAGE_VERTEX_BIT,
+                       0,
+                       sizeof(pushConstants),
+                       &pushConstants);
 
     submitSceneSprites();
     m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);

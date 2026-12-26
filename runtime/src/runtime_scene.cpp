@@ -52,18 +52,19 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
 }
 
 bool hasParentCycle(entt::registry &registry,
-                    entt::entity turnedEntity,
+                    entt::entity entity,
                     shared::EntityId entityId,
                     const std::unordered_map<shared::EntityId, entt::entity> &idToEntity)
 {
-    shared::EntityId current = registry.get<HierarchyComponent>(turnedEntity).parent;
-    int remaining = idToEntity.size();
+    shared::EntityId current = registry.get<HierarchyComponent>(entity).parent;
+    std::size_t remaining = idToEntity.size();
 
     while (current != shared::kInvalidEntityId && remaining > 0) {
-        if (current == entityId)
+        if (current == entityId) {
             return true;
+        }
         const auto it = idToEntity.find(current);
-        if (idToEntity.find(current) == idToEntity.end()) {
+        if (it == idToEntity.end()) {
             return false;
         }
         current = registry.get<HierarchyComponent>(it->second).parent;
@@ -103,7 +104,6 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
     }
 
     // pass 2: drop missing parent links and guard against cycles
-    const std::size_t maxDepth = m_idToEntity.size();
     auto view = m_registry.view<IdComponent, HierarchyComponent>();
     for (const entt::entity entity : view) {
         const auto &idComp = view.get<IdComponent>(entity);
