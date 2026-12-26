@@ -396,12 +396,12 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene)
         }
     }
 
-    const auto staticColliderView = registry.view<IdComponent, TransformComponent, Collider2DComponent>(
+    const auto colliderView = registry.view<IdComponent, TransformComponent, Collider2DComponent>(
         entt::exclude<RigidBody2DComponent>);
-    for (const entt::entity entity : staticColliderView) {
-        const auto &idComp = staticColliderView.get<IdComponent>(entity);
-        const auto &transformComp = staticColliderView.get<TransformComponent>(entity);
-        const auto &colliderComp = staticColliderView.get<Collider2DComponent>(entity);
+    for (const entt::entity entity : colliderView) {
+        const auto &idComp = colliderView.get<IdComponent>(entity);
+        const auto &transformComp = colliderView.get<TransformComponent>(entity);
+        const auto &colliderComp = colliderView.get<Collider2DComponent>(entity);
 
         const shared::Collider2DComponent sharedCollider{
             .shape = colliderComp.shape,
@@ -410,7 +410,26 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene)
             .radius = colliderComp.radius,
             .isTrigger = colliderComp.isTrigger,
         };
-        createBodyForEntity(idComp.id, transformComp.local, sharedCollider, BodyType2D::Static);
+
+        // colliders only attach to a direct parent rigid body and do nothing on their own
+        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(entity);
+            hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
+            const entt::entity parentEntity = scene.findEntity(hierarchy->parent);
+            if (parentEntity != entt::null) {
+                if (const auto *parentBodyComp = registry.try_get<RigidBody2DComponent>(parentEntity)) {
+                    if (const auto bodyIt = m_impl->entityBodies.find(hierarchy->parent);
+                        bodyIt != m_impl->entityBodies.end() && b2Body_IsValid(bodyIt->second)) {
+                        PhysicsMaterial2D material;
+                        material.density = parentBodyComp->mass > 0.0f ? parentBodyComp->mass : 1.0f;
+                        material.friction = parentBodyComp->friction;
+                        material.restitution = parentBodyComp->restitution;
+                        shared::Collider2DComponent offsetCollider = sharedCollider;
+                        offsetCollider.offset = offsetCollider.offset + transformComp.local.position;
+                        attachColliderShape(bodyIt->second, idComp.id, transformComp.local, offsetCollider, material);
+                    }
+                }
+            }
+        }
     }
 }
 

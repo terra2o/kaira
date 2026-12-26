@@ -124,11 +124,10 @@ void testRigidBodySyncFromScene()
 
     // body without collider should exist without error
     CHECK(world.hasBody(rbOnlyId));
-    // collider without rigid body should act as static collider
-    CHECK(world.hasBody(staticColId));
+    // collider without rigid body must not create a physics body
+    CHECK(!world.hasBody(staticColId));
     const auto hit = world.raycastClosest({0.0f, 0.0f}, {20.0f, 0.0f});
-    CHECK(hit.hit);
-    CHECK(hit.entity == staticColId);
+    CHECK(!hit.hit);
 }
 
 } // namespace

@@ -463,6 +463,11 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
     addPreset(i18n("Audio Source"), {kaira::shared::AudioSourceComponent{}});
 }
 
+void SceneHierarchyWidget::addChildCollider(kaira::shared::EntityId parentId)
+{
+    createEntityWithParent(parentId, "Collider 2D", {kaira::shared::Collider2DComponent{}});
+}
+
 void SceneHierarchyWidget::onCreateEntity()
 {
     createEntityWithParent(kaira::shared::kInvalidEntityId, i18n("Node").toStdString());

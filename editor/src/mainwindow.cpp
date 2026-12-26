@@ -244,6 +244,7 @@ void MainWindow::setupDocks()
     connect(m_inspectorWidget, &InspectorWidget::entityRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshEntityName);
     connect(m_inspectorWidget, &InspectorWidget::sceneRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshSceneName);
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
+    connect(m_inspectorWidget, &InspectorWidget::addChildColliderRequested, m_hierarchyWidget, &SceneHierarchyWidget::addChildCollider);
     connect(m_inspectorWidget, &InspectorWidget::openScriptRequested, this, [this](const QString &scriptPath) {
         const QString resolved = QFileInfo(scriptPath).isAbsolute()
             ? scriptPath
@@ -528,19 +529,48 @@ bool MainWindow::openProjectFromPath(const QString &path)
         return false;
     }
 
-    if (result.migrated && m_outputWidget != nullptr) {
-        m_outputWidget->appendMessage(
-            i18n("Migrated project format from v%1 to v%2 (%3). Saving will write the new format.",
-                 result.loadedVersion,
-                 kaira::shared::kProjectFormatVersion,
-                 path),
-            OutputLogWidget::LogLevel::Info);
-    }
-
     m_project = std::move(loaded);
     m_projectPath = QFileInfo(path).absoluteFilePath();
     m_hasProject = true;
     m_isDirty = false;
+
+    if (result.migrated) {
+        const auto reply = KMessageBox::questionTwoActions(
+            this,
+            i18n("This project uses format v%1, but the current version is v%2.\n\n"
+                 "Convert and save it to the new format now?\n%3",
+                 result.loadedVersion,
+                 kaira::shared::kProjectFormatVersion,
+                 m_projectPath),
+            i18n("Convert Project Format"),
+            KGuiItem(i18n("Convert")),
+            KGuiItem(i18n("Not Now")));
+        if (reply == KMessageBox::PrimaryAction) {
+            const auto saveResult = kaira::shared::saveProject(m_project, m_projectPath.toStdString());
+            if (!saveResult.ok) {
+                KMessageBox::error(
+                    this,
+                    i18n("Could not save converted project:\n%1\n\n%2",
+                         m_projectPath,
+                         QString::fromStdString(saveResult.error)),
+                    i18n("Failed to Convert Project"));
+            } else if (m_outputWidget != nullptr) {
+                m_outputWidget->appendMessage(
+                    i18n("Converted project format from v%1 to v%2 (%3).",
+                         result.loadedVersion,
+                         kaira::shared::kProjectFormatVersion,
+                         m_projectPath),
+                    OutputLogWidget::LogLevel::Info);
+            }
+        } else if (m_outputWidget != nullptr) {
+            m_outputWidget->appendMessage(
+                i18n("Opened project format v%1 in memory (%2). Saving will write v%3.",
+                     result.loadedVersion,
+                     m_projectPath,
+                     kaira::shared::kProjectFormatVersion),
+                OutputLogWidget::LogLevel::Info);
+        }
+    }
 
     m_scene.clear();
     m_scenePath.clear();
@@ -808,19 +838,48 @@ bool MainWindow::loadSceneFromPath(const QString &path)
         return false;
     }
 
-    if (result.migrated && m_outputWidget != nullptr) {
-        m_outputWidget->appendMessage(
-            i18n("Migrated scene format from v%1 to v%2 (%3). Saving will write the new format.",
-                 result.loadedVersion,
-                 kaira::shared::kSceneFormatVersion,
-                 path),
-            OutputLogWidget::LogLevel::Info);
-    }
-
     m_scene = std::move(loaded);
     m_scenePath = QFileInfo(path).absoluteFilePath();
     KairaEditorSettings::setLastSceneDir(QFileInfo(m_scenePath).absolutePath());
     KairaEditorSettings::self()->save();
+
+    if (result.migrated) {
+        const auto reply = KMessageBox::questionTwoActions(
+            this,
+            i18n("This scene uses format v%1, but the current version is v%2.\n\n"
+                 "Convert and save it to the new format now?\n%3",
+                 result.loadedVersion,
+                 kaira::shared::kSceneFormatVersion,
+                 m_scenePath),
+            i18n("Convert Scene Format"),
+            KGuiItem(i18n("Convert")),
+            KGuiItem(i18n("Not Now")));
+        if (reply == KMessageBox::PrimaryAction) {
+            const auto saveResult = kaira::shared::saveScene(m_scene, m_scenePath.toStdString());
+            if (!saveResult.ok) {
+                KMessageBox::error(
+                    this,
+                    i18n("Could not save converted scene:\n%1\n\n%2",
+                         m_scenePath,
+                         QString::fromStdString(saveResult.error)),
+                    i18n("Failed to Convert Scene"));
+            } else if (m_outputWidget != nullptr) {
+                m_outputWidget->appendMessage(
+                    i18n("Converted scene format from v%1 to v%2 (%3).",
+                         result.loadedVersion,
+                         kaira::shared::kSceneFormatVersion,
+                         m_scenePath),
+                    OutputLogWidget::LogLevel::Info);
+            }
+        } else if (m_outputWidget != nullptr) {
+            m_outputWidget->appendMessage(
+                i18n("Opened scene format v%1 in memory (%2). Saving will write v%3.",
+                     result.loadedVersion,
+                     m_scenePath,
+                     kaira::shared::kSceneFormatVersion),
+                OutputLogWidget::LogLevel::Info);
+        }
+    }
     return true;
 }
 

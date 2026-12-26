@@ -169,7 +169,17 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     // collider 2d section
     m_colliderGroup = new QGroupBox(i18n("Collider 2D"), m_componentsContainer);
-    auto *colForm = new QFormLayout(m_colliderGroup);
+    auto *colOuterLayout = new QVBoxLayout(m_colliderGroup);
+    m_colNoBodyWarning = new QWidget(m_colliderGroup);
+    auto *colWarnLayout = new QVBoxLayout(m_colNoBodyWarning);
+    colWarnLayout->setContentsMargins(6, 6, 6, 6);
+    auto *colWarnLabel = new QLabel(i18n("No parent Rigid Body 2D node found. This collider only defines a shape and will not simulate or collide on its own."), m_colNoBodyWarning);
+    colWarnLabel->setWordWrap(true);
+    colWarnLayout->addWidget(colWarnLabel);
+    m_colNoBodyWarning->setStyleSheet(QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
+    colOuterLayout->addWidget(m_colNoBodyWarning);
+    auto *colForm = new QFormLayout();
+    colOuterLayout->addLayout(colForm);
     m_colShape = new QComboBox(m_colliderGroup);
     m_colShape->addItem(i18n("Box"), static_cast<int>(kaira::shared::Collider2DShape::Box));
     m_colShape->addItem(i18n("Circle"), static_cast<int>(kaira::shared::Collider2DShape::Circle));
@@ -218,9 +228,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_rbNoColliderWarning = new QWidget(m_rigidBodyGroup);
     auto *warnLayout = new QVBoxLayout(m_rbNoColliderWarning);
     warnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *warnLabel = new QLabel(i18n("No Collider 2D attached. This body will not collide with anything."), m_rbNoColliderWarning);
+    auto *warnLabel = new QLabel(i18n("No Collider 2D child node attached. This body will not collide with anything."), m_rbNoColliderWarning);
     warnLabel->setWordWrap(true);
-    auto *addColliderQuickButton = new QPushButton(i18n("Add Collider 2D"), m_rbNoColliderWarning);
+    auto *addColliderQuickButton = new QPushButton(i18n("Add Child Collider 2D"), m_rbNoColliderWarning);
     warnLayout->addWidget(warnLabel);
     warnLayout->addWidget(addColliderQuickButton);
     m_rbNoColliderWarning->setStyleSheet(QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
@@ -229,20 +239,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
             return;
         }
-        auto *entity = m_scene->findEntity(m_entityId);
-        if (!entity || entity->getComponent<kaira::shared::Collider2DComponent>()) {
-            return;
-        }
-        const kaira::shared::Collider2DComponent newVal{};
-        if (m_undoStack != nullptr) {
-            m_undoStack->push(new SetComponentCommand<kaira::shared::Collider2DComponent>(
-                m_scene, m_entityId, std::nullopt, newVal, i18n("Add Collider 2D"),
-                [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
-        } else {
-            entity->setComponent(newVal);
-            refreshEntity(m_entityId);
-            Q_EMIT sceneModified();
-        }
+        Q_EMIT addChildColliderRequested(m_entityId);
     });
 
     auto *rbForm = new QFormLayout();
@@ -532,6 +529,15 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_colSizeY->setValue(collider->size.y);
         m_colRadius->setValue(collider->radius);
         m_colIsTrigger->setChecked(collider->isTrigger);
+
+        bool hasParentBody = false;
+        if (entity->parent != kaira::shared::kInvalidEntityId) {
+            if (const auto *parent = m_scene->findEntity(entity->parent)) {
+                hasParentBody = parent->getComponent<kaira::shared::RigidBody2DComponent>() != nullptr;
+            }
+        }
+        const bool hasOwnBody = entity->getComponent<kaira::shared::RigidBody2DComponent>() != nullptr;
+        m_colNoBodyWarning->setVisible(!hasOwnBody && !hasParentBody);
     }
 
     const auto *rb = entity->getComponent<kaira::shared::RigidBody2DComponent>();
@@ -547,7 +553,15 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_rbFriction->setValue(rb->friction);
         m_rbRestitution->setValue(rb->restitution);
         m_rbFixedRotation->setChecked(rb->fixedRotation);
-        m_rbNoColliderWarning->setVisible(collider == nullptr);
+        bool hasChildCollider = false;
+        for (const auto &candidate : m_scene->entities) {
+            if (candidate.parent == m_entityId &&
+                candidate.getComponent<kaira::shared::Collider2DComponent>() != nullptr) {
+                hasChildCollider = true;
+                break;
+            }
+        }
+        m_rbNoColliderWarning->setVisible(collider == nullptr && !hasChildCollider);
     }
 
     const auto *audio = entity->getComponent<kaira::shared::AudioSourceComponent>();

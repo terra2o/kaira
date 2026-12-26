@@ -35,6 +35,7 @@ Q_SIGNALS:
     void sceneRenamed();
     void sceneModified();
     void openScriptRequested(const QString &scriptPath);
+    void addChildColliderRequested(kaira::shared::EntityId parentId);
 
 private Q_SLOTS:
     void onNameEdited();
@@ -116,6 +117,7 @@ private:
 
     // collider 2d section
     QGroupBox *m_colliderGroup = nullptr;
+    QWidget *m_colNoBodyWarning = nullptr;
     QComboBox *m_colShape = nullptr;
     QDoubleSpinBox *m_colOffsetX = nullptr;
     QDoubleSpinBox *m_colOffsetY = nullptr;

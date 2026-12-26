@@ -16,8 +16,6 @@
 namespace kaira::shared
 {
 
-/// oldest `.kscene` text format version that can be loaded and migrated
-inline constexpr int kMinSceneFormatVersion = 1;
 /// current `.kscene` text format version
 inline constexpr int kSceneFormatVersion = 4;
 
@@ -58,29 +56,13 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version < kMinSceneFormatVersion || version > kSceneFormatVersion) {
+    if (version != kSceneFormatVersion) {
         return {false,
                 "unsupported scene format version " + std::to_string(version)
-                    + " (supported: " + std::to_string(kMinSceneFormatVersion)
-                    + ".." + std::to_string(kSceneFormatVersion) + ")"};
+                    + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
     return {true, {}, version, false};
-}
-
-inline SceneIoResult migrateScene(Scene &scene, int fromVersion)
-{
-    (void)scene;
-    for (int version = fromVersion; version < kSceneFormatVersion; ++version) {
-        // v1 -> v2, v2 -> v3, and v3 -> v4 only added optional component lines, so older scenes are already compatible
-        if (version == 1 || version == 2 || version == 3) {
-            continue;
-        }
-        return {false,
-                "missing scene migration from version " + std::to_string(version)
-                    + " to " + std::to_string(version + 1)};
-    }
-    return {true, {}, fromVersion, fromVersion < kSceneFormatVersion};
 }
 
 inline SceneIoResult parseEntityLine(std::istringstream &iss,
@@ -423,14 +405,7 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
 
     loaded.syncNextId();
 
-    bool migrated = false;
-    if (loadedVersion < kSceneFormatVersion) {
-        const SceneIoResult migrationResult = detail::migrateScene(loaded, loadedVersion);
-        if (!migrationResult.ok) {
-            return migrationResult;
-        }
-        migrated = true;
-    }
+    const bool migrated = false;
 
     outScene = std::move(loaded);
     return {true, {}, loadedVersion, migrated};

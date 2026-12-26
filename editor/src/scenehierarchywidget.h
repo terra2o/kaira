@@ -24,6 +24,7 @@ public:
     void refreshEntityName(kaira::shared::EntityId id);
     void refreshSceneName();
     void selectEntity(kaira::shared::EntityId id);
+    void addChildCollider(kaira::shared::EntityId parentId);
     [[nodiscard]] kaira::shared::EntityId selectedEntityId() const;
 
 Q_SIGNALS:

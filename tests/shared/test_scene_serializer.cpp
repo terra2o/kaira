@@ -223,11 +223,7 @@ void testMigrateV1Scene()
 
     kaira::shared::Scene loaded;
     const auto res = kaira::shared::loadScene(tmp.string(), loaded);
-    CHECK(res.ok);
-    CHECK(res.migrated);
-    CHECK(res.loadedVersion == 1);
-    CHECK(loaded.name == "Legacy");
-    CHECK(loaded.entities.size() == 1);
+    CHECK(!res.ok);
 }
 
 void testMigrateV2Scene()
@@ -243,11 +239,7 @@ void testMigrateV2Scene()
 
     kaira::shared::Scene loaded;
     const auto res = kaira::shared::loadScene(tmp.string(), loaded);
-    CHECK(res.ok);
-    CHECK(res.migrated);
-    CHECK(res.loadedVersion == 2);
-    CHECK(loaded.name == "LegacyV2");
-    CHECK(loaded.entities.size() == 1);
+    CHECK(!res.ok);
 }
 
 void testErrorCases()
