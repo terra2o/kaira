@@ -14,6 +14,7 @@ option(KAIRA_BUILD_EDITOR "Build the Qt6/KF6 editor" ON)
 option(KAIRA_BUILD_TOOLS "Build the CLI tools" ON)
 option(KAIRA_BUILD_RUNTIME_RUNNER "Build the standalone runtime runner" ON)
 option(KAIRA_BUILD_DOCS "Build Doxygen API documentation" OFF)
+option(KAIRA_BUILD_TESTS "Build unit tests" ON)
 
 add_subdirectory(shared)
 add_subdirectory(runtime)
@@ -24,6 +25,11 @@ endif()
 
 if(KAIRA_BUILD_TOOLS)
     add_subdirectory(tools)
+endif()
+
+if(KAIRA_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
 
 if(KAIRA_BUILD_DOCS)

@@ -1,0 +1,225 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: MIT
+
+#include <kaira/shared/scene_serializer.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+
+namespace
+{
+
+int g_failures = 0;
+
+void check(bool condition, const char *message, int line)
+{
+    if (!condition) {
+        std::cerr << "FAIL line " << line << ": " << message << '\n';
+        ++g_failures;
+    }
+}
+
+bool approxEqual(float a, float b, float eps = 1e-4f)
+{
+    return std::fabs(a - b) <= eps;
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
+
+struct TempFile
+{
+    std::filesystem::path path;
+
+    explicit TempFile(const std::string &name)
+        : path(std::filesystem::temp_directory_path() / name)
+    {
+    }
+
+    ~TempFile()
+    {
+        std::error_code ec;
+        std::filesystem::remove(path, ec);
+    }
+
+    [[nodiscard]] std::string string() const
+    {
+        return path.string();
+    }
+};
+
+void writeText(const std::filesystem::path &path, const std::string &content)
+{
+    std::ofstream out(path, std::ios::out | std::ios::trunc);
+    out << content;
+}
+
+void testRoundTripWithComponentsAndHierarchy()
+{
+    TempFile tmp("kaira_test_scene_roundtrip.kscene");
+
+    kaira::shared::Scene saved;
+    saved.name = "Level 1";
+
+    auto &root = saved.createEntity("Player");
+    root.transform.position = {12.5f, -3.25f};
+    root.transform.rotation = 0.5f;
+    root.transform.scale = {2.0f, 3.0f};
+
+    kaira::shared::SpriteComponent sprite;
+    sprite.texturePath = "textures/player.png";
+    sprite.color = {0.2f, 0.4f, 0.6f, 0.8f};
+    sprite.size = {32.0f, 48.0f};
+    sprite.layer = 5;
+    sprite.flipX = true;
+    sprite.flipY = false;
+    sprite.visible = true;
+    root.setComponent(sprite);
+
+    kaira::shared::Collider2DComponent collider;
+    collider.shape = kaira::shared::Collider2DShape::Circle;
+    collider.offset = {1.0f, -2.0f};
+    collider.size = {16.0f, 16.0f};
+    collider.radius = 12.5f;
+    collider.isTrigger = true;
+    root.setComponent(collider);
+
+    const kaira::shared::EntityId rootId = root.id;
+    auto &child = saved.createEntity("Main Camera", rootId);
+    kaira::shared::Camera2DComponent cam;
+    cam.zoom = 1.5f;
+    cam.nearPlane = -2.0f;
+    cam.farPlane = 10.0f;
+    cam.primary = true;
+    child.setComponent(cam);
+    const kaira::shared::EntityId childId = child.id;
+
+    const auto saveRes = kaira::shared::saveScene(saved, tmp.string());
+    CHECK(saveRes.ok);
+
+    kaira::shared::Scene loaded;
+    const auto loadRes = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(loadRes.ok);
+    CHECK(!loadRes.migrated);
+    CHECK(loadRes.loadedVersion == kaira::shared::kSceneFormatVersion);
+    CHECK(loaded.name == "Level 1");
+    CHECK(loaded.entities.size() == 2);
+
+    const auto *loadedRoot = loaded.findEntity(rootId);
+    CHECK(loadedRoot != nullptr);
+    if (loadedRoot != nullptr) {
+        CHECK(loadedRoot->name == "Player");
+        CHECK(loadedRoot->parent == kaira::shared::kInvalidEntityId);
+        CHECK(approxEqual(loadedRoot->transform.position.x, 12.5f));
+        CHECK(approxEqual(loadedRoot->transform.position.y, -3.25f));
+        CHECK(approxEqual(loadedRoot->transform.rotation, 0.5f));
+        CHECK(approxEqual(loadedRoot->transform.scale.x, 2.0f));
+        CHECK(approxEqual(loadedRoot->transform.scale.y, 3.0f));
+
+        const auto *ls = loadedRoot->getComponent<kaira::shared::SpriteComponent>();
+        CHECK(ls != nullptr);
+        if (ls != nullptr) {
+            CHECK(ls->texturePath == "textures/player.png");
+            CHECK(approxEqual(ls->color.x, 0.2f));
+            CHECK(approxEqual(ls->color.w, 0.8f));
+            CHECK(approxEqual(ls->size.x, 32.0f));
+            CHECK(ls->layer == 5);
+            CHECK(ls->flipX);
+            CHECK(!ls->flipY);
+            CHECK(ls->visible);
+        }
+
+        const auto *lc = loadedRoot->getComponent<kaira::shared::Collider2DComponent>();
+        CHECK(lc != nullptr);
+        if (lc != nullptr) {
+            CHECK(lc->shape == kaira::shared::Collider2DShape::Circle);
+            CHECK(approxEqual(lc->offset.x, 1.0f));
+            CHECK(approxEqual(lc->radius, 12.5f));
+            CHECK(lc->isTrigger);
+        }
+    }
+
+    const auto *loadedChild = loaded.findEntity(childId);
+    CHECK(loadedChild != nullptr);
+    if (loadedChild != nullptr) {
+        CHECK(loadedChild->parent == rootId);
+        const auto *lcam = loadedChild->getComponent<kaira::shared::Camera2DComponent>();
+        CHECK(lcam != nullptr);
+        if (lcam != nullptr) {
+            CHECK(approxEqual(lcam->zoom, 1.5f));
+            CHECK(approxEqual(lcam->nearPlane, -2.0f));
+            CHECK(approxEqual(lcam->farPlane, 10.0f));
+            CHECK(lcam->primary);
+        }
+    }
+
+    // next allocated entity id should not collide with loaded ids
+    auto &extra = loaded.createEntity("Extra");
+    CHECK(extra.id != rootId);
+    CHECK(extra.id != childId);
+}
+
+void testMigrateV1Scene()
+{
+    TempFile tmp("kaira_test_scene_v1.kscene");
+    writeText(tmp.path,
+              "kaira_scene 1\n"
+              "name \"Legacy\"\n"
+              "entity 1 0 \"Hero\"\n"
+              "  pos 3 4\n"
+              "  rot 0\n"
+              "  scale 1 1\n");
+
+    kaira::shared::Scene loaded;
+    const auto res = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(res.ok);
+    CHECK(res.migrated);
+    CHECK(res.loadedVersion == 1);
+    CHECK(loaded.name == "Legacy");
+    CHECK(loaded.entities.size() == 1);
+}
+
+void testErrorCases()
+{
+    kaira::shared::Scene loaded;
+    CHECK(!kaira::shared::loadScene("/nonexistent/path/scene.kscene", loaded).ok);
+
+    TempFile tmpEmpty("kaira_test_scene_empty.kscene");
+    writeText(tmpEmpty.path, "");
+    CHECK(!kaira::shared::loadScene(tmpEmpty.string(), loaded).ok);
+
+    TempFile tmpBadHeader("kaira_test_scene_badhdr.kscene");
+    writeText(tmpBadHeader.path, "not_a_scene 2\n");
+    CHECK(!kaira::shared::loadScene(tmpBadHeader.string(), loaded).ok);
+
+    TempFile tmpBadVer("kaira_test_scene_badver.kscene");
+    writeText(tmpBadVer.path, "kaira_scene 99\n");
+    CHECK(!kaira::shared::loadScene(tmpBadVer.string(), loaded).ok);
+
+    TempFile tmpOutside("kaira_test_scene_outside.kscene");
+    writeText(tmpOutside.path, "kaira_scene 2\n  pos 1 2\n");
+    CHECK(!kaira::shared::loadScene(tmpOutside.string(), loaded).ok);
+
+    TempFile tmpZeroId("kaira_test_scene_zeroid.kscene");
+    writeText(tmpZeroId.path, "kaira_scene 2\nentity 0 0 \"Bad\"\n");
+    CHECK(!kaira::shared::loadScene(tmpZeroId.string(), loaded).ok);
+
+    TempFile tmpBadShape("kaira_test_scene_badshape.kscene");
+    writeText(tmpBadShape.path,
+              "kaira_scene 2\n"
+              "entity 1 0 \"BadShape\"\n"
+              "  collider2d triangle 0 0 1 1 1 0\n");
+    CHECK(!kaira::shared::loadScene(tmpBadShape.string(), loaded).ok);
+}
+
+} // namespace
+
+int main()
+{
+    testRoundTripWithComponentsAndHierarchy();
+    testMigrateV1Scene();
+    testErrorCases();
+    return g_failures == 0 ? 0 : 1;
+}
