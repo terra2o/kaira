@@ -12,7 +12,7 @@ All builds:
 Editor builds (`KAIRA_BUILD_EDITOR=ON`):
 - Extra CMake Modules (ECM)
 - Qt6 (`Widgets`, `GuiPrivate`)
-- KF6 (`CoreAddons`, `I18n`, `XmlGui`, `Config`, `ConfigWidgets`, `WidgetsAddons`, `KIO`)
+- KF6 (`CoreAddons`, `I18n`, `XmlGui`, `Config`, `ConfigWidgets`, `WidgetsAddons`, `KIO`, `Crash`)
 
 Optional:
 - `doxygen` (for `-DKAIRA_BUILD_DOCS=ON`)

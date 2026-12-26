@@ -13,6 +13,7 @@ find_package(KF6 REQUIRED COMPONENTS
     ConfigWidgets
     WidgetsAddons
     KIO
+    Crash
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -42,6 +43,7 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::WidgetsAddons
     KF6::KIOGui
     KF6::KIOWidgets
+    KF6::Crash
 )
 
 target_compile_definitions(kaira_editor PRIVATE

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include <KAboutData>
+#include <KCrash>
 #include <KLocalizedString>
 
 #include <QApplication>
@@ -25,7 +26,10 @@ int main(int argc, char *argv[])
                          version,
                          i18n("KDE-integrated game engine editor"),
                          KAboutLicense::GPL_V3);
+    aboutData.setBugAddress(QByteArrayLiteral("https://github.com/terra2o/kaira/issues"));
     KAboutData::setApplicationData(aboutData);
+
+    KCrash::initialize();
 
     // KXmlGuiWindow sets Qt::WA_DeleteOnClose by default
     auto *window = new MainWindow();
