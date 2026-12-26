@@ -16,12 +16,177 @@
 namespace kaira::shared
 {
 
+/// current `.kscene` text format version
+inline constexpr int kSceneFormatVersion = 2;
+
+/// outcome of loading or saving a `.kscene` file
+struct SceneIoResult
+{
+    bool ok = false;   ///< true on success
+    std::string error; ///< human-readable error message when `ok` is false
+};
+
 namespace detail
 {
 
 inline int boolToInt(bool value)
 {
     return value ? 1 : 0;
+}
+
+inline bool intToBool(int value)
+{
+    return value != 0;
+}
+
+inline SceneIoResult parseHeader(std::istream &in)
+{
+    std::string line;
+    if (!std::getline(in, line)) {
+        return {false, "scene file is empty"};
+    }
+
+    std::istringstream header(line);
+    header.imbue(std::locale::classic());
+    std::string magic;
+    int version = 0;
+    if (!(header >> magic >> version) || magic != "kaira_scene") {
+        return {false, "invalid scene file header"};
+    }
+    if (version < 1 || version > kSceneFormatVersion) {
+        return {false, "unsupported scene format version"};
+    }
+    return {true, {}};
+}
+
+inline SceneIoResult parseEntityLine(std::istringstream &iss,
+                                     std::size_t lineNumber,
+                                     Scene &loaded,
+                                     Entity *&currentEntity)
+{
+    Entity entity;
+    if (!(iss >> entity.id >> entity.parent >> std::quoted(entity.name))) {
+        return {false, "invalid entity declaration on line " + std::to_string(lineNumber)};
+    }
+    if (entity.id == kInvalidEntityId) {
+        return {false, "invalid entity id on line " + std::to_string(lineNumber)};
+    }
+    loaded.entities.push_back(std::move(entity));
+    currentEntity = &loaded.entities.back();
+    return {true, {}};
+}
+
+inline SceneIoResult parseSpriteLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    SpriteComponent sprite;
+    int flipX = 0;
+    int flipY = 0;
+    int visible = 1;
+    if (!(iss >> std::quoted(sprite.texturePath)
+          >> sprite.color.x >> sprite.color.y >> sprite.color.z >> sprite.color.w
+          >> sprite.size.x >> sprite.size.y
+          >> sprite.layer
+          >> flipX >> flipY >> visible)) {
+        return {false, "invalid sprite on line " + std::to_string(lineNumber)};
+    }
+    sprite.flipX = intToBool(flipX);
+    sprite.flipY = intToBool(flipY);
+    sprite.visible = intToBool(visible);
+    entity.setComponent(std::move(sprite));
+    return {true, {}};
+}
+
+inline SceneIoResult parseCamera2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    Camera2DComponent camera;
+    int primary = 0;
+    if (!(iss >> camera.zoom >> camera.nearPlane >> camera.farPlane >> primary)) {
+        return {false, "invalid camera2d on line " + std::to_string(lineNumber)};
+    }
+    camera.primary = intToBool(primary);
+    entity.setComponent(camera);
+    return {true, {}};
+}
+
+inline SceneIoResult parseCollider2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    Collider2DComponent collider;
+    std::string shapeName;
+    int isTrigger = 0;
+    if (!(iss >> shapeName
+          >> collider.offset.x >> collider.offset.y
+          >> collider.size.x >> collider.size.y
+          >> collider.radius
+          >> isTrigger)) {
+        return {false, "invalid collider2d on line " + std::to_string(lineNumber)};
+    }
+    if (shapeName == "circle") {
+        collider.shape = Collider2DShape::Circle;
+    } else if (shapeName == "box") {
+        collider.shape = Collider2DShape::Box;
+    } else {
+        return {false, "invalid collider2d shape on line " + std::to_string(lineNumber)};
+    }
+    collider.isTrigger = intToBool(isTrigger);
+    entity.setComponent(collider);
+    return {true, {}};
+}
+
+inline SceneIoResult parseSceneLine(const std::string &line,
+                                    std::size_t lineNumber,
+                                    Scene &loaded,
+                                    Entity *&currentEntity)
+{
+    std::istringstream iss(line);
+    iss.imbue(std::locale::classic());
+
+    std::string keyword;
+    if (!(iss >> keyword)) {
+        return {true, {}};
+    }
+
+    if (keyword == "name") {
+        if (!(iss >> std::quoted(loaded.name))) {
+            return {false, "invalid scene name on line " + std::to_string(lineNumber)};
+        }
+        return {true, {}};
+    }
+
+    if (keyword == "entity") {
+        return parseEntityLine(iss, lineNumber, loaded, currentEntity);
+    }
+
+    if (currentEntity == nullptr) {
+        if (keyword == "pos" || keyword == "rot" || keyword == "scale"
+            || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d") {
+            return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
+        }
+        return {true, {}};
+    }
+
+    if (keyword == "pos") {
+        auto &p = currentEntity->transform.position;
+        if (!(iss >> p.x >> p.y)) {
+            return {false, "invalid pos on line " + std::to_string(lineNumber)};
+        }
+    } else if (keyword == "rot") {
+        if (!(iss >> currentEntity->transform.rotation)) {
+            return {false, "invalid rot on line " + std::to_string(lineNumber)};
+        }
+    } else if (keyword == "scale") {
+        auto &s = currentEntity->transform.scale;
+        if (!(iss >> s.x >> s.y)) {
+            return {false, "invalid scale on line " + std::to_string(lineNumber)};
+        }
+    } else if (keyword == "sprite") {
+        return parseSpriteLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "camera2d") {
+        return parseCamera2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "collider2d") {
+        return parseCollider2DLine(iss, lineNumber, *currentEntity);
+    }
+
+    return {true, {}};
 }
 
 inline void writeComponent(std::ostream &out, const SpriteComponent &sprite)
@@ -73,16 +238,6 @@ inline void writeEntity(std::ostream &out, const Entity &entity)
 
 } // namespace detail
 
-/// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 2;
-
-/// outcome of loading or saving a `.kscene` file
-struct SceneIoResult
-{
-    bool ok = false;   ///< true on success
-    std::string error; ///< human-readable error message when `ok` is false
-};
-
 /// writes `scene` to `path` in the plain-text `.kscene` format using the classic locale
 inline SceneIoResult saveScene(const Scene &scene, const std::string &path)
 {
@@ -118,122 +273,21 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
 
     in.imbue(std::locale::classic());
 
-    std::string line;
-    if (!std::getline(in, line)) {
-        return {false, "scene file is empty"};
-    }
-
-    int version = 0;
-    {
-        std::istringstream header(line);
-        header.imbue(std::locale::classic());
-        std::string magic;
-        if (!(header >> magic >> version) || magic != "kaira_scene") {
-            return {false, "invalid scene file header"};
-        }
-        if (version < 1 || version > kSceneFormatVersion) {
-            return {false, "unsupported scene format version"};
-        }
+    const SceneIoResult headerResult = detail::parseHeader(in);
+    if (!headerResult.ok) {
+        return headerResult;
     }
 
     Scene loaded;
     Entity *currentEntity = nullptr;
+    std::string line;
     std::size_t lineNumber = 1;
 
     while (std::getline(in, line)) {
         ++lineNumber;
-        std::istringstream iss(line);
-        iss.imbue(std::locale::classic());
-
-        std::string keyword;
-        if (!(iss >> keyword)) {
-            continue;
-        }
-
-        if (keyword == "name") {
-            if (!(iss >> std::quoted(loaded.name))) {
-                return {false, "invalid scene name on line " + std::to_string(lineNumber)};
-            }
-        } else if (keyword == "entity") {
-            Entity entity;
-            if (!(iss >> entity.id >> entity.parent >> std::quoted(entity.name))) {
-                return {false, "invalid entity declaration on line " + std::to_string(lineNumber)};
-            }
-            if (entity.id == kInvalidEntityId) {
-                return {false, "invalid entity id on line " + std::to_string(lineNumber)};
-            }
-            loaded.entities.push_back(std::move(entity));
-            currentEntity = &loaded.entities.back();
-        } else if (keyword == "pos") {
-            if (currentEntity == nullptr) {
-                return {false, "pos outside entity block on line " + std::to_string(lineNumber)};
-            }
-            auto &p = currentEntity->transform.position;
-            if (!(iss >> p.x >> p.y)) {
-                return {false, "invalid pos on line " + std::to_string(lineNumber)};
-            }
-        } else if (keyword == "rot") {
-            if (currentEntity == nullptr) {
-                return {false, "rot outside entity block on line " + std::to_string(lineNumber)};
-            }
-            if (!(iss >> currentEntity->transform.rotation)) {
-                return {false, "invalid rot on line " + std::to_string(lineNumber)};
-            }
-        } else if (keyword == "scale") {
-            if (currentEntity == nullptr) {
-                return {false, "scale outside entity block on line " + std::to_string(lineNumber)};
-            }
-            auto &s = currentEntity->transform.scale;
-            if (!(iss >> s.x >> s.y)) {
-                return {false, "invalid scale on line " + std::to_string(lineNumber)};
-            }
-        } else if (keyword == "sprite") {
-            if (currentEntity == nullptr) {
-                return {false, "sprite outside entity block on line " + std::to_string(lineNumber)};
-            }
-            SpriteComponent sprite;
-            int flipX = 0;
-            int flipY = 0;
-            int visible = 1;
-            if (!(iss >> std::quoted(sprite.texturePath) >> sprite.color.x >> sprite.color.y >> sprite.color.z >>
-                  sprite.color.w >> sprite.size.x >> sprite.size.y >> sprite.layer >> flipX >> flipY >> visible)) {
-                return {false, "invalid sprite on line " + std::to_string(lineNumber)};
-            }
-            sprite.flipX = (flipX != 0);
-            sprite.flipY = (flipY != 0);
-            sprite.visible = (visible != 0);
-            currentEntity->setComponent(std::move(sprite));
-        } else if (keyword == "camera2d") {
-            if (currentEntity == nullptr) {
-                return {false, "camera2d outside entity block on line " + std::to_string(lineNumber)};
-            }
-            Camera2DComponent camera;
-            int primary = 0;
-            if (!(iss >> camera.zoom >> camera.nearPlane >> camera.farPlane >> primary)) {
-                return {false, "invalid camera2d on line " + std::to_string(lineNumber)};
-            }
-            camera.primary = (primary != 0);
-            currentEntity->setComponent(camera);
-        } else if (keyword == "collider2d") {
-            if (currentEntity == nullptr) {
-                return {false, "collider2d outside entity block on line " + std::to_string(lineNumber)};
-            }
-            Collider2DComponent collider;
-            std::string shapeName;
-            int isTrigger = 0;
-            if (!(iss >> shapeName >> collider.offset.x >> collider.offset.y >> collider.size.x >> collider.size.y >>
-                  collider.radius >> isTrigger)) {
-                return {false, "invalid collider2d on line " + std::to_string(lineNumber)};
-            }
-            if (shapeName == "circle") {
-                collider.shape = Collider2DShape::Circle;
-            } else if (shapeName == "box") {
-                collider.shape = Collider2DShape::Box;
-            } else {
-                return {false, "invalid collider2d shape on line " + std::to_string(lineNumber)};
-            }
-            collider.isTrigger = (isTrigger != 0);
-            currentEntity->setComponent(collider);
+        const SceneIoResult lineResult = detail::parseSceneLine(line, lineNumber, loaded, currentEntity);
+        if (!lineResult.ok) {
+            return lineResult;
         }
     }
 

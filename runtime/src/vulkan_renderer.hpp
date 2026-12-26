@@ -36,6 +36,7 @@ public:
     void shutdown();
 
 private:
+    bool initInternal();
     bool createInstance();
     bool setupDebugMessenger();
     bool createSurface();
@@ -51,9 +52,13 @@ private:
     bool allocateTextureDescriptorSet(VulkanTexture &texture);
     bool createDefaultTexture();
     bool createGraphicsPipeline();
+    bool createPipelineLayout();
     bool createFramebuffers();
     bool createCommandPoolAndBuffer();
     bool createSyncObjects();
+    void recordFrameCommands(uint32_t imageIndex);
+    void submitSceneSprites();
+    void submitAndPresent(uint32_t imageIndex);
     VkShaderModule createShaderModule(const uint32_t *code, size_t sizeInBytes);
 
     static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(

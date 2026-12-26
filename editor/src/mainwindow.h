@@ -52,6 +52,9 @@ private:
     void setupViewport();
     void setupDocks();
     void setupActions();
+    void setupDockToggleActions();
+    void setupSceneActions();
+    void setupRunnerProcess();
     void updateWindowTitle();
     void updateActionStates();
     void resetSceneView();

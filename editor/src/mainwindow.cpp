@@ -181,6 +181,15 @@ void MainWindow::setupActions()
     redoAction->setIcon(QIcon::fromTheme(QStringLiteral("edit-redo")));
     actions->addAction(QStringLiteral("edit_redo"), redoAction);
 
+    setupDockToggleActions();
+    setupSceneActions();
+    setupRunnerProcess();
+}
+
+void MainWindow::setupDockToggleActions()
+{
+    KActionCollection *actions = actionCollection();
+
     auto *toggleHierarchy = m_sceneHierarchyDock->toggleViewAction();
     toggleHierarchy->setIcon(QIcon::fromTheme(QStringLiteral("view-list-tree")));
     actions->addAction(QStringLiteral("view_scene_hierarchy"), toggleHierarchy);
@@ -196,6 +205,11 @@ void MainWindow::setupActions()
     auto *toggleOutput = m_outputDock->toggleViewAction();
     toggleOutput->setIcon(QIcon::fromTheme(QStringLiteral("utilities-log-viewer")));
     actions->addAction(QStringLiteral("view_output_log"), toggleOutput);
+}
+
+void MainWindow::setupSceneActions()
+{
+    KActionCollection *actions = actionCollection();
 
     m_newSceneAction = new QAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this);
     connect(m_newSceneAction, &QAction::triggered, this, &MainWindow::onNewScene);
@@ -221,7 +235,10 @@ void MainWindow::setupActions()
     m_stopAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), i18n("Stop"), this);
     connect(m_stopAction, &QAction::triggered, this, &MainWindow::onStopProject);
     actions->addAction(QStringLiteral("scene_stop"), m_stopAction);
+}
 
+void MainWindow::setupRunnerProcess()
+{
     m_runnerProcess = new QProcess(this);
     connect(m_runnerProcess, &QProcess::readyReadStandardOutput, this, [this]() {
         m_outputWidget->appendProcessOutput(QString::fromLocal8Bit(m_runnerProcess->readAllStandardOutput()), false);

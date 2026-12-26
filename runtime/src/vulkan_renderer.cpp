@@ -84,57 +84,7 @@ bool VulkanRenderer::init(SDL_Window *window)
 {
     m_window = window;
     m_nativeHandle = {};
-
-    if (!createInstance()) {
-        return false;
-    }
-    if (!setupDebugMessenger()) {
-        return false;
-    }
-    if (!createSurface()) {
-        return false;
-    }
-    if (!pickPhysicalDevice()) {
-        return false;
-    }
-    if (!createLogicalDevice()) {
-        return false;
-    }
-    if (!createSwapchain()) {
-        return false;
-    }
-    if (!createSwapchainImageViews()) {
-        return false;
-    }
-    if (!createRenderPass()) {
-        return false;
-    }
-    if (!createDescriptorSetLayout()) {
-        return false;
-    }
-    if (!createGraphicsPipeline()) {
-        return false;
-    }
-    if (!createFramebuffers()) {
-        return false;
-    }
-    if (!createCommandPoolAndBuffer()) {
-        return false;
-    }
-    if (!createDescriptorPool()) {
-        return false;
-    }
-    if (!createDefaultTexture()) {
-        return false;
-    }
-    if (!m_spriteBatch.init(m_physicalDevice, m_device, m_commandPool, m_graphicsQueue)) {
-        return false;
-    }
-    if (!createSyncObjects()) {
-        return false;
-    }
-
-    return true;
+    return initInternal();
 }
 
 bool VulkanRenderer::init(const NativeWindowHandle &handle)
@@ -143,7 +93,11 @@ bool VulkanRenderer::init(const NativeWindowHandle &handle)
     m_nativeHandle = handle;
     m_width = handle.width;
     m_height = handle.height;
+    return initInternal();
+}
 
+bool VulkanRenderer::initInternal()
+{
     if (!createInstance()) {
         return false;
     }
@@ -805,6 +759,27 @@ VkShaderModule VulkanRenderer::createShaderModule(const uint32_t *code, size_t s
     return module;
 }
 
+bool VulkanRenderer::createPipelineLayout()
+{
+    VkPushConstantRange pushConstant{};
+    pushConstant.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    pushConstant.offset = 0;
+    pushConstant.size = sizeof(SpritePushConstants);
+
+    VkPipelineLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layoutInfo.setLayoutCount = 1;
+    layoutInfo.pSetLayouts = &m_descriptorSetLayout;
+    layoutInfo.pushConstantRangeCount = 1;
+    layoutInfo.pPushConstantRanges = &pushConstant;
+
+    if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_pipelineLayout) != VK_SUCCESS) {
+        SDL_Log("failed to create Vulkan pipeline layout");
+        return false;
+    }
+    return true;
+}
+
 bool VulkanRenderer::createGraphicsPipeline()
 {
     VkShaderModule vertModule = createShaderModule(
@@ -898,20 +873,7 @@ bool VulkanRenderer::createGraphicsPipeline()
     dynamicState.dynamicStateCount = 2;
     dynamicState.pDynamicStates = dynamicStates;
 
-    VkPushConstantRange pushConstant{};
-    pushConstant.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    pushConstant.offset = 0;
-    pushConstant.size = sizeof(SpritePushConstants);
-
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.setLayoutCount = 1;
-    layoutInfo.pSetLayouts = &m_descriptorSetLayout;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &pushConstant;
-
-    if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_pipelineLayout) != VK_SUCCESS) {
-        SDL_Log("failed to create Vulkan pipeline layout");
+    if (!createPipelineLayout()) {
         vkDestroyShaderModule(m_device, fragModule, nullptr);
         vkDestroyShaderModule(m_device, vertModule, nullptr);
         return false;
@@ -1051,36 +1013,50 @@ void VulkanRenderer::setScene(const RuntimeScene *scene)
     m_scene = scene;
 }
 
-void VulkanRenderer::drawFrame()
+void VulkanRenderer::submitSceneSprites()
 {
-    if (m_device == VK_NULL_HANDLE || m_swapchain == VK_NULL_HANDLE) {
+    m_spriteBatch.begin(m_whiteTexture.descriptorSet);
+    if (m_scene == nullptr) {
         return;
     }
 
-    if (m_needsResize) {
-        if (!recreateSwapchain()) {
-            return;
+    constexpr float halfSize = 32.0f;
+    const shared::Vec2 localCorners[4] = {
+        {-halfSize, -halfSize},
+        {halfSize, -halfSize},
+        {halfSize, halfSize},
+        {-halfSize, halfSize},
+    };
+    const shared::Vec2 uvs[4] = {
+        {0.0f, 0.0f},
+        {1.0f, 0.0f},
+        {1.0f, 1.0f},
+        {0.0f, 1.0f},
+    };
+    const shared::Vec4 color{0.25f, 0.72f, 0.96f, 1.0f};
+
+    const auto view = m_scene->registry().view<WorldTransformComponent>();
+    for (const entt::entity entity : view) {
+        const shared::Mat3 &world = view.get<WorldTransformComponent>(entity).world;
+        SpriteVertex vertices[4];
+        for (int i = 0; i < 4; ++i) {
+            const float lx = localCorners[i].x;
+            const float ly = localCorners[i].y;
+            vertices[i].pos = {
+                world[0][0] * lx + world[1][0] * ly + world[2][0],
+                world[0][1] * lx + world[1][1] * ly + world[2][1],
+            };
+            vertices[i].uv = uvs[i];
+            vertices[i].color = color;
         }
-        m_needsResize = false;
+        if (!m_spriteBatch.drawQuadVertices(vertices, m_whiteTexture.descriptorSet)) {
+            break;
+        }
     }
+}
 
-    vkWaitForFences(m_device, 1, &m_inFlight, VK_TRUE, UINT64_MAX);
-
-    uint32_t imageIndex = 0;
-    const VkResult acquireResult = vkAcquireNextImageKHR(
-        m_device, m_swapchain, UINT64_MAX, m_imageAvailable, VK_NULL_HANDLE, &imageIndex);
-
-    if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR) {
-        m_needsResize = !recreateSwapchain();
-        return;
-    }
-    if (acquireResult == VK_SUBOPTIMAL_KHR) {
-        m_needsResize = true;
-    } else if (acquireResult != VK_SUCCESS) {
-        return;
-    }
-
-    vkResetFences(m_device, 1, &m_inFlight);
+void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
+{
     vkResetCommandBuffer(m_commandBuffer, 0);
 
     VkCommandBufferBeginInfo beginInfo{};
@@ -1122,47 +1098,15 @@ void VulkanRenderer::drawFrame()
     const SpritePushConstants pc{proj * m_camera.viewMatrix()};
     vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
 
-    m_spriteBatch.begin(m_whiteTexture.descriptorSet);
-    if (m_scene != nullptr) {
-        constexpr float halfSize = 32.0f;
-        const shared::Vec2 localCorners[4] = {
-            {-halfSize, -halfSize},
-            {halfSize, -halfSize},
-            {halfSize, halfSize},
-            {-halfSize, halfSize},
-        };
-        const shared::Vec2 uvs[4] = {
-            {0.0f, 0.0f},
-            {1.0f, 0.0f},
-            {1.0f, 1.0f},
-            {0.0f, 1.0f},
-        };
-        const shared::Vec4 color{0.25f, 0.72f, 0.96f, 1.0f};
-
-        const auto view = m_scene->registry().view<WorldTransformComponent>();
-        for (const entt::entity entity : view) {
-            const shared::Mat3 &world = view.get<WorldTransformComponent>(entity).world;
-            SpriteVertex vertices[4];
-            for (int i = 0; i < 4; ++i) {
-                const float lx = localCorners[i].x;
-                const float ly = localCorners[i].y;
-                vertices[i].pos = {
-                    world[0][0] * lx + world[1][0] * ly + world[2][0],
-                    world[0][1] * lx + world[1][1] * ly + world[2][1],
-                };
-                vertices[i].uv = uvs[i];
-                vertices[i].color = color;
-            }
-            if (!m_spriteBatch.drawQuadVertices(vertices, m_whiteTexture.descriptorSet)) {
-                break;
-            }
-        }
-    }
+    submitSceneSprites();
     m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
     vkCmdEndRenderPass(m_commandBuffer);
 
     vkEndCommandBuffer(m_commandBuffer);
+}
 
+void VulkanRenderer::submitAndPresent(uint32_t imageIndex)
+{
     const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -1190,6 +1134,40 @@ void VulkanRenderer::drawFrame()
     if (presentResult == VK_ERROR_OUT_OF_DATE_KHR || presentResult == VK_SUBOPTIMAL_KHR) {
         m_needsResize = true;
     }
+}
+
+void VulkanRenderer::drawFrame()
+{
+    if (m_device == VK_NULL_HANDLE || m_swapchain == VK_NULL_HANDLE) {
+        return;
+    }
+
+    if (m_needsResize) {
+        if (!recreateSwapchain()) {
+            return;
+        }
+        m_needsResize = false;
+    }
+
+    vkWaitForFences(m_device, 1, &m_inFlight, VK_TRUE, UINT64_MAX);
+
+    uint32_t imageIndex = 0;
+    const VkResult acquireResult = vkAcquireNextImageKHR(
+        m_device, m_swapchain, UINT64_MAX, m_imageAvailable, VK_NULL_HANDLE, &imageIndex);
+
+    if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR) {
+        m_needsResize = !recreateSwapchain();
+        return;
+    }
+    if (acquireResult == VK_SUBOPTIMAL_KHR) {
+        m_needsResize = true;
+    } else if (acquireResult != VK_SUCCESS) {
+        return;
+    }
+
+    vkResetFences(m_device, 1, &m_inFlight);
+    recordFrameCommands(imageIndex);
+    submitAndPresent(imageIndex);
 }
 
 void VulkanRenderer::shutdown()
