@@ -3,6 +3,7 @@
 
 #include <KAboutData>
 #include <KCrash>
+#include <KIconTheme>
 #include <KLocalizedString>
 
 #include <QApplication>
@@ -12,6 +13,8 @@
 
 int main(int argc, char *argv[])
 {
+    KIconTheme::initTheme();
+
     QApplication app(argc, argv);
 
     KLocalizedString::setApplicationDomain(QByteArrayLiteral("kaira_editor"));

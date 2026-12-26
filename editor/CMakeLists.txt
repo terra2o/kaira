@@ -16,6 +16,8 @@ find_package(KF6 REQUIRED COMPONENTS
     KIO
     Crash
     Notifications
+    IconThemes
+    ColorScheme
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -48,6 +50,8 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::KIOWidgets
     KF6::Crash
     KF6::Notifications
+    KF6::IconThemes
+    KF6::ColorScheme
 )
 
 target_compile_definitions(kaira_editor PRIVATE
