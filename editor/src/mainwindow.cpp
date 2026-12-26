@@ -4,9 +4,11 @@
 #include "mainwindow.h"
 #include "filesystemwidget.h"
 #include "inspectorwidget.h"
+#include "kairaeditorsettings.h"
 #include "notifications.h"
 #include "outputlogwidget.h"
 #include "scenehierarchywidget.h"
+#include "settingsdialog.h"
 #include "viewportwindow.h"
 
 #include <kaira/shared/project_serializer.hpp>
@@ -33,6 +35,7 @@
 #include <QListWidget>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUndoStack>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -66,6 +69,13 @@ MainWindow::MainWindow(QWidget *parent)
         });
     }
     setAutoSaveSettings();
+    m_autoSaveTimer = new QTimer(this);
+    connect(m_autoSaveTimer, &QTimer::timeout, this, [this]() {
+        if (m_hasProject && m_isDirty) {
+            onSaveProject();
+        }
+    });
+    applySettings();
     updateActionStates();
     updateWindowTitle();
 }
@@ -170,6 +180,7 @@ void MainWindow::setupActions()
     m_closeProjectAction = KStandardAction::close(this, &MainWindow::onCloseProject, actions);
     m_closeProjectAction->setText(i18n("Close Project"));
 
+    KStandardAction::preferences(this, &MainWindow::onOpenSettings, actions);
     KStandardAction::quit(this, &MainWindow::close, actions);
 
     QAction *undoAction = m_undoStack->createUndoAction(this, i18n("&Undo"));
@@ -565,8 +576,8 @@ void MainWindow::onOpenScene()
         return;
     }
 
-    const KConfigGroup pathsGroup = KSharedConfig::openConfig()->group(QStringLiteral("Paths"));
-    const QString startDir = pathsGroup.readEntry(QStringLiteral("LastSceneDir"), projectDir());
+    const QString lastSceneDir = KairaEditorSettings::lastSceneDir();
+    const QString startDir = lastSceneDir.isEmpty() ? projectDir() : lastSceneDir;
 
     const QString path = QFileDialog::getOpenFileName(this,
                                                       i18n("Open Scene"),
@@ -597,8 +608,8 @@ bool MainWindow::onSaveSceneAs()
 {
     QString startPath = m_scenePath;
     if (startPath.isEmpty()) {
-        const KConfigGroup pathsGroup = KSharedConfig::openConfig()->group(QStringLiteral("Paths"));
-        const QString lastDir = pathsGroup.readEntry(QStringLiteral("LastSceneDir"), projectDir());
+        const QString savedDir = KairaEditorSettings::lastSceneDir();
+        const QString lastDir = savedDir.isEmpty() ? projectDir() : savedDir;
         if (!lastDir.isEmpty()) {
             startPath = QDir(lastDir).filePath(QString::fromStdString(m_scene.name) + QStringLiteral(".kscene"));
         }
@@ -641,7 +652,8 @@ bool MainWindow::loadSceneFromPath(const QString &path)
 
     m_scene = std::move(loaded);
     m_scenePath = QFileInfo(path).absoluteFilePath();
-    KSharedConfig::openConfig()->group(QStringLiteral("Paths")).writeEntry(QStringLiteral("LastSceneDir"), QFileInfo(m_scenePath).absolutePath());
+    KairaEditorSettings::setLastSceneDir(QFileInfo(m_scenePath).absolutePath());
+    KairaEditorSettings::self()->save();
     return true;
 }
 
@@ -658,7 +670,8 @@ bool MainWindow::saveSceneToPath(const QString &path)
     m_scenePath = QFileInfo(path).absoluteFilePath();
     m_isDirty = false;
     m_undoStack->setClean();
-    KSharedConfig::openConfig()->group(QStringLiteral("Paths")).writeEntry(QStringLiteral("LastSceneDir"), QFileInfo(m_scenePath).absolutePath());
+    KairaEditorSettings::setLastSceneDir(QFileInfo(m_scenePath).absolutePath());
+    KairaEditorSettings::self()->save();
 
     if (m_hasProject && m_project.entryScene.empty()) {
         const QDir base(projectDir());
@@ -727,6 +740,14 @@ QString MainWindow::resolveScenePath(const QString &path) const
 
 QString MainWindow::findRuntimeRunner() const
 {
+    const QString customPath = KairaEditorSettings::runtimeRunnerPath();
+    if (!customPath.isEmpty()) {
+        const QFileInfo customInfo(customPath);
+        if (customInfo.exists() && customInfo.isExecutable()) {
+            return customInfo.absoluteFilePath();
+        }
+    }
+
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
         QDir(appDir).filePath(QStringLiteral("kaira_runtime_runner")),
@@ -785,6 +806,34 @@ void MainWindow::onSceneModified()
 {
     m_isDirty = true;
     updateWindowTitle();
+}
+
+void MainWindow::onOpenSettings()
+{
+    if (KConfigDialog::showDialog(QStringLiteral("settings"))) {
+        return;
+    }
+
+    auto *dialog = new SettingsDialog(this);
+    connect(dialog, &KConfigDialog::settingsChanged, this, &MainWindow::onSettingsChanged);
+    dialog->show();
+}
+
+void MainWindow::onSettingsChanged()
+{
+    applySettings();
+}
+
+void MainWindow::applySettings()
+{
+    if (m_autoSaveTimer != nullptr) {
+        if (KairaEditorSettings::autoSaveEnabled()) {
+            const int intervalMs = KairaEditorSettings::autoSaveIntervalMinutes() * 60 * 1000;
+            m_autoSaveTimer->start(intervalMs);
+        } else {
+            m_autoSaveTimer->stop();
+        }
+    }
 }
 
 void MainWindow::updateActionStates()

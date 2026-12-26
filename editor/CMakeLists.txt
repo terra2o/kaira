@@ -27,6 +27,7 @@ add_executable(kaira_editor
     src/main.cpp
     src/mainwindow.cpp
     src/notifications.cpp
+    src/settingsdialog.cpp
     src/viewportwindow.cpp
     src/scenehierarchywidget.cpp
     src/inspectorwidget.cpp
@@ -34,6 +35,12 @@ add_executable(kaira_editor
     src/outputlogwidget.cpp
     src/undocommands.cpp
     src/kairaeditor.qrc
+)
+
+kconfig_add_kcfg_files(kaira_editor GENERATE_MOC src/kairaeditorsettings.kcfgc)
+
+target_include_directories(kaira_editor PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}
 )
 
 target_link_libraries(kaira_editor PRIVATE

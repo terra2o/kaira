@@ -16,6 +16,7 @@ class OutputLogWidget;
 class QAction;
 class QDockWidget;
 class QProcess;
+class QTimer;
 class QUndoStack;
 class QUrl;
 class SceneHierarchyWidget;
@@ -47,6 +48,8 @@ private Q_SLOTS:
     void onStopProject();
     void onSceneModified();
     void onOpenSceneFromBrowser(const QString &path);
+    void onOpenSettings();
+    void onSettingsChanged();
 
 private:
     void setupViewport();
@@ -55,6 +58,7 @@ private:
     void setupDockToggleActions();
     void setupSceneActions();
     void setupRunnerProcess();
+    void applySettings();
     void updateWindowTitle();
     void updateActionStates();
     void resetSceneView();
@@ -86,6 +90,7 @@ private:
     QAction *m_playAction = nullptr;
     QAction *m_stopAction = nullptr;
     QProcess *m_runnerProcess = nullptr;
+    QTimer *m_autoSaveTimer = nullptr;
     KRecentFilesAction *m_recentProjectsAction = nullptr;
 
     ViewportWindow *m_viewportWindow = nullptr;

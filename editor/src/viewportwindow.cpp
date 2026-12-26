@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "viewportwindow.h"
+#include "kairaeditorsettings.h"
 
 #include <QEvent>
 #include <QExposeEvent>
@@ -378,7 +379,8 @@ void ViewportWindow::wheelEvent(QWheelEvent *event)
         } else if (!angleDelta.isNull()) {
             const float steps = static_cast<float>(angleDelta.y()) / 120.0f;
             if (steps != 0.0f) {
-                const float factor = std::pow(1.1f, steps);
+                const float zoomStep = static_cast<float>(KairaEditorSettings::zoomStep());
+                const float factor = std::pow(zoomStep, steps);
                 zoomAt(event->position() * dpr, factor);
             }
         }

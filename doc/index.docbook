@@ -97,6 +97,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     &kaira; editor and documentation: GPL-3.0-or-later.
     Runtime and shared libraries: MIT.
   </para>
+<sect1 id="preferences">
+<title>Preferences</title>
+<para>Open the configuration dialog from the <guimenu>Settings</guimenu> menu to customize &kaira; Editor:</para>
+<itemizedlist>
+  <listitem><para><guilabel>General</guilabel>: Enable or disable automatic saving and set the auto-save interval.</para></listitem>
+  <listitem><para><guilabel>Paths</guilabel>: Override the path to <command>kaira_runtime_runner</command> if it is not in the default build location or <envar>PATH</envar>.</para></listitem>
+  <listitem><para><guilabel>Viewport</guilabel>: Adjust the mouse wheel zoom step multiplier.</para></listitem>
+</itemizedlist>
+</sect1>
+
 </chapter>
 
 &documentation.index;

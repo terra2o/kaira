@@ -1,0 +1,5 @@
+File=kairaeditorsettings.kcfg
+ClassName=KairaEditorSettings
+Singleton=true
+Mutators=true
+HeaderExtension=h
