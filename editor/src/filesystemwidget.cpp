@@ -123,6 +123,7 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     auto *newMenu = new QMenu(m_newButton);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
     newMenu->addSeparator();
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-import")), i18n("Import Assets..."), this, &FileSystemWidget::onImportAssets);
     m_newButton->setMenu(newMenu);
@@ -294,6 +295,7 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     QMenu menu(this);
     menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-import")), i18n("Import Assets..."), this, &FileSystemWidget::onImportAssets);
 
     if (hasSelection) {
@@ -375,6 +377,53 @@ void FileSystemWidget::onNewScene()
     }
 
     Q_EMIT sceneOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onNewScript()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    bool ok = false;
+    QString name = QInputDialog::getText(this,
+                                         i18n("New Lua Script"),
+                                         i18n("Script name:"),
+                                         QLineEdit::Normal,
+                                         QStringLiteral("script.lua"),
+                                         &ok)
+                       .trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+
+    if (QFileInfo(name).suffix().isEmpty()) {
+        name += QStringLiteral(".lua");
+    }
+
+    const QString targetPath = QDir(selectedDirectory()).filePath(name);
+    if (QFileInfo::exists(targetPath)) {
+        KMessageBox::error(this, i18n("A file named '%1' already exists.", name), i18n("New Lua Script"));
+        return;
+    }
+
+    QFile file(targetPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create '%1'.", name), i18n("New Lua Script"));
+        return;
+    }
+
+    const QByteArray starterTemplate = QByteArrayLiteral(
+        "function onReady()\n"
+        "end\n\n"
+        "function onUpdate(dt)\n"
+        "end\n\n"
+        "function onFixedUpdate(fixedDt)\n"
+        "end\n");
+    file.write(starterTemplate);
+    file.close();
+
+    Q_EMIT fileOpenRequested(targetPath);
 }
 
 void FileSystemWidget::onImportAssets()

@@ -13,11 +13,13 @@
 int main(int argc, char *argv[])
 {
     std::string windowTitle = "Kaira Runtime";
+    std::filesystem::path projectDir;
     std::filesystem::path scenePath;
     kaira::shared::Scene fallbackScene;
 
     if (argc > 1) {
         const std::filesystem::path projectPath(argv[1]);
+        projectDir = projectPath.parent_path();
         kaira::shared::Project project;
         const auto projectResult = kaira::shared::loadProject(projectPath.string(), project);
         if (!projectResult.ok) {
@@ -48,6 +50,17 @@ int main(int argc, char *argv[])
     kaira::runtime::Engine engine;
     if (!engine.init(windowTitle.c_str(), 1280, 720)) {
         return 1;
+    }
+
+    engine.scripts().setLogCallback([](kaira::runtime::ScriptLogLevel level, const std::string &message) {
+        if (level == kaira::runtime::ScriptLogLevel::Error) {
+            std::cerr << message << '\n';
+        } else {
+            std::cout << message << '\n';
+        }
+    });
+    if (!projectDir.empty()) {
+        engine.scripts().setBasePath(projectDir.string());
     }
 
     if (!scenePath.empty()) {

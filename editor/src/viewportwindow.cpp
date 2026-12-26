@@ -408,7 +408,23 @@ bool ViewportWindow::initEngine()
     if (handle.system == kaira::runtime::NativeWindowSystem::None) {
         return false;
     }
-    return m_engine.initEmbedded(handle);
+    if (!m_engine.initEmbedded(handle)) {
+        return false;
+    }
+    // design-time viewport previews the scene without executing gameplay scripts
+    m_engine.setScriptsEnabled(false);
+    if (m_scriptLogCallback) {
+        m_engine.scripts().setLogCallback(m_scriptLogCallback);
+    }
+    return true;
+}
+
+void ViewportWindow::setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback)
+{
+    m_scriptLogCallback = std::move(callback);
+    if (m_engine.isInitialized()) {
+        m_engine.scripts().setLogCallback(m_scriptLogCallback);
+    }
 }
 
 kaira::runtime::NativeWindowHandle ViewportWindow::nativeHandle() const

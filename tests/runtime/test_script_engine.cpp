@@ -52,7 +52,14 @@ int main()
 
     kaira::runtime::ScriptEngine scripts;
     std::vector<std::string> logs;
-    scripts.setLogCallback([&logs](const std::string &msg) { logs.push_back(msg); });
+    std::vector<std::string> errors;
+    scripts.setLogCallback([&logs, &errors](kaira::runtime::ScriptLogLevel level, const std::string &msg) {
+        if (level == kaira::runtime::ScriptLogLevel::Error) {
+            errors.push_back(msg);
+        } else {
+            logs.push_back(msg);
+        }
+    });
     check(scripts.init(), "init script engine");
 
     const std::string playerScript = R"lua(
@@ -102,6 +109,7 @@ end
     // syntax error should be caught and logged without crashing
     check(!scripts.loadScriptString(runtimeScene, enemyHandle, "function broken(", "broken.lua"),
           "invalid lua fails cleanly");
+    check(!errors.empty(), "syntax error routed as ScriptLogLevel::Error");
 
     scripts.clearScene();
     check(scripts.activeScriptCount() == 0, "clearScene removes all instances");

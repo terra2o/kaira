@@ -19,6 +19,7 @@ struct Engine::Impl {
     AudioEngine audio;
     PhysicsWorld2D physics;
     ScriptEngine scripts;
+    bool scriptsEnabled = true;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
     InputState inputState;
@@ -185,7 +186,7 @@ bool Engine::loadScene(const std::string &path, std::string *outError)
 {
     m_impl->scripts.clearScene();
     const bool ok = m_impl->runtimeScene.loadFromFile(path, outError);
-    if (ok) {
+    if (ok && m_impl->scriptsEnabled) {
         m_impl->scripts.bindScene(m_impl->runtimeScene);
     }
     return ok;
@@ -195,7 +196,7 @@ bool Engine::instantiateScene(const shared::Scene &scene)
 {
     m_impl->scripts.clearScene();
     const bool ok = m_impl->runtimeScene.instantiate(scene);
-    if (ok) {
+    if (ok && m_impl->scriptsEnabled) {
         m_impl->scripts.bindScene(m_impl->runtimeScene);
     }
     return ok;
@@ -251,6 +252,22 @@ const ScriptEngine &Engine::scripts() const
     return m_impl->scripts;
 }
 
+void Engine::setScriptsEnabled(bool enabled)
+{
+    if (m_impl->scriptsEnabled == enabled) {
+        return;
+    }
+    m_impl->scriptsEnabled = enabled;
+    if (!enabled) {
+        m_impl->scripts.clearScene();
+    }
+}
+
+bool Engine::scriptsEnabled() const
+{
+    return m_impl->scriptsEnabled;
+}
+
 bool Engine::pollEvents()
 {
     m_impl->inputState.beginFrame();
@@ -287,12 +304,16 @@ uint32_t Engine::update()
     for (uint32_t i = 0; i < steps; ++i) {
         m_impl->physics.step(static_cast<float>(fixedDt));
         m_impl->physics.syncToScene(m_impl->runtimeScene);
-        m_impl->scripts.fixedUpdate(fixedDt);
+        if (m_impl->scriptsEnabled) {
+            m_impl->scripts.fixedUpdate(fixedDt);
+        }
         if (m_impl->fixedUpdateCallback) {
             m_impl->fixedUpdateCallback(fixedDt);
         }
     }
-    m_impl->scripts.update(dt);
+    if (m_impl->scriptsEnabled) {
+        m_impl->scripts.update(dt);
+    }
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);
     }

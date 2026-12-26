@@ -12,6 +12,7 @@ extern "C" {
 #include <lualib.h>
 }
 
+#include <filesystem>
 #include <sstream>
 #include <string>
 
@@ -32,7 +33,7 @@ struct NodeUserdata {
 struct EngineBridge {
     RuntimeScene **scene = nullptr;
     const Input **input = nullptr;
-    std::function<void(const std::string &)> *log = nullptr;
+    ScriptEngine::LogCallback *log = nullptr;
 };
 
 EngineBridge *getBridge(lua_State *L)
@@ -215,7 +216,7 @@ int luaLog(lua_State *L)
         lua_pop(L, 1);
     }
     if (bridge && bridge->log && *bridge->log) {
-        (*bridge->log)(oss.str());
+        (*bridge->log)(ScriptLogLevel::Info, oss.str());
     }
     return 0;
 }
@@ -325,6 +326,29 @@ bool ScriptEngine::init()
     luaL_setfuncs(m_lua, kInputFunctions, 0);
     lua_setglobal(m_lua, "input");
 
+    lua_newtable(m_lua);
+    const auto bindKey = [this](const char *name, KeyCode code) {
+        lua_pushinteger(m_lua, static_cast<lua_Integer>(code));
+        lua_setfield(m_lua, -2, name);
+    };
+    bindKey("A", KeyCode::A);
+    bindKey("D", KeyCode::D);
+    bindKey("E", KeyCode::E);
+    bindKey("Q", KeyCode::Q);
+    bindKey("R", KeyCode::R);
+    bindKey("S", KeyCode::S);
+    bindKey("W", KeyCode::W);
+    bindKey("Up", KeyCode::Up);
+    bindKey("Down", KeyCode::Down);
+    bindKey("Left", KeyCode::Left);
+    bindKey("Right", KeyCode::Right);
+    bindKey("Space", KeyCode::Space);
+    bindKey("Enter", KeyCode::Enter);
+    bindKey("Escape", KeyCode::Escape);
+    bindKey("LShift", KeyCode::LShift);
+    bindKey("RShift", KeyCode::RShift);
+    lua_setglobal(m_lua, "Key");
+
     return true;
 }
 
@@ -349,6 +373,11 @@ void ScriptEngine::setInput(const Input *input)
     m_input = input;
 }
 
+void ScriptEngine::setBasePath(std::string basePath)
+{
+    m_basePath = std::move(basePath);
+}
+
 void ScriptEngine::bindScene(RuntimeScene &scene)
 {
     clearScene();
@@ -365,19 +394,16 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
             continue;
         }
 
-        lua_newtable(m_lua);
-        lua_newtable(m_lua);
-        lua_pushglobaltable(m_lua);
-        lua_setfield(m_lua, -2, "__index");
-        lua_setmetatable(m_lua, -2);
+        std::filesystem::path resolvedPath(script.scriptPath);
+        if (resolvedPath.is_relative() && !m_basePath.empty()) {
+            resolvedPath = std::filesystem::path(m_basePath) / resolvedPath;
+        }
 
-        pushNode(m_lua, &scene, entity);
-        lua_setfield(m_lua, -2, "node");
+        const int envRef = createEntityEnvironment(scene, entity);
 
-        const int envRef = luaL_ref(m_lua, LUA_REGISTRYINDEX);
-
-        if (luaL_loadfile(m_lua, script.scriptPath.c_str()) != LUA_OK) {
-            logMessage("lua load error (" + script.scriptPath + "): " + lua_tostring(m_lua, -1));
+        if (luaL_loadfile(m_lua, resolvedPath.string().c_str()) != LUA_OK) {
+            logMessage(ScriptLogLevel::Error,
+                       "lua load error (" + script.scriptPath + "): " + lua_tostring(m_lua, -1));
             lua_pop(m_lua, 1);
             luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
             continue;
@@ -418,19 +444,10 @@ bool ScriptEngine::loadScriptString(RuntimeScene &scene,
         m_instances.erase(it);
     }
 
-    lua_newtable(m_lua);
-    lua_newtable(m_lua);
-    lua_pushglobaltable(m_lua);
-    lua_setfield(m_lua, -2, "__index");
-    lua_setmetatable(m_lua, -2);
-
-    pushNode(m_lua, &scene, entity);
-    lua_setfield(m_lua, -2, "node");
-
-    const int envRef = luaL_ref(m_lua, LUA_REGISTRYINDEX);
+    const int envRef = createEntityEnvironment(scene, entity);
 
     if (luaL_loadbuffer(m_lua, source.data(), source.size(), chunkName.c_str()) != LUA_OK) {
-        logMessage("lua compile error (" + chunkName + "): " + lua_tostring(m_lua, -1));
+        logMessage(ScriptLogLevel::Error, "lua compile error (" + chunkName + "): " + lua_tostring(m_lua, -1));
         lua_pop(m_lua, 1);
         luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
         return false;
@@ -465,11 +482,25 @@ void ScriptEngine::fixedUpdate(double fixedDeltaTime)
     }
 }
 
-void ScriptEngine::logMessage(const std::string &message) const
+void ScriptEngine::logMessage(ScriptLogLevel level, const std::string &message) const
 {
     if (m_logCallback) {
-        m_logCallback(message);
+        m_logCallback(level, message);
     }
+}
+
+int ScriptEngine::createEntityEnvironment(RuntimeScene &scene, entt::entity entity)
+{
+    lua_newtable(m_lua);
+    lua_newtable(m_lua);
+    lua_pushglobaltable(m_lua);
+    lua_setfield(m_lua, -2, "__index");
+    lua_setmetatable(m_lua, -2);
+
+    pushNode(m_lua, &scene, entity);
+    lua_setfield(m_lua, -2, "node");
+
+    return luaL_ref(m_lua, LUA_REGISTRYINDEX);
 }
 
 bool ScriptEngine::callLifecycle(const ScriptInstance &instance,
@@ -489,7 +520,7 @@ bool ScriptEngine::callLifecycle(const ScriptInstance &instance,
     }
 
     if (lua_pcall(m_lua, argCount, 0, 0) != LUA_OK) {
-        logMessage(std::string("lua error in ") + functionName + ": " + lua_tostring(m_lua, -1));
+        logMessage(ScriptLogLevel::Error, std::string("lua error in ") + functionName + ": " + lua_tostring(m_lua, -1));
         lua_pop(m_lua, 2);
         return false;
     }
@@ -505,7 +536,7 @@ bool ScriptEngine::createInstanceFromResult(RuntimeScene &scene, entt::entity en
     lua_setupvalue(m_lua, -2, 1);
 
     if (lua_pcall(m_lua, 0, 0, 0) != LUA_OK) {
-        logMessage(std::string("lua runtime error: ") + lua_tostring(m_lua, -1));
+        logMessage(ScriptLogLevel::Error, std::string("lua runtime error: ") + lua_tostring(m_lua, -1));
         lua_pop(m_lua, 1);
         return false;
     }

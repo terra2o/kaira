@@ -5,12 +5,17 @@
 #include "undocommands.h"
 
 #include <KLocalizedString>
+#include <KMessageBox>
 
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QToolButton>
 #include <QUndoStack>
 #include <QVBoxLayout>
 
@@ -40,7 +45,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_form->addRow(i18n("Parent"), m_parentLabel);
 
     m_entityCountLabel = new QLabel(m_editorContainer);
-    m_form->addRow(i18n("Entities"), m_entityCountLabel);
+    m_form->addRow(i18n("Nodes"), m_entityCountLabel);
 
     auto makeVec2Row = [this](QDoubleSpinBox *&x, QDoubleSpinBox *&y, double defaultVal, double step) {
         auto *row = new QWidget(m_editorContainer);
@@ -62,10 +67,34 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_scaleRow = makeVec2Row(m_scaleX, m_scaleY, 1.0, 0.1);
     m_form->addRow(i18n("Scale"), m_scaleRow);
 
+    m_scriptRow = new QWidget(m_editorContainer);
+    auto *scriptLayout = new QHBoxLayout(m_scriptRow);
+    scriptLayout->setContentsMargins(0, 0, 0, 0);
+    m_scriptEdit = new QLineEdit(m_scriptRow);
+    m_scriptEdit->setPlaceholderText(i18n("scripts/player.lua"));
+    auto *browseButton = new QToolButton(m_scriptRow);
+    browseButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
+    browseButton->setToolTip(i18n("Browse Lua script"));
+    auto *openButton = new QToolButton(m_scriptRow);
+    openButton->setIcon(QIcon::fromTheme(QStringLiteral("document-edit")));
+    openButton->setToolTip(i18n("Open script in editor"));
+    auto *clearButton = new QToolButton(m_scriptRow);
+    clearButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-clear")));
+    clearButton->setToolTip(i18n("Remove script"));
+    scriptLayout->addWidget(m_scriptEdit);
+    scriptLayout->addWidget(browseButton);
+    scriptLayout->addWidget(openButton);
+    scriptLayout->addWidget(clearButton);
+    m_form->addRow(i18n("Script"), m_scriptRow);
+
     rootLayout->addWidget(m_editorContainer);
     rootLayout->addStretch();
 
     connect(m_nameEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onNameEdited);
+    connect(m_scriptEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onScriptEdited);
+    connect(browseButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseScript);
+    connect(openButton, &QToolButton::clicked, this, &InspectorWidget::onOpenScript);
+    connect(clearButton, &QToolButton::clicked, this, &InspectorWidget::onClearScript);
 
     const auto connectSpin = [this](QDoubleSpinBox *box) {
         connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onTransformEdited);
@@ -107,7 +136,13 @@ void InspectorWidget::applyMode(Mode mode)
     m_form->setRowVisible(m_posRow, isEntity);
     m_form->setRowVisible(m_rot, isEntity);
     m_form->setRowVisible(m_scaleRow, isEntity);
+    m_form->setRowVisible(m_scriptRow, isEntity);
     m_form->setRowVisible(m_entityCountLabel, isScene);
+}
+
+void InspectorWidget::setProjectRoot(const QString &path)
+{
+    m_projectRoot = path;
 }
 
 void InspectorWidget::setEntity(kaira::shared::EntityId id)
@@ -146,6 +181,9 @@ void InspectorWidget::setEntity(kaira::shared::EntityId id)
     const auto &s = entity->transform.scale;
     m_scaleX->setValue(s.x);
     m_scaleY->setValue(s.y);
+
+    const auto *script = entity->getComponent<kaira::shared::ScriptComponent>();
+    m_scriptEdit->setText(script ? QString::fromStdString(script->scriptPath) : QString());
     m_updating = false;
 
     applyMode(Mode::Entity);
@@ -279,5 +317,76 @@ void InspectorWidget::onTransformEdited()
     } else {
         entity->transform = newTransform;
         Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onScriptEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+
+    const std::string newPath = m_scriptEdit->text().trimmed().toStdString();
+    const auto *existing = entity->getComponent<kaira::shared::ScriptComponent>();
+    const std::string oldPath = existing ? existing->scriptPath : std::string();
+    if (oldPath == newPath) {
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetScriptCommand(m_scene, m_entityId, oldPath, newPath, [this](kaira::shared::EntityId targetId) {
+            refreshEntity(targetId);
+        }));
+    } else {
+        if (newPath.empty()) {
+            entity->removeComponent<kaira::shared::ScriptComponent>();
+        } else {
+            entity->setComponent(kaira::shared::ScriptComponent{newPath});
+        }
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onBrowseScript()
+{
+    const QString path = QFileDialog::getOpenFileName(this,
+                                                      i18n("Select Lua Script"),
+                                                      m_projectRoot,
+                                                      i18n("Lua Scripts (*.lua)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString storedPath = path;
+    if (!m_projectRoot.isEmpty()) {
+        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+            KMessageBox::error(this,
+                               i18n("Scripts must be located inside the current project folder."),
+                               i18n("Select Lua Script"));
+            return;
+        }
+        storedPath = relative;
+    }
+    m_scriptEdit->setText(storedPath);
+    onScriptEdited();
+}
+
+void InspectorWidget::onClearScript()
+{
+    m_scriptEdit->clear();
+    onScriptEdited();
+}
+
+void InspectorWidget::onOpenScript()
+{
+    const QString path = m_scriptEdit->text().trimmed();
+    if (!path.isEmpty()) {
+        Q_EMIT openScriptRequested(path);
     }
 }

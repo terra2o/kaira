@@ -85,6 +85,10 @@ void testRoundTripWithComponentsAndHierarchy()
     collider.isTrigger = true;
     root.setComponent(collider);
 
+    kaira::shared::ScriptComponent script;
+    script.scriptPath = "scripts/player.lua";
+    root.setComponent(script);
+
     const kaira::shared::EntityId rootId = root.id;
     auto &child = saved.createEntity("Main Camera", rootId);
     kaira::shared::Camera2DComponent cam;
@@ -138,6 +142,12 @@ void testRoundTripWithComponentsAndHierarchy()
             CHECK(approxEqual(lc->radius, 12.5f));
             CHECK(lc->isTrigger);
         }
+
+        const auto *lscript = loadedRoot->getComponent<kaira::shared::ScriptComponent>();
+        CHECK(lscript != nullptr);
+        if (lscript != nullptr) {
+            CHECK(lscript->scriptPath == "scripts/player.lua");
+        }
     }
 
     const auto *loadedChild = loaded.findEntity(childId);
@@ -180,6 +190,26 @@ void testMigrateV1Scene()
     CHECK(loaded.entities.size() == 1);
 }
 
+void testMigrateV2Scene()
+{
+    TempFile tmp("kaira_test_scene_v2.kscene");
+    writeText(tmp.path,
+              "kaira_scene 2\n"
+              "name \"LegacyV2\"\n"
+              "entity 1 0 \"Hero\"\n"
+              "  pos 1 2\n"
+              "  rot 0\n"
+              "  scale 1 1\n");
+
+    kaira::shared::Scene loaded;
+    const auto res = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(res.ok);
+    CHECK(res.migrated);
+    CHECK(res.loadedVersion == 2);
+    CHECK(loaded.name == "LegacyV2");
+    CHECK(loaded.entities.size() == 1);
+}
+
 void testErrorCases()
 {
     kaira::shared::Scene loaded;
@@ -219,6 +249,7 @@ int main()
 {
     testRoundTripWithComponentsAndHierarchy();
     testMigrateV1Scene();
+    testMigrateV2Scene();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

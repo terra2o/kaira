@@ -21,6 +21,7 @@ public:
     explicit InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void setEntity(kaira::shared::EntityId id);
+    void setProjectRoot(const QString &path);
     void setSceneSelected();
     void refreshEntity(kaira::shared::EntityId id);
     void refresh();
@@ -29,10 +30,15 @@ Q_SIGNALS:
     void entityRenamed(kaira::shared::EntityId id);
     void sceneRenamed();
     void sceneModified();
+    void openScriptRequested(const QString &scriptPath);
 
 private Q_SLOTS:
     void onNameEdited();
     void onTransformEdited();
+    void onScriptEdited();
+    void onBrowseScript();
+    void onClearScript();
+    void onOpenScript();
 
 private:
     enum class Mode {
@@ -46,6 +52,7 @@ private:
 
     kaira::shared::Scene *m_scene = nullptr;
     QUndoStack *m_undoStack = nullptr;
+    QString m_projectRoot;
     Mode m_mode = Mode::None;
     kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
 
@@ -67,6 +74,9 @@ private:
     QWidget *m_scaleRow = nullptr;
     QDoubleSpinBox *m_scaleX = nullptr;
     QDoubleSpinBox *m_scaleY = nullptr;
+
+    QWidget *m_scriptRow = nullptr;
+    QLineEdit *m_scriptEdit = nullptr;
 
     bool m_updating = false;
 };

@@ -40,7 +40,7 @@ CreateEntityCommand::CreateEntityCommand(kaira::shared::Scene *scene,
                                          kaira::shared::EntityId parentId,
                                          SceneSyncCallback onSync,
                                          QUndoCommand *parent)
-    : QUndoCommand(i18n("Create Entity"), parent)
+    : QUndoCommand(i18n("Create Node"), parent)
     , m_scene(scene)
     , m_onSync(std::move(onSync))
 {
@@ -81,7 +81,7 @@ DeleteEntityCommand::DeleteEntityCommand(kaira::shared::Scene *scene,
                                          kaira::shared::EntityId entityId,
                                          SceneSyncCallback onSync,
                                          QUndoCommand *parent)
-    : QUndoCommand(i18n("Delete Entity"), parent)
+    : QUndoCommand(i18n("Delete Node"), parent)
     , m_scene(scene)
     , m_rootId(entityId)
     , m_snapshot(captureSubtree(scene, entityId))
@@ -122,7 +122,7 @@ RenameEntityCommand::RenameEntityCommand(kaira::shared::Scene *scene,
                                          std::string newName,
                                          SceneSyncCallback onSync,
                                          QUndoCommand *parent)
-    : QUndoCommand(i18n("Rename Entity"), parent)
+    : QUndoCommand(i18n("Rename Node"), parent)
     , m_scene(scene)
     , m_entityId(entityId)
     , m_oldName(std::move(oldName))
@@ -165,7 +165,7 @@ ReparentEntityCommand::ReparentEntityCommand(kaira::shared::Scene *scene,
                                              kaira::shared::EntityId newBeforeId,
                                              SceneSyncCallback onSync,
                                              QUndoCommand *parent)
-    : QUndoCommand(i18n("Move Entity"), parent)
+    : QUndoCommand(i18n("Move Node"), parent)
     , m_scene(scene)
     , m_entityId(entityId)
     , m_oldParent(oldParent)
@@ -290,4 +290,46 @@ void SetTransformCommand::redo()
     if (m_onSync) {
         m_onSync(m_entityId);
     }
+}
+
+SetScriptCommand::SetScriptCommand(kaira::shared::Scene *scene,
+                                   kaira::shared::EntityId entityId,
+                                   std::string oldScriptPath,
+                                   std::string newScriptPath,
+                                   SceneSyncCallback onSync,
+                                   QUndoCommand *parent)
+    : QUndoCommand(newScriptPath.empty() ? i18n("Detach Script") : i18n("Set Script"), parent)
+    , m_scene(scene)
+    , m_entityId(entityId)
+    , m_oldScriptPath(std::move(oldScriptPath))
+    , m_newScriptPath(std::move(newScriptPath))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void SetScriptCommand::applyPath(const std::string &path)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        if (path.empty()) {
+            entity->removeComponent<kaira::shared::ScriptComponent>();
+        } else {
+            entity->setComponent(kaira::shared::ScriptComponent{path});
+        }
+    }
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}
+
+void SetScriptCommand::undo()
+{
+    applyPath(m_oldScriptPath);
+}
+
+void SetScriptCommand::redo()
+{
+    applyPath(m_newScriptPath);
 }

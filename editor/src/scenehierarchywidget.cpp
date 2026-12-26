@@ -5,8 +5,12 @@
 #include "undocommands.h"
 
 #include <KLocalizedString>
+#include <KMessageBox>
 
+#include <QDir>
 #include <QDropEvent>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QHash>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -117,13 +121,13 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
 
     m_addButton = new QToolButton(this);
     m_addButton->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
-    m_addButton->setToolTip(i18n("Create Entity"));
+    m_addButton->setToolTip(i18n("Create Node"));
     m_addButton->setAutoRaise(true);
     toolbarLayout->addWidget(m_addButton);
 
     m_deleteButton = new QToolButton(this);
     m_deleteButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-delete")));
-    m_deleteButton->setToolTip(i18n("Delete Entity"));
+    m_deleteButton->setToolTip(i18n("Delete Node"));
     m_deleteButton->setAutoRaise(true);
     m_deleteButton->setEnabled(false);
     toolbarLayout->addWidget(m_deleteButton);
@@ -339,13 +343,81 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
     const auto id = entityIdFromItem(item);
 
     QMenu menu(this);
-    QAction *createAction = menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Entity"));
+    QAction *createAction = menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Node"));
     connect(createAction, &QAction::triggered, this, &SceneHierarchyWidget::onCreateEntity);
 
     if (id != kaira::shared::kInvalidEntityId) {
         QAction *createChildAction =
-            menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Entity"));
+            menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Node"));
         connect(createChildAction, &QAction::triggered, this, &SceneHierarchyWidget::onCreateChildEntity);
+
+        QAction *attachScriptAction =
+            menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("Attach Script..."));
+        connect(attachScriptAction, &QAction::triggered, this, [this, id]() {
+            if (m_scene == nullptr) {
+                return;
+            }
+            const QString path = QFileDialog::getOpenFileName(this,
+                                                              i18n("Select Lua Script"),
+                                                              m_projectRoot,
+                                                              i18n("Lua Scripts (*.lua)"));
+            if (path.isEmpty()) {
+                return;
+            }
+            QString storedPath = path;
+            if (!m_projectRoot.isEmpty()) {
+                const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+                const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+                const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+                if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+                    KMessageBox::error(this,
+                                       i18n("Scripts must be located inside the current project folder."),
+                                       i18n("Attach Script"));
+                    return;
+                }
+                storedPath = relative;
+            }
+            if (auto *entity = m_scene->findEntity(id)) {
+                const auto *existing = entity->getComponent<kaira::shared::ScriptComponent>();
+                const std::string oldPath = existing ? existing->scriptPath : std::string();
+                const std::string newPath = storedPath.toStdString();
+                if (oldPath == newPath) {
+                    return;
+                }
+                if (m_undoStack != nullptr) {
+                    m_undoStack->push(new SetScriptCommand(m_scene, id, oldPath, newPath, [this](kaira::shared::EntityId targetId) {
+                        Q_EMIT entityChanged(targetId);
+                    }));
+                } else {
+                    entity->setComponent(kaira::shared::ScriptComponent{newPath});
+                    Q_EMIT entityChanged(id);
+                    Q_EMIT sceneModified();
+                }
+            }
+        });
+
+        if (m_scene != nullptr) {
+            if (const auto *entity = m_scene->findEntity(id);
+                entity != nullptr && entity->hasComponent<kaira::shared::ScriptComponent>()) {
+                QAction *detachScriptAction =
+                    menu.addAction(QIcon::fromTheme(QStringLiteral("edit-clear")), i18n("Detach Script"));
+                connect(detachScriptAction, &QAction::triggered, this, [this, id]() {
+                    if (auto *target = m_scene->findEntity(id)) {
+                        const auto *existing = target->getComponent<kaira::shared::ScriptComponent>();
+                        const std::string oldPath = existing ? existing->scriptPath : std::string();
+                        if (m_undoStack != nullptr) {
+                            m_undoStack->push(new SetScriptCommand(m_scene, id, oldPath, {}, [this](kaira::shared::EntityId targetId) {
+                                Q_EMIT entityChanged(targetId);
+                            }));
+                        } else {
+                            target->removeComponent<kaira::shared::ScriptComponent>();
+                            Q_EMIT entityChanged(id);
+                            Q_EMIT sceneModified();
+                        }
+                    }
+                });
+            }
+        }
 
         menu.addSeparator();
 
@@ -365,6 +437,11 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }
 
+void SceneHierarchyWidget::setProjectRoot(const QString &path)
+{
+    m_projectRoot = path;
+}
+
 void SceneHierarchyWidget::onCreateEntity()
 {
     createEntityWithParent(kaira::shared::kInvalidEntityId);
@@ -380,7 +457,7 @@ void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parent
     if (m_scene == nullptr) {
         return;
     }
-    const std::string name = i18n("Entity").toStdString();
+    const std::string name = i18n("Node").toStdString();
     if (m_undoStack != nullptr) {
         m_undoStack->push(new CreateEntityCommand(m_scene, name, parentId, [this](kaira::shared::EntityId targetId) {
             rebuild();

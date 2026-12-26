@@ -19,12 +19,18 @@ namespace kaira::runtime
 class Input;
 class RuntimeScene;
 
+/// severity level for messages emitted by `ScriptEngine`
+enum class ScriptLogLevel {
+    Info,
+    Error,
+};
+
 /// Lua 5.4 scripting runtime that attaches isolated script environments to scene entities
 class ScriptEngine
 {
 public:
     /// callback receiving script log output and runtime error messages
-    using LogCallback = std::function<void(const std::string &message)>;
+    using LogCallback = std::function<void(ScriptLogLevel level, const std::string &message)>;
 
     ScriptEngine();
     ~ScriptEngine();
@@ -47,6 +53,13 @@ public:
     void setLogCallback(LogCallback callback);
     /// binds the optional read-only input view exposed to Lua scripts
     void setInput(const Input *input);
+    /// sets the project root directory used to resolve relative `ScriptComponent::scriptPath` values
+    void setBasePath(std::string basePath);
+    /// returns the current project root directory for relative script paths
+    [[nodiscard]] const std::string &basePath() const
+    {
+        return m_basePath;
+    }
 
     /// instantiates scripts for all entities in `scene` that carry a `ScriptComponent` and calls `onReady()`
     void bindScene(RuntimeScene &scene);
@@ -77,13 +90,15 @@ private:
         bool readyCalled = false;
     };
 
-    void logMessage(const std::string &message) const;
+    void logMessage(ScriptLogLevel level, const std::string &message) const;
+    int createEntityEnvironment(RuntimeScene &scene, entt::entity entity);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
     bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef);
 
     lua_State *m_lua = nullptr;
     RuntimeScene *m_scene = nullptr;
     const Input *m_input = nullptr;
+    std::string m_basePath;
     LogCallback m_logCallback;
     std::unordered_map<entt::entity, ScriptInstance> m_instances;
 };

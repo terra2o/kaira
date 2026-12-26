@@ -39,6 +39,7 @@ private Q_SLOTS:
     void onContextMenuRequested(const QPoint &pos);
     void onNewFolder();
     void onNewScene();
+    void onNewScript();
     void onImportAssets();
     void onRenameSelected();
     void onDeleteSelected();

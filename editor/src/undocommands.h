@@ -139,3 +139,26 @@ private:
     kaira::shared::Transform m_newTransform;
     SceneSyncCallback m_onSync;
 };
+
+class SetScriptCommand : public QUndoCommand
+{
+public:
+    SetScriptCommand(kaira::shared::Scene *scene,
+                     kaira::shared::EntityId entityId,
+                     std::string oldScriptPath,
+                     std::string newScriptPath,
+                     SceneSyncCallback onSync,
+                     QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    void applyPath(const std::string &path);
+
+    kaira::shared::Scene *m_scene = nullptr;
+    kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
+    std::string m_oldScriptPath;
+    std::string m_newScriptPath;
+    SceneSyncCallback m_onSync;
+};

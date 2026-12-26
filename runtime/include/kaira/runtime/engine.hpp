@@ -87,6 +87,10 @@ public:
     [[nodiscard]] ScriptEngine &scripts();
     /// returns the Lua scripting engine (const)
     [[nodiscard]] const ScriptEngine &scripts() const;
+    /// enables or disables automatic Lua script binding and lifecycle callbacks (disable for design-time viewports)
+    void setScriptsEnabled(bool enabled);
+    /// returns true when automatic Lua script execution is enabled
+    [[nodiscard]] bool scriptsEnabled() const;
     /// callback invoked once per frame with variable delta time in seconds
     using UpdateCallback = std::function<void(double deltaTime)>;
     /// callback invoked once for each fixed-timestep simulation step

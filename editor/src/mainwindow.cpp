@@ -244,6 +244,25 @@ void MainWindow::setupDocks()
     connect(m_inspectorWidget, &InspectorWidget::entityRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshEntityName);
     connect(m_inspectorWidget, &InspectorWidget::sceneRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshSceneName);
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
+    connect(m_inspectorWidget, &InspectorWidget::openScriptRequested, this, [this](const QString &scriptPath) {
+        const QString resolved = QFileInfo(scriptPath).isAbsolute()
+            ? scriptPath
+            : QDir(projectDir()).filePath(scriptPath);
+        onOpenFileInScriptEditor(resolved);
+    });
+
+    m_viewportWindow->setScriptLogCallback([this](kaira::runtime::ScriptLogLevel level, const std::string &message) {
+        const QString qmsg = QString::fromStdString(message);
+        const auto logLevel = (level == kaira::runtime::ScriptLogLevel::Error)
+            ? OutputLogWidget::LogLevel::Error
+            : OutputLogWidget::LogLevel::Info;
+        QMetaObject::invokeMethod(this, [this, qmsg, logLevel]() {
+            if (!m_outputWidget) {
+                return;
+            }
+            m_outputWidget->appendMessage(qmsg, logLevel);
+        });
+    });
     connect(m_fileSystemWidget, &FileSystemWidget::sceneOpenRequested, this, &MainWindow::onOpenSceneFromBrowser);
     connect(m_fileSystemWidget, &FileSystemWidget::fileOpenRequested, this, &MainWindow::onOpenFileInScriptEditor);
     connect(m_viewportWindow, &ViewportWindow::entitySelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntity);
@@ -457,6 +476,8 @@ void MainWindow::onNewProject()
     m_undoStack->clear();
     m_undoStack->setClean();
     m_fileSystemWidget->setRootPath(projectDir());
+    m_inspectorWidget->setProjectRoot(projectDir());
+    m_hierarchyWidget->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     resetSceneView();
     updateActionStates();
@@ -531,6 +552,8 @@ bool MainWindow::openProjectFromPath(const QString &path)
     m_undoStack->clear();
     m_undoStack->setClean();
     m_fileSystemWidget->setRootPath(projectDir());
+    m_inspectorWidget->setProjectRoot(projectDir());
+    m_hierarchyWidget->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -606,6 +629,8 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_isDirty = false;
     m_undoStack->setClean();
     m_fileSystemWidget->setRootPath(projectDir());
+    m_inspectorWidget->setProjectRoot(projectDir());
+    m_hierarchyWidget->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -627,6 +652,8 @@ void MainWindow::onCloseProject()
     m_undoStack->clear();
     m_undoStack->setClean();
     m_fileSystemWidget->clearRootPath();
+    m_inspectorWidget->setProjectRoot(QString());
+    m_hierarchyWidget->setProjectRoot(QString());
     resetSceneView();
     updateActionStates();
     updateWindowTitle();

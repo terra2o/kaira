@@ -19,6 +19,8 @@ public:
 
     /// sets a non-owning pointer to the scene rendered in the viewport
     void setScene(const kaira::shared::Scene *scene);
+    /// registers a callback receiving Lua script log and error messages
+    void setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback);
 
 Q_SIGNALS:
     /// emitted when the user clicks an entity in the viewport, or `kInvalidEntityId` on empty space
@@ -46,6 +48,7 @@ private:
 
     kaira::runtime::Engine m_engine;
     const kaira::shared::Scene *m_scene = nullptr;
+    kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
     QPointF m_lastMousePos;
     bool m_hasLastMousePos = false;
     bool m_isPanning = false;
