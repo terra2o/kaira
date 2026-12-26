@@ -12,3 +12,19 @@ add_test(NAME shared.scene_serializer COMMAND test_scene_serializer)
 add_executable(test_shared_math shared/test_shared_math.cpp)
 target_link_libraries(test_shared_math PRIVATE kaira::shared)
 add_test(NAME shared.math COMMAND test_shared_math)
+
+add_executable(test_frame_timer runtime/test_frame_timer.cpp)
+target_link_libraries(test_frame_timer PRIVATE kaira::runtime)
+add_test(NAME runtime.frame_timer COMMAND test_frame_timer)
+
+add_executable(test_resource_cache runtime/test_resource_cache.cpp)
+target_link_libraries(test_resource_cache PRIVATE kaira::runtime)
+add_test(NAME runtime.resource_cache COMMAND test_resource_cache)
+
+add_executable(test_runtime_scene runtime/test_runtime_scene.cpp)
+target_link_libraries(test_runtime_scene PRIVATE kaira::runtime)
+add_test(NAME runtime.runtime_scene COMMAND test_runtime_scene)
+
+add_executable(test_physics_world runtime/test_physics_world.cpp)
+target_link_libraries(test_physics_world PRIVATE kaira::runtime)
+add_test(NAME runtime.physics_world COMMAND test_physics_world)
