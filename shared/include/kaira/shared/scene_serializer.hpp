@@ -128,6 +128,10 @@ inline SceneIoResult parseCamera2DLine(std::istringstream &iss, std::size_t line
         return {false, "invalid camera2d on line " + std::to_string(lineNumber)};
     }
     camera.primary = intToBool(primary);
+    int ignoreRotation = 0;
+    if (iss >> ignoreRotation) {
+        camera.ignoreRotation = intToBool(ignoreRotation);
+    }
     entity.setComponent(camera);
     return {true, {}};
 }
@@ -296,6 +300,7 @@ inline void writeComponent(std::ostream &out, const Camera2DComponent &camera)
         << ' ' << camera.nearPlane
         << ' ' << camera.farPlane
         << ' ' << boolToInt(camera.primary)
+        << ' ' << boolToInt(camera.ignoreRotation)
         << '\n';
 }
 

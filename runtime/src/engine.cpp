@@ -184,6 +184,16 @@ void Engine::setCamera(const shared::Camera2D &camera)
     m_impl->renderer.setCamera(camera);
 }
 
+void Engine::setUseSceneCamera(bool enabled)
+{
+    m_impl->renderer.setUseSceneCamera(enabled);
+}
+
+bool Engine::useSceneCamera() const
+{
+    return m_impl->renderer.useSceneCamera();
+}
+
 namespace
 {
 void startSceneAudioSources(const RuntimeScene &scene, const ResourceManager &resources, AudioEngine &audio)

@@ -163,6 +163,8 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     camForm->addRow(i18n("Far Plane"), m_camFar);
     m_camPrimary = new QCheckBox(i18n("Primary"), m_cameraGroup);
     camForm->addRow(QString(), m_camPrimary);
+    m_camIgnoreRotation = new QCheckBox(i18n("Ignore Rotation"), m_cameraGroup);
+    camForm->addRow(QString(), m_camIgnoreRotation);
     componentsLayout->addWidget(m_cameraGroup);
 
     // collider 2d section
@@ -368,6 +370,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_camNear, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
     connect(m_camFar, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
     connect(m_camPrimary, &QCheckBox::toggled, this, &InspectorWidget::onCameraEdited);
+    connect(m_camIgnoreRotation, &QCheckBox::toggled, this, &InspectorWidget::onCameraEdited);
 
     connect(m_colShape, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onColliderEdited);
     connect(m_colOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
@@ -513,6 +516,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_camNear->setValue(camera->nearPlane);
         m_camFar->setValue(camera->farPlane);
         m_camPrimary->setChecked(camera->primary);
+        m_camIgnoreRotation->setChecked(camera->ignoreRotation);
     }
 
     const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
@@ -939,6 +943,7 @@ void InspectorWidget::onCameraEdited()
     newVal.nearPlane = static_cast<float>(m_camNear->value());
     newVal.farPlane = static_cast<float>(m_camFar->value());
     newVal.primary = m_camPrimary->isChecked();
+    newVal.ignoreRotation = m_camIgnoreRotation->isChecked();
 
     if (m_undoStack != nullptr) {
         m_undoStack->push(new SetComponentCommand<kaira::shared::Camera2DComponent>(

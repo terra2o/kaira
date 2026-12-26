@@ -112,6 +112,7 @@ private:
     QDoubleSpinBox *m_camNear = nullptr;
     QDoubleSpinBox *m_camFar = nullptr;
     QCheckBox *m_camPrimary = nullptr;
+    QCheckBox *m_camIgnoreRotation = nullptr;
 
     // collider 2d section
     QGroupBox *m_colliderGroup = nullptr;

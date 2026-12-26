@@ -421,6 +421,7 @@ bool ViewportWindow::initEngine()
     }
     // design-time viewport previews the scene without executing gameplay scripts
     m_engine.setScriptsEnabled(false);
+    m_engine.setUseSceneCamera(false);
     if (m_scriptLogCallback) {
         m_engine.scripts().setLogCallback(m_scriptLogCallback);
     }

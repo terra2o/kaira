@@ -1067,6 +1067,16 @@ void VulkanRenderer::setScene(const RuntimeScene *scene)
     m_scene = scene;
 }
 
+void VulkanRenderer::setUseSceneCamera(bool enabled)
+{
+    m_useSceneCamera = enabled;
+}
+
+bool VulkanRenderer::useSceneCamera() const
+{
+    return m_useSceneCamera;
+}
+
 void VulkanRenderer::setResourceManager(ResourceManager *resources)
 {
     m_resources = resources;
@@ -1214,9 +1224,16 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
     scissor.extent = m_swapchainExtent;
     vkCmdSetScissor(m_commandBuffer, 0, 1, &scissor);
 
-    shared::Mat4 proj = m_camera.projectionMatrix();
+    shared::Camera2D activeCamera = m_camera;
+    if (m_useSceneCamera && m_scene != nullptr) {
+        if (const auto primaryCamera = m_scene->buildPrimaryCamera(viewport.width, viewport.height)) {
+            activeCamera = *primaryCamera;
+        }
+    }
+
+    shared::Mat4 proj = activeCamera.projectionMatrix();
     proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
-    const SpritePushConstants pushConstants{proj * m_camera.viewMatrix()};
+    const SpritePushConstants pushConstants{proj * activeCamera.viewMatrix()};
     vkCmdPushConstants(m_commandBuffer,
                        m_pipelineLayout,
                        VK_SHADER_STAGE_VERTEX_BIT,

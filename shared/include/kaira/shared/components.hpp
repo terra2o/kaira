@@ -30,6 +30,7 @@ struct Camera2DComponent
     float nearPlane = -1.0f;  ///< near clipping plane distance
     float farPlane = 1.0f;    ///< far clipping plane distance
     bool primary = false;     ///< marks the active scene camera when true
+    bool ignoreRotation = false; ///< keep upright even when a parent entity rotates
 };
 
 /// supported geometric shapes for a 2D collider

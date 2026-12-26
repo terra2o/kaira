@@ -37,6 +37,7 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                             camera.nearPlane,
                                             camera.farPlane,
                                             camera.primary,
+                                            camera.ignoreRotation,
                                         });
 }
 
@@ -228,7 +229,7 @@ std::optional<shared::Camera2D> RuntimeScene::buildPrimaryCamera(float viewportW
 
     if (const auto *world = m_registry.try_get<WorldTransformComponent>(cameraEntity)) {
         camera.position = shared::Vec2(world->world[2][0], world->world[2][1]);
-        camera.rotation = std::atan2(world->world[0][1], world->world[0][0]);
+        camera.rotation = camComp.ignoreRotation ? 0.0f : std::atan2(world->world[0][1], world->world[0][0]);
     }
 
     return camera;

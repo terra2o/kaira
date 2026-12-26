@@ -30,6 +30,8 @@ public:
     void onResize();
     void setSize(uint32_t width, uint32_t height);
     void setCamera(const shared::Camera2D &camera);
+    void setUseSceneCamera(bool enabled);
+    [[nodiscard]] bool useSceneCamera() const;
     void setScene(const RuntimeScene *scene);
     void setResourceManager(ResourceManager *resources);
     VulkanTexture *loadTexture(const std::string &path);
@@ -111,6 +113,7 @@ private:
     bool m_validationEnabled = false;
     bool m_needsResize = false;
     shared::Camera2D m_camera{};
+    bool m_useSceneCamera = true;
     const RuntimeScene *m_scene = nullptr;
     ResourceManager *m_resources = nullptr;
 };

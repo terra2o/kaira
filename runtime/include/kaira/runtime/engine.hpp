@@ -63,6 +63,10 @@ public:
     [[nodiscard]] const shared::Camera2D &camera() const;
     /// replaces the active 2D camera
     void setCamera(const shared::Camera2D &camera);
+    /// enables or disables rendering with the scene's primary `Camera2DComponent` (disable for design-time viewports)
+    void setUseSceneCamera(bool enabled);
+    /// returns true when the renderer uses the scene's primary `Camera2DComponent` if present
+    [[nodiscard]] bool useSceneCamera() const;
     /// loads a `.kscene` file and instantiates it as the active runtime scene
     bool loadScene(const std::string &path, std::string *outError = nullptr);
     /// instantiates an in-memory `kaira::shared::Scene` as the active runtime scene
