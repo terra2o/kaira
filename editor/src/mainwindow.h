@@ -27,6 +27,7 @@ class QUndoStack;
 class QUrl;
 class SceneHierarchyWidget;
 class ScriptEditorWidget;
+class ToolRunner;
 class ViewportWindow;
 
 class MainWindow : public KXmlGuiWindow
@@ -47,6 +48,7 @@ private Q_SLOTS:
     bool onSaveProject();
     bool onSaveProjectAs();
     void onExportProject();
+    void onRunAssetPipeline();
     void onCloseProject();
     void onNewScene();
     void onOpenScene();
@@ -92,10 +94,12 @@ private:
     QString m_scenePath;
     QUndoStack *m_undoStack = nullptr;
     JobManager *m_jobManager = nullptr;
+    ToolRunner *m_toolRunner = nullptr;
 
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;
     QAction *m_exportProjectAction = nullptr;
+    QAction *m_runAssetPipelineAction = nullptr;
     QAction *m_closeProjectAction = nullptr;
     QAction *m_newSceneAction = nullptr;
     QAction *m_openSceneAction = nullptr;

@@ -42,6 +42,7 @@ add_executable(kaira_editor
     src/outputlogwidget.cpp
     src/projectexporter.cpp
     src/scripteditorwidget.cpp
+    src/toolrunner.cpp
     src/undocommands.cpp
     src/kairaeditor.qrc
 )

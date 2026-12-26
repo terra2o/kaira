@@ -11,6 +11,7 @@
 #include "projectexporter.h"
 #include "scenehierarchywidget.h"
 #include "scripteditorwidget.h"
+#include "toolrunner.h"
 #include "settingsdialog.h"
 #include "viewportwindow.h"
 
@@ -267,6 +268,10 @@ void MainWindow::setupActions()
     m_exportProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("document-export")), i18n("Export Game Bundle..."), this);
     connect(m_exportProjectAction, &QAction::triggered, this, &MainWindow::onExportProject);
     actions->addAction(QStringLiteral("project_export"), m_exportProjectAction);
+
+    m_runAssetPipelineAction = new QAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Build Assets"), this);
+    connect(m_runAssetPipelineAction, &QAction::triggered, this, &MainWindow::onRunAssetPipeline);
+    actions->addAction(QStringLiteral("project_build_assets"), m_runAssetPipelineAction);
 
     m_closeProjectAction = KStandardAction::close(this, &MainWindow::onCloseProject, actions);
     m_closeProjectAction->setText(i18n("Close Project"));
@@ -969,25 +974,48 @@ void MainWindow::onExportProject()
         }
     }
 
-    const exporter::ExportOptions options{
-        .projectDir = projectDir(),
-        .outputPath = outputPath,
+    if (m_toolRunner == nullptr) {
+        m_toolRunner = new ToolRunner(this, m_outputWidget, this);
+    }
+
+    const QStringList args = {
+        QStringLiteral("--project"),
+        projectDir(),
+        QStringLiteral("--output"),
+        outputPath,
+        QStringLiteral("--validate"),
+        QStringLiteral("--progress"),
     };
 
-    const QString label = i18n("Export bundle to %1", outputPath);
-    m_jobManager->enqueueTask(label, [this, options, outputPath]() -> QString {
-        const QString error = exporter::exportProjectBundle(options);
-        if (error.isEmpty()) {
-            QMetaObject::invokeMethod(this, [outputPath]() {
-                notifications::notifyExportFinished(i18n("Export Finished"), i18n("Exported game bundle to %1", outputPath));
-            });
-        } else {
-            QMetaObject::invokeMethod(this, [error]() {
-                notifications::notifyError(i18n("Export Failed"), error);
-            });
-        }
-        return error;
-    });
+    m_toolRunner->run(QStringLiteral("kaira_export"),
+                      args,
+                      i18n("Exporting Game Bundle..."),
+                      i18n("Export Finished"),
+                      i18n("Exported game bundle to %1", outputPath));
+}
+
+void MainWindow::onRunAssetPipeline()
+{
+    if (!m_hasProject || m_projectPath.isEmpty()) {
+        return;
+    }
+
+    if (m_toolRunner == nullptr) {
+        m_toolRunner = new ToolRunner(this, m_outputWidget, this);
+    }
+
+    const QStringList args = {
+        QStringLiteral("all"),
+        QStringLiteral("--project"),
+        projectDir(),
+        QStringLiteral("--progress"),
+    };
+
+    m_toolRunner->run(QStringLiteral("kaira_asset_pipeline"),
+                      args,
+                      i18n("Building Assets..."),
+                      i18n("Asset Pipeline Finished"),
+                      i18n("Processed project assets successfully."));
 }
 
 void MainWindow::onSceneModified()
@@ -1036,6 +1064,9 @@ void MainWindow::updateActionStates()
     }
     if (m_exportProjectAction != nullptr) {
         m_exportProjectAction->setEnabled(m_hasProject);
+    }
+    if (m_runAssetPipelineAction != nullptr) {
+        m_runAssetPipelineAction->setEnabled(m_hasProject);
     }
     if (m_closeProjectAction != nullptr) {
         m_closeProjectAction->setEnabled(m_hasProject);

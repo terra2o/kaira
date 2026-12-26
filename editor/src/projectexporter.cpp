@@ -12,13 +12,14 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QSet>
+#include <QStringList>
 
 #include <memory>
 
 namespace
 {
 
-bool shouldExcludePath(const QString &relativePath, const QString &absolutePath, const QString &outputAbsolutePath)
+bool shouldExcludePath(const QString &relativePath, const QString &absolutePath, const QString &outputAbsolutePath, const QStringList &extraExcludes)
 {
     if (absolutePath == outputAbsolutePath) {
         return true;
@@ -33,6 +34,12 @@ bool shouldExcludePath(const QString &relativePath, const QString &absolutePath,
     const QStringList parts = relativePath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
     for (const QString &part : parts) {
         if (excludedNames.contains(part)) {
+            return true;
+        }
+    }
+
+    for (const QString &pattern : extraExcludes) {
+        if (!pattern.isEmpty() && relativePath.contains(pattern)) {
             return true;
         }
     }
@@ -57,26 +64,43 @@ std::unique_ptr<KArchive> createArchive(const QString &outputPath, QString *erro
     return nullptr;
 }
 
-QString addDirectoryToArchive(KArchive &archive, const QString &projectDir, const QString &outputAbsolutePath)
+struct FileEntry {
+    QString absolutePath;
+    QString relativePath;
+};
+
+QList<FileEntry> collectProjectFiles(const QString &projectDir, const QString &outputAbsolutePath, const QStringList &extraExcludes)
 {
+    QList<FileEntry> files;
     const QDir root(projectDir);
-    QDirIterator it(projectDir, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    QDirIterator it(projectDir, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
 
     while (it.hasNext()) {
         const QString absolutePath = it.next();
         const QFileInfo info(absolutePath);
         const QString relativePath = QDir::cleanPath(root.relativeFilePath(absolutePath));
 
-        if (shouldExcludePath(relativePath, info.absoluteFilePath(), outputAbsolutePath)) {
+        if (shouldExcludePath(relativePath, info.absoluteFilePath(), outputAbsolutePath, extraExcludes)) {
             continue;
         }
 
-        if (info.isDir()) {
-            continue;
+        files.append({info.absoluteFilePath(), relativePath});
+    }
+
+    return files;
+}
+
+QString addFilesToArchive(KArchive &archive, const QList<FileEntry> &files, const exporter::ExportOptions &options)
+{
+    const int total = static_cast<int>(files.size());
+    for (int i = 0; i < total; ++i) {
+        const FileEntry &entry = files.at(i);
+        if (options.onProgress) {
+            options.onProgress(i + 1, total, entry.relativePath);
         }
 
-        if (!archive.addLocalFile(info.absoluteFilePath(), relativePath)) {
-            return i18n("Failed to add file to archive: %1", relativePath);
+        if (!archive.addLocalFile(entry.absolutePath, entry.relativePath)) {
+            return i18n("Failed to add file to archive: %1", entry.relativePath);
         }
     }
 
@@ -114,7 +138,8 @@ QString exportProjectBundle(const ExportOptions &options)
         return i18n("Could not open archive for writing: %1", outputAbsolutePath);
     }
 
-    const QString addError = addDirectoryToArchive(*archive, dirInfo.absoluteFilePath(), outputAbsolutePath);
+    const QList<FileEntry> files = collectProjectFiles(dirInfo.absoluteFilePath(), outputAbsolutePath, options.extraExcludes);
+    const QString addError = addFilesToArchive(*archive, files, options);
     if (!addError.isEmpty()) {
         archive->close();
         return addError;

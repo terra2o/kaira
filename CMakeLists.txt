@@ -3,7 +3,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(kaira VERSION 0.33.0 LANGUAGES CXX)
+project(kaira VERSION 0.34.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,7 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(KAIRA_BUILD_EDITOR "Build the Qt6/KF6 editor" ON)
-option(KAIRA_BUILD_TOOLS "Build the CLI tools" OFF)
+option(KAIRA_BUILD_TOOLS "Build the CLI tools" ON)
 option(KAIRA_BUILD_RUNTIME_RUNNER "Build the standalone runtime runner" ON)
 option(KAIRA_BUILD_DOCS "Build Doxygen API documentation" OFF)
 

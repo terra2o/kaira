@@ -11,6 +11,7 @@
       <Action name="file_save"/>
       <Action name="file_save_as"/>
       <Action name="project_export"/>
+      <Action name="project_build_assets"/>
       <Action name="file_close"/>
       <Separator/>
       <Action name="file_quit"/>

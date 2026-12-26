@@ -4,6 +4,9 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
+
+#include <functional>
 
 namespace exporter
 {
@@ -11,6 +14,8 @@ namespace exporter
 struct ExportOptions {
     QString projectDir;
     QString outputPath;
+    QStringList extraExcludes;
+    std::function<void(int current, int total, const QString &relativePath)> onProgress;
 };
 
 /// packages the project directory into a .zip or .tar.gz archive using KArchive.
