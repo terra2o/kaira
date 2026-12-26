@@ -388,6 +388,15 @@ bool MainWindow::openProjectFromPath(const QString &path)
         return false;
     }
 
+    if (result.migrated && m_outputWidget != nullptr) {
+        m_outputWidget->appendMessage(
+            i18n("Migrated project format from v%1 to v%2 (%3). Saving will write the new format.",
+                 result.loadedVersion,
+                 kaira::shared::kProjectFormatVersion,
+                 path),
+            OutputLogWidget::LogLevel::Info);
+    }
+
     m_project = std::move(loaded);
     m_projectPath = QFileInfo(path).absoluteFilePath();
     m_hasProject = true;
@@ -611,6 +620,15 @@ bool MainWindow::loadSceneFromPath(const QString &path)
                            i18n("Could not open scene file:\n%1\n\n%2", path, QString::fromStdString(result.error)),
                            i18n("Failed to Open Scene"));
         return false;
+    }
+
+    if (result.migrated && m_outputWidget != nullptr) {
+        m_outputWidget->appendMessage(
+            i18n("Migrated scene format from v%1 to v%2 (%3). Saving will write the new format.",
+                 result.loadedVersion,
+                 kaira::shared::kSceneFormatVersion,
+                 path),
+            OutputLogWidget::LogLevel::Info);
     }
 
     m_scene = std::move(loaded);

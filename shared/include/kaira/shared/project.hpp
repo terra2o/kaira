@@ -10,6 +10,8 @@ namespace kaira::shared
 
 /// default filename for a Kaira project manifest
 inline constexpr const char *kProjectManifestFilename = "project.kaira";
+/// oldest `project.kaira` format version that can be loaded and migrated
+inline constexpr int kMinProjectFormatVersion = 1;
 /// current `project.kaira` format version
 inline constexpr int kProjectFormatVersion = 1;
 

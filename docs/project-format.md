@@ -6,7 +6,9 @@ Both formats live in `shared/` and use only the C++ standard library with the cl
 
 INI-style plain-text file defined in `shared/include/kaira/shared/project.hpp` and serialized by `shared/include/kaira/shared/project_serializer.hpp`.
 
-Current format version: `1`.
+Current format version: `1` (supported range: `kMinProjectFormatVersion` (`1`) through `kProjectFormatVersion` (`1`)).
+
+Saves always write `kProjectFormatVersion`. When an older version is loaded, `loadProject()` runs sequential `v -> v + 1` migration steps and reports `loadedVersion` and `migrated` on `ProjectIoResult`.
 
 ```ini
 [project]
@@ -17,7 +19,7 @@ entry_scene = "scenes/main.kscene"
 ```
 
 Required keys in `[project]`:
-- `format_version`: integer matching `kProjectFormatVersion` (`1`)
+- `format_version`: integer in `[kMinProjectFormatVersion, kProjectFormatVersion]` (`1..1`)
 - `name`: non-empty quoted or raw string
 
 Optional keys:
@@ -30,7 +32,9 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `2` (version `1` files remain readable).
+Current format version: `2` (supported range: `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`2`)).
+
+Saves always write `kSceneFormatVersion`. When an older version is loaded, `loadScene()` runs sequential `v -> v + 1` migration steps and reports `loadedVersion` and `migrated` on `SceneIoResult`.
 
 ```text
 kaira_scene 2
@@ -49,7 +53,7 @@ entity 2 0 "Main Camera"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header; versions `1` through `kSceneFormatVersion` (`2`) are accepted on load, and saves always write `2`
+- `kaira_scene <version>`: required header with no trailing tokens; versions `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`2`) are accepted on load, and saves always write `2`
 - `name "<scene name>"`: display name
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity

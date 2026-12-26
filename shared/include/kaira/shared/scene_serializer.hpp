@@ -16,14 +16,18 @@
 namespace kaira::shared
 {
 
+/// oldest `.kscene` text format version that can be loaded and migrated
+inline constexpr int kMinSceneFormatVersion = 1;
 /// current `.kscene` text format version
 inline constexpr int kSceneFormatVersion = 2;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult
 {
-    bool ok = false;   ///< true on success
-    std::string error; ///< human-readable error message when `ok` is false
+    bool ok = false;       ///< true on success
+    std::string error;     ///< human-readable error message when `ok` is false
+    int loadedVersion = 0; ///< format version read from disk on load (0 if not applicable)
+    bool migrated = false; ///< true when an older format version was migrated in memory
 };
 
 namespace detail
@@ -39,7 +43,7 @@ inline bool intToBool(int value)
     return value != 0;
 }
 
-inline SceneIoResult parseHeader(std::istream &in)
+inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
 {
     std::string line;
     if (!std::getline(in, line)) {
@@ -50,13 +54,33 @@ inline SceneIoResult parseHeader(std::istream &in)
     header.imbue(std::locale::classic());
     std::string magic;
     int version = 0;
-    if (!(header >> magic >> version) || magic != "kaira_scene") {
+    std::string trailing;
+    if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version < 1 || version > kSceneFormatVersion) {
-        return {false, "unsupported scene format version"};
+    if (version < kMinSceneFormatVersion || version > kSceneFormatVersion) {
+        return {false,
+                "unsupported scene format version " + std::to_string(version)
+                    + " (supported: " + std::to_string(kMinSceneFormatVersion)
+                    + ".." + std::to_string(kSceneFormatVersion) + ")"};
     }
-    return {true, {}};
+    outVersion = version;
+    return {true, {}, version, false};
+}
+
+inline SceneIoResult migrateScene(Scene &scene, int fromVersion)
+{
+    (void)scene;
+    for (int version = fromVersion; version < kSceneFormatVersion; ++version) {
+        // v1 -> v2 only added optional component lines, so loaded v1 scenes are already compatible
+        if (version == 1) {
+            continue;
+        }
+        return {false,
+                "missing scene migration from version " + std::to_string(version)
+                    + " to " + std::to_string(version + 1)};
+    }
+    return {true, {}, fromVersion, fromVersion < kSceneFormatVersion};
 }
 
 inline SceneIoResult parseEntityLine(std::istringstream &iss,
@@ -273,7 +297,8 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
 
     in.imbue(std::locale::classic());
 
-    const SceneIoResult headerResult = detail::parseHeader(in);
+    int loadedVersion = 0;
+    const SceneIoResult headerResult = detail::parseHeader(in, loadedVersion);
     if (!headerResult.ok) {
         return headerResult;
     }
@@ -292,8 +317,18 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
     }
 
     loaded.syncNextId();
+
+    bool migrated = false;
+    if (loadedVersion < kSceneFormatVersion) {
+        const SceneIoResult migrationResult = detail::migrateScene(loaded, loadedVersion);
+        if (!migrationResult.ok) {
+            return migrationResult;
+        }
+        migrated = true;
+    }
+
     outScene = std::move(loaded);
-    return {true, {}};
+    return {true, {}, loadedVersion, migrated};
 }
 
 } // namespace kaira::shared

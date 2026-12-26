@@ -19,8 +19,10 @@ namespace kaira::shared
 /// outcome of loading or saving a `project.kaira` manifest
 struct ProjectIoResult
 {
-    bool ok = false;   ///< true on success
-    std::string error; ///< human-readable error message when `ok` is false
+    bool ok = false;       ///< true on success
+    std::string error;     ///< human-readable error message when `ok` is false
+    int loadedVersion = 0; ///< format version read from disk on load (0 if not applicable)
+    bool migrated = false; ///< true when an older format version was migrated in memory
 };
 
 namespace detail
@@ -91,12 +93,27 @@ inline ProjectIoResult parseFormatVersion(const std::string &rawValue,
     if (!(iss >> version) || (iss >> trailing)) {
         return {false, "invalid format_version on line " + std::to_string(lineNumber)};
     }
-    if (version != kProjectFormatVersion) {
-        return {false, "unsupported project format version " + std::to_string(version)};
+    if (version < kMinProjectFormatVersion || version > kProjectFormatVersion) {
+        return {false,
+                "unsupported project format version " + std::to_string(version)
+                    + " (supported: " + std::to_string(kMinProjectFormatVersion)
+                    + ".." + std::to_string(kProjectFormatVersion) + ")"};
     }
     loaded.formatVersion = version;
     sawFormatVersion = true;
-    return {true, {}};
+    return {true, {}, version, false};
+}
+
+inline ProjectIoResult migrateProject(Project &project, int fromVersion)
+{
+    for (int version = fromVersion; version < kProjectFormatVersion; ++version) {
+        // add sequential version -> version + 1 migration steps here as the schema evolves
+        return {false,
+                "missing project migration from version " + std::to_string(version)
+                    + " to " + std::to_string(version + 1)};
+    }
+    project.formatVersion = kProjectFormatVersion;
+    return {true, {}, fromVersion, fromVersion < kProjectFormatVersion};
 }
 
 inline ProjectIoResult parseProjectEntry(const std::string &key,
@@ -144,7 +161,8 @@ inline ProjectIoResult saveProject(const Project &project, const std::string &pa
     out.imbue(std::locale::classic());
 
     out << "[project]\n";
-    out << "format_version = " << project.formatVersion << '\n';
+    // always write the current schema version so migrated projects upgrade on save
+    out << "format_version = " << kProjectFormatVersion << '\n';
     out << "name = " << std::quoted(project.name) << '\n';
     out << "kaira_version = " << std::quoted(project.kairaVersion) << '\n';
     out << "entry_scene = " << std::quoted(project.entryScene) << '\n';
@@ -223,8 +241,18 @@ inline ProjectIoResult loadProject(const std::string &path, Project &outProject)
         return {false, "missing required key: name"};
     }
 
+    const int loadedVersion = loaded.formatVersion;
+    bool migrated = false;
+    if (loadedVersion < kProjectFormatVersion) {
+        const ProjectIoResult migrationResult = detail::migrateProject(loaded, loadedVersion);
+        if (!migrationResult.ok) {
+            return migrationResult;
+        }
+        migrated = true;
+    }
+
     outProject = std::move(loaded);
-    return {true, {}};
+    return {true, {}, loadedVersion, migrated};
 }
 
 } // namespace kaira::shared
