@@ -478,6 +478,7 @@ void MainWindow::onNewProject()
     m_fileSystemWidget->setRootPath(projectDir());
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
+    m_viewportWindow->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     resetSceneView();
     updateActionStates();
@@ -554,6 +555,7 @@ bool MainWindow::openProjectFromPath(const QString &path)
     m_fileSystemWidget->setRootPath(projectDir());
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
+    m_viewportWindow->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -631,6 +633,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_fileSystemWidget->setRootPath(projectDir());
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
+    m_viewportWindow->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -654,6 +657,7 @@ void MainWindow::onCloseProject()
     m_fileSystemWidget->clearRootPath();
     m_inspectorWidget->setProjectRoot(QString());
     m_hierarchyWidget->setProjectRoot(QString());
+    m_viewportWindow->setProjectRoot(QString());
     resetSceneView();
     updateActionStates();
     updateWindowTitle();

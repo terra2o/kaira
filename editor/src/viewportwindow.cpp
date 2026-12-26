@@ -202,6 +202,14 @@ void ViewportWindow::setScene(const kaira::shared::Scene *scene)
     }
 }
 
+void ViewportWindow::setProjectRoot(const QString &path)
+{
+    m_engine.resources().setProjectRoot(path.toStdString());
+    if (isExposed() && m_engine.isInitialized()) {
+        renderNow();
+    }
+}
+
 void ViewportWindow::exposeEvent(QExposeEvent * /*event*/)
 {
     if (!isExposed()) {

@@ -1086,6 +1086,7 @@ void VulkanRenderer::submitSceneSprites()
         int layer = 0;
         bool flipX = false;
         bool flipY = false;
+        VkDescriptorSet textureSet = VK_NULL_HANDLE;
     };
 
     std::vector<DrawItem> items;
@@ -1097,6 +1098,16 @@ void VulkanRenderer::submitSceneSprites()
             if (!sprite->visible) {
                 continue;
             }
+            VkDescriptorSet textureSet = m_whiteTexture.descriptorSet;
+            if (!sprite->texturePath.empty() && m_resources != nullptr) {
+                const TextureHandle handle = m_resources->loadTexture(sprite->texturePath);
+                if (const TextureResource *res = m_resources->getTexture(handle); res && res->backend) {
+                    const auto *tex = static_cast<const VulkanTexture *>(res->backend);
+                    if (tex->descriptorSet != VK_NULL_HANDLE) {
+                        textureSet = tex->descriptorSet;
+                    }
+                }
+            }
             items.push_back(DrawItem{
                 world,
                 sprite->size,
@@ -1104,6 +1115,7 @@ void VulkanRenderer::submitSceneSprites()
                 sprite->layer,
                 sprite->flipX,
                 sprite->flipY,
+                textureSet,
             });
             continue;
         }
@@ -1118,6 +1130,7 @@ void VulkanRenderer::submitSceneSprites()
             0,
             false,
             false,
+            m_whiteTexture.descriptorSet,
         });
     }
 
@@ -1136,8 +1149,9 @@ void VulkanRenderer::submitSceneSprites()
         };
         const float u0 = item.flipX ? 1.0f : 0.0f;
         const float u1 = item.flipX ? 0.0f : 1.0f;
-        const float v0 = item.flipY ? 1.0f : 0.0f;
-        const float v1 = item.flipY ? 0.0f : 1.0f;
+        // y points up in world space while texture v=0 is the top edge
+        const float v0 = item.flipY ? 0.0f : 1.0f;
+        const float v1 = item.flipY ? 1.0f : 0.0f;
         const shared::Vec2 uvs[4] = {
             {u0, v0},
             {u1, v0},
@@ -1156,7 +1170,7 @@ void VulkanRenderer::submitSceneSprites()
             vertices[i].uv = uvs[i];
             vertices[i].color = item.color;
         }
-        if (!m_spriteBatch.drawQuadVertices(vertices, m_whiteTexture.descriptorSet)) {
+        if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet)) {
             break;
         }
     }

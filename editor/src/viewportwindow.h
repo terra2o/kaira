@@ -19,6 +19,8 @@ public:
 
     /// sets a non-owning pointer to the scene rendered in the viewport
     void setScene(const kaira::shared::Scene *scene);
+    /// sets the project root directory used to resolve relative asset paths
+    void setProjectRoot(const QString &path);
     /// registers a callback receiving Lua script log and error messages
     void setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback);
 

@@ -44,6 +44,7 @@ struct WorldTransformComponent {
 
 /// runtime 2D sprite component decoupled from authored string-based scene data
 struct SpriteComponent {
+    std::string texturePath;                    ///< project-relative texture path, or empty for a solid quad
     shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< tint or fill color (RGBA, linear 0..1)
     shared::Vec2 size{1.0f, 1.0f};              ///< base world-space quad dimensions before entity scale
     int layer = 0;                              ///< draw order sorting layer (lower draws first)

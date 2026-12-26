@@ -19,6 +19,7 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
 {
     registry.emplace<SpriteComponent>(handle,
                                       SpriteComponent{
+                                          sprite.texturePath,
                                           sprite.color,
                                           sprite.size,
                                           sprite.layer,
