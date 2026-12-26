@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
-#pragma once
-
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace kaira::runtime
 {
 
-/// manages the runtime audio backend lifecycle, sound effects, and streaming music (pure C++20, no Qt/KF)
+/// manages the runtime audio backend lifecycle, dynamic buses, sound effects, and streaming music (pure C++20, no Qt/KF)
 class AudioEngine
 {
 public:
@@ -30,11 +31,40 @@ public:
         return m_initialized;
     }
 
-    /// plays a one-shot sound effect from a resolved file path; returns false on failure
-    bool playSound(const std::string &path);
+    /// creates a named bus sending to `sendBus` (defaults to "Master"); returns false if name exists or is invalid
+    bool addBus(std::string_view name, std::string_view sendBus = "Master");
+    /// removes a non-Master bus and reroutes its children to "Master"; returns false if missing or "Master"
+    bool removeBus(std::string_view name);
+    /// returns true if a bus with `name` exists
+    [[nodiscard]] bool hasBus(std::string_view name) const;
+    /// returns the names of all registered buses in creation order
+    [[nodiscard]] std::vector<std::string> busNames() const;
 
-    /// streams music from a resolved file path, replacing any active track; returns false on failure
-    bool playMusic(const std::string &path, bool loop = true);
+    /// sets which parent bus `name` routes into; rejects unknown targets, "Master", and cycles
+    bool setBusSend(std::string_view name, std::string_view sendBus);
+    /// returns the parent bus name for `name`, or empty if `name` is "Master" or unknown
+    [[nodiscard]] std::string busSend(std::string_view name) const;
+
+    /// sets the volume of `name` in decibels (values <= -80 dB are treated as silence)
+    void setBusVolumeDb(std::string_view name, float db);
+    /// returns the stored volume of `name` in decibels (0.0 dB if unknown)
+    [[nodiscard]] float busVolumeDb(std::string_view name) const;
+
+    /// sets the mute state of `name` while preserving its stored volume
+    void setBusMuted(std::string_view name, bool muted);
+    /// returns true if `name` is explicitly muted
+    [[nodiscard]] bool isBusMuted(std::string_view name) const;
+
+    /// sets the solo state of `name` (when any bus is soloed, non-soloed non-Master buses are silenced)
+    void setBusSolo(std::string_view name, bool solo);
+    /// returns true if `name` is soloed
+    [[nodiscard]] bool isBusSolo(std::string_view name) const;
+
+    /// plays a one-shot sound effect on `bus` (falls back to "Master" if missing); returns false on failure
+    bool playSound(const std::string &path, std::string_view bus = "Master");
+
+    /// streams music on `bus` (falls back to "Master" if missing), replacing any active track; returns false on failure
+    bool playMusic(const std::string &path, bool loop = true, std::string_view bus = "Master");
     /// stops and unloads the active music track
     void stopMusic();
     /// pauses the active music track without unloading it

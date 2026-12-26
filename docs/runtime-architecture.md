@@ -55,7 +55,8 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 
 - `AudioEngine` (`runtime/include/kaira/runtime/audio_engine.hpp`) wraps `miniaudio` (`third_party/miniaudio/miniaudio.h`, MIT-0 / Public Domain) behind a Pimpl so `miniaudio.h` stays private to `runtime/src/audio_engine.cpp`.
 - `Engine` owns an `AudioEngine` exposed via `audio()`, initializes it with soft-fail semantics in both `init()` and `initEmbedded()` (so headless/no-audio environments keep running), and shuts it down in `Engine::shutdown()`.
-- `playSound()` triggers one-shot sound effects via `ma_engine_play_sound`, while `playMusic()` streams a single active track using `MA_SOUND_FLAG_STREAM` with `stopMusic()`, `pauseMusic()`, `resumeMusic()`, and `isMusicPlaying()`. Callers resolve relative asset paths via `ResourceManager::resolveAssetPath()`.
+- Dynamic named audio buses are backed by `ma_sound_group` nodes with a default `"Master"` bus, cycle-checked send routing (`addBus()`, `removeBus()`, `setBusSend()`), decibel volume controls (`setBusVolumeDb()`, where `<= -80 dB` is silence), and per-bus `mute` / `solo` state.
+- `playSound()` triggers one-shot sound effects on a target bus via `ma_engine_play_sound`, while `playMusic()` streams a single active track using `MA_SOUND_FLAG_STREAM` with `stopMusic()`, `pauseMusic()`, `resumeMusic()`, and `isMusicPlaying()`. Callers resolve relative asset paths via `ResourceManager::resolveAssetPath()`.
 
 ## Editor Layout
 
