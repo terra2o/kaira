@@ -182,12 +182,30 @@ void Engine::setCamera(const shared::Camera2D &camera)
     m_impl->renderer.setCamera(camera);
 }
 
+namespace
+{
+void startSceneAudioSources(const RuntimeScene &scene, AudioEngine &audio)
+{
+    if (!audio.isInitialized()) {
+        return;
+    }
+    const auto view = scene.registry().view<AudioSourceComponent>();
+    for (const entt::entity entity : view) {
+        const auto &source = view.get<AudioSourceComponent>(entity);
+        if (source.playOnStart && !source.audioPath.empty()) {
+            audio.playSource(source.audioPath, source.volume, source.pitch, source.loop);
+        }
+    }
+}
+} // namespace
+
 bool Engine::loadScene(const std::string &path, std::string *outError)
 {
     m_impl->scripts.clearScene();
     const bool ok = m_impl->runtimeScene.loadFromFile(path, outError);
     if (ok && m_impl->scriptsEnabled) {
         m_impl->scripts.bindScene(m_impl->runtimeScene);
+        startSceneAudioSources(m_impl->runtimeScene, m_impl->audio);
     }
     return ok;
 }
@@ -198,6 +216,7 @@ bool Engine::instantiateScene(const shared::Scene &scene)
     const bool ok = m_impl->runtimeScene.instantiate(scene);
     if (ok && m_impl->scriptsEnabled) {
         m_impl->scripts.bindScene(m_impl->runtimeScene);
+        startSceneAudioSources(m_impl->runtimeScene, m_impl->audio);
     }
     return ok;
 }

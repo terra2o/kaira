@@ -89,6 +89,24 @@ void testRoundTripWithComponentsAndHierarchy()
     script.scriptPath = "scripts/player.lua";
     root.setComponent(script);
 
+    kaira::shared::RigidBody2DComponent rb;
+    rb.bodyType = kaira::shared::RigidBody2DType::Kinematic;
+    rb.gravityScale = 0.5f;
+    rb.mass = 2.5f;
+    rb.linearDamping = 0.2f;
+    rb.friction = 0.4f;
+    rb.restitution = 0.7f;
+    rb.fixedRotation = true;
+    root.setComponent(rb);
+
+    kaira::shared::AudioSourceComponent audio;
+    audio.audioPath = "audio/theme.ogg";
+    audio.volume = 0.8f;
+    audio.pitch = 1.2f;
+    audio.loop = true;
+    audio.playOnStart = true;
+    root.setComponent(audio);
+
     const kaira::shared::EntityId rootId = root.id;
     auto &child = saved.createEntity("Main Camera", rootId);
     kaira::shared::Camera2DComponent cam;
@@ -147,6 +165,28 @@ void testRoundTripWithComponentsAndHierarchy()
         CHECK(lscript != nullptr);
         if (lscript != nullptr) {
             CHECK(lscript->scriptPath == "scripts/player.lua");
+        }
+
+        const auto *lrb = loadedRoot->getComponent<kaira::shared::RigidBody2DComponent>();
+        CHECK(lrb != nullptr);
+        if (lrb != nullptr) {
+            CHECK(lrb->bodyType == kaira::shared::RigidBody2DType::Kinematic);
+            CHECK(approxEqual(lrb->gravityScale, 0.5f));
+            CHECK(approxEqual(lrb->mass, 2.5f));
+            CHECK(approxEqual(lrb->linearDamping, 0.2f));
+            CHECK(approxEqual(lrb->friction, 0.4f));
+            CHECK(approxEqual(lrb->restitution, 0.7f));
+            CHECK(lrb->fixedRotation);
+        }
+
+        const auto *laudio = loadedRoot->getComponent<kaira::shared::AudioSourceComponent>();
+        CHECK(laudio != nullptr);
+        if (laudio != nullptr) {
+            CHECK(laudio->audioPath == "audio/theme.ogg");
+            CHECK(approxEqual(laudio->volume, 0.8f));
+            CHECK(approxEqual(laudio->pitch, 1.2f));
+            CHECK(laudio->loop);
+            CHECK(laudio->playOnStart);
         }
     }
 

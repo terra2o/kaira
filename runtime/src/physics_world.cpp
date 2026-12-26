@@ -40,6 +40,19 @@ b2BodyType toB2BodyType(BodyType2D type)
     return b2_staticBody;
 }
 
+b2BodyType toB2BodyType(shared::RigidBody2DType type)
+{
+    switch (type) {
+    case shared::RigidBody2DType::Static:
+        return b2_staticBody;
+    case shared::RigidBody2DType::Kinematic:
+        return b2_kinematicBody;
+    case shared::RigidBody2DType::Dynamic:
+        return b2_dynamicBody;
+    }
+    return b2_staticBody;
+}
+
 void *encodeEntityId(shared::EntityId id)
 {
     return reinterpret_cast<void *>(static_cast<std::uintptr_t>(id));
@@ -48,6 +61,36 @@ void *encodeEntityId(shared::EntityId id)
 shared::EntityId decodeEntityId(void *userData)
 {
     return static_cast<shared::EntityId>(reinterpret_cast<std::uintptr_t>(userData));
+}
+
+void attachColliderShape(b2BodyId bodyId,
+                         shared::EntityId entityId,
+                         const shared::Transform &transform,
+                         const shared::Collider2DComponent &collider,
+                         const PhysicsMaterial2D &material)
+{
+    b2ShapeDef shapeDef = b2DefaultShapeDef();
+    shapeDef.density = material.density;
+    shapeDef.material.friction = material.friction;
+    shapeDef.material.restitution = material.restitution;
+    shapeDef.isSensor = collider.isTrigger;
+    shapeDef.enableContactEvents = true;
+    shapeDef.enableSensorEvents = true;
+    shapeDef.userData = encodeEntityId(entityId);
+
+    const float scaleX = std::fabs(transform.scale.x);
+    const float scaleY = std::fabs(transform.scale.y);
+
+    if (collider.shape == shared::Collider2DShape::Circle) {
+        const float maxScale = scaleX > scaleY ? scaleX : scaleY;
+        const b2Circle circle{toB2(collider.offset), collider.radius * maxScale};
+        b2CreateCircleShape(bodyId, &shapeDef, &circle);
+    } else {
+        const float halfW = collider.size.x * 0.5f * scaleX;
+        const float halfH = collider.size.y * 0.5f * scaleY;
+        const b2Polygon box = b2MakeOffsetBox(halfW, halfH, toB2(collider.offset), b2Rot_identity);
+        b2CreatePolygonShape(bodyId, &shapeDef, &box);
+    }
 }
 
 struct OverlapContext {
@@ -238,27 +281,43 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
         return false;
     }
 
-    b2ShapeDef shapeDef = b2DefaultShapeDef();
-    shapeDef.density = material.density;
-    shapeDef.material.friction = material.friction;
-    shapeDef.material.restitution = material.restitution;
-    shapeDef.isSensor = collider.isTrigger;
-    shapeDef.enableContactEvents = true;
-    shapeDef.enableSensorEvents = true;
-    shapeDef.userData = encodeEntityId(entityId);
+    attachColliderShape(bodyId, entityId, transform, collider, material);
 
-    const float scaleX = std::fabs(transform.scale.x);
-    const float scaleY = std::fabs(transform.scale.y);
+    m_impl->entityBodies.emplace(entityId, bodyId);
+    return true;
+}
 
-    if (collider.shape == shared::Collider2DShape::Circle) {
-        const float maxScale = scaleX > scaleY ? scaleX : scaleY;
-        const b2Circle circle{toB2(collider.offset), collider.radius * maxScale};
-        b2CreateCircleShape(bodyId, &shapeDef, &circle);
-    } else {
-        const float halfW = collider.size.x * 0.5f * scaleX;
-        const float halfH = collider.size.y * 0.5f * scaleY;
-        const b2Polygon box = b2MakeOffsetBox(halfW, halfH, toB2(collider.offset), b2Rot_identity);
-        b2CreatePolygonShape(bodyId, &shapeDef, &box);
+bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
+                                         const shared::Transform &transform,
+                                         const shared::RigidBody2DComponent &rigidBody,
+                                         const shared::Collider2DComponent *collider)
+{
+    if (!isInitialized() || entityId == shared::kInvalidEntityId) {
+        return false;
+    }
+
+    destroyBodyForEntity(entityId);
+
+    b2BodyDef bodyDef = b2DefaultBodyDef();
+    bodyDef.type = toB2BodyType(rigidBody.bodyType);
+    bodyDef.position = toB2(transform.position);
+    bodyDef.rotation = b2MakeRot(transform.rotation);
+    bodyDef.gravityScale = rigidBody.gravityScale;
+    bodyDef.linearDamping = rigidBody.linearDamping;
+    bodyDef.fixedRotation = rigidBody.fixedRotation;
+    bodyDef.userData = encodeEntityId(entityId);
+
+    const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
+    if (!b2Body_IsValid(bodyId)) {
+        return false;
+    }
+
+    if (collider != nullptr) {
+        PhysicsMaterial2D material;
+        material.density = rigidBody.mass > 0.0f ? rigidBody.mass : 1.0f;
+        material.friction = rigidBody.friction;
+        material.restitution = rigidBody.restitution;
+        attachColliderShape(bodyId, entityId, transform, *collider, material);
     }
 
     m_impl->entityBodies.emplace(entityId, bodyId);
@@ -305,11 +364,44 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene)
     }
     clearBodies();
 
-    const auto view = scene.registry().view<IdComponent, TransformComponent, Collider2DComponent>();
-    for (const entt::entity entity : view) {
-        const auto &idComp = view.get<IdComponent>(entity);
-        const auto &transformComp = view.get<TransformComponent>(entity);
-        const auto &colliderComp = view.get<Collider2DComponent>(entity);
+    const auto &registry = scene.registry();
+
+    const auto rigidBodyView = registry.view<IdComponent, TransformComponent, RigidBody2DComponent>();
+    for (const entt::entity entity : rigidBodyView) {
+        const auto &idComp = rigidBodyView.get<IdComponent>(entity);
+        const auto &transformComp = rigidBodyView.get<TransformComponent>(entity);
+        const auto &bodyComp = rigidBodyView.get<RigidBody2DComponent>(entity);
+
+        const shared::RigidBody2DComponent sharedBody{
+            .bodyType = bodyComp.bodyType,
+            .gravityScale = bodyComp.gravityScale,
+            .mass = bodyComp.mass,
+            .linearDamping = bodyComp.linearDamping,
+            .friction = bodyComp.friction,
+            .restitution = bodyComp.restitution,
+            .fixedRotation = bodyComp.fixedRotation,
+        };
+
+        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
+            const shared::Collider2DComponent sharedCollider{
+                .shape = colliderComp->shape,
+                .offset = colliderComp->offset,
+                .size = colliderComp->size,
+                .radius = colliderComp->radius,
+                .isTrigger = colliderComp->isTrigger,
+            };
+            createBodyForEntity(idComp.id, transformComp.local, sharedBody, &sharedCollider);
+        } else {
+            createBodyForEntity(idComp.id, transformComp.local, sharedBody, nullptr);
+        }
+    }
+
+    const auto staticColliderView = registry.view<IdComponent, TransformComponent, Collider2DComponent>(
+        entt::exclude<RigidBody2DComponent>);
+    for (const entt::entity entity : staticColliderView) {
+        const auto &idComp = staticColliderView.get<IdComponent>(entity);
+        const auto &transformComp = staticColliderView.get<TransformComponent>(entity);
+        const auto &colliderComp = staticColliderView.get<Collider2DComponent>(entity);
 
         const shared::Collider2DComponent sharedCollider{
             .shape = colliderComp.shape,

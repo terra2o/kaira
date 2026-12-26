@@ -83,6 +83,11 @@ public:
                              const shared::Collider2DComponent &collider,
                              BodyType2D bodyType = BodyType2D::Static,
                              const PhysicsMaterial2D &material = {});
+    /// creates or replaces a body for `entityId` using the given transform, rigid body, and optional collider
+    bool createBodyForEntity(shared::EntityId entityId,
+                             const shared::Transform &transform,
+                             const shared::RigidBody2DComponent &rigidBody,
+                             const shared::Collider2DComponent *collider = nullptr);
     /// removes the physics body associated with `entityId`, if present
     void destroyBodyForEntity(shared::EntityId entityId);
     /// returns true when `entityId` has an active physics body

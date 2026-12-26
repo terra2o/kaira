@@ -123,6 +123,10 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
     m_addButton->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
     m_addButton->setToolTip(i18n("Create Node"));
     m_addButton->setAutoRaise(true);
+    m_addButton->setPopupMode(QToolButton::InstantPopup);
+    auto *addMenu = new QMenu(m_addButton);
+    populateCreateMenu(addMenu, kaira::shared::kInvalidEntityId);
+    m_addButton->setMenu(addMenu);
     toolbarLayout->addWidget(m_addButton);
 
     m_deleteButton = new QToolButton(this);
@@ -151,7 +155,6 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
     m_tree->setDragDropMode(QAbstractItemView::InternalMove);
     layout->addWidget(m_tree);
 
-    connect(m_addButton, &QToolButton::clicked, this, &SceneHierarchyWidget::onCreateEntity);
     connect(m_deleteButton, &QToolButton::clicked, this, &SceneHierarchyWidget::onDeleteEntity);
     connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &SceneHierarchyWidget::onSelectionChanged);
     connect(m_tree, &QTreeWidget::itemChanged, this, &SceneHierarchyWidget::onItemChanged);
@@ -343,13 +346,13 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
     const auto id = entityIdFromItem(item);
 
     QMenu menu(this);
-    QAction *createAction = menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Node"));
-    connect(createAction, &QAction::triggered, this, &SceneHierarchyWidget::onCreateEntity);
+    QMenu *createMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Node"));
+    populateCreateMenu(createMenu, kaira::shared::kInvalidEntityId);
 
     if (id != kaira::shared::kInvalidEntityId) {
-        QAction *createChildAction =
-            menu.addAction(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Node"));
-        connect(createChildAction, &QAction::triggered, this, &SceneHierarchyWidget::onCreateChildEntity);
+        QMenu *createChildMenu =
+            menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Node"));
+        populateCreateMenu(createChildMenu, id);
 
         QAction *attachScriptAction =
             menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("Attach Script..."));
@@ -442,34 +445,59 @@ void SceneHierarchyWidget::setProjectRoot(const QString &path)
     m_projectRoot = path;
 }
 
+void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::EntityId parentId)
+{
+    auto addPreset = [this, menu, parentId](const QString &label, std::vector<kaira::shared::ComponentData> components) {
+        QAction *action = menu->addAction(label);
+        connect(action, &QAction::triggered, this, [this, parentId, label, components = std::move(components)]() mutable {
+            createEntityWithParent(parentId, label.toStdString(), std::move(components));
+        });
+    };
+
+    addPreset(i18n("Node"), {});
+    menu->addSeparator();
+    addPreset(i18n("Sprite"), {kaira::shared::SpriteComponent{}});
+    addPreset(i18n("Camera 2D"), {kaira::shared::Camera2DComponent{}});
+    addPreset(i18n("Collider 2D"), {kaira::shared::Collider2DComponent{}});
+    addPreset(i18n("Rigid Body 2D"), {kaira::shared::RigidBody2DComponent{}});
+    addPreset(i18n("Audio Source"), {kaira::shared::AudioSourceComponent{}});
+}
+
 void SceneHierarchyWidget::onCreateEntity()
 {
-    createEntityWithParent(kaira::shared::kInvalidEntityId);
+    createEntityWithParent(kaira::shared::kInvalidEntityId, i18n("Node").toStdString());
 }
 
 void SceneHierarchyWidget::onCreateChildEntity()
 {
-    createEntityWithParent(selectedEntityId());
+    createEntityWithParent(selectedEntityId(), i18n("Node").toStdString());
 }
 
-void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parentId)
+void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parentId,
+                                                  const std::string &name,
+                                                  std::vector<kaira::shared::ComponentData> initialComponents)
 {
     if (m_scene == nullptr) {
         return;
     }
-    const std::string name = i18n("Node").toStdString();
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new CreateEntityCommand(m_scene, name, parentId, [this](kaira::shared::EntityId targetId) {
-            rebuild();
-            if (targetId != kaira::shared::kInvalidEntityId) {
-                if (QTreeWidgetItem *item = findItemById(targetId)) {
-                    m_tree->setCurrentItem(item);
+        m_undoStack->push(new CreateEntityCommand(
+            m_scene,
+            name,
+            parentId,
+            [this](kaira::shared::EntityId targetId) {
+                rebuild();
+                if (targetId != kaira::shared::kInvalidEntityId) {
+                    if (QTreeWidgetItem *item = findItemById(targetId)) {
+                        m_tree->setCurrentItem(item);
+                    }
                 }
-            }
-            Q_EMIT entitySelected(targetId);
-        }));
+                Q_EMIT entitySelected(targetId);
+            },
+            std::move(initialComponents)));
     } else {
-        const auto &entity = m_scene->createEntity(name, parentId);
+        auto &entity = m_scene->createEntity(name, parentId);
+        entity.components = std::move(initialComponents);
         const auto newId = entity.id;
         rebuild();
         if (QTreeWidgetItem *item = findItemById(newId)) {

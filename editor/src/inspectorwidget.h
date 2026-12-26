@@ -7,10 +7,14 @@
 
 #include <QWidget>
 
+class QCheckBox;
+class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
+class QGroupBox;
 class QLabel;
 class QLineEdit;
+class QSpinBox;
 class QUndoStack;
 
 class InspectorWidget : public QWidget
@@ -39,6 +43,13 @@ private Q_SLOTS:
     void onBrowseScript();
     void onClearScript();
     void onOpenScript();
+    void onRigidBodyEdited();
+    void onAudioSourceEdited();
+    void onBrowseAudio();
+    void onSpriteEdited();
+    void onBrowseTexture();
+    void onCameraEdited();
+    void onColliderEdited();
 
 private:
     enum class Mode {
@@ -49,6 +60,7 @@ private:
 
     QDoubleSpinBox *createSpinBox(double value, double step = 0.1);
     void applyMode(Mode mode);
+    void updateComponentSections(const kaira::shared::Entity *entity);
 
     kaira::shared::Scene *m_scene = nullptr;
     QUndoStack *m_undoStack = nullptr;
@@ -77,6 +89,58 @@ private:
 
     QWidget *m_scriptRow = nullptr;
     QLineEdit *m_scriptEdit = nullptr;
+
+    QWidget *m_componentsContainer = nullptr;
+
+    // sprite section
+    QGroupBox *m_spriteGroup = nullptr;
+    QLineEdit *m_spriteTextureEdit = nullptr;
+    QDoubleSpinBox *m_spriteColorR = nullptr;
+    QDoubleSpinBox *m_spriteColorG = nullptr;
+    QDoubleSpinBox *m_spriteColorB = nullptr;
+    QDoubleSpinBox *m_spriteColorA = nullptr;
+    QDoubleSpinBox *m_spriteSizeX = nullptr;
+    QDoubleSpinBox *m_spriteSizeY = nullptr;
+    QSpinBox *m_spriteLayer = nullptr;
+    QCheckBox *m_spriteFlipX = nullptr;
+    QCheckBox *m_spriteFlipY = nullptr;
+    QCheckBox *m_spriteVisible = nullptr;
+
+    // camera 2d section
+    QGroupBox *m_cameraGroup = nullptr;
+    QDoubleSpinBox *m_camZoom = nullptr;
+    QDoubleSpinBox *m_camNear = nullptr;
+    QDoubleSpinBox *m_camFar = nullptr;
+    QCheckBox *m_camPrimary = nullptr;
+
+    // collider 2d section
+    QGroupBox *m_colliderGroup = nullptr;
+    QComboBox *m_colShape = nullptr;
+    QDoubleSpinBox *m_colOffsetX = nullptr;
+    QDoubleSpinBox *m_colOffsetY = nullptr;
+    QDoubleSpinBox *m_colSizeX = nullptr;
+    QDoubleSpinBox *m_colSizeY = nullptr;
+    QDoubleSpinBox *m_colRadius = nullptr;
+    QCheckBox *m_colIsTrigger = nullptr;
+
+    // rigid body 2d section
+    QGroupBox *m_rigidBodyGroup = nullptr;
+    QComboBox *m_rbType = nullptr;
+    QDoubleSpinBox *m_rbGravityScale = nullptr;
+    QDoubleSpinBox *m_rbMass = nullptr;
+    QDoubleSpinBox *m_rbLinearDamping = nullptr;
+    QDoubleSpinBox *m_rbFriction = nullptr;
+    QDoubleSpinBox *m_rbRestitution = nullptr;
+    QCheckBox *m_rbFixedRotation = nullptr;
+    QWidget *m_rbNoColliderWarning = nullptr;
+
+    // audio source section
+    QGroupBox *m_audioSourceGroup = nullptr;
+    QLineEdit *m_audioPathEdit = nullptr;
+    QDoubleSpinBox *m_audioVolume = nullptr;
+    QDoubleSpinBox *m_audioPitch = nullptr;
+    QCheckBox *m_audioLoop = nullptr;
+    QCheckBox *m_audioPlayOnStart = nullptr;
 
     bool m_updating = false;
 };

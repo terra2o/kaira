@@ -63,7 +63,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <para><guilabel>Scene Hierarchy</guilabel>: lists and manages entities in the active <filename>.kscene</filename> file, including drag-and-drop reparenting.</para>
     </listitem>
     <listitem>
-      <para><guilabel>Inspector</guilabel>: edits the selected entity's name and 2D transform.</para>
+      <para><guilabel>Inspector</guilabel>: edits the selected node's name, 2D transform, and type-specific properties (<guilabel>Sprite</guilabel>, <guilabel>Camera 2D</guilabel>, <guilabel>Collider 2D</guilabel>, <guilabel>Rigid Body 2D</guilabel>, <guilabel>Audio Source</guilabel>, and <guilabel>Script</guilabel>). Create typed nodes and child nodes from the <guilabel>Scene Hierarchy</guilabel> panel.</para>
     </listitem>
     <listitem>
       <para><guilabel>Filesystem</guilabel>: browses project files, displays asset metadata via KFileMetaData for the selected file, and performs file operations using KIO.</para>

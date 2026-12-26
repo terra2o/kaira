@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include <kaira/runtime/physics_world.hpp>
+#include <kaira/runtime/runtime_scene.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -96,6 +97,40 @@ void testDynamicVelocityAndStep()
     CHECK(!world.hasBody(bodyId));
 }
 
+void testRigidBodySyncFromScene()
+{
+    kaira::shared::Scene scene;
+    auto &rbOnly = scene.createEntity("BodyOnly");
+    const kaira::shared::EntityId rbOnlyId = rbOnly.id;
+    kaira::shared::RigidBody2DComponent rb;
+    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
+    rb.gravityScale = 1.0f;
+    rbOnly.setComponent(rb);
+
+    auto &staticCol = scene.createEntity("StaticCollider");
+    const kaira::shared::EntityId staticColId = staticCol.id;
+    staticCol.transform.position = {10.0f, 0.0f};
+    kaira::shared::Collider2DComponent col;
+    col.shape = kaira::shared::Collider2DShape::Box;
+    col.size = {2.0f, 2.0f};
+    staticCol.setComponent(col);
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(scene));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, -10.0f}));
+    world.syncFromScene(runtimeScene);
+
+    // body without collider should exist without error
+    CHECK(world.hasBody(rbOnlyId));
+    // collider without rigid body should act as static collider
+    CHECK(world.hasBody(staticColId));
+    const auto hit = world.raycastClosest({0.0f, 0.0f}, {20.0f, 0.0f});
+    CHECK(hit.hit);
+    CHECK(hit.entity == staticColId);
+}
+
 } // namespace
 
 int main()
@@ -103,5 +138,6 @@ int main()
     testInitGravityAndLifecycle();
     testRaycastAndOverlap();
     testDynamicVelocityAndStep();
+    testRigidBodySyncFromScene();
     return g_failures == 0 ? 0 : 1;
 }

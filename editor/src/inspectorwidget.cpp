@@ -7,14 +7,19 @@
 #include <KLocalizedString>
 #include <KMessageBox>
 
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPushButton>
+#include <QSpinBox>
 #include <QToolButton>
 #include <QUndoStack>
 #include <QVBoxLayout>
@@ -88,7 +93,289 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_form->addRow(i18n("Script"), m_scriptRow);
 
     rootLayout->addWidget(m_editorContainer);
+
+    m_componentsContainer = new QWidget(this);
+    auto *componentsLayout = new QVBoxLayout(m_componentsContainer);
+    componentsLayout->setContentsMargins(4, 4, 4, 4);
+
+    auto makeRemoveButton = [this](const QString &tooltip, auto onClicked) {
+        auto *button = new QToolButton(m_componentsContainer);
+        button->setIcon(QIcon::fromTheme(QStringLiteral("edit-delete")));
+        button->setToolTip(tooltip);
+        button->setAutoRaise(true);
+        connect(button, &QToolButton::clicked, this, onClicked);
+        return button;
+    };
+
+    // sprite section
+    m_spriteGroup = new QGroupBox(i18n("Sprite"), m_componentsContainer);
+    auto *spriteForm = new QFormLayout(m_spriteGroup);
+    auto *texRow = new QWidget(m_spriteGroup);
+    auto *texLayout = new QHBoxLayout(texRow);
+    texLayout->setContentsMargins(0, 0, 0, 0);
+    m_spriteTextureEdit = new QLineEdit(texRow);
+    m_spriteTextureEdit->setPlaceholderText(i18n("textures/sprite.png"));
+    auto *browseTexButton = new QToolButton(texRow);
+    browseTexButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
+    browseTexButton->setToolTip(i18n("Browse texture image"));
+    texLayout->addWidget(m_spriteTextureEdit);
+    texLayout->addWidget(browseTexButton);
+    spriteForm->addRow(i18n("Texture"), texRow);
+
+    auto *colorRow = new QWidget(m_spriteGroup);
+    auto *colorLayout = new QHBoxLayout(colorRow);
+    colorLayout->setContentsMargins(0, 0, 0, 0);
+    m_spriteColorR = createSpinBox(1.0, 0.05);
+    m_spriteColorG = createSpinBox(1.0, 0.05);
+    m_spriteColorB = createSpinBox(1.0, 0.05);
+    m_spriteColorA = createSpinBox(1.0, 0.05);
+    for (auto *c : {m_spriteColorR, m_spriteColorG, m_spriteColorB, m_spriteColorA}) {
+        c->setRange(0.0, 1.0);
+        c->setDecimals(2);
+        colorLayout->addWidget(c);
+    }
+    spriteForm->addRow(i18n("Color (RGBA)"), colorRow);
+
+    auto *spriteSizeRow = makeVec2Row(m_spriteSizeX, m_spriteSizeY, 1.0, 0.1);
+    spriteForm->addRow(i18n("Size"), spriteSizeRow);
+
+    m_spriteLayer = new QSpinBox(m_spriteGroup);
+    m_spriteLayer->setRange(-1000, 1000);
+    spriteForm->addRow(i18n("Layer"), m_spriteLayer);
+
+    m_spriteFlipX = new QCheckBox(i18n("Flip X"), m_spriteGroup);
+    spriteForm->addRow(QString(), m_spriteFlipX);
+    m_spriteFlipY = new QCheckBox(i18n("Flip Y"), m_spriteGroup);
+    spriteForm->addRow(QString(), m_spriteFlipY);
+    m_spriteVisible = new QCheckBox(i18n("Visible"), m_spriteGroup);
+    spriteForm->addRow(QString(), m_spriteVisible);
+    componentsLayout->addWidget(m_spriteGroup);
+
+    // camera 2d section
+    m_cameraGroup = new QGroupBox(i18n("Camera 2D"), m_componentsContainer);
+    auto *camForm = new QFormLayout(m_cameraGroup);
+    m_camZoom = createSpinBox(1.0, 0.1);
+    m_camZoom->setRange(0.01, 100.0);
+    camForm->addRow(i18n("Zoom"), m_camZoom);
+    m_camNear = createSpinBox(-1.0, 0.1);
+    camForm->addRow(i18n("Near Plane"), m_camNear);
+    m_camFar = createSpinBox(1.0, 0.1);
+    camForm->addRow(i18n("Far Plane"), m_camFar);
+    m_camPrimary = new QCheckBox(i18n("Primary"), m_cameraGroup);
+    camForm->addRow(QString(), m_camPrimary);
+    componentsLayout->addWidget(m_cameraGroup);
+
+    // collider 2d section
+    m_colliderGroup = new QGroupBox(i18n("Collider 2D"), m_componentsContainer);
+    auto *colForm = new QFormLayout(m_colliderGroup);
+    m_colShape = new QComboBox(m_colliderGroup);
+    m_colShape->addItem(i18n("Box"), static_cast<int>(kaira::shared::Collider2DShape::Box));
+    m_colShape->addItem(i18n("Circle"), static_cast<int>(kaira::shared::Collider2DShape::Circle));
+    colForm->addRow(i18n("Shape"), m_colShape);
+    auto *colOffsetRow = makeVec2Row(m_colOffsetX, m_colOffsetY, 0.0, 0.1);
+    colForm->addRow(i18n("Offset"), colOffsetRow);
+    auto *colSizeRow = makeVec2Row(m_colSizeX, m_colSizeY, 1.0, 0.1);
+    colForm->addRow(i18n("Size"), colSizeRow);
+    m_colRadius = createSpinBox(0.5, 0.1);
+    m_colRadius->setRange(0.001, 10000.0);
+    colForm->addRow(i18n("Radius"), m_colRadius);
+    m_colIsTrigger = new QCheckBox(i18n("Is Trigger"), m_colliderGroup);
+    colForm->addRow(QString(), m_colIsTrigger);
+    componentsLayout->addWidget(m_colliderGroup);
+
+    // rigid body 2d section
+    m_rigidBodyGroup = new QGroupBox(i18n("Rigid Body 2D"), m_componentsContainer);
+    auto *rbOuterLayout = new QVBoxLayout(m_rigidBodyGroup);
+    auto *rbHeaderLayout = new QHBoxLayout();
+    rbHeaderLayout->addStretch();
+    rbHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Rigid Body 2D"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::RigidBody2DComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::RigidBody2DComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::RigidBody2DComponent>(
+                m_scene, m_entityId, oldVal, std::nullopt, i18n("Remove Rigid Body 2D"),
+                [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+        } else {
+            entity->removeComponent<kaira::shared::RigidBody2DComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    rbOuterLayout->addLayout(rbHeaderLayout);
+
+    m_rbNoColliderWarning = new QWidget(m_rigidBodyGroup);
+    auto *warnLayout = new QVBoxLayout(m_rbNoColliderWarning);
+    warnLayout->setContentsMargins(6, 6, 6, 6);
+    auto *warnLabel = new QLabel(i18n("No Collider 2D attached. This body will not collide with anything."), m_rbNoColliderWarning);
+    warnLabel->setWordWrap(true);
+    auto *addColliderQuickButton = new QPushButton(i18n("Add Collider 2D"), m_rbNoColliderWarning);
+    warnLayout->addWidget(warnLabel);
+    warnLayout->addWidget(addColliderQuickButton);
+    m_rbNoColliderWarning->setStyleSheet(QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
+    rbOuterLayout->addWidget(m_rbNoColliderWarning);
+    connect(addColliderQuickButton, &QPushButton::clicked, this, [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity || entity->getComponent<kaira::shared::Collider2DComponent>()) {
+            return;
+        }
+        const kaira::shared::Collider2DComponent newVal{};
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::Collider2DComponent>(
+                m_scene, m_entityId, std::nullopt, newVal, i18n("Add Collider 2D"),
+                [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+        } else {
+            entity->setComponent(newVal);
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    });
+
+    auto *rbForm = new QFormLayout();
+    m_rbType = new QComboBox(m_rigidBodyGroup);
+    m_rbType->addItem(i18n("Static"), static_cast<int>(kaira::shared::RigidBody2DType::Static));
+    m_rbType->addItem(i18n("Kinematic"), static_cast<int>(kaira::shared::RigidBody2DType::Kinematic));
+    m_rbType->addItem(i18n("Dynamic"), static_cast<int>(kaira::shared::RigidBody2DType::Dynamic));
+    rbForm->addRow(i18n("Type"), m_rbType);
+
+    m_rbGravityScale = createSpinBox(1.0, 0.1);
+    rbForm->addRow(i18n("Gravity Scale"), m_rbGravityScale);
+
+    m_rbMass = createSpinBox(1.0, 0.1);
+    m_rbMass->setRange(0.001, 100000.0);
+    rbForm->addRow(i18n("Mass"), m_rbMass);
+
+    m_rbLinearDamping = createSpinBox(0.0, 0.05);
+    m_rbLinearDamping->setRange(0.0, 100.0);
+    rbForm->addRow(i18n("Linear Damping"), m_rbLinearDamping);
+
+    m_rbFriction = createSpinBox(0.3, 0.05);
+    m_rbFriction->setRange(0.0, 10.0);
+    rbForm->addRow(i18n("Friction"), m_rbFriction);
+
+    m_rbRestitution = createSpinBox(0.0, 0.05);
+    m_rbRestitution->setRange(0.0, 1.0);
+    rbForm->addRow(i18n("Restitution"), m_rbRestitution);
+
+    m_rbFixedRotation = new QCheckBox(i18n("Fixed Rotation"), m_rigidBodyGroup);
+    rbForm->addRow(QString(), m_rbFixedRotation);
+    rbOuterLayout->addLayout(rbForm);
+    componentsLayout->addWidget(m_rigidBodyGroup);
+
+    // audio source section
+    m_audioSourceGroup = new QGroupBox(i18n("Audio Source"), m_componentsContainer);
+    auto *audioOuterLayout = new QVBoxLayout(m_audioSourceGroup);
+    auto *audioHeaderLayout = new QHBoxLayout();
+    audioHeaderLayout->addStretch();
+    audioHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Audio Source"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::AudioSourceComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::AudioSourceComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::AudioSourceComponent>(
+                m_scene, m_entityId, oldVal, std::nullopt, i18n("Remove Audio Source"),
+                [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+        } else {
+            entity->removeComponent<kaira::shared::AudioSourceComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    audioOuterLayout->addLayout(audioHeaderLayout);
+
+    auto *audioForm = new QFormLayout();
+    auto *audioPathRow = new QWidget(m_audioSourceGroup);
+    auto *audioPathLayout = new QHBoxLayout(audioPathRow);
+    audioPathLayout->setContentsMargins(0, 0, 0, 0);
+    m_audioPathEdit = new QLineEdit(audioPathRow);
+    m_audioPathEdit->setPlaceholderText(i18n("audio/sound.wav"));
+    auto *browseAudioButton = new QToolButton(audioPathRow);
+    browseAudioButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
+    browseAudioButton->setToolTip(i18n("Browse audio file"));
+    audioPathLayout->addWidget(m_audioPathEdit);
+    audioPathLayout->addWidget(browseAudioButton);
+    audioForm->addRow(i18n("Audio Path"), audioPathRow);
+
+    m_audioVolume = createSpinBox(1.0, 0.05);
+    m_audioVolume->setRange(0.0, 1.0);
+    audioForm->addRow(i18n("Volume"), m_audioVolume);
+
+    m_audioPitch = createSpinBox(1.0, 0.05);
+    m_audioPitch->setRange(0.1, 4.0);
+    audioForm->addRow(i18n("Pitch"), m_audioPitch);
+
+    m_audioLoop = new QCheckBox(i18n("Loop"), m_audioSourceGroup);
+    audioForm->addRow(QString(), m_audioLoop);
+
+    m_audioPlayOnStart = new QCheckBox(i18n("Play on Start"), m_audioSourceGroup);
+    audioForm->addRow(QString(), m_audioPlayOnStart);
+    audioOuterLayout->addLayout(audioForm);
+    componentsLayout->addWidget(m_audioSourceGroup);
+
+    rootLayout->addWidget(m_componentsContainer);
     rootLayout->addStretch();
+
+    connect(m_rbType, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onRigidBodyEdited);
+    connect(m_rbGravityScale, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onRigidBodyEdited);
+    connect(m_rbMass, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onRigidBodyEdited);
+    connect(m_rbLinearDamping, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onRigidBodyEdited);
+    connect(m_rbFriction, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onRigidBodyEdited);
+    connect(m_rbRestitution, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onRigidBodyEdited);
+    connect(m_rbFixedRotation, &QCheckBox::toggled, this, &InspectorWidget::onRigidBodyEdited);
+
+    connect(m_audioPathEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onAudioSourceEdited);
+    connect(browseAudioButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseAudio);
+    connect(m_audioVolume, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onAudioSourceEdited);
+    connect(m_audioPitch, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onAudioSourceEdited);
+    connect(m_audioLoop, &QCheckBox::toggled, this, &InspectorWidget::onAudioSourceEdited);
+    connect(m_audioPlayOnStart, &QCheckBox::toggled, this, &InspectorWidget::onAudioSourceEdited);
+
+    connect(m_spriteTextureEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onSpriteEdited);
+    connect(browseTexButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseTexture);
+    connect(m_spriteColorR, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteColorG, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteColorB, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteColorA, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteSizeX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteSizeY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteLayer, qOverload<int>(&QSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteFlipX, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteFlipY, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteVisible, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
+
+    connect(m_camZoom, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camNear, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camFar, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camPrimary, &QCheckBox::toggled, this, &InspectorWidget::onCameraEdited);
+
+    connect(m_colShape, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onColliderEdited);
+    connect(m_colOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
+    connect(m_colOffsetY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
+    connect(m_colSizeX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
+    connect(m_colSizeY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
+    connect(m_colRadius, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
+    connect(m_colIsTrigger, &QCheckBox::toggled, this, &InspectorWidget::onColliderEdited);
 
     connect(m_nameEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onNameEdited);
     connect(m_scriptEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onScriptEdited);
@@ -124,6 +411,7 @@ void InspectorWidget::applyMode(Mode mode)
     const bool visible = mode != Mode::None;
     m_emptyLabel->setVisible(!visible);
     m_editorContainer->setVisible(visible);
+    m_componentsContainer->setVisible(mode == Mode::Entity);
 
     if (!visible) {
         return;
@@ -184,9 +472,89 @@ void InspectorWidget::setEntity(kaira::shared::EntityId id)
 
     const auto *script = entity->getComponent<kaira::shared::ScriptComponent>();
     m_scriptEdit->setText(script ? QString::fromStdString(script->scriptPath) : QString());
+
+    updateComponentSections(entity);
     m_updating = false;
 
     applyMode(Mode::Entity);
+}
+
+void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entity)
+{
+    if (entity == nullptr) {
+        m_spriteGroup->setVisible(false);
+        m_cameraGroup->setVisible(false);
+        m_colliderGroup->setVisible(false);
+        m_rigidBodyGroup->setVisible(false);
+        m_audioSourceGroup->setVisible(false);
+        return;
+    }
+
+    const auto *sprite = entity->getComponent<kaira::shared::SpriteComponent>();
+    m_spriteGroup->setVisible(sprite != nullptr);
+    if (sprite != nullptr) {
+        m_spriteTextureEdit->setText(QString::fromStdString(sprite->texturePath));
+        m_spriteColorR->setValue(sprite->color.x);
+        m_spriteColorG->setValue(sprite->color.y);
+        m_spriteColorB->setValue(sprite->color.z);
+        m_spriteColorA->setValue(sprite->color.w);
+        m_spriteSizeX->setValue(sprite->size.x);
+        m_spriteSizeY->setValue(sprite->size.y);
+        m_spriteLayer->setValue(sprite->layer);
+        m_spriteFlipX->setChecked(sprite->flipX);
+        m_spriteFlipY->setChecked(sprite->flipY);
+        m_spriteVisible->setChecked(sprite->visible);
+    }
+
+    const auto *camera = entity->getComponent<kaira::shared::Camera2DComponent>();
+    m_cameraGroup->setVisible(camera != nullptr);
+    if (camera != nullptr) {
+        m_camZoom->setValue(camera->zoom);
+        m_camNear->setValue(camera->nearPlane);
+        m_camFar->setValue(camera->farPlane);
+        m_camPrimary->setChecked(camera->primary);
+    }
+
+    const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
+    m_colliderGroup->setVisible(collider != nullptr);
+    if (collider != nullptr) {
+        const int shapeIdx = m_colShape->findData(static_cast<int>(collider->shape));
+        if (shapeIdx >= 0) {
+            m_colShape->setCurrentIndex(shapeIdx);
+        }
+        m_colOffsetX->setValue(collider->offset.x);
+        m_colOffsetY->setValue(collider->offset.y);
+        m_colSizeX->setValue(collider->size.x);
+        m_colSizeY->setValue(collider->size.y);
+        m_colRadius->setValue(collider->radius);
+        m_colIsTrigger->setChecked(collider->isTrigger);
+    }
+
+    const auto *rb = entity->getComponent<kaira::shared::RigidBody2DComponent>();
+    m_rigidBodyGroup->setVisible(rb != nullptr);
+    if (rb != nullptr) {
+        const int typeIdx = m_rbType->findData(static_cast<int>(rb->bodyType));
+        if (typeIdx >= 0) {
+            m_rbType->setCurrentIndex(typeIdx);
+        }
+        m_rbGravityScale->setValue(rb->gravityScale);
+        m_rbMass->setValue(rb->mass);
+        m_rbLinearDamping->setValue(rb->linearDamping);
+        m_rbFriction->setValue(rb->friction);
+        m_rbRestitution->setValue(rb->restitution);
+        m_rbFixedRotation->setChecked(rb->fixedRotation);
+        m_rbNoColliderWarning->setVisible(collider == nullptr);
+    }
+
+    const auto *audio = entity->getComponent<kaira::shared::AudioSourceComponent>();
+    m_audioSourceGroup->setVisible(audio != nullptr);
+    if (audio != nullptr) {
+        m_audioPathEdit->setText(QString::fromStdString(audio->audioPath));
+        m_audioVolume->setValue(audio->volume);
+        m_audioPitch->setValue(audio->pitch);
+        m_audioLoop->setChecked(audio->loop);
+        m_audioPlayOnStart->setChecked(audio->playOnStart);
+    }
 }
 
 void InspectorWidget::setSceneSelected()
@@ -388,5 +756,234 @@ void InspectorWidget::onOpenScript()
     const QString path = m_scriptEdit->text().trimmed();
     if (!path.isEmpty()) {
         Q_EMIT openScriptRequested(path);
+    }
+}
+
+void InspectorWidget::onRigidBodyEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::RigidBody2DComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::RigidBody2DComponent oldVal = *existing;
+    kaira::shared::RigidBody2DComponent newVal;
+    newVal.bodyType = static_cast<kaira::shared::RigidBody2DType>(m_rbType->currentData().toInt());
+    newVal.gravityScale = static_cast<float>(m_rbGravityScale->value());
+    newVal.mass = static_cast<float>(m_rbMass->value());
+    newVal.linearDamping = static_cast<float>(m_rbLinearDamping->value());
+    newVal.friction = static_cast<float>(m_rbFriction->value());
+    newVal.restitution = static_cast<float>(m_rbRestitution->value());
+    newVal.fixedRotation = m_rbFixedRotation->isChecked();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::RigidBody2DComponent>(
+            m_scene, m_entityId, oldVal, newVal, i18n("Edit Rigid Body 2D"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onAudioSourceEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::AudioSourceComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::AudioSourceComponent oldVal = *existing;
+    kaira::shared::AudioSourceComponent newVal;
+    newVal.audioPath = m_audioPathEdit->text().trimmed().toStdString();
+    newVal.volume = static_cast<float>(m_audioVolume->value());
+    newVal.pitch = static_cast<float>(m_audioPitch->value());
+    newVal.loop = m_audioLoop->isChecked();
+    newVal.playOnStart = m_audioPlayOnStart->isChecked();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::AudioSourceComponent>(
+            m_scene, m_entityId, oldVal, newVal, i18n("Edit Audio Source"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onBrowseAudio()
+{
+    const QString path = QFileDialog::getOpenFileName(this,
+                                                      i18n("Select Audio File"),
+                                                      m_projectRoot,
+                                                      i18n("Audio Files (*.wav *.ogg *.mp3 *.flac)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString storedPath = path;
+    if (!m_projectRoot.isEmpty()) {
+        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+            KMessageBox::error(this,
+                               i18n("Audio files must be located inside the current project folder."),
+                               i18n("Select Audio File"));
+            return;
+        }
+        storedPath = relative;
+    }
+    m_audioPathEdit->setText(storedPath);
+    onAudioSourceEdited();
+}
+
+void InspectorWidget::onSpriteEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::SpriteComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::SpriteComponent oldVal = *existing;
+    kaira::shared::SpriteComponent newVal;
+    newVal.texturePath = m_spriteTextureEdit->text().trimmed().toStdString();
+    newVal.color = {
+        static_cast<float>(m_spriteColorR->value()),
+        static_cast<float>(m_spriteColorG->value()),
+        static_cast<float>(m_spriteColorB->value()),
+        static_cast<float>(m_spriteColorA->value()),
+    };
+    newVal.size = {
+        static_cast<float>(m_spriteSizeX->value()),
+        static_cast<float>(m_spriteSizeY->value()),
+    };
+    newVal.layer = m_spriteLayer->value();
+    newVal.flipX = m_spriteFlipX->isChecked();
+    newVal.flipY = m_spriteFlipY->isChecked();
+    newVal.visible = m_spriteVisible->isChecked();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SpriteComponent>(
+            m_scene, m_entityId, oldVal, newVal, i18n("Edit Sprite"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onBrowseTexture()
+{
+    const QString path = QFileDialog::getOpenFileName(this,
+                                                      i18n("Select Texture Image"),
+                                                      m_projectRoot,
+                                                      i18n("Images (*.png *.jpg *.jpeg *.webp *.bmp)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString storedPath = path;
+    if (!m_projectRoot.isEmpty()) {
+        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+            KMessageBox::error(this,
+                               i18n("Texture images must be located inside the current project folder."),
+                               i18n("Select Texture Image"));
+            return;
+        }
+        storedPath = relative;
+    }
+    m_spriteTextureEdit->setText(storedPath);
+    onSpriteEdited();
+}
+
+void InspectorWidget::onCameraEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::Camera2DComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::Camera2DComponent oldVal = *existing;
+    kaira::shared::Camera2DComponent newVal;
+    newVal.zoom = static_cast<float>(m_camZoom->value());
+    newVal.nearPlane = static_cast<float>(m_camNear->value());
+    newVal.farPlane = static_cast<float>(m_camFar->value());
+    newVal.primary = m_camPrimary->isChecked();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::Camera2DComponent>(
+            m_scene, m_entityId, oldVal, newVal, i18n("Edit Camera 2D"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onColliderEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::Collider2DComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::Collider2DComponent oldVal = *existing;
+    kaira::shared::Collider2DComponent newVal;
+    newVal.shape = static_cast<kaira::shared::Collider2DShape>(m_colShape->currentData().toInt());
+    newVal.offset = {
+        static_cast<float>(m_colOffsetX->value()),
+        static_cast<float>(m_colOffsetY->value()),
+    };
+    newVal.size = {
+        static_cast<float>(m_colSizeX->value()),
+        static_cast<float>(m_colSizeY->value()),
+    };
+    newVal.radius = static_cast<float>(m_colRadius->value());
+    newVal.isTrigger = m_colIsTrigger->isChecked();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::Collider2DComponent>(
+            m_scene, m_entityId, oldVal, newVal, i18n("Edit Collider 2D"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
     }
 }

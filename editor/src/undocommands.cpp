@@ -39,6 +39,7 @@ CreateEntityCommand::CreateEntityCommand(kaira::shared::Scene *scene,
                                          std::string name,
                                          kaira::shared::EntityId parentId,
                                          SceneSyncCallback onSync,
+                                         std::vector<kaira::shared::ComponentData> initialComponents,
                                          QUndoCommand *parent)
     : QUndoCommand(i18n("Create Node"), parent)
     , m_scene(scene)
@@ -46,6 +47,7 @@ CreateEntityCommand::CreateEntityCommand(kaira::shared::Scene *scene,
 {
     m_entity.name = std::move(name);
     m_entity.parent = parentId;
+    m_entity.components = std::move(initialComponents);
 }
 
 void CreateEntityCommand::undo()
@@ -65,7 +67,8 @@ void CreateEntityCommand::redo()
         return;
     }
     if (!m_initialized) {
-        const auto &created = m_scene->createEntity(m_entity.name, m_entity.parent);
+        auto &created = m_scene->createEntity(m_entity.name, m_entity.parent);
+        created.components = m_entity.components;
         m_entity = created;
         m_initialized = true;
     } else if (m_scene->findEntity(m_entity.id) == nullptr) {

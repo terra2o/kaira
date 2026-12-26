@@ -45,6 +45,7 @@ struct AudioEngine::Impl {
     ma_engine engine{};
     ma_sound music{};
     bool musicLoaded = false;
+    std::vector<std::unique_ptr<ma_sound>> activeSources;
     std::vector<AudioBusState> buses;
 
     Impl()
@@ -160,6 +161,14 @@ struct AudioEngine::Impl {
         ma_sound_uninit(&music);
         musicLoaded = false;
     }
+
+    void uninitSources()
+    {
+        for (auto &source : activeSources) {
+            ma_sound_uninit(source.get());
+        }
+        activeSources.clear();
+    }
 };
 
 AudioEngine::AudioEngine()
@@ -198,6 +207,7 @@ void AudioEngine::shutdown()
         return;
     }
 
+    m_impl->uninitSources();
     m_impl->uninitMusic();
     for (auto it = m_impl->buses.rbegin(); it != m_impl->buses.rend(); ++it) {
         m_impl->uninitBusGroup(*it);
@@ -367,12 +377,39 @@ bool AudioEngine::playSound(const std::string &path, std::string_view bus)
     return true;
 }
 
+bool AudioEngine::playSource(const std::string &path,
+                             float volume,
+                             float pitch,
+                             bool loop,
+                             std::string_view bus)
+{
+    if (!m_initialized || path.empty()) {
+        return false;
+    }
+
+    auto sound = std::make_unique<ma_sound>();
+    ma_sound_group *group = m_impl->groupForBus(bus);
+    const ma_result result = ma_sound_init_from_file(&m_impl->engine, path.c_str(), 0, group, nullptr, sound.get());
+    if (result != MA_SUCCESS) {
+        std::fprintf(stderr, "kaira: failed to load audio source '%s' (miniaudio error %d)\n", path.c_str(), static_cast<int>(result));
+        return false;
+    }
+
+    ma_sound_set_volume(sound.get(), volume);
+    ma_sound_set_pitch(sound.get(), pitch);
+    ma_sound_set_looping(sound.get(), loop ? MA_TRUE : MA_FALSE);
+    ma_sound_start(sound.get());
+    m_impl->activeSources.push_back(std::move(sound));
+    return true;
+}
+
 bool AudioEngine::playMusic(const std::string &path, bool loop, std::string_view bus)
 {
     if (!m_initialized || path.empty()) {
         return false;
     }
 
+    m_impl->uninitSources();
     m_impl->uninitMusic();
 
     ma_sound_group *group = m_impl->groupForBus(bus);
@@ -394,6 +431,7 @@ void AudioEngine::stopMusic()
         return;
     }
 
+    m_impl->uninitSources();
     m_impl->uninitMusic();
 }
 

@@ -42,7 +42,10 @@ private Q_SLOTS:
     void onDeleteEntity();
 
 private:
-    void createEntityWithParent(kaira::shared::EntityId parentId);
+    void populateCreateMenu(QMenu *menu, kaira::shared::EntityId parentId);
+    void createEntityWithParent(kaira::shared::EntityId parentId,
+                                const std::string &name,
+                                std::vector<kaira::shared::ComponentData> initialComponents = {});
     void reparentEntity(kaira::shared::EntityId entityId,
                         kaira::shared::EntityId newParentId,
                         kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId);
