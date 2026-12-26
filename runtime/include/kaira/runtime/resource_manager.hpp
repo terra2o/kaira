@@ -7,6 +7,7 @@
 #include "kaira/runtime/resource_handle.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -58,6 +59,13 @@ public:
     /// installs the texture backend callbacks (must outlive any loaded textures)
     void setTextureBackend(TextureBackend backend);
 
+    /// sets the base directory (typically the folder containing `project.kaira`) used to resolve relative asset paths
+    void setProjectRoot(std::filesystem::path root);
+    /// returns the configured project root directory, or an empty path if unset
+    [[nodiscard]] const std::filesystem::path &projectRoot() const;
+    /// resolves `path` relative to `projectRoot()` when it is relative and a root is set
+    [[nodiscard]] std::string resolveAssetPath(std::string_view path) const;
+
     /// loads (or returns the cached handle for) a texture at `path`
     TextureHandle loadTexture(const std::string &path, std::string *outError = nullptr);
     /// loads (or returns the cached handle for) a font at `path`
@@ -100,6 +108,7 @@ public:
     void clear();
 
 private:
+    std::filesystem::path m_projectRoot;
     TextureBackend m_textureBackend;
     ResourceCache<TextureResource, TextureTag> m_textures;
     ResourceCache<FontResource, FontTag> m_fonts;

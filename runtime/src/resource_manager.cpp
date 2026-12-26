@@ -28,6 +28,34 @@ void ResourceManager::setTextureBackend(TextureBackend backend)
     m_textureBackend = std::move(backend);
 }
 
+void ResourceManager::setProjectRoot(std::filesystem::path root)
+{
+    m_projectRoot = root.empty() ? std::filesystem::path{} : std::move(root).lexically_normal();
+}
+
+const std::filesystem::path &ResourceManager::projectRoot() const
+{
+    return m_projectRoot;
+}
+
+std::string ResourceManager::resolveAssetPath(std::string_view path) const
+{
+    if (path.empty()) {
+        return {};
+    }
+
+    const std::filesystem::path input(path);
+    if (input.is_absolute()) {
+        return input.lexically_normal().string();
+    }
+
+    if (!m_projectRoot.empty()) {
+        return (m_projectRoot / input).lexically_normal().string();
+    }
+
+    return std::string(path);
+}
+
 TextureHandle ResourceManager::loadTexture(const std::string &path, std::string *outError)
 {
     if (path.empty()) {
@@ -35,7 +63,8 @@ TextureHandle ResourceManager::loadTexture(const std::string &path, std::string 
         return {};
     }
 
-    if (const TextureHandle cached = m_textures.find(path)) {
+    const std::string resolvedPath = resolveAssetPath(path);
+    if (const TextureHandle cached = m_textures.find(resolvedPath)) {
         return cached;
     }
 
@@ -45,12 +74,12 @@ TextureHandle ResourceManager::loadTexture(const std::string &path, std::string 
     }
 
     TextureResource resource;
-    resource.path = path;
-    if (!m_textureBackend.load(path, resource, outError)) {
+    resource.path = resolvedPath;
+    if (!m_textureBackend.load(resolvedPath, resource, outError)) {
         return {};
     }
 
-    return m_textures.insert(path, std::move(resource));
+    return m_textures.insert(resolvedPath, std::move(resource));
 }
 
 FontHandle ResourceManager::loadFont(const std::string &path, std::string *outError)
@@ -60,13 +89,14 @@ FontHandle ResourceManager::loadFont(const std::string &path, std::string *outEr
         return {};
     }
 
-    if (const FontHandle cached = m_fonts.find(path)) {
+    const std::string resolvedPath = resolveAssetPath(path);
+    if (const FontHandle cached = m_fonts.find(resolvedPath)) {
         return cached;
     }
 
     FontResource resource;
-    resource.path = path;
-    return m_fonts.insert(path, std::move(resource));
+    resource.path = resolvedPath;
+    return m_fonts.insert(resolvedPath, std::move(resource));
 }
 
 AudioClipHandle ResourceManager::loadAudioClip(const std::string &path, std::string *outError)
@@ -76,13 +106,14 @@ AudioClipHandle ResourceManager::loadAudioClip(const std::string &path, std::str
         return {};
     }
 
-    if (const AudioClipHandle cached = m_audioClips.find(path)) {
+    const std::string resolvedPath = resolveAssetPath(path);
+    if (const AudioClipHandle cached = m_audioClips.find(resolvedPath)) {
         return cached;
     }
 
     AudioClipResource resource;
-    resource.path = path;
-    return m_audioClips.insert(path, std::move(resource));
+    resource.path = resolvedPath;
+    return m_audioClips.insert(resolvedPath, std::move(resource));
 }
 
 ShaderHandle ResourceManager::loadShader(const std::string &path, std::string *outError)
@@ -92,13 +123,14 @@ ShaderHandle ResourceManager::loadShader(const std::string &path, std::string *o
         return {};
     }
 
-    if (const ShaderHandle cached = m_shaders.find(path)) {
+    const std::string resolvedPath = resolveAssetPath(path);
+    if (const ShaderHandle cached = m_shaders.find(resolvedPath)) {
         return cached;
     }
 
     ShaderResource resource;
-    resource.path = path;
-    return m_shaders.insert(path, std::move(resource));
+    resource.path = resolvedPath;
+    return m_shaders.insert(resolvedPath, std::move(resource));
 }
 
 TextureResource *ResourceManager::getTexture(TextureHandle handle)
