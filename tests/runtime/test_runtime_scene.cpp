@@ -93,11 +93,41 @@ void testPrimaryCamera()
     }
 }
 
+void testSpriteTexturePathPreserved()
+{
+    kaira::shared::Scene sharedScene;
+    auto &spriteEntity = sharedScene.createEntity("Sprite");
+    const auto spriteId = spriteEntity.id;
+
+    kaira::shared::SpriteComponent spriteComp;
+    spriteComp.texturePath = "textures/player.png";
+    spriteComp.size = {64.0f, 32.0f};
+    spriteComp.layer = 3;
+    spriteComp.flipX = true;
+    spriteEntity.setComponent(spriteComp);
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(sharedScene));
+
+    const auto handle = runtimeScene.findEntity(spriteId);
+    CHECK(handle != entt::null);
+    const auto *runtimeSprite = runtimeScene.registry().try_get<kaira::runtime::SpriteComponent>(handle);
+    CHECK(runtimeSprite != nullptr);
+    if (runtimeSprite != nullptr) {
+        CHECK(runtimeSprite->texturePath == "textures/player.png");
+        CHECK(approxEqual(runtimeSprite->size.x, 64.0f));
+        CHECK(approxEqual(runtimeSprite->size.y, 32.0f));
+        CHECK(runtimeSprite->layer == 3);
+        CHECK(runtimeSprite->flipX);
+    }
+}
+
 } // namespace
 
 int main()
 {
     testInstantiateAndWorldTransforms();
     testPrimaryCamera();
+    testSpriteTexturePathPreserved();
     return g_failures == 0 ? 0 : 1;
 }
