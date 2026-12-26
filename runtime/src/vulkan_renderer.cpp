@@ -1074,34 +1074,82 @@ void VulkanRenderer::submitSceneSprites()
         return;
     }
 
-    constexpr float halfSize = 32.0f;
-    const shared::Vec2 localCorners[4] = {
-        {-halfSize, -halfSize},
-        {halfSize, -halfSize},
-        {halfSize, halfSize},
-        {-halfSize, halfSize},
+    struct DrawItem {
+        shared::Mat3 world;
+        shared::Vec2 size;
+        shared::Vec4 color;
+        int layer = 0;
+        bool flipX = false;
+        bool flipY = false;
     };
-    const shared::Vec2 uvs[4] = {
-        {0.0f, 0.0f},
-        {1.0f, 0.0f},
-        {1.0f, 1.0f},
-        {0.0f, 1.0f},
-    };
-    const shared::Vec4 color{0.25f, 0.72f, 0.96f, 1.0f};
 
-    const auto view = m_scene->registry().view<WorldTransformComponent>();
+    std::vector<DrawItem> items;
+    const auto &registry = m_scene->registry();
+    const auto view = registry.view<WorldTransformComponent>();
     for (const entt::entity entity : view) {
         const shared::Mat3 &world = view.get<WorldTransformComponent>(entity).world;
+        if (const auto *sprite = registry.try_get<SpriteComponent>(entity)) {
+            if (!sprite->visible) {
+                continue;
+            }
+            items.push_back(DrawItem{
+                world,
+                sprite->size,
+                sprite->color,
+                sprite->layer,
+                sprite->flipX,
+                sprite->flipY,
+            });
+            continue;
+        }
+        // skip camera-only nodes, keep fallback quad for legacy scenes without SpriteComponent
+        if (registry.any_of<Camera2DComponent>(entity)) {
+            continue;
+        }
+        items.push_back(DrawItem{
+            world,
+            shared::Vec2{64.0f, 64.0f},
+            shared::Vec4{0.25f, 0.72f, 0.96f, 1.0f},
+            0,
+            false,
+            false,
+        });
+    }
+
+    std::stable_sort(items.begin(), items.end(), [](const DrawItem &a, const DrawItem &b) {
+        return a.layer < b.layer;
+    });
+
+    for (const auto &item : items) {
+        const float halfW = item.size.x * 0.5f;
+        const float halfH = item.size.y * 0.5f;
+        const shared::Vec2 localCorners[4] = {
+            {-halfW, -halfH},
+            {halfW, -halfH},
+            {halfW, halfH},
+            {-halfW, halfH},
+        };
+        const float u0 = item.flipX ? 1.0f : 0.0f;
+        const float u1 = item.flipX ? 0.0f : 1.0f;
+        const float v0 = item.flipY ? 1.0f : 0.0f;
+        const float v1 = item.flipY ? 0.0f : 1.0f;
+        const shared::Vec2 uvs[4] = {
+            {u0, v0},
+            {u1, v0},
+            {u1, v1},
+            {u0, v1},
+        };
+
         SpriteVertex vertices[4];
         for (int i = 0; i < 4; ++i) {
             const float lx = localCorners[i].x;
             const float ly = localCorners[i].y;
             vertices[i].pos = {
-                world[0][0] * lx + world[1][0] * ly + world[2][0],
-                world[0][1] * lx + world[1][1] * ly + world[2][1],
+                item.world[0][0] * lx + item.world[1][0] * ly + item.world[2][0],
+                item.world[0][1] * lx + item.world[1][1] * ly + item.world[2][1],
             };
             vertices[i].uv = uvs[i];
-            vertices[i].color = color;
+            vertices[i].color = item.color;
         }
         if (!m_spriteBatch.drawQuadVertices(vertices, m_whiteTexture.descriptorSet)) {
             break;
