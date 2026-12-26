@@ -23,8 +23,7 @@ void check(bool condition, const char *message, int line)
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-struct TempFile
-{
+struct TempFile {
     std::filesystem::path path;
 
     explicit TempFile(const std::string &name)

@@ -29,8 +29,7 @@ bool approxEqual(float a, float b, float eps = 1e-4f)
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-struct TempFile
-{
+struct TempFile {
     std::filesystem::path path;
 
     explicit TempFile(const std::string &name)

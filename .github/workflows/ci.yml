@@ -74,3 +74,23 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  format-check:
+    name: Formatting check (KDEClangFormat)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install tools
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            clang-tools-extra findutils
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check formatting
+        run: |
+          find shared runtime editor tools tests -type f \
+            \( -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) \
+            -exec clang-format --dry-run --Werror {} +

@@ -21,8 +21,7 @@ void check(bool condition, const char *message, int line)
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
-struct TestTag {
-};
+struct TestTag { };
 
 void testInsertFindAndReplace()
 {
@@ -50,7 +49,9 @@ void testReleaseInvalidatesStaleHandle()
     const auto h1 = cache.insert("a", 7);
 
     int destroyedValue = 0;
-    CHECK(cache.release(h1, [&destroyedValue](int &v) { destroyedValue = v; }));
+    CHECK(cache.release(h1, [&destroyedValue](int &v) {
+        destroyedValue = v;
+    }));
     CHECK(destroyedValue == 7);
     CHECK(cache.size() == 0);
     CHECK(!cache.isAlive(h1));
@@ -76,7 +77,9 @@ void testClearInvokesDestroyer()
     const auto h2 = cache.insert("y", 2);
 
     int sum = 0;
-    cache.clear([&sum](int &v) { sum += v; });
+    cache.clear([&sum](int &v) {
+        sum += v;
+    });
     CHECK(sum == 3);
     CHECK(cache.size() == 0);
     CHECK(!cache.isAlive(h1));

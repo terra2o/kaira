@@ -56,6 +56,7 @@ if(ECM_FOUND)
         runtime/*.cpp runtime/*.h runtime/*.hpp
         editor/*.cpp editor/*.h editor/*.hpp
         tools/*.cpp tools/*.h tools/*.hpp
+        tests/*.cpp tests/*.h tests/*.hpp
     )
     kde_clang_format(${ALL_CLANG_FORMAT_SOURCE_FILES})
 endif()
