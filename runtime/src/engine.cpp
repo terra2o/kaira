@@ -15,6 +15,7 @@ struct Engine::Impl {
     bool ownsSdl = false;
     RuntimeScene runtimeScene;
     VulkanRenderer renderer;
+    ResourceManager resources;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
     InputState inputState;
@@ -54,7 +55,9 @@ bool Engine::init(const char *title, int width, int height)
     }
 
     if (!m_impl->renderer.init(m_impl->window)) {
-        m_impl->renderer.shutdown();
+        m_impl->resources.clear();
+    m_impl->resources.setTextureBackend({});
+    m_impl->renderer.shutdown();
         SDL_DestroyWindow(m_impl->window);
         m_impl->window = nullptr;
         SDL_Quit();
@@ -64,6 +67,24 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->ownsSdl = true;
     m_initialized = true;
     m_impl->renderer.setScene(&m_impl->runtimeScene);
+    m_impl->resources.setTextureBackend({
+        .load = [this](const std::string &path, TextureResource &outResource, std::string *outError) {
+            VulkanTexture *texture = m_impl->renderer.loadTexture(path);
+            if (!texture) {
+                if (outError) {
+                    *outError = "failed to load texture: " + path;
+                }
+                return false;
+            }
+            outResource.width = texture->width;
+            outResource.height = texture->height;
+            outResource.backend = texture;
+            return true;
+        },
+        .destroy = [this](TextureResource &resource) {
+            m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
+        },
+    });
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
@@ -84,13 +105,33 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     }
 
     if (!m_impl->renderer.init(handle)) {
-        m_impl->renderer.shutdown();
+        m_impl->resources.clear();
+    m_impl->resources.setTextureBackend({});
+    m_impl->renderer.shutdown();
         return false;
     }
 
     m_impl->ownsSdl = false;
     m_initialized = true;
     m_impl->renderer.setScene(&m_impl->runtimeScene);
+    m_impl->resources.setTextureBackend({
+        .load = [this](const std::string &path, TextureResource &outResource, std::string *outError) {
+            VulkanTexture *texture = m_impl->renderer.loadTexture(path);
+            if (!texture) {
+                if (outError) {
+                    *outError = "failed to load texture: " + path;
+                }
+                return false;
+            }
+            outResource.width = texture->width;
+            outResource.height = texture->height;
+            outResource.backend = texture;
+            return true;
+        },
+        .destroy = [this](TextureResource &resource) {
+            m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
+        },
+    });
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
@@ -138,6 +179,16 @@ RuntimeScene &Engine::runtimeScene()
 const RuntimeScene &Engine::runtimeScene() const
 {
     return m_impl->runtimeScene;
+}
+
+ResourceManager &Engine::resources()
+{
+    return m_impl->resources;
+}
+
+const ResourceManager &Engine::resources() const
+{
+    return m_impl->resources;
 }
 
 bool Engine::pollEvents()
@@ -296,6 +347,8 @@ void Engine::shutdown()
         return;
     }
 
+    m_impl->resources.clear();
+    m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();
     m_impl->inputState.reset();
 

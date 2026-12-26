@@ -44,6 +44,13 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - 2D sprite/quad batching lives in `runtime/src/sprite_batch.hpp` and `runtime/src/sprite_batch.cpp`, merging consecutive quads that share a texture descriptor set into a single indexed draw call.
 - `VulkanRenderer` owns the swapchain image views, render pass, framebuffers, and 2D alpha-blended graphics pipeline with dynamic viewport/scissor state and vertex push constants (`SpritePushConstants`).
 
+## Resource Management
+
+- `ResourceHandle<Tag>` (`runtime/include/kaira/runtime/resource_handle.hpp`) provides typed 8-byte generational handles (`TextureHandle`, `FontHandle`, `AudioClipHandle`, `ShaderHandle`).
+- `ResourceCache<T, Tag>` (`runtime/include/kaira/runtime/resource_cache.hpp`) is a slot-vector pool with free-list reuse, generation checks for stale handles, and path-based deduplication.
+- `ResourceManager` (`runtime/include/kaira/runtime/resource_manager.hpp`) owns caches for textures, fonts, audio clips, and shaders with explicit `unload*()` and `clear()` lifetime management. `Engine` exposes it via `resources()`, binds its `TextureBackend` to `VulkanRenderer` on init, and clears it before `VulkanRenderer::shutdown()`.
+- Font, audio clip, and shader entries currently store metadata placeholders until decoding libraries are selected in roadmap 5.2.
+
 ## Editor Layout
 
 - `MainWindow`: KXmlGui shell managing project actions, recent projects, and dock panels.

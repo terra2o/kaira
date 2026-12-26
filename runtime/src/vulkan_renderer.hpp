@@ -31,6 +31,8 @@ public:
     void setSize(uint32_t width, uint32_t height);
     void setCamera(const shared::Camera2D &camera);
     void setScene(const RuntimeScene *scene);
+    VulkanTexture *loadTexture(const std::string &path);
+    void destroyLoadedTexture(VulkanTexture *texture);
     [[nodiscard]] shared::Camera2D &camera();
     [[nodiscard]] const shared::Camera2D &camera() const;
     void shutdown();

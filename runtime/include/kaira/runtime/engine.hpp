@@ -5,6 +5,7 @@
 
 #include "kaira/runtime/frame_timer.hpp"
 #include "kaira/runtime/input.hpp"
+#include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
@@ -67,6 +68,10 @@ public:
     [[nodiscard]] RuntimeScene &runtimeScene();
     /// returns the active runtime scene (const)
     [[nodiscard]] const RuntimeScene &runtimeScene() const;
+    /// returns the runtime resource manager
+    [[nodiscard]] ResourceManager &resources();
+    /// returns the runtime resource manager (const)
+    [[nodiscard]] const ResourceManager &resources() const;
     /// callback invoked once per frame with variable delta time in seconds
     using UpdateCallback = std::function<void(double deltaTime)>;
     /// callback invoked once for each fixed-timestep simulation step

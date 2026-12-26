@@ -61,6 +61,7 @@ add_library(kaira_runtime STATIC
     src/engine.cpp
     src/frame_timer.cpp
     src/input.cpp
+    src/resource_manager.cpp
     src/runtime_scene.cpp
     src/sprite_batch.cpp
     src/vulkan_buffer.cpp

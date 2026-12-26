@@ -755,6 +755,49 @@ bool VulkanRenderer::createDefaultTexture()
     return allocateTextureDescriptorSet(m_whiteTexture);
 }
 
+VulkanTexture *VulkanRenderer::loadTexture(const std::string &path)
+{
+    if (m_device == VK_NULL_HANDLE || m_commandPool == VK_NULL_HANDLE) {
+        return nullptr;
+    }
+
+    auto *texture = new VulkanTexture();
+    TextureSamplerOptions options{};
+    options.filter = VK_FILTER_LINEAR;
+    options.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+
+    if (!createTextureFromFile(m_physicalDevice,
+                               m_device,
+                               m_commandPool,
+                               m_graphicsQueue,
+                               path,
+                               options,
+                               *texture)) {
+        delete texture;
+        return nullptr;
+    }
+
+    if (!allocateTextureDescriptorSet(*texture)) {
+        destroyTexture(m_device, *texture);
+        delete texture;
+        return nullptr;
+    }
+
+    return texture;
+}
+
+void VulkanRenderer::destroyLoadedTexture(VulkanTexture *texture)
+{
+    if (!texture) {
+        return;
+    }
+    if (m_device != VK_NULL_HANDLE) {
+        vkDeviceWaitIdle(m_device);
+        destroyTexture(m_device, *texture);
+    }
+    delete texture;
+}
+
 VkShaderModule VulkanRenderer::createShaderModule(const uint32_t *code, size_t sizeInBytes)
 {
     VkShaderModuleCreateInfo createInfo{};

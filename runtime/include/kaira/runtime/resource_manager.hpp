@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: MIT
+
+#pragma once
+
+#include "kaira/runtime/resource_cache.hpp"
+#include "kaira/runtime/resource_handle.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <string_view>
+
+namespace kaira::runtime
+{
+
+/// metadata for a loaded texture resource
+struct TextureResource {
+    std::string path;      ///< source path or cache key
+    uint32_t width = 0;    ///< image width in pixels
+    uint32_t height = 0;   ///< image height in pixels
+    void *backend = nullptr; ///< opaque renderer-owned handle (e.g. `VulkanTexture*`)
+};
+
+/// metadata placeholder for a loaded font resource (decoding deferred to roadmap 5.2)
+struct FontResource {
+    std::string path; ///< source path or cache key
+};
+
+/// metadata placeholder for a loaded audio clip resource (decoding deferred to roadmap 5.2)
+struct AudioClipResource {
+    std::string path; ///< source path or cache key
+};
+
+/// metadata placeholder for a loaded shader resource
+struct ShaderResource {
+    std::string path; ///< source path or cache key
+};
+
+/// backend hooks used by `ResourceManager` to create and destroy GPU textures
+struct TextureBackend {
+    /// loads a texture from `path` and populates `outResource`; returns false on failure
+    std::function<bool(const std::string &path, TextureResource &outResource, std::string *outError)> load;
+    /// releases renderer-owned data associated with `resource`
+    std::function<void(TextureResource &resource)> destroy;
+};
+
+/// centralized runtime cache for textures, fonts, audio clips, and shaders with explicit lifetime management
+class ResourceManager
+{
+public:
+    ResourceManager() = default;
+    ~ResourceManager();
+
+    ResourceManager(const ResourceManager &) = delete;
+    ResourceManager &operator=(const ResourceManager &) = delete;
+
+    /// installs the texture backend callbacks (must outlive any loaded textures)
+    void setTextureBackend(TextureBackend backend);
+
+    /// loads (or returns the cached handle for) a texture at `path`
+    TextureHandle loadTexture(const std::string &path, std::string *outError = nullptr);
+    /// loads (or returns the cached handle for) a font at `path`
+    FontHandle loadFont(const std::string &path, std::string *outError = nullptr);
+    /// loads (or returns the cached handle for) an audio clip at `path`
+    AudioClipHandle loadAudioClip(const std::string &path, std::string *outError = nullptr);
+    /// loads (or returns the cached handle for) a shader at `path`
+    ShaderHandle loadShader(const std::string &path, std::string *outError = nullptr);
+
+    /// returns the cached texture record, or nullptr if `handle` is invalid/stale
+    [[nodiscard]] TextureResource *getTexture(TextureHandle handle);
+    /// returns the cached texture record (const), or nullptr if `handle` is invalid/stale
+    [[nodiscard]] const TextureResource *getTexture(TextureHandle handle) const;
+    /// returns the cached font record, or nullptr if `handle` is invalid/stale
+    [[nodiscard]] const FontResource *getFont(FontHandle handle) const;
+    /// returns the cached audio clip record, or nullptr if `handle` is invalid/stale
+    [[nodiscard]] const AudioClipResource *getAudioClip(AudioClipHandle handle) const;
+    /// returns the cached shader record, or nullptr if `handle` is invalid/stale
+    [[nodiscard]] const ShaderResource *getShader(ShaderHandle handle) const;
+
+    /// returns true when `handle` refers to a live cached texture
+    [[nodiscard]] bool hasTexture(TextureHandle handle) const;
+    /// returns true when `handle` refers to a live cached font
+    [[nodiscard]] bool hasFont(FontHandle handle) const;
+    /// returns true when `handle` refers to a live cached audio clip
+    [[nodiscard]] bool hasAudioClip(AudioClipHandle handle) const;
+    /// returns true when `handle` refers to a live cached shader
+    [[nodiscard]] bool hasShader(ShaderHandle handle) const;
+
+    /// releases a cached texture and destroys its backend allocation if present
+    bool unloadTexture(TextureHandle handle);
+    /// releases a cached font
+    bool unloadFont(FontHandle handle);
+    /// releases a cached audio clip
+    bool unloadAudioClip(AudioClipHandle handle);
+    /// releases a cached shader
+    bool unloadShader(ShaderHandle handle);
+
+    /// releases all cached resources across every category
+    void clear();
+
+private:
+    TextureBackend m_textureBackend;
+    ResourceCache<TextureResource, TextureTag> m_textures;
+    ResourceCache<FontResource, FontTag> m_fonts;
+    ResourceCache<AudioClipResource, AudioClipTag> m_audioClips;
+    ResourceCache<ShaderResource, ShaderTag> m_shaders;
+};
+
+} // namespace kaira::runtime
