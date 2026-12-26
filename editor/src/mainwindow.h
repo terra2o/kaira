@@ -46,6 +46,7 @@ private Q_SLOTS:
     void onOpenRecentProject(const QUrl &url);
     bool onSaveProject();
     bool onSaveProjectAs();
+    void onExportProject();
     void onCloseProject();
     void onNewScene();
     void onOpenScene();
@@ -94,6 +95,7 @@ private:
 
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;
+    QAction *m_exportProjectAction = nullptr;
     QAction *m_closeProjectAction = nullptr;
     QAction *m_newSceneAction = nullptr;
     QAction *m_openSceneAction = nullptr;

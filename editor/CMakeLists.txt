@@ -21,6 +21,7 @@ find_package(KF6 REQUIRED COMPONENTS
     TextEditor
     ThreadWeaver
     FileMetaData
+    Archive
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -39,6 +40,7 @@ add_executable(kaira_editor
     src/thumbnailprovider.cpp
     src/assetmetadataprovider.cpp
     src/outputlogwidget.cpp
+    src/projectexporter.cpp
     src/scripteditorwidget.cpp
     src/undocommands.cpp
     src/kairaeditor.qrc
@@ -69,6 +71,7 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::TextEditor
     KF6::ThreadWeaver
     KF6::FileMetaData
+    KF6::Archive
 )
 
 target_compile_definitions(kaira_editor PRIVATE

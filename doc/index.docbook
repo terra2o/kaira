@@ -89,6 +89,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     save pending changes and launch the active project in <command>kaira_runtime_runner</command>.
     Use <guibutton>Stop</guibutton> to terminate the running instance.
   </para>
+  <para>
+    Use <menuchoice><guimenu>File</guimenu><guimenuitem>Export Game Bundle...</guimenuitem></menuchoice>
+    to package the active project into a <filename>.zip</filename> or <filename>.tar.gz</filename>
+    archive using KArchive. Exporting runs in the background and reports progress in the
+    <guilabel>Output</guilabel> panel and via desktop notifications.
+  </para>
 </chapter>
 
 <chapter id="credits">

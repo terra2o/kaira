@@ -8,6 +8,7 @@
 #include "kairaeditorsettings.h"
 #include "notifications.h"
 #include "outputlogwidget.h"
+#include "projectexporter.h"
 #include "scenehierarchywidget.h"
 #include "scripteditorwidget.h"
 #include "settingsdialog.h"
@@ -262,6 +263,10 @@ void MainWindow::setupActions()
 
     m_saveAction = KStandardAction::save(this, &MainWindow::onSaveProject, actions);
     m_saveAsAction = KStandardAction::saveAs(this, &MainWindow::onSaveProjectAs, actions);
+
+    m_exportProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("document-export")), i18n("Export Game Bundle..."), this);
+    connect(m_exportProjectAction, &QAction::triggered, this, &MainWindow::onExportProject);
+    actions->addAction(QStringLiteral("project_export"), m_exportProjectAction);
 
     m_closeProjectAction = KStandardAction::close(this, &MainWindow::onCloseProject, actions);
     m_closeProjectAction->setText(i18n("Close Project"));
@@ -932,6 +937,59 @@ void MainWindow::onStopProject()
     }
 }
 
+void MainWindow::onExportProject()
+{
+    if (!m_hasProject || m_projectPath.isEmpty()) {
+        return;
+    }
+
+    if (m_isDirty && !onSaveProject()) {
+        return;
+    }
+
+    const QString defaultBase = QString::fromStdString(m_project.name.empty() ? "game" : m_project.name);
+    const QString defaultPath = QDir(projectDir()).filePath(defaultBase + QStringLiteral(".zip"));
+
+    QString selectedFilter;
+    QString outputPath = QFileDialog::getSaveFileName(this,
+                                                      i18n("Export Game Bundle"),
+                                                      defaultPath,
+                                                      i18n("ZIP Archive (*.zip);;Compressed Tar Archive (*.tar.gz *.tgz)"),
+                                                      &selectedFilter);
+    if (outputPath.isEmpty()) {
+        return;
+    }
+
+    const QString lower = outputPath.toLower();
+    if (!lower.endsWith(QStringLiteral(".zip")) && !lower.endsWith(QStringLiteral(".tar.gz")) && !lower.endsWith(QStringLiteral(".tgz"))) {
+        if (selectedFilter.contains(QStringLiteral("tar.gz"))) {
+            outputPath += QStringLiteral(".tar.gz");
+        } else {
+            outputPath += QStringLiteral(".zip");
+        }
+    }
+
+    const exporter::ExportOptions options{
+        .projectDir = projectDir(),
+        .outputPath = outputPath,
+    };
+
+    const QString label = i18n("Export bundle to %1", outputPath);
+    m_jobManager->enqueueTask(label, [this, options, outputPath]() -> QString {
+        const QString error = exporter::exportProjectBundle(options);
+        if (error.isEmpty()) {
+            QMetaObject::invokeMethod(this, [outputPath]() {
+                notifications::notifyExportFinished(i18n("Export Finished"), i18n("Exported game bundle to %1", outputPath));
+            });
+        } else {
+            QMetaObject::invokeMethod(this, [error]() {
+                notifications::notifyError(i18n("Export Failed"), error);
+            });
+        }
+        return error;
+    });
+}
+
 void MainWindow::onSceneModified()
 {
     m_isDirty = true;
@@ -975,6 +1033,9 @@ void MainWindow::updateActionStates()
     }
     if (m_saveAsAction != nullptr) {
         m_saveAsAction->setEnabled(m_hasProject);
+    }
+    if (m_exportProjectAction != nullptr) {
+        m_exportProjectAction->setEnabled(m_hasProject);
     }
     if (m_closeProjectAction != nullptr) {
         m_closeProjectAction->setEnabled(m_hasProject);
