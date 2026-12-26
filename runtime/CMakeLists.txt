@@ -58,6 +58,7 @@ kaira_add_shader(sprite.frag sprite_frag.hpp kSpriteFragSpv)
 add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
 
 add_library(kaira_runtime STATIC
+    src/audio_engine.cpp
     src/engine.cpp
     src/frame_timer.cpp
     src/input.cpp
@@ -77,6 +78,7 @@ target_include_directories(kaira_runtime
         ${CMAKE_SOURCE_DIR}/third_party/entt
     PRIVATE
         ${KAIRA_SHADER_HEADER_DIR}
+        ${CMAKE_SOURCE_DIR}/third_party/miniaudio
         ${CMAKE_SOURCE_DIR}/third_party/stb
 )
 
@@ -87,6 +89,11 @@ target_link_libraries(kaira_runtime
         SDL3::SDL3
         Vulkan::Vulkan
 )
+
+if(UNIX AND NOT APPLE)
+    find_package(Threads REQUIRED)
+    target_link_libraries(kaira_runtime PRIVATE Threads::Threads m dl)
+endif()
 
 if(KAIRA_BUILD_RUNTIME_RUNNER)
     add_executable(kaira_runtime_runner

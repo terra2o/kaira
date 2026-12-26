@@ -16,6 +16,7 @@ struct Engine::Impl {
     RuntimeScene runtimeScene;
     VulkanRenderer renderer;
     ResourceManager resources;
+    AudioEngine audio;
     FrameTimer frameTimer;
     FixedTimestep fixedTimestep;
     InputState inputState;
@@ -55,7 +56,8 @@ bool Engine::init(const char *title, int width, int height)
     }
 
     if (!m_impl->renderer.init(m_impl->window)) {
-        m_impl->resources.clear();
+        m_impl->audio.shutdown();
+    m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();
         SDL_DestroyWindow(m_impl->window);
@@ -91,6 +93,10 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->inputState.openExistingGamepads();
     SDL_StartTextInput(m_impl->window);
     m_impl->tickedThisFrame = false;
+    // soft-fail audio init so headless or no-audio environments still run
+    if (!m_impl->audio.init()) {
+        SDL_Log("audio backend unavailable; continuing without audio");
+    }
     return true;
 }
 
@@ -105,7 +111,8 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     }
 
     if (!m_impl->renderer.init(handle)) {
-        m_impl->resources.clear();
+        m_impl->audio.shutdown();
+    m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();
         return false;
@@ -136,6 +143,9 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
     m_impl->tickedThisFrame = false;
+    if (!m_impl->audio.init()) {
+        SDL_Log("audio backend unavailable; continuing without audio");
+    }
     return true;
 }
 
@@ -189,6 +199,16 @@ ResourceManager &Engine::resources()
 const ResourceManager &Engine::resources() const
 {
     return m_impl->resources;
+}
+
+AudioEngine &Engine::audio()
+{
+    return m_impl->audio;
+}
+
+const AudioEngine &Engine::audio() const
+{
+    return m_impl->audio;
 }
 
 bool Engine::pollEvents()
@@ -347,6 +367,7 @@ void Engine::shutdown()
         return;
     }
 
+    m_impl->audio.shutdown();
     m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();

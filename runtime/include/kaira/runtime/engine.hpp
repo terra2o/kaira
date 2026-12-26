@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "kaira/runtime/audio_engine.hpp"
 #include "kaira/runtime/frame_timer.hpp"
 #include "kaira/runtime/input.hpp"
 #include "kaira/runtime/resource_manager.hpp"
@@ -72,6 +73,10 @@ public:
     [[nodiscard]] ResourceManager &resources();
     /// returns the runtime resource manager (const)
     [[nodiscard]] const ResourceManager &resources() const;
+    /// returns the runtime audio backend
+    [[nodiscard]] AudioEngine &audio();
+    /// returns the runtime audio backend (const)
+    [[nodiscard]] const AudioEngine &audio() const;
     /// callback invoked once per frame with variable delta time in seconds
     using UpdateCallback = std::function<void(double deltaTime)>;
     /// callback invoked once for each fixed-timestep simulation step

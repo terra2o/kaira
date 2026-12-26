@@ -51,6 +51,11 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `ResourceManager` (`runtime/include/kaira/runtime/resource_manager.hpp`) owns caches for textures, fonts, audio clips, and shaders with explicit `unload*()` and `clear()` lifetime management. `Engine` exposes it via `resources()`, binds its `TextureBackend` to `VulkanRenderer` on init, and clears it before `VulkanRenderer::shutdown()`.
 - Font, audio clip, and shader entries currently store metadata placeholders until decoding libraries are selected in roadmap 5.2.
 
+## Audio
+
+- `AudioEngine` (`runtime/include/kaira/runtime/audio_engine.hpp`) wraps `miniaudio` (`third_party/miniaudio/miniaudio.h`, MIT-0 / Public Domain) behind a Pimpl so `miniaudio.h` stays private to `runtime/src/audio_engine.cpp`.
+- `Engine` owns an `AudioEngine` exposed via `audio()`, initializes it with soft-fail semantics in both `init()` and `initEmbedded()` (so headless/no-audio environments keep running), and shuts it down in `Engine::shutdown()`.
+
 ## Editor Layout
 
 - `MainWindow`: KXmlGui shell managing project actions, recent projects, and dock panels.
