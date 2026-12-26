@@ -292,35 +292,55 @@ bool createTextureFromRgba(VkPhysicalDevice physicalDevice,
     tex.width = width;
     tex.height = height;
 
-    const bool created = createImage(physicalDevice,
-                                     device,
-                                     width,
-                                     height,
-                                     format,
-                                     VK_IMAGE_TILING_OPTIMAL,
-                                     VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                                     tex.image,
-                                     tex.memory)
-        && transitionImageLayout(device,
-                                 commandPool,
-                                 queue,
-                                 tex.image,
-                                 VK_IMAGE_LAYOUT_UNDEFINED,
-                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
-        && copyBufferToImage(device, commandPool, queue, stagingBuffer.buffer, tex.image, width, height)
-        && transitionImageLayout(device,
-                                 commandPool,
-                                 queue,
-                                 tex.image,
-                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-        && createImageView(device, tex.image, format, VK_IMAGE_ASPECT_COLOR_BIT, tex.imageView)
-        && createTextureSampler(device, samplerOptions, tex.sampler);
+    auto cleanupFailure = [&]() {
+        destroyBuffer(device, stagingBuffer);
+        destroyTexture(device, tex);
+        return false;
+    };
+
+    if (!createImage(physicalDevice,
+                     device,
+                     width,
+                     height,
+                     format,
+                     VK_IMAGE_TILING_OPTIMAL,
+                     VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                     tex.image,
+                     tex.memory)) {
+        return cleanupFailure();
+    }
+
+    if (!transitionImageLayout(device,
+                               commandPool,
+                               queue,
+                               tex.image,
+                               VK_IMAGE_LAYOUT_UNDEFINED,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)) {
+        return cleanupFailure();
+    }
+
+    if (!copyBufferToImage(device, commandPool, queue, stagingBuffer.buffer, tex.image, width, height)) {
+        return cleanupFailure();
+    }
+
+    if (!transitionImageLayout(device,
+                               commandPool,
+                               queue,
+                               tex.image,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)) {
+        return cleanupFailure();
+    }
 
     destroyBuffer(device, stagingBuffer);
 
-    if (!created) {
+    if (!createImageView(device, tex.image, format, VK_IMAGE_ASPECT_COLOR_BIT, tex.imageView)) {
+        destroyTexture(device, tex);
+        return false;
+    }
+
+    if (!createTextureSampler(device, samplerOptions, tex.sampler)) {
         destroyTexture(device, tex);
         return false;
     }
