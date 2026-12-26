@@ -425,6 +425,14 @@ bool AudioEngine::playMusic(const std::string &path, bool loop, std::string_view
     return true;
 }
 
+void AudioEngine::stopAllSources()
+{
+    if (!m_initialized) {
+        return;
+    }
+    m_impl->uninitSources();
+}
+
 void AudioEngine::stopMusic()
 {
     if (!m_initialized || !m_impl) {

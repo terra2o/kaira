@@ -69,6 +69,8 @@ public:
                     float pitch = 1.0f,
                     bool loop = false,
                     std::string_view bus = "Master");
+    /// stops and unloads all active audio sources started via `playSource()`
+    void stopAllSources();
 
     /// streams music on `bus` (falls back to "Master" if missing), replacing any active track; returns false on failure
     bool playMusic(const std::string &path, bool loop = true, std::string_view bus = "Master");

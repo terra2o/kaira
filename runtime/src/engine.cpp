@@ -216,6 +216,7 @@ bool Engine::loadScene(const std::string &path, std::string *outError)
 {
     m_impl->scripts.clearScene();
     m_impl->physics.clearBodies();
+    m_impl->audio.stopAllSources();
     m_impl->audio.stopMusic();
     const bool ok = m_impl->runtimeScene.loadFromFile(path, outError);
     if (ok && m_impl->scriptsEnabled) {
@@ -230,6 +231,7 @@ bool Engine::instantiateScene(const shared::Scene &scene)
 {
     m_impl->scripts.clearScene();
     m_impl->physics.clearBodies();
+    m_impl->audio.stopAllSources();
     m_impl->audio.stopMusic();
     const bool ok = m_impl->runtimeScene.instantiate(scene);
     if (ok && m_impl->scriptsEnabled) {
