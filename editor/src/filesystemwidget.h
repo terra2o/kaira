@@ -6,7 +6,9 @@
 #include <QString>
 #include <QWidget>
 
+class AssetMetadataProvider;
 class QFileSystemModel;
+class QLabel;
 class QLineEdit;
 class QModelIndex;
 class QPoint;
@@ -15,6 +17,7 @@ class QStackedWidget;
 class QToolButton;
 class QTreeView;
 class ThumbnailProvider;
+struct AssetMetadata;
 
 class FileSystemWidget : public QWidget
 {
@@ -46,15 +49,21 @@ private:
     QString selectedDirectory() const;
     QString filePathForProxyIndex(const QModelIndex &proxyIndex) const;
     void updateEmptyState();
+    void updateMetadataPanel(const QString &filePath);
+    void displayMetadata(const QString &filePath, const AssetMetadata &meta);
 
     QString m_rootPath;
+    QString m_selectedFilePath;
 
     QLineEdit *m_filterEdit = nullptr;
     QToolButton *m_collapseButton = nullptr;
     QToolButton *m_newButton = nullptr;
     QStackedWidget *m_stack = nullptr;
     QTreeView *m_treeView = nullptr;
+    QWidget *m_metadataPanel = nullptr;
+    QLabel *m_metadataLabel = nullptr;
     QFileSystemModel *m_model = nullptr;
     QSortFilterProxyModel *m_proxyModel = nullptr;
     ThumbnailProvider *m_thumbnails = nullptr;
+    AssetMetadataProvider *m_metadataProvider = nullptr;
 };

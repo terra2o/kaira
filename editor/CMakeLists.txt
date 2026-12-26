@@ -20,6 +20,7 @@ find_package(KF6 REQUIRED COMPONENTS
     ColorScheme
     TextEditor
     ThreadWeaver
+    FileMetaData
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -36,6 +37,7 @@ add_executable(kaira_editor
     src/filesystemwidget.cpp
     src/jobmanager.cpp
     src/thumbnailprovider.cpp
+    src/assetmetadataprovider.cpp
     src/outputlogwidget.cpp
     src/scripteditorwidget.cpp
     src/undocommands.cpp
@@ -66,6 +68,7 @@ target_link_libraries(kaira_editor PRIVATE
     KF6::ColorScheme
     KF6::TextEditor
     KF6::ThreadWeaver
+    KF6::FileMetaData
 )
 
 target_compile_definitions(kaira_editor PRIVATE

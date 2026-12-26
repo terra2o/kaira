@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "assetmetadataprovider.h"
 #include "filesystemwidget.h"
 #include "jobmanager.h"
 #include "thumbnailprovider.h"
@@ -21,12 +22,15 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QFrame>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QSortFilterProxyModel>
 #include <QStackedWidget>
@@ -37,24 +41,45 @@
 
 namespace
 {
+QString formatMetadataTooltip(const AssetMetadata &meta)
+{
+    QStringList lines;
+    if (!meta.typeName.isEmpty()) {
+        lines.append(meta.typeName);
+    }
+    lines.append(QLocale().formattedDataSize(meta.fileSizeBytes));
+    for (const auto &[name, value] : meta.properties) {
+        lines.append(QStringLiteral("%1: %2").arg(name, value));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
 class ThumbnailProxyModel : public QSortFilterProxyModel
 {
 public:
-    ThumbnailProxyModel(QFileSystemModel *fsModel, ThumbnailProvider *thumbnails, QObject *parent = nullptr)
+    ThumbnailProxyModel(QFileSystemModel *fsModel, ThumbnailProvider *thumbnails, AssetMetadataProvider *metadata, QObject *parent = nullptr)
         : QSortFilterProxyModel(parent)
         , m_fsModel(fsModel)
         , m_thumbnails(thumbnails)
+        , m_metadata(metadata)
     {
     }
 
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override
     {
-        if (role == Qt::DecorationRole && index.isValid() && index.column() == 0 && m_fsModel != nullptr && m_thumbnails != nullptr) {
+        if (index.isValid() && index.column() == 0 && m_fsModel != nullptr) {
             const QModelIndex sourceIndex = mapToSource(index);
             const QString path = m_fsModel->filePath(sourceIndex);
-            const QIcon thumb = m_thumbnails->thumbnailForFile(path);
-            if (!thumb.isNull()) {
-                return thumb;
+
+            if (role == Qt::DecorationRole && m_thumbnails != nullptr) {
+                const QIcon thumb = m_thumbnails->thumbnailForFile(path);
+                if (!thumb.isNull()) {
+                    return thumb;
+                }
+            } else if (role == Qt::ToolTipRole && m_metadata != nullptr) {
+                if (const auto meta = m_metadata->cachedMetadata(path)) {
+                    return formatMetadataTooltip(*meta);
+                }
             }
         }
         return QSortFilterProxyModel::data(index, role);
@@ -63,6 +88,7 @@ public:
 private:
     QFileSystemModel *m_fsModel = nullptr;
     ThumbnailProvider *m_thumbnails = nullptr;
+    AssetMetadataProvider *m_metadata = nullptr;
 };
 } // namespace
 
@@ -109,7 +135,8 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     m_model->setReadOnly(false);
 
     m_thumbnails = new ThumbnailProvider(24, this);
-    m_proxyModel = new ThumbnailProxyModel(m_model, m_thumbnails, this);
+    m_metadataProvider = new AssetMetadataProvider(this);
+    m_proxyModel = new ThumbnailProxyModel(m_model, m_thumbnails, m_metadataProvider, this);
     m_proxyModel->setSourceModel(m_model);
     m_proxyModel->setRecursiveFilteringEnabled(true);
     m_proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
@@ -122,6 +149,21 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
         const QModelIndex proxyIndex = m_proxyModel->mapFromSource(sourceIndex);
         if (proxyIndex.isValid()) {
             Q_EMIT m_proxyModel->dataChanged(proxyIndex, proxyIndex, {Qt::DecorationRole});
+        }
+    });
+
+    connect(m_metadataProvider, &AssetMetadataProvider::metadataReady, this, [this](const QString &filePath) {
+        const QModelIndex sourceIndex = m_model->index(filePath);
+        if (sourceIndex.isValid()) {
+            const QModelIndex proxyIndex = m_proxyModel->mapFromSource(sourceIndex);
+            if (proxyIndex.isValid()) {
+                Q_EMIT m_proxyModel->dataChanged(proxyIndex, proxyIndex, {Qt::ToolTipRole});
+            }
+        }
+        if (filePath == m_selectedFilePath) {
+            if (const auto meta = m_metadataProvider->cachedMetadata(filePath)) {
+                displayMetadata(filePath, *meta);
+            }
         }
     });
 
@@ -148,10 +190,30 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     m_stack->addWidget(m_treeView);
     layout->addWidget(m_stack, 1);
 
+    m_metadataPanel = new QWidget(this);
+    auto *metaLayout = new QVBoxLayout(m_metadataPanel);
+    metaLayout->setContentsMargins(6, 4, 6, 4);
+    metaLayout->setSpacing(2);
+
+    auto *separator = new QFrame(m_metadataPanel);
+    separator->setFrameShape(QFrame::HLine);
+    separator->setFrameShadow(QFrame::Sunken);
+    metaLayout->addWidget(separator);
+
+    m_metadataLabel = new QLabel(m_metadataPanel);
+    m_metadataLabel->setWordWrap(true);
+    m_metadataLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    metaLayout->addWidget(m_metadataLabel);
+    m_metadataPanel->setVisible(false);
+    layout->addWidget(m_metadataPanel);
+
     connect(m_filterEdit, &QLineEdit::textChanged, this, &FileSystemWidget::onFilterChanged);
     connect(m_collapseButton, &QToolButton::clicked, m_treeView, &QTreeView::collapseAll);
     connect(m_treeView, &QTreeView::doubleClicked, this, &FileSystemWidget::onDoubleClicked);
     connect(m_treeView, &QTreeView::customContextMenuRequested, this, &FileSystemWidget::onContextMenuRequested);
+    connect(m_treeView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &current, const QModelIndex &) {
+        updateMetadataPanel(filePathForProxyIndex(current));
+    });
 
     updateEmptyState();
 }
@@ -422,4 +484,45 @@ void FileSystemWidget::updateEmptyState()
     m_filterEdit->setEnabled(hasRoot);
     m_collapseButton->setEnabled(hasRoot);
     m_newButton->setEnabled(hasRoot);
+    if (!hasRoot) {
+        m_selectedFilePath.clear();
+        m_metadataPanel->setVisible(false);
+    }
+}
+
+void FileSystemWidget::updateMetadataPanel(const QString &filePath)
+{
+    const QFileInfo info(filePath);
+    if (filePath.isEmpty() || !info.isFile()) {
+        m_selectedFilePath.clear();
+        m_metadataPanel->setVisible(false);
+        return;
+    }
+
+    m_selectedFilePath = filePath;
+    if (const auto meta = m_metadataProvider->metadataForFile(filePath)) {
+        displayMetadata(filePath, *meta);
+        return;
+    }
+
+    m_metadataLabel->setText(i18n("Loading metadata..."));
+    m_metadataPanel->setVisible(true);
+}
+
+void FileSystemWidget::displayMetadata(const QString &filePath, const AssetMetadata &meta)
+{
+    QStringList lines;
+    lines.append(QStringLiteral("<b>%1</b>").arg(QFileInfo(filePath).fileName().toHtmlEscaped()));
+    if (!meta.typeName.isEmpty()) {
+        lines.append(i18n("%1 (%2)", meta.typeName.toHtmlEscaped(), QLocale().formattedDataSize(meta.fileSizeBytes)));
+    } else {
+        lines.append(QLocale().formattedDataSize(meta.fileSizeBytes));
+    }
+
+    for (const auto &[name, value] : meta.properties) {
+        lines.append(QStringLiteral("%1: %2").arg(name.toHtmlEscaped(), value.toHtmlEscaped()));
+    }
+
+    m_metadataLabel->setText(lines.join(QStringLiteral("<br/>")));
+    m_metadataPanel->setVisible(true);
 }
