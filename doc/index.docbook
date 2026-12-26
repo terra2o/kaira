@@ -63,7 +63,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <para><guilabel>Scene Hierarchy</guilabel>: lists and manages entities in the active <filename>.kscene</filename> file, including drag-and-drop reparenting.</para>
     </listitem>
     <listitem>
-      <para><guilabel>Inspector</guilabel>: edits the selected node's name, 2D transform, and type-specific properties (<guilabel>Sprite</guilabel>, <guilabel>Camera 2D</guilabel>, <guilabel>Collider 2D</guilabel>, <guilabel>Rigid Body 2D</guilabel>, <guilabel>Audio Source</guilabel>, and <guilabel>Script</guilabel>). Create typed nodes and child nodes from the <guilabel>Scene Hierarchy</guilabel> panel.</para>
+      <para><guilabel>Inspector</guilabel>: edits the selected node's name, 2D transform, and type-specific properties (<guilabel>Sprite</guilabel>, <guilabel>Camera 2D</guilabel>, <guilabel>Collider 2D</guilabel>, <guilabel>Rigid Body 2D</guilabel>, <guilabel>Audio Source</guilabel>, and <guilabel>Script</guilabel>). <guilabel>Camera 2D</guilabel> includes an <guilabel>Ignore Rotation</guilabel> option. <guilabel>Rigid Body 2D</guilabel> provides an <guibutton>Add Child Collider 2D</guibutton> button to attach collision shapes, and unparented <guilabel>Collider 2D</guilabel> nodes display an orphan warning. Create typed nodes and child nodes from the <guilabel>Scene Hierarchy</guilabel> panel.</para>
     </listitem>
     <listitem>
       <para><guilabel>Filesystem</guilabel>: browses project files, displays asset metadata via KFileMetaData for the selected file, and performs file operations using KIO.</para>
@@ -83,6 +83,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     The window title displays the active project and scene along with a modified
     indicator when there are unsaved changes, and the editor prompts to save or
     discard changes before closing or switching projects and scenes.
+    When opening a scene saved in an older format, the editor shows a
+    convert-on-open prompt to migrate it to the current format.
   </para>
   <para>
     Use <guibutton>Play</guibutton> (<keycap>F5</keycap>) on the toolbar to automatically
