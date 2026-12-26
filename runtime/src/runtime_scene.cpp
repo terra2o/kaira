@@ -3,10 +3,76 @@
 
 #include "kaira/runtime/runtime_scene.hpp"
 
+#include "kaira/shared/scene.hpp"
 #include "kaira/shared/scene_serializer.hpp"
+
+#include <cmath>
+#include <variant>
 
 namespace kaira::runtime
 {
+
+namespace
+{
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::SpriteComponent &sprite)
+{
+    registry.emplace<SpriteComponent>(handle,
+                                      SpriteComponent{
+                                          sprite.color,
+                                          sprite.size,
+                                          sprite.layer,
+                                          sprite.flipX,
+                                          sprite.flipY,
+                                          sprite.visible,
+                                      });
+}
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Camera2DComponent &camera)
+{
+    registry.emplace<Camera2DComponent>(handle,
+                                        Camera2DComponent{
+                                            camera.zoom,
+                                            camera.nearPlane,
+                                            camera.farPlane,
+                                            camera.primary,
+                                        });
+}
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Collider2DComponent &collider)
+{
+    registry.emplace<Collider2DComponent>(handle,
+                                          Collider2DComponent{
+                                              collider.shape,
+                                              collider.offset,
+                                              collider.size,
+                                              collider.radius,
+                                              collider.isTrigger,
+                                          });
+}
+
+bool hasParentCycle(entt::registry &registry,
+                    entt::entity turnedEntity,
+                    shared::EntityId entityId,
+                    const std::unordered_map<shared::EntityId, entt::entity> &idToEntity)
+{
+    shared::EntityId current = registry.get<HierarchyComponent>(turnedEntity).parent;
+    int remaining = idToEntity.size();
+
+    while (current != shared::kInvalidEntityId && remaining > 0) {
+        if (current == entityId)
+            return true;
+        const auto it = idToEntity.find(current);
+        if (idToEntity.find(current) == idToEntity.end()) {
+            return false;
+        }
+        current = registry.get<HierarchyComponent>(it->second).parent;
+        --remaining;
+    }
+    return false;
+}
+
+} // namespace
 
 bool RuntimeScene::instantiate(const shared::Scene &scene)
 {
@@ -15,10 +81,7 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
 
     // pass 1: create every entity and populate the id lookup map so order never matters
     for (const auto &src : scene.entities) {
-        if (src.id == shared::kInvalidEntityId) {
-            continue;
-        }
-        if (m_idToEntity.contains(src.id)) {
+        if (src.id == shared::kInvalidEntityId || m_idToEntity.contains(src.id)) {
             continue;
         }
         const entt::entity handle = m_registry.create();
@@ -27,6 +90,15 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
         m_registry.emplace<TransformComponent>(handle, src.transform);
         m_registry.emplace<HierarchyComponent>(handle, src.parent);
         m_registry.emplace<WorldTransformComponent>(handle, shared::Mat3(1.0f));
+
+        for (const auto &comp : src.components) {
+            std::visit(
+                [this, handle](const auto &c) {
+                    emplaceComponent(m_registry, handle, c);
+                },
+                comp);
+        }
+
         m_idToEntity.emplace(src.id, handle);
     }
 
@@ -34,29 +106,14 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
     const std::size_t maxDepth = m_idToEntity.size();
     auto view = m_registry.view<IdComponent, HierarchyComponent>();
     for (const entt::entity entity : view) {
-        auto &idComp = view.get<IdComponent>(entity);
+        const auto &idComp = view.get<IdComponent>(entity);
         auto &hierarchy = view.get<HierarchyComponent>(entity);
         if (hierarchy.parent == shared::kInvalidEntityId) {
             continue;
         }
-        if (hierarchy.parent == idComp.id || !m_idToEntity.contains(hierarchy.parent)) {
+        if (hierarchy.parent == idComp.id || !m_idToEntity.contains(hierarchy.parent) ||
+            hasParentCycle(m_registry, entity, idComp.id, m_idToEntity)) {
             hierarchy.parent = shared::kInvalidEntityId;
-            continue;
-        }
-
-        shared::EntityId current = hierarchy.parent;
-        std::size_t remaining = maxDepth;
-        while (current != shared::kInvalidEntityId && remaining > 0) {
-            if (current == idComp.id) {
-                hierarchy.parent = shared::kInvalidEntityId;
-                break;
-            }
-            const auto it = m_idToEntity.find(current);
-            if (it == m_idToEntity.end()) {
-                break;
-            }
-            current = m_registry.get<HierarchyComponent>(it->second).parent;
-            --remaining;
         }
     }
 
@@ -110,6 +167,39 @@ entt::entity RuntimeScene::findEntity(shared::EntityId id) const
 {
     const auto it = m_idToEntity.find(id);
     return it != m_idToEntity.end() ? it->second : entt::null;
+}
+
+entt::entity RuntimeScene::findPrimaryCamera() const
+{
+    const auto view = m_registry.view<Camera2DComponent>();
+    for (const entt::entity entity : view) {
+        if (view.get<Camera2DComponent>(entity).primary) {
+            return entity;
+        }
+    }
+    return entt::null;
+}
+
+std::optional<shared::Camera2D> RuntimeScene::buildPrimaryCamera(float viewportWidth, float viewportHeight) const
+{
+    const entt::entity cameraEntity = findPrimaryCamera();
+    if (cameraEntity == entt::null) {
+        return std::nullopt;
+    }
+
+    const auto &camComp = m_registry.get<Camera2DComponent>(cameraEntity);
+    shared::Camera2D camera;
+    camera.setViewportSize(viewportWidth, viewportHeight);
+    camera.zoom = camComp.zoom;
+    camera.nearPlane = camComp.nearPlane;
+    camera.farPlane = camComp.farPlane;
+
+    if (const auto *world = m_registry.try_get<WorldTransformComponent>(cameraEntity)) {
+        camera.position = shared::Vec2(world->world[2][0], world->world[2][1]);
+        camera.rotation = std::atan2(world->world[0][1], world->world[0][0]);
+    }
+
+    return camera;
 }
 
 } // namespace kaira::runtime

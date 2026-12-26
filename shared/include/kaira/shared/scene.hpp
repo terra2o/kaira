@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <kaira/shared/components.hpp>
 #include <kaira/shared/math.hpp>
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace kaira::shared
@@ -47,10 +49,68 @@ struct Transform
 /// single node in a `Scene` hierarchy
 struct Entity
 {
-    EntityId id = kInvalidEntityId;     ///< unique id within its owning scene
-    std::string name;                   ///< display name
-    EntityId parent = kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for root entities
-    Transform transform;                ///< local 2D transform
+    EntityId id = kInvalidEntityId;      ///< unique id within its owning scene
+    std::string name;                    ///< display name
+    EntityId parent = kInvalidEntityId;  ///< parent entity id, or `kInvalidEntityId` for root entities
+    Transform transform;                 ///< local 2D transform
+    std::vector<ComponentData> components; ///< optional authored components attached to this entity
+
+    /// returns a pointer to the first component of type `T`, or `nullptr` if absent
+    template <typename T>
+    [[nodiscard]] T *getComponent()
+    {
+        for (auto &comp : components) {
+            if (auto *ptr = std::get_if<T>(&comp)) {
+                return ptr;
+            }
+        }
+        return nullptr;
+    }
+
+    /// returns a const pointer to the first component of type `T`, or `nullptr` if absent
+    template <typename T>
+    [[nodiscard]] const T *getComponent() const
+    {
+        for (const auto &comp : components) {
+            if (const auto *ptr = std::get_if<T>(&comp)) {
+                return ptr;
+            }
+        }
+        return nullptr;
+    }
+
+    /// returns true when a component of type `T` is attached
+    template <typename T>
+    [[nodiscard]] bool hasComponent() const
+    {
+        return getComponent<T>() != nullptr;
+    }
+
+    /// attaches or replaces the component of type `T` on this entity
+    template <typename T>
+    T &setComponent(T value)
+    {
+        if (auto *existing = getComponent<T>()) {
+            *existing = std::move(value);
+            return *existing;
+        }
+        components.emplace_back(std::move(value));
+        return std::get<T>(components.back());
+    }
+
+    /// removes the component of type `T` if present; returns true when removed
+    template <typename T>
+    bool removeComponent()
+    {
+        const auto it = std::find_if(components.begin(), components.end(), [](const ComponentData &comp) {
+            return std::holds_alternative<T>(comp);
+        });
+        if (it == components.end()) {
+            return false;
+        }
+        components.erase(it);
+        return true;
+    }
 };
 
 /// container of 2D entities and their parent/child relationships

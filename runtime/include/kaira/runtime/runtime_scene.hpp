@@ -3,11 +3,14 @@
 
 #pragma once
 
+#include "kaira/shared/camera2d.hpp"
+#include "kaira/shared/components.hpp"
 #include "kaira/shared/math.hpp"
 #include "kaira/shared/scene.hpp"
 
 #include <entt.hpp>
 
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -39,6 +42,33 @@ struct WorldTransformComponent {
     shared::Mat3 world{1.0f}; ///< world-space matrix computed from the entity hierarchy
 };
 
+/// runtime 2D sprite component decoupled from authored string-based scene data
+struct SpriteComponent {
+    shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< tint or fill color (RGBA, linear 0..1)
+    shared::Vec2 size{1.0f, 1.0f};              ///< base world-space quad dimensions before entity scale
+    int layer = 0;                              ///< draw order sorting layer (lower draws first)
+    bool flipX = false;                         ///< mirror horizontally when true
+    bool flipY = false;                         ///< mirror vertically when true
+    bool visible = true;                        ///< whether the sprite is rendered
+};
+
+/// runtime 2D orthographic camera component
+struct Camera2DComponent {
+    float zoom = 1.0f;       ///< zoom factor (> 1 zooms in, < 1 zooms out)
+    float nearPlane = -1.0f; ///< near clipping plane distance
+    float farPlane = 1.0f;   ///< far clipping plane distance
+    bool primary = false;    ///< marks the active scene camera when true
+};
+
+/// runtime 2D collider component describing shape and trigger behavior
+struct Collider2DComponent {
+    shared::Collider2DShape shape = shared::Collider2DShape::Box; ///< collision shape type
+    shared::Vec2 offset{0.0f, 0.0f};                              ///< local offset from the entity transform origin
+    shared::Vec2 size{1.0f, 1.0f};                                ///< width and height when `shape` is `Box`
+    float radius = 0.5f;                                          ///< radius when `shape` is `Circle`
+    bool isTrigger = false;                                       ///< true for non-solid overlap/trigger volumes
+};
+
 /// EnTT-backed runtime scene used for both simulation and rendering
 class RuntimeScene
 {
@@ -56,6 +86,10 @@ public:
 
     /// finds the EnTT entity handle for a serialized `EntityId`, or `entt::null` if absent
     [[nodiscard]] entt::entity findEntity(shared::EntityId id) const;
+    /// returns the entity marked with a primary `Camera2DComponent`, or `entt::null` if none exists
+    [[nodiscard]] entt::entity findPrimaryCamera() const;
+    /// builds a `Camera2D` from the primary `Camera2DComponent` and its world transform if present
+    [[nodiscard]] std::optional<shared::Camera2D> buildPrimaryCamera(float viewportWidth, float viewportHeight) const;
     /// returns the scene display name
     [[nodiscard]] const std::string &name() const
     {
