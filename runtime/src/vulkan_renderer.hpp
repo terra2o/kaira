@@ -31,6 +31,7 @@ public:
     void setSize(uint32_t width, uint32_t height);
     void setCamera(const shared::Camera2D &camera);
     void setScene(const RuntimeScene *scene);
+    void setResourceManager(ResourceManager *resources);
     VulkanTexture *loadTexture(const std::string &path);
     void destroyLoadedTexture(VulkanTexture *texture);
     [[nodiscard]] shared::Camera2D &camera();
@@ -111,6 +112,7 @@ private:
     bool m_needsResize = false;
     shared::Camera2D m_camera{};
     const RuntimeScene *m_scene = nullptr;
+    ResourceManager *m_resources = nullptr;
 };
 
 } // namespace kaira::runtime

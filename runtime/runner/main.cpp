@@ -61,6 +61,7 @@ int main(int argc, char *argv[])
         }
     });
     if (!projectDir.empty()) {
+        engine.resources().setProjectRoot(projectDir);
         engine.scripts().setBasePath(projectDir.string());
     }
 

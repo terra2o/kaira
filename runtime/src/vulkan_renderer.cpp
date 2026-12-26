@@ -1067,6 +1067,11 @@ void VulkanRenderer::setScene(const RuntimeScene *scene)
     m_scene = scene;
 }
 
+void VulkanRenderer::setResourceManager(ResourceManager *resources)
+{
+    m_resources = resources;
+}
+
 void VulkanRenderer::submitSceneSprites()
 {
     m_spriteBatch.begin(m_whiteTexture.descriptorSet);

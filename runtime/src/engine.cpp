@@ -73,6 +73,7 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->ownsSdl = true;
     m_initialized = true;
     m_impl->renderer.setScene(&m_impl->runtimeScene);
+    m_impl->renderer.setResourceManager(&m_impl->resources);
     m_impl->resources.setTextureBackend({
         .load = [this](const std::string &path, TextureResource &outResource, std::string *outError) {
             VulkanTexture *texture = m_impl->renderer.loadTexture(path);
@@ -129,6 +130,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->ownsSdl = false;
     m_initialized = true;
     m_impl->renderer.setScene(&m_impl->runtimeScene);
+    m_impl->renderer.setResourceManager(&m_impl->resources);
     m_impl->resources.setTextureBackend({
         .load = [this](const std::string &path, TextureResource &outResource, std::string *outError) {
             VulkanTexture *texture = m_impl->renderer.loadTexture(path);
@@ -184,7 +186,7 @@ void Engine::setCamera(const shared::Camera2D &camera)
 
 namespace
 {
-void startSceneAudioSources(const RuntimeScene &scene, AudioEngine &audio)
+void startSceneAudioSources(const RuntimeScene &scene, const ResourceManager &resources, AudioEngine &audio)
 {
     if (!audio.isInitialized()) {
         return;
@@ -193,7 +195,8 @@ void startSceneAudioSources(const RuntimeScene &scene, AudioEngine &audio)
     for (const entt::entity entity : view) {
         const auto &source = view.get<AudioSourceComponent>(entity);
         if (source.playOnStart && !source.audioPath.empty()) {
-            audio.playSource(source.audioPath, source.volume, source.pitch, source.loop);
+            const std::string resolvedPath = resources.resolveAssetPath(source.audioPath);
+            audio.playSource(resolvedPath, source.volume, source.pitch, source.loop);
         }
     }
 }
@@ -202,10 +205,13 @@ void startSceneAudioSources(const RuntimeScene &scene, AudioEngine &audio)
 bool Engine::loadScene(const std::string &path, std::string *outError)
 {
     m_impl->scripts.clearScene();
+    m_impl->physics.clearBodies();
+    m_impl->audio.stopMusic();
     const bool ok = m_impl->runtimeScene.loadFromFile(path, outError);
     if (ok && m_impl->scriptsEnabled) {
+        m_impl->physics.syncFromScene(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
-        startSceneAudioSources(m_impl->runtimeScene, m_impl->audio);
+        startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
     }
     return ok;
 }
@@ -213,10 +219,13 @@ bool Engine::loadScene(const std::string &path, std::string *outError)
 bool Engine::instantiateScene(const shared::Scene &scene)
 {
     m_impl->scripts.clearScene();
+    m_impl->physics.clearBodies();
+    m_impl->audio.stopMusic();
     const bool ok = m_impl->runtimeScene.instantiate(scene);
     if (ok && m_impl->scriptsEnabled) {
+        m_impl->physics.syncFromScene(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
-        startSceneAudioSources(m_impl->runtimeScene, m_impl->audio);
+        startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
     }
     return ok;
 }
