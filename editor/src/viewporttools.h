@@ -63,7 +63,8 @@ GizmoDragState beginDrag(GizmoHandle handle,
 /// computes the updated local transform for the active drag
 kaira::shared::Transform applyDrag(const GizmoDragState &drag,
                                    const kaira::shared::Vec2 &currentWorldPos,
-                                   bool snap);
+                                   bool snap,
+                                   bool uniformScale = false);
 
 /// queues selection outline and active tool gizmo overlays onto `engine`
 void drawSelectionAndGizmo(kaira::runtime::Engine &engine,

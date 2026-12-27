@@ -470,9 +470,10 @@ void ViewportWindow::mouseMoveEvent(QMouseEvent *event)
 
         if (m_isDraggingGizmo && m_scene != nullptr) {
             const bool snap = event->modifiers().testFlag(Qt::ShiftModifier);
+            const bool uniformScale = event->modifiers().testFlag(Qt::ControlModifier);
             const kaira::shared::Vec2 worldPos = screenToWorld(pos);
             if (auto *entity = m_scene->findEntity(m_dragState.entityId)) {
-                entity->transform = ViewportTools::applyDrag(m_dragState, worldPos, snap);
+                entity->transform = ViewportTools::applyDrag(m_dragState, worldPos, snap, uniformScale);
                 Q_EMIT entityTransformChanged(m_dragState.entityId);
             }
             event->accept();

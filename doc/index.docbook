@@ -32,7 +32,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </para>
   </legalnotice>
   <date>2026-12-27</date>
-  <releaseinfo>Kaira 0.41.0</releaseinfo>
+  <releaseinfo>Kaira 0.42.0</releaseinfo>
   <abstract>
     <para>&kaira; is a 2D game engine built around KDE technologies.</para>
   </abstract>
@@ -57,7 +57,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <para>The editor window is organized around a central viewport and dockable panels:</para>
   <itemizedlist>
     <listitem>
-      <para><guilabel>Viewport</guilabel>: displays the embedded Vulkan game runtime. Use the <guibutton>2D</guibutton> (<keycombo action="simul">&Ctrl;<keycap>1</keycap></keycombo>) and <guibutton>Script</guibutton> (<keycombo action="simul">&Ctrl;<keycap>2</keycap></keycombo>) buttons above the central area to switch between the scene viewport and the built-in tabbed script editor powered by KTextEditor. Above the 2D viewport, a compact toolbar provides transform tools: <guibutton>Select</guibutton> (<keycap>Q</keycap>), <guibutton>Move</guibutton> (<keycap>W</keycap>), <guibutton>Rotate</guibutton> (<keycap>E</keycap>), and <guibutton>Scale</guibutton> (<keycap>R</keycap>). Hold <keycap>Shift</keycap> while dragging a gizmo handle to snap position, rotation (15 degree steps), or scale (0.1 steps). Press <keycap>Esc</keycap> or right-click during a drag to cancel and restore the previous transform.</para>
+      <para><guilabel>Viewport</guilabel>: displays the embedded Vulkan game runtime. Use the <guibutton>2D</guibutton> (<keycombo action="simul">&Ctrl;<keycap>1</keycap></keycombo>) and <guibutton>Script</guibutton> (<keycombo action="simul">&Ctrl;<keycap>2</keycap></keycombo>) buttons above the central area to switch between the scene viewport and the built-in tabbed script editor powered by KTextEditor. Above the 2D viewport, a compact toolbar provides transform tools: <guibutton>Select</guibutton> (<keycap>Q</keycap>), <guibutton>Move</guibutton> (<keycap>W</keycap>), <guibutton>Rotate</guibutton> (<keycap>E</keycap>), and <guibutton>Scale</guibutton> (<keycap>R</keycap>). Hold <keycap>Shift</keycap> while dragging a gizmo handle to snap position, rotation (15 degree steps), or scale (0.1 steps). Hold <keycap>&Ctrl;</keycap> while dragging a single scale axis to scale both X and Y uniformly. Press <keycap>Esc</keycap> or right-click during a drag to cancel and restore the previous transform.</para>
     </listitem>
     <listitem>
       <para><guilabel>Scene Hierarchy</guilabel>: lists and manages entities in the active <filename>.kscene</filename> file, including drag-and-drop reparenting, dropping <filename>.kscene</filename> files to create nested scene instances, read-only display of instanced children, and a <guimenuitem>Make Local</guimenuitem> action to flatten an instance into local entities.</para>

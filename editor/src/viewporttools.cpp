@@ -69,6 +69,17 @@ float snapValue(float value, float step)
     return std::round(value / step) * step;
 }
 
+float finalizeScale(float value, bool snap)
+{
+    if (snap) {
+        value = snapValue(value, kScaleSnapStep);
+    }
+    if (std::abs(value) < kMinAbsScale) {
+        return (value < 0.0f) ? -kMinAbsScale : kMinAbsScale;
+    }
+    return value;
+}
+
 float wrapAngle(float radians)
 {
     constexpr float kPi = 3.14159265358979323846f;
@@ -302,7 +313,8 @@ GizmoDragState beginDrag(GizmoHandle handle,
 
 kaira::shared::Transform applyDrag(const GizmoDragState &drag,
                                    const kaira::shared::Vec2 &currentWorldPos,
-                                   bool snap)
+                                   bool snap,
+                                   bool uniformScale)
 {
     kaira::shared::Transform result = drag.startTransform;
     const kaira::shared::Vec2 worldDelta = currentWorldPos - drag.startWorldPos;
@@ -345,14 +357,11 @@ kaira::shared::Transform applyDrag(const GizmoDragState &drag,
         const kaira::shared::Vec2 curVec = currentWorldPos - drag.startEntityWorldPos;
         const float startProj = glm::dot(startVec, drag.startAxisX);
         if (std::abs(startProj) > 1e-3f) {
-            float sx = drag.startTransform.scale.x * (glm::dot(curVec, drag.startAxisX) / startProj);
-            if (snap) {
-                sx = snapValue(sx, kScaleSnapStep);
+            const float ratio = glm::dot(curVec, drag.startAxisX) / startProj;
+            result.scale.x = finalizeScale(drag.startTransform.scale.x * ratio, snap);
+            if (uniformScale) {
+                result.scale.y = finalizeScale(drag.startTransform.scale.y * ratio, snap);
             }
-            if (std::abs(sx) < kMinAbsScale) {
-                sx = (sx < 0.0f) ? -kMinAbsScale : kMinAbsScale;
-            }
-            result.scale.x = sx;
         }
         break;
     }
@@ -361,14 +370,11 @@ kaira::shared::Transform applyDrag(const GizmoDragState &drag,
         const kaira::shared::Vec2 curVec = currentWorldPos - drag.startEntityWorldPos;
         const float startProj = glm::dot(startVec, drag.startAxisY);
         if (std::abs(startProj) > 1e-3f) {
-            float sy = drag.startTransform.scale.y * (glm::dot(curVec, drag.startAxisY) / startProj);
-            if (snap) {
-                sy = snapValue(sy, kScaleSnapStep);
+            const float ratio = glm::dot(curVec, drag.startAxisY) / startProj;
+            result.scale.y = finalizeScale(drag.startTransform.scale.y * ratio, snap);
+            if (uniformScale) {
+                result.scale.x = finalizeScale(drag.startTransform.scale.x * ratio, snap);
             }
-            if (std::abs(sy) < kMinAbsScale) {
-                sy = (sy < 0.0f) ? -kMinAbsScale : kMinAbsScale;
-            }
-            result.scale.y = sy;
         }
         break;
     }
@@ -378,19 +384,8 @@ kaira::shared::Transform applyDrag(const GizmoDragState &drag,
         const float curDist = std::hypot(currentWorldPos.x - drag.startEntityWorldPos.x,
                                          currentWorldPos.y - drag.startEntityWorldPos.y);
         const float ratio = (startDist > 1e-3f) ? (curDist / startDist) : 1.0f;
-        float sx = drag.startTransform.scale.x * ratio;
-        float sy = drag.startTransform.scale.y * ratio;
-        if (snap) {
-            sx = snapValue(sx, kScaleSnapStep);
-            sy = snapValue(sy, kScaleSnapStep);
-        }
-        if (std::abs(sx) < kMinAbsScale) {
-            sx = (sx < 0.0f) ? -kMinAbsScale : kMinAbsScale;
-        }
-        if (std::abs(sy) < kMinAbsScale) {
-            sy = (sy < 0.0f) ? -kMinAbsScale : kMinAbsScale;
-        }
-        result.scale = {sx, sy};
+        result.scale.x = finalizeScale(drag.startTransform.scale.x * ratio, snap);
+        result.scale.y = finalizeScale(drag.startTransform.scale.y * ratio, snap);
         break;
     }
     case GizmoHandle::None:
