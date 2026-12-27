@@ -2985,19 +2985,28 @@ QStringList availableSignalsForEntity(const kaira::shared::Entity *entity)
     return signalsList;
 }
 
-QStringList extractLuaFunctionNames(const QString &projectRoot, const kaira::shared::Entity *targetEntity)
+QString resolveEntityScriptPath(const QString &projectRoot, const kaira::shared::Entity *entity)
 {
-    QStringList functions;
-    if (targetEntity == nullptr) {
-        return functions;
+    if (entity == nullptr) {
+        return {};
     }
-    const auto *script = targetEntity->getComponent<kaira::shared::ScriptComponent>();
+    const auto *script = entity->getComponent<kaira::shared::ScriptComponent>();
     if (script == nullptr || script->scriptPath.empty()) {
-        return functions;
+        return {};
     }
     QString fullPath = QString::fromStdString(script->scriptPath);
     if (!projectRoot.isEmpty() && QDir::isRelativePath(fullPath)) {
         fullPath = QDir(projectRoot).filePath(fullPath);
+    }
+    return fullPath;
+}
+
+QStringList extractLuaFunctionNames(const QString &projectRoot, const kaira::shared::Entity *targetEntity)
+{
+    QStringList functions;
+    const QString fullPath = resolveEntityScriptPath(projectRoot, targetEntity);
+    if (fullPath.isEmpty()) {
+        return functions;
     }
     QFile file(fullPath);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -3013,6 +3022,64 @@ QStringList extractLuaFunctionNames(const QString &projectRoot, const kaira::sha
         }
     }
     return functions;
+}
+
+QString signalStubParameters(const QString &signalName)
+{
+    if (signalName == QLatin1String("body_entered") || signalName == QLatin1String("body_exited")) {
+        return QStringLiteral("body");
+    }
+    if (signalName == QLatin1String("area_entered") || signalName == QLatin1String("area_exited")) {
+        return QStringLiteral("area");
+    }
+    return {};
+}
+
+QString defaultSignalMethodName(const QString &emitterName, const QString &signalName)
+{
+    QString raw = QStringLiteral("on_%1_%2").arg(emitterName, signalName).toLower();
+    static const QRegularExpression nonIdent(QStringLiteral(R"([^a-z0-9_]+)"));
+    raw.replace(nonIdent, QStringLiteral("_"));
+    raw.remove(QRegularExpression(QStringLiteral(R"(^_+|_+$)")));
+    if (raw.isEmpty() || raw.at(0).isDigit()) {
+        raw.prepend(QStringLiteral("on_"));
+    }
+    return raw;
+}
+
+bool appendLuaSignalStub(const QString &fullPath, const QString &signalName, const QString &methodName, QString &outError)
+{
+    static const QRegularExpression validIdent(QStringLiteral(R"(^[A-Za-z_][A-Za-z0-9_]*$)"));
+    if (!validIdent.match(methodName).hasMatch()) {
+        outError = i18n("'%1' is not a valid Lua function name.", methodName);
+        return false;
+    }
+
+    QFile file(fullPath);
+    if (!file.open(QIODevice::ReadWrite | QIODevice::Text)) {
+        outError = i18n("Could not open '%1' for writing: %2", fullPath, file.errorString());
+        return false;
+    }
+
+    const QByteArray existing = file.readAll();
+    QString prefix;
+    if (!existing.isEmpty()) {
+        if (existing.endsWith("\n\n")) {
+            prefix = QString();
+        } else if (existing.endsWith('\n')) {
+            prefix = QStringLiteral("\n");
+        } else {
+            prefix = QStringLiteral("\n\n");
+        }
+    }
+
+    const QString params = signalStubParameters(signalName);
+    const QString stub = QStringLiteral("%1function %2(%3)\n    \nend\n").arg(prefix, methodName, params);
+    if (file.write(stub.toUtf8()) < 0) {
+        outError = i18n("Failed to write stub to '%1': %2", fullPath, file.errorString());
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -3090,7 +3157,15 @@ void InspectorWidget::onConnectSignal()
 
     auto *targetCombo = new QComboBox(&dialog);
     for (const auto &entity : m_scene->entities) {
+        const auto *script = entity.getComponent<kaira::shared::ScriptComponent>();
+        if (script == nullptr || script->scriptPath.empty()) {
+            continue;
+        }
         targetCombo->addItem(QStringLiteral("%1 (#%2)").arg(QString::fromStdString(entity.name)).arg(entity.id), static_cast<qulonglong>(entity.id));
+    }
+    if (targetCombo->count() == 0) {
+        KMessageBox::information(this, i18n("Attach a Lua script to at least one node before connecting a signal."), i18n("Connect Signal"));
+        return;
     }
     form->addRow(i18n("Target"), targetCombo);
 
@@ -3103,13 +3178,26 @@ void InspectorWidget::onConnectSignal()
         if (m_scene != nullptr) {
             methodCombo->addItems(extractLuaFunctionNames(m_projectRoot, m_scene->findEntity(targetId)));
         }
-        if (!currentText.isEmpty()) {
-            methodCombo->setEditText(currentText);
-        }
+        methodCombo->setEditText(currentText);
     };
     connect(targetCombo, &QComboBox::currentIndexChanged, &dialog, populateMethods);
     populateMethods();
+
+    const QString initialSignal = signalCombo->currentText().trimmed();
+    if (!initialSignal.isEmpty()) {
+        methodCombo->setEditText(defaultSignalMethodName(QString::fromStdString(emitter->name), initialSignal));
+    }
+    connect(signalCombo, &QComboBox::currentTextChanged, &dialog, [emitter, methodCombo](const QString &sig) {
+        const QString trimmed = sig.trimmed();
+        if (!trimmed.isEmpty()) {
+            methodCombo->setEditText(defaultSignalMethodName(QString::fromStdString(emitter->name), trimmed));
+        }
+    });
     form->addRow(i18n("Method"), methodCombo);
+
+    auto *generateStubCheck = new QCheckBox(i18n("Generate function stub in target script if missing"), &dialog);
+    generateStubCheck->setChecked(true);
+    form->addRow(i18n("Stub"), generateStubCheck);
 
     auto *oneShotCheck = new QCheckBox(i18n("Disconnect after first emission"), &dialog);
     form->addRow(i18n("One-Shot"), oneShotCheck);
@@ -3130,6 +3218,24 @@ void InspectorWidget::onConnectSignal()
     const auto targetId = static_cast<kaira::shared::EntityId>(targetCombo->currentData().toULongLong());
     if (signalName.isEmpty() || methodName.isEmpty() || targetId == kaira::shared::kInvalidEntityId) {
         return;
+    }
+
+    if (generateStubCheck->isChecked()) {
+        const auto *targetEntity = m_scene->findEntity(targetId);
+        const QStringList existingFunctions = extractLuaFunctionNames(m_projectRoot, targetEntity);
+        if (!existingFunctions.contains(methodName)) {
+            const QString scriptPath = resolveEntityScriptPath(m_projectRoot, targetEntity);
+            QString stubError;
+            if (!appendLuaSignalStub(scriptPath, signalName, methodName, stubError)) {
+                const auto choice =
+                    KMessageBox::warningTwoActions(this, stubError, i18n("Connect Signal"), KStandardGuiItem::cont(), KStandardGuiItem::cancel());
+                if (choice != KMessageBox::PrimaryAction) {
+                    return;
+                }
+            } else {
+                Q_EMIT openScriptRequested(scriptPath);
+            }
+        }
     }
 
     auto oldConnections = emitter->signalConnections;
