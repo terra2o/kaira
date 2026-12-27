@@ -382,6 +382,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_sceneInstanceOverrideCount = new QLabel(QStringLiteral("0"), m_sceneInstanceGroup);
     sceneInstForm->addRow(i18n("Overrides"), m_sceneInstanceOverrideCount);
     sceneInstOuterLayout->addLayout(sceneInstForm);
+
+    m_sceneInstanceOverridesList = new QWidget(m_sceneInstanceGroup);
+    auto *overridesListLayout = new QVBoxLayout(m_sceneInstanceOverridesList);
+    overridesListLayout->setContentsMargins(0, 0, 0, 0);
+    overridesListLayout->setSpacing(2);
+    sceneInstOuterLayout->addWidget(m_sceneInstanceOverridesList);
     componentsLayout->addWidget(m_sceneInstanceGroup);
 
     rootLayout->addWidget(m_componentsContainer);
@@ -630,16 +636,99 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_audioPlayOnStart->setChecked(audio->playOnStart);
     }
 
-    const auto *sceneInst = entity->getComponent<kaira::shared::SceneInstanceComponent>();
-    m_sceneInstanceGroup->setVisible(sceneInst != nullptr);
-    if (sceneInst != nullptr) {
-        m_sceneInstancePathEdit->setText(QString::fromStdString(sceneInst->scenePath));
-        std::size_t totalOverrides = 0;
-        for (const auto &ov : sceneInst->overrides) {
-            totalOverrides += ov.properties.size();
-        }
-        m_sceneInstanceOverrideCount->setText(QString::number(totalOverrides));
+    const auto *sceneInstance = entity->getComponent<kaira::shared::SceneInstanceComponent>();
+    m_sceneInstanceGroup->setVisible(sceneInstance != nullptr);
+    if (sceneInstance != nullptr) {
+        m_sceneInstancePathEdit->setText(QString::fromStdString(sceneInstance->scenePath));
+        rebuildSceneInstanceOverridesList(*sceneInstance);
     }
+}
+
+void InspectorWidget::rebuildSceneInstanceOverridesList(const kaira::shared::SceneInstanceComponent &sceneInstance)
+{
+    std::size_t totalOverrides = 0;
+    for (const auto &entityOverride : sceneInstance.overrides) {
+        totalOverrides += entityOverride.properties.size();
+    }
+    m_sceneInstanceOverrideCount->setText(QString::number(totalOverrides));
+
+    auto *listLayout = qobject_cast<QVBoxLayout *>(m_sceneInstanceOverridesList->layout());
+    if (listLayout == nullptr) {
+        return;
+    }
+
+    while (QLayoutItem *existingItem = listLayout->takeAt(0)) {
+        delete existingItem->widget();
+        delete existingItem;
+    }
+
+    for (std::size_t overrideIndex = 0; overrideIndex < sceneInstance.overrides.size(); ++overrideIndex) {
+        const auto &entityOverride = sceneInstance.overrides[overrideIndex];
+        QStringList pathParts;
+        for (std::uint64_t id : entityOverride.targetPath) {
+            pathParts.append(QString::number(id));
+        }
+        const QString targetPathLabel = pathParts.join(QLatin1Char('/'));
+
+        for (std::size_t propertyIndex = 0; propertyIndex < entityOverride.properties.size(); ++propertyIndex) {
+            const auto &propertyOverride = entityOverride.properties[propertyIndex];
+            auto *rowWidget = new QWidget(m_sceneInstanceOverridesList);
+            auto *rowLayout = new QHBoxLayout(rowWidget);
+            rowLayout->setContentsMargins(0, 0, 0, 0);
+
+            const QString rowText = QStringLiteral("%1 · %2").arg(
+                targetPathLabel, QString::fromStdString(propertyOverride.property));
+            auto *propertyLabel = new QLabel(rowText, rowWidget);
+            rowLayout->addWidget(propertyLabel, 1);
+
+            auto *revertButton = new QToolButton(rowWidget);
+            revertButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+            revertButton->setToolTip(i18n("Revert override"));
+            revertButton->setAutoRaise(true);
+            connect(revertButton, &QToolButton::clicked, this, [this, overrideIndex, propertyIndex]() {
+                revertSceneInstanceOverride(overrideIndex, propertyIndex);
+            });
+            rowLayout->addWidget(revertButton);
+            listLayout->addWidget(rowWidget);
+        }
+    }
+}
+
+void InspectorWidget::revertSceneInstanceOverride(std::size_t overrideIndex, std::size_t propertyIndex)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existingInstance = entity->getComponent<kaira::shared::SceneInstanceComponent>();
+    if (existingInstance == nullptr || overrideIndex >= existingInstance->overrides.size()) {
+        return;
+    }
+    if (propertyIndex >= existingInstance->overrides[overrideIndex].properties.size()) {
+        return;
+    }
+
+    const kaira::shared::SceneInstanceComponent previousInstance = *existingInstance;
+    kaira::shared::SceneInstanceComponent updatedInstance = *existingInstance;
+    auto &properties = updatedInstance.overrides[overrideIndex].properties;
+    properties.erase(properties.begin() + static_cast<std::ptrdiff_t>(propertyIndex));
+    if (properties.empty()) {
+        updatedInstance.overrides.erase(updatedInstance.overrides.begin() + static_cast<std::ptrdiff_t>(overrideIndex));
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(
+            m_scene, m_entityId, previousInstance, updatedInstance, i18n("Revert Scene Override"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+        return;
+    }
+
+    entity->setComponent(updatedInstance);
+    refreshEntity(m_entityId);
+    Q_EMIT sceneModified();
 }
 
 void InspectorWidget::setSceneSelected()

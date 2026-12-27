@@ -66,6 +66,8 @@ private:
     QDoubleSpinBox *createSpinBox(double value, double step = 0.1);
     void applyMode(Mode mode);
     void updateComponentSections(const kaira::shared::Entity *entity);
+    void rebuildSceneInstanceOverridesList(const kaira::shared::SceneInstanceComponent &sceneInstance);
+    void revertSceneInstanceOverride(std::size_t overrideIndex, std::size_t propertyIndex);
 
     kaira::shared::Scene *m_scene = nullptr;
     QUndoStack *m_undoStack = nullptr;
@@ -153,6 +155,7 @@ private:
     QGroupBox *m_sceneInstanceGroup = nullptr;
     QLineEdit *m_sceneInstancePathEdit = nullptr;
     QLabel *m_sceneInstanceOverrideCount = nullptr;
+    QWidget *m_sceneInstanceOverridesList = nullptr;
 
     bool m_updating = false;
 };
