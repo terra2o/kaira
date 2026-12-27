@@ -112,6 +112,16 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
     m_impl->scripts.setPhysics(&m_impl->physics);
+    m_impl->physics.setSensorBeginCallback([this](const CollisionEvent2D &ev) {
+        if (m_impl->scriptsEnabled && ev.isSensor) {
+            m_impl->scripts.notifyAreaEnter(ev.entityA, ev.entityB);
+        }
+    });
+    m_impl->physics.setSensorEndCallback([this](const CollisionEvent2D &ev) {
+        if (m_impl->scriptsEnabled && ev.isSensor) {
+            m_impl->scripts.notifyAreaExit(ev.entityA, ev.entityB);
+        }
+    });
     return true;
 }
 
@@ -169,6 +179,16 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
     m_impl->scripts.setPhysics(&m_impl->physics);
+    m_impl->physics.setSensorBeginCallback([this](const CollisionEvent2D &ev) {
+        if (m_impl->scriptsEnabled && ev.isSensor) {
+            m_impl->scripts.notifyAreaEnter(ev.entityA, ev.entityB);
+        }
+    });
+    m_impl->physics.setSensorEndCallback([this](const CollisionEvent2D &ev) {
+        if (m_impl->scriptsEnabled && ev.isSensor) {
+            m_impl->scripts.notifyAreaExit(ev.entityA, ev.entityB);
+        }
+    });
     return true;
 }
 

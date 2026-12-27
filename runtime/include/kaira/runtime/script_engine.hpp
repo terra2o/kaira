@@ -120,6 +120,10 @@ public:
     void update(double deltaTime);
     /// invokes `onFixedUpdate(fixedDt)` on every active script instance
     void fixedUpdate(double fixedDeltaTime);
+    /// invokes `onAreaEnter(other)` on the area entity's script when a visitor shape enters its sensor
+    void notifyAreaEnter(shared::EntityId areaEntityId, shared::EntityId visitorEntityId);
+    /// invokes `onAreaExit(other)` on the area entity's script when a visitor shape leaves its sensor
+    void notifyAreaExit(shared::EntityId areaEntityId, shared::EntityId visitorEntityId);
 
     /// returns the number of currently bound script instances
     [[nodiscard]] std::size_t activeScriptCount() const
@@ -137,6 +141,8 @@ private:
     void logMessage(ScriptLogLevel level, const std::string &message) const;
     int createEntityEnvironment(RuntimeScene &scene, entt::entity entity, const std::vector<shared::ScriptProperty> *overrides = nullptr);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
+    bool callNodeCallback(const ScriptInstance &instance, const char *functionName, entt::entity otherEntity);
+    void dispatchAreaCallback(const char *functionName, shared::EntityId areaEntityId, shared::EntityId visitorEntityId);
     bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef);
 
     lua_State *m_lua = nullptr;

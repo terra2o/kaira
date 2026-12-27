@@ -276,6 +276,85 @@ end
     scripts.setPhysics(nullptr);
     physics.shutdown();
 
+    // test Area2D onAreaEnter / onAreaExit callback dispatch (with child Collider2D entities)
+    kaira::shared::Scene areaSharedScene;
+    auto &zone = areaSharedScene.createEntity("SensorZone");
+    zone.transform.position = {0.0f, 0.0f};
+    kaira::shared::Area2DComponent areaComp;
+    areaComp.monitoring = true;
+    zone.setComponent(areaComp);
+    const auto zoneId = zone.id;
+
+    auto &zoneCol = areaSharedScene.createEntity("ZoneShape", zoneId);
+    kaira::shared::Collider2DComponent zoneShape;
+    zoneShape.shape = kaira::shared::Collider2DShape::Box;
+    zoneShape.size = {4.0f, 4.0f};
+    zoneCol.setComponent(zoneShape);
+
+    auto &visitor = areaSharedScene.createEntity("Visitor");
+    visitor.transform.position = {0.0f, 0.0f};
+    kaira::shared::RigidBody2DComponent visitorRb;
+    visitorRb.gravityScale = 0.0f;
+    visitor.setComponent(visitorRb);
+    const auto visitorId = visitor.id;
+
+    auto &visitorCol = areaSharedScene.createEntity("VisitorShape", visitorId);
+    kaira::shared::Collider2DComponent visitorShape;
+    visitorShape.shape = kaira::shared::Collider2DShape::Box;
+    visitorShape.size = {1.0f, 1.0f};
+    visitorCol.setComponent(visitorShape);
+
+    kaira::runtime::RuntimeScene areaScene;
+    check(areaScene.instantiate(areaSharedScene), "instantiate area scene");
+    kaira::runtime::PhysicsWorld2D areaPhysics;
+    check(areaPhysics.init({0.0f, 0.0f}), "init area physics world");
+    areaPhysics.setSensorBeginCallback([&scripts](const kaira::runtime::CollisionEvent2D &ev) {
+        if (ev.isSensor) {
+            scripts.notifyAreaEnter(ev.entityA, ev.entityB);
+        }
+    });
+    areaPhysics.setSensorEndCallback([&scripts](const kaira::runtime::CollisionEvent2D &ev) {
+        if (ev.isSensor) {
+            scripts.notifyAreaExit(ev.entityA, ev.entityB);
+        }
+    });
+    areaPhysics.syncFromScene(areaScene);
+    scripts.setPhysics(&areaPhysics);
+
+    const entt::entity zoneHandle = areaScene.findEntity(zoneId);
+    const std::string areaScript = R"lua(
+function onAreaEnter(other)
+    log("area_enter:" .. other:getName())
+end
+function onAreaExit(other)
+    log("area_exit:" .. other:getName())
+end
+)lua";
+    check(scripts.loadScriptString(areaScene, zoneHandle, areaScript, "area.lua"), "load area script");
+
+    areaPhysics.step(1.0f / 60.0f, 4);
+    areaPhysics.setLinearVelocity(visitorId, {50.0f, 0.0f});
+    for (int i = 0; i < 20; ++i) {
+        areaPhysics.step(1.0f / 60.0f, 4);
+    }
+
+    bool sawAreaEnter = false;
+    bool sawAreaExit = false;
+    for (const auto &entry : logs) {
+        if (entry == "area_enter:Visitor") {
+            sawAreaEnter = true;
+        }
+        if (entry == "area_exit:Visitor") {
+            sawAreaExit = true;
+        }
+    }
+    check(sawAreaEnter, "onAreaEnter invoked with owning Visitor entity");
+    check(sawAreaExit, "onAreaExit invoked with owning Visitor entity");
+
+    scripts.clearScene();
+    scripts.setPhysics(nullptr);
+    areaPhysics.shutdown();
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

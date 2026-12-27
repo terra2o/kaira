@@ -64,7 +64,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `SpriteComponent`: resolves and loads referenced textures through `ResourceManager` for textured rendering via `VulkanRenderer`.
 - `Camera2DComponent`: selects the primary active camera for rendering and honors `ignoreRotation` when computing the view transform.
 - `Collider2DComponent`: attaches as a shape to its parent body (`Area2DComponent`, `CharacterBody2DComponent`, `StaticBody2DComponent`, `AnimatableBody2DComponent`, or `RigidBody2DComponent`); there is no standalone static body fallback for unparented colliders.
-- `Area2DComponent`: sensor-only static body that forces attached colliders to `isSensor = true` and emits overlap callbacks.
+- `Area2DComponent`: sensor-only static body that forces attached colliders to `isSensor = true` and emits overlap callbacks; `Engine` forwards sensor begin/end events to Lua `onAreaEnter(other)` and `onAreaExit(other)` on the owning area entity's script (resolving child `Collider2D` entities to their parent body/area).
 - `CharacterBody2DComponent`: kinematic query-backed body moved via `PhysicsWorld2D::moveAndSlide()` (and Lua `node:moveAndSlide()`) with iterative sliding and floor/wall/ceiling classification.
 - `StaticBody2DComponent`, `AnimatableBody2DComponent`, `RigidBody2DComponent`: Godot-style 2D body components mapped to Box2D static, kinematic, and dynamic bodies with `collisionLayer` / `collisionMask` filtering. `Area2DComponent`, `CharacterBody2DComponent`, and `AnimatableBody2DComponent` transforms are never overwritten by `syncToScene()`.
 

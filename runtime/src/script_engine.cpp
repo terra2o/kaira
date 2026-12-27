@@ -1165,6 +1165,79 @@ void ScriptEngine::fixedUpdate(double fixedDeltaTime)
     }
 }
 
+namespace
+{
+
+entt::entity resolvePhysicsOwner(RuntimeScene &scene, entt::entity entity)
+{
+    auto &registry = scene.registry();
+    entt::entity current = entity;
+    for (int depth = 0; depth < 32 && current != entt::null && registry.valid(current); ++depth) {
+        if (registry.any_of<Area2DComponent, CharacterBody2DComponent, RigidBody2DComponent, StaticBody2DComponent, AnimatableBody2DComponent>(current)) {
+            return current;
+        }
+        const auto *hierarchy = registry.try_get<HierarchyComponent>(current);
+        if (!hierarchy || hierarchy->parent == shared::kInvalidEntityId) {
+            break;
+        }
+        current = scene.findEntity(hierarchy->parent);
+    }
+    return entity;
+}
+
+} // namespace
+
+void ScriptEngine::notifyAreaEnter(shared::EntityId areaEntityId, shared::EntityId visitorEntityId)
+{
+    dispatchAreaCallback("onAreaEnter", areaEntityId, visitorEntityId);
+}
+
+void ScriptEngine::notifyAreaExit(shared::EntityId areaEntityId, shared::EntityId visitorEntityId)
+{
+    dispatchAreaCallback("onAreaExit", areaEntityId, visitorEntityId);
+}
+
+void ScriptEngine::dispatchAreaCallback(const char *functionName, shared::EntityId areaEntityId, shared::EntityId visitorEntityId)
+{
+    if (!m_lua || !m_scene) {
+        return;
+    }
+
+    const entt::entity rawArea = m_scene->findEntity(areaEntityId);
+    const entt::entity rawVisitor = m_scene->findEntity(visitorEntityId);
+    if (rawArea == entt::null || rawVisitor == entt::null) {
+        return;
+    }
+
+    const entt::entity areaOwner = resolvePhysicsOwner(*m_scene, rawArea);
+    const entt::entity visitorOwner = resolvePhysicsOwner(*m_scene, rawVisitor);
+
+    const auto it = m_instances.find(areaOwner);
+    if (it != m_instances.end()) {
+        callNodeCallback(it->second, functionName, visitorOwner);
+    }
+}
+
+bool ScriptEngine::callNodeCallback(const ScriptInstance &instance, const char *functionName, entt::entity otherEntity)
+{
+    lua_rawgeti(m_lua, LUA_REGISTRYINDEX, instance.envRef);
+    lua_getfield(m_lua, -1, functionName);
+    if (!lua_isfunction(m_lua, -1)) {
+        lua_pop(m_lua, 2);
+        return true;
+    }
+
+    pushNode(m_lua, m_scene, otherEntity);
+    if (lua_pcall(m_lua, 1, 0, 0) != LUA_OK) {
+        logMessage(ScriptLogLevel::Error, std::string("lua error in ") + functionName + ": " + lua_tostring(m_lua, -1));
+        lua_pop(m_lua, 2);
+        return false;
+    }
+
+    lua_pop(m_lua, 1);
+    return true;
+}
+
 void ScriptEngine::logMessage(ScriptLogLevel level, const std::string &message) const
 {
     if (m_logCallback) {
