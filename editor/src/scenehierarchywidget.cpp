@@ -4,6 +4,9 @@
 #include "scenehierarchywidget.h"
 #include "undocommands.h"
 
+#include <kaira/shared/scene_resolver.hpp>
+#include <kaira/shared/scene_serializer.hpp>
+
 #include <KLocalizedString>
 #include <KMessageBox>
 
@@ -178,17 +181,47 @@ void SceneHierarchyWidget::rebuild()
         QHash<kaira::shared::EntityId, QTreeWidgetItem *> itemsById;
         itemsById.insert(kaira::shared::kInvalidEntityId, rootItem);
 
+        // resolve nested scene instances when a project root is known so their children appear read-only
+        kaira::shared::ResolvedScene resolved;
+        const kaira::shared::Scene *displayScene = m_scene;
+        if (!m_projectRoot.isEmpty()) {
+            const auto loader = [this](const std::string &scenePath, kaira::shared::Scene &outScene) {
+                const QString fullPath = QFileInfo(QString::fromStdString(scenePath)).isAbsolute()
+                    ? QString::fromStdString(scenePath)
+                    : QDir(m_projectRoot).filePath(QString::fromStdString(scenePath));
+                return kaira::shared::loadScene(fullPath.toStdString(), outScene);
+            };
+            const auto resolveRes = kaira::shared::resolveScene(*m_scene, loader);
+            if (resolveRes.ok) {
+                resolved = resolveRes.resolved;
+                displayScene = &resolved.scene;
+            }
+        }
+
+        const QColor mutedColor = m_tree->palette().color(QPalette::Disabled, QPalette::Text);
+
         // create all items first so parent ordering in the flat vector does not matter
-        for (const auto &entity : m_scene->entities) {
+        for (const auto &entity : displayScene->entities) {
             auto *item = new QTreeWidgetItem();
             item->setText(0, QString::fromStdString(entity.name));
-            item->setIcon(0, QIcon::fromTheme(QStringLiteral("draw-cuboid")));
-            item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
-            item->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(entity.id));
+
+            const auto provIt = resolved.provenance.find(entity.id);
+            if (provIt != resolved.provenance.end()) {
+                item->setIcon(0, QIcon::fromTheme(QStringLiteral("link")));
+                item->setForeground(0, mutedColor);
+                item->setToolTip(0, i18n("Instanced from %1", QString::fromStdString(provIt->second.sourceScenePath)));
+                item->setFlags(item->flags() & ~(Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled));
+                item->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(kaira::shared::kInvalidEntityId));
+            } else {
+                const bool isInstanceRoot = entity.hasComponent<kaira::shared::SceneInstanceComponent>();
+                item->setIcon(0, QIcon::fromTheme(isInstanceRoot ? QStringLiteral("insert-link") : QStringLiteral("draw-cuboid")));
+                item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
+                item->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(entity.id));
+            }
             itemsById.insert(entity.id, item);
         }
 
-        for (const auto &entity : m_scene->entities) {
+        for (const auto &entity : displayScene->entities) {
             QTreeWidgetItem *item = itemsById.value(entity.id);
             QTreeWidgetItem *parentItem = itemsById.value(entity.parent, rootItem);
             parentItem->addChild(item);
