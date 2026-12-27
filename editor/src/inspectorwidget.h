@@ -64,6 +64,7 @@ private Q_SLOTS:
     void onBrowseTexture();
     void onCameraEdited();
     void onColliderEdited();
+    void onConnectSignal();
 
 private:
     enum class Mode {
@@ -76,6 +77,8 @@ private:
     void applyMode(Mode mode);
     void updateComponentSections(const kaira::shared::Entity *entity);
     void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
+    void updateSignalsSection(const kaira::shared::Entity *entity);
+    void disconnectSignalAt(std::size_t index);
     void updateSceneInstanceScriptOverrides(const kaira::shared::SceneInstanceComponent &sceneInstance, QStringList &outWatchPaths);
     void setScriptPropertyOverride(const std::string &propName, const kaira::shared::OverrideValue &value);
     void resetScriptPropertyOverride(const std::string &propName);
@@ -237,6 +240,10 @@ private:
     QWidget *m_scriptPropsUnusedContainer = nullptr;
     QFileSystemWatcher *m_scriptWatcher = nullptr;
     QStringList m_watchedPaths;
+
+    // signals section
+    QGroupBox *m_signalsGroup = nullptr;
+    QWidget *m_signalsListContainer = nullptr;
 
     bool m_updating = false;
 };

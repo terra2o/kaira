@@ -329,3 +329,42 @@ void SetScriptCommand::redo()
 {
     applyPath(m_newScriptPath);
 }
+
+SetSignalConnectionsCommand::SetSignalConnectionsCommand(kaira::shared::Scene *scene,
+                                                         kaira::shared::EntityId entityId,
+                                                         std::vector<kaira::shared::SignalConnection> oldConnections,
+                                                         std::vector<kaira::shared::SignalConnection> newConnections,
+                                                         const QString &text,
+                                                         SceneSyncCallback onSync,
+                                                         QUndoCommand *parent)
+    : QUndoCommand(text, parent)
+    , m_scene(scene)
+    , m_entityId(entityId)
+    , m_oldConnections(std::move(oldConnections))
+    , m_newConnections(std::move(newConnections))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void SetSignalConnectionsCommand::applyConnections(const std::vector<kaira::shared::SignalConnection> &connections)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->signalConnections = connections;
+    }
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}
+
+void SetSignalConnectionsCommand::undo()
+{
+    applyConnections(m_oldConnections);
+}
+
+void SetSignalConnectionsCommand::redo()
+{
+    applyConnections(m_newConnections);
+}

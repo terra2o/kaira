@@ -16,8 +16,11 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
@@ -28,6 +31,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QUndoStack>
@@ -858,6 +862,20 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     scriptPropsOuterLayout->addWidget(m_scriptPropsUnusedContainer);
     componentsLayout->addWidget(m_scriptPropsGroup);
 
+    // signals section
+    m_signalsGroup = new QGroupBox(i18n("Signals"), m_componentsContainer);
+    auto *signalsOuterLayout = new QVBoxLayout(m_signalsGroup);
+    m_signalsListContainer = new QWidget(m_signalsGroup);
+    auto *signalsListLayout = new QVBoxLayout(m_signalsListContainer);
+    signalsListLayout->setContentsMargins(0, 0, 0, 0);
+    signalsListLayout->setSpacing(2);
+    signalsOuterLayout->addWidget(m_signalsListContainer);
+
+    auto *connectSignalButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Connect Signal..."), m_signalsGroup);
+    connect(connectSignalButton, &QPushButton::clicked, this, &InspectorWidget::onConnectSignal);
+    signalsOuterLayout->addWidget(connectSignalButton);
+    componentsLayout->addWidget(m_signalsGroup);
+
     m_scriptWatcher = new QFileSystemWatcher(this);
     connect(m_scriptWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &changedPath) {
         if (!changedPath.isEmpty() && QFileInfo::exists(changedPath) && !m_scriptWatcher->files().contains(changedPath)) {
@@ -1079,6 +1097,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_sceneInstanceGroup->setVisible(false);
         m_tilemapGroup->setVisible(false);
         m_scriptPropsGroup->setVisible(false);
+        m_signalsGroup->setVisible(false);
         setWatchedFiles({});
         return;
     }
@@ -1226,6 +1245,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
 
     const auto *script = entity->getComponent<kaira::shared::ScriptComponent>();
     updateScriptPropertiesSection(script);
+    updateSignalsSection(entity);
 
     QStringList watchPaths;
     if (script != nullptr && !script->scriptPath.empty()) {
@@ -2832,4 +2852,211 @@ void InspectorWidget::updateScriptPropertiesSection(const kaira::shared::ScriptC
         unusedLayout->addWidget(row);
     }
     m_scriptPropsUnusedContainer->setVisible(anyUnused);
+}
+
+namespace
+{
+
+QStringList availableSignalsForEntity(const kaira::shared::Entity *entity)
+{
+    QStringList signalsList;
+    if (entity == nullptr) {
+        return signalsList;
+    }
+    if (entity->hasComponent<kaira::shared::Area2DComponent>()) {
+        signalsList << QStringLiteral("body_entered") << QStringLiteral("body_exited") << QStringLiteral("area_entered") << QStringLiteral("area_exited");
+    }
+    return signalsList;
+}
+
+QStringList extractLuaFunctionNames(const QString &projectRoot, const kaira::shared::Entity *targetEntity)
+{
+    QStringList functions;
+    if (targetEntity == nullptr) {
+        return functions;
+    }
+    const auto *script = targetEntity->getComponent<kaira::shared::ScriptComponent>();
+    if (script == nullptr || script->scriptPath.empty()) {
+        return functions;
+    }
+    QString fullPath = QString::fromStdString(script->scriptPath);
+    if (!projectRoot.isEmpty() && QDir::isRelativePath(fullPath)) {
+        fullPath = QDir(projectRoot).filePath(fullPath);
+    }
+    QFile file(fullPath);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return functions;
+    }
+    const QString content = QString::fromUtf8(file.readAll());
+    static const QRegularExpression re(QStringLiteral(R"(^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\()"), QRegularExpression::MultilineOption);
+    auto it = re.globalMatch(content);
+    while (it.hasNext()) {
+        const QString name = it.next().captured(1);
+        if (!functions.contains(name)) {
+            functions.append(name);
+        }
+    }
+    return functions;
+}
+
+} // namespace
+
+void InspectorWidget::updateSignalsSection(const kaira::shared::Entity *entity)
+{
+    m_signalsGroup->setVisible(entity != nullptr);
+    auto *listLayout = qobject_cast<QVBoxLayout *>(m_signalsListContainer->layout());
+    while (QLayoutItem *item = listLayout->takeAt(0)) {
+        if (QWidget *w = item->widget()) {
+            w->deleteLater();
+        }
+        delete item;
+    }
+    if (entity == nullptr) {
+        return;
+    }
+
+    if (entity->signalConnections.empty()) {
+        auto *emptyLabel = new QLabel(i18n("No connections"), m_signalsListContainer);
+        emptyLabel->setEnabled(false);
+        listLayout->addWidget(emptyLabel);
+        return;
+    }
+
+    for (std::size_t i = 0; i < entity->signalConnections.size(); ++i) {
+        const auto &conn = entity->signalConnections[i];
+        QString targetName = QStringLiteral("#%1").arg(conn.target);
+        if (m_scene != nullptr) {
+            if (const auto *target = m_scene->findEntity(conn.target)) {
+                targetName = QString::fromStdString(target->name);
+            }
+        }
+        const QString suffix = conn.oneShot ? i18n(" (one-shot)") : QString();
+        const QString labelText =
+            QStringLiteral("%1 -> %2.%3()%4").arg(QString::fromStdString(conn.signal), targetName, QString::fromStdString(conn.method), suffix);
+
+        auto *row = new QWidget(m_signalsListContainer);
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        auto *label = new QLabel(labelText, row);
+        label->setWordWrap(true);
+        auto *removeButton = new QToolButton(row);
+        removeButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-delete")));
+        removeButton->setToolTip(i18n("Disconnect signal"));
+        removeButton->setAutoRaise(true);
+        connect(removeButton, &QToolButton::clicked, this, [this, i]() {
+            disconnectSignalAt(i);
+        });
+        rowLayout->addWidget(label, 1);
+        rowLayout->addWidget(removeButton);
+        listLayout->addWidget(row);
+    }
+}
+
+void InspectorWidget::onConnectSignal()
+{
+    if (m_scene == nullptr || m_undoStack == nullptr || m_mode != Mode::Entity) {
+        return;
+    }
+    const auto *emitter = m_scene->findEntity(m_entityId);
+    if (emitter == nullptr) {
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(i18n("Connect Signal"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout();
+
+    auto *signalCombo = new QComboBox(&dialog);
+    signalCombo->setEditable(true);
+    signalCombo->addItems(availableSignalsForEntity(emitter));
+    form->addRow(i18n("Signal"), signalCombo);
+
+    auto *targetCombo = new QComboBox(&dialog);
+    for (const auto &entity : m_scene->entities) {
+        targetCombo->addItem(QStringLiteral("%1 (#%2)").arg(QString::fromStdString(entity.name)).arg(entity.id), static_cast<qulonglong>(entity.id));
+    }
+    form->addRow(i18n("Target"), targetCombo);
+
+    auto *methodCombo = new QComboBox(&dialog);
+    methodCombo->setEditable(true);
+    auto populateMethods = [this, targetCombo, methodCombo]() {
+        const auto targetId = static_cast<kaira::shared::EntityId>(targetCombo->currentData().toULongLong());
+        const QString currentText = methodCombo->currentText();
+        methodCombo->clear();
+        if (m_scene != nullptr) {
+            methodCombo->addItems(extractLuaFunctionNames(m_projectRoot, m_scene->findEntity(targetId)));
+        }
+        if (!currentText.isEmpty()) {
+            methodCombo->setEditText(currentText);
+        }
+    };
+    connect(targetCombo, &QComboBox::currentIndexChanged, &dialog, populateMethods);
+    populateMethods();
+    form->addRow(i18n("Method"), methodCombo);
+
+    auto *oneShotCheck = new QCheckBox(i18n("Disconnect after first emission"), &dialog);
+    form->addRow(i18n("One-Shot"), oneShotCheck);
+
+    layout->addLayout(form);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const QString signalName = signalCombo->currentText().trimmed();
+    const QString methodName = methodCombo->currentText().trimmed();
+    const auto targetId = static_cast<kaira::shared::EntityId>(targetCombo->currentData().toULongLong());
+    if (signalName.isEmpty() || methodName.isEmpty() || targetId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+
+    auto oldConnections = emitter->signalConnections;
+    auto newConnections = oldConnections;
+    newConnections.push_back(kaira::shared::SignalConnection{
+        .signal = signalName.toStdString(),
+        .target = targetId,
+        .method = methodName.toStdString(),
+        .oneShot = oneShotCheck->isChecked(),
+    });
+
+    m_undoStack->push(new SetSignalConnectionsCommand(m_scene,
+                                                      m_entityId,
+                                                      std::move(oldConnections),
+                                                      std::move(newConnections),
+                                                      i18n("Connect Signal"),
+                                                      [this](kaira::shared::EntityId id) {
+                                                          refreshEntity(id);
+                                                          Q_EMIT sceneModified();
+                                                      }));
+}
+
+void InspectorWidget::disconnectSignalAt(std::size_t index)
+{
+    if (m_scene == nullptr || m_undoStack == nullptr || m_mode != Mode::Entity) {
+        return;
+    }
+    const auto *emitter = m_scene->findEntity(m_entityId);
+    if (emitter == nullptr || index >= emitter->signalConnections.size()) {
+        return;
+    }
+
+    auto oldConnections = emitter->signalConnections;
+    auto newConnections = oldConnections;
+    newConnections.erase(newConnections.begin() + static_cast<std::ptrdiff_t>(index));
+
+    m_undoStack->push(new SetSignalConnectionsCommand(m_scene,
+                                                      m_entityId,
+                                                      std::move(oldConnections),
+                                                      std::move(newConnections),
+                                                      i18n("Disconnect Signal"),
+                                                      [this](kaira::shared::EntityId id) {
+                                                          refreshEntity(id);
+                                                          Q_EMIT sceneModified();
+                                                      }));
 }

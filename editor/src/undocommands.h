@@ -159,6 +159,30 @@ private:
     SceneSyncCallback m_onSync;
 };
 
+class SetSignalConnectionsCommand : public QUndoCommand
+{
+public:
+    SetSignalConnectionsCommand(kaira::shared::Scene *scene,
+                                kaira::shared::EntityId entityId,
+                                std::vector<kaira::shared::SignalConnection> oldConnections,
+                                std::vector<kaira::shared::SignalConnection> newConnections,
+                                const QString &text,
+                                SceneSyncCallback onSync,
+                                QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    void applyConnections(const std::vector<kaira::shared::SignalConnection> &connections);
+
+    kaira::shared::Scene *m_scene = nullptr;
+    kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
+    std::vector<kaira::shared::SignalConnection> m_oldConnections;
+    std::vector<kaira::shared::SignalConnection> m_newConnections;
+    SceneSyncCallback m_onSync;
+};
+
 template<typename T>
 class SetComponentCommand : public QUndoCommand
 {
