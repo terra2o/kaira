@@ -19,6 +19,7 @@ class QLineEdit;
 class QMenu;
 class QPushButton;
 class QSpinBox;
+class QTimer;
 class QUndoStack;
 
 class InspectorWidget : public QWidget
@@ -63,6 +64,11 @@ private Q_SLOTS:
     void onBrowseTilemap();
     void onOpenTilemapInTiled();
     void onSpriteEdited();
+    void onAnimatedSpriteEdited();
+    void onAddAnimationClip();
+    void onPreviewPlayPause();
+    void onPreviewStop();
+    void onPreviewTick();
     void onBrowseTexture();
     void onCameraEdited();
     void onColliderEdited();
@@ -82,6 +88,15 @@ private:
     template<typename T>
     void addComponentToSelected(const QString &label);
     void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
+    void updateAnimatedSpriteSection(const kaira::shared::Entity *entity);
+    void rebuildAnimationClipsList(const kaira::shared::AnimatedSprite2DComponent &anim);
+    void removeAnimationClipAt(std::size_t index);
+    void applyAnimatedSpriteValue(const kaira::shared::AnimatedSprite2DComponent &oldVal,
+                                  const kaira::shared::AnimatedSprite2DComponent &newVal,
+                                  const QString &undoLabel);
+    void syncPreviewClipSelector(const kaira::shared::AnimatedSprite2DComponent &anim);
+    void updatePreviewFrame();
+    void stopPreviewTimer();
     void updateSignalsSection(const kaira::shared::Entity *entity);
     void disconnectSignalAt(std::size_t index);
     void updateSceneInstanceScriptOverrides(const kaira::shared::SceneInstanceComponent &sceneInstance, QStringList &outWatchPaths);
@@ -136,6 +151,23 @@ private:
     QCheckBox *m_spriteFlipX = nullptr;
     QCheckBox *m_spriteFlipY = nullptr;
     QCheckBox *m_spriteVisible = nullptr;
+
+    // animated sprite 2d section
+    QGroupBox *m_animSpriteGroup = nullptr;
+    QWidget *m_animNoSpriteWarning = nullptr;
+    QSpinBox *m_animColumns = nullptr;
+    QSpinBox *m_animRows = nullptr;
+    QCheckBox *m_animAutoplay = nullptr;
+    QComboBox *m_animDefaultClip = nullptr;
+    QWidget *m_animClipsContainer = nullptr;
+    QLabel *m_animPreviewLabel = nullptr;
+    QComboBox *m_animPreviewClip = nullptr;
+    QPushButton *m_animPreviewPlayButton = nullptr;
+    QPushButton *m_animPreviewStopButton = nullptr;
+    QLabel *m_animPreviewFrameLabel = nullptr;
+    QTimer *m_animPreviewTimer = nullptr;
+    int m_animPreviewFrame = 0;
+    bool m_animPreviewPlaying = false;
 
     // camera 2d section
     QGroupBox *m_cameraGroup = nullptr;
