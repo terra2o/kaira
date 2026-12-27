@@ -35,6 +35,7 @@ Q_SIGNALS:
     void sceneRenamed();
     void sceneModified();
     void openScriptRequested(const QString &scriptPath);
+    void openSceneRequested(const QString &scenePath);
     void addChildColliderRequested(kaira::shared::EntityId parentId);
 
 private Q_SLOTS:
@@ -47,6 +48,9 @@ private Q_SLOTS:
     void onRigidBodyEdited();
     void onAudioSourceEdited();
     void onBrowseAudio();
+    void onSceneInstanceEdited();
+    void onBrowseSceneInstance();
+    void onOpenSceneInstance();
     void onSpriteEdited();
     void onBrowseTexture();
     void onCameraEdited();
@@ -144,6 +148,11 @@ private:
     QDoubleSpinBox *m_audioPitch = nullptr;
     QCheckBox *m_audioLoop = nullptr;
     QCheckBox *m_audioPlayOnStart = nullptr;
+
+    // scene instance section
+    QGroupBox *m_sceneInstanceGroup = nullptr;
+    QLineEdit *m_sceneInstancePathEdit = nullptr;
+    QLabel *m_sceneInstanceOverrideCount = nullptr;
 
     bool m_updating = false;
 };

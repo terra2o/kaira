@@ -332,6 +332,58 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     audioOuterLayout->addLayout(audioForm);
     componentsLayout->addWidget(m_audioSourceGroup);
 
+    // scene instance section
+    m_sceneInstanceGroup = new QGroupBox(i18n("Scene Instance"), m_componentsContainer);
+    auto *sceneInstOuterLayout = new QVBoxLayout(m_sceneInstanceGroup);
+    auto *sceneInstHeaderLayout = new QHBoxLayout();
+    sceneInstHeaderLayout->addStretch();
+    sceneInstHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Scene Instance"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::SceneInstanceComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::SceneInstanceComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(
+                m_scene, m_entityId, oldVal, std::nullopt, i18n("Remove Scene Instance"),
+                [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+        } else {
+            entity->removeComponent<kaira::shared::SceneInstanceComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    sceneInstOuterLayout->addLayout(sceneInstHeaderLayout);
+
+    auto *sceneInstForm = new QFormLayout();
+    auto *sceneInstPathRow = new QWidget(m_sceneInstanceGroup);
+    auto *sceneInstPathLayout = new QHBoxLayout(sceneInstPathRow);
+    sceneInstPathLayout->setContentsMargins(0, 0, 0, 0);
+    m_sceneInstancePathEdit = new QLineEdit(sceneInstPathRow);
+    m_sceneInstancePathEdit->setPlaceholderText(i18n("scenes/prefab.kscene"));
+    auto *browseSceneButton = new QToolButton(sceneInstPathRow);
+    browseSceneButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
+    browseSceneButton->setToolTip(i18n("Browse scene file"));
+    auto *openSceneButton = new QToolButton(sceneInstPathRow);
+    openSceneButton->setIcon(QIcon::fromTheme(QStringLiteral("go-jump")));
+    openSceneButton->setToolTip(i18n("Open referenced scene"));
+    sceneInstPathLayout->addWidget(m_sceneInstancePathEdit);
+    sceneInstPathLayout->addWidget(browseSceneButton);
+    sceneInstPathLayout->addWidget(openSceneButton);
+    sceneInstForm->addRow(i18n("Scene Path"), sceneInstPathRow);
+
+    m_sceneInstanceOverrideCount = new QLabel(QStringLiteral("0"), m_sceneInstanceGroup);
+    sceneInstForm->addRow(i18n("Overrides"), m_sceneInstanceOverrideCount);
+    sceneInstOuterLayout->addLayout(sceneInstForm);
+    componentsLayout->addWidget(m_sceneInstanceGroup);
+
     rootLayout->addWidget(m_componentsContainer);
     rootLayout->addStretch();
 
@@ -348,6 +400,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_audioVolume, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onAudioSourceEdited);
     connect(m_audioPitch, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onAudioSourceEdited);
     connect(m_audioLoop, &QCheckBox::toggled, this, &InspectorWidget::onAudioSourceEdited);
+    connect(m_sceneInstancePathEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onSceneInstanceEdited);
+    connect(browseSceneButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseSceneInstance);
+    connect(openSceneButton, &QToolButton::clicked, this, &InspectorWidget::onOpenSceneInstance);
     connect(m_audioPlayOnStart, &QCheckBox::toggled, this, &InspectorWidget::onAudioSourceEdited);
 
     connect(m_spriteTextureEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onSpriteEdited);
@@ -487,6 +542,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_colliderGroup->setVisible(false);
         m_rigidBodyGroup->setVisible(false);
         m_audioSourceGroup->setVisible(false);
+        m_sceneInstanceGroup->setVisible(false);
         return;
     }
 
@@ -572,6 +628,17 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_audioPitch->setValue(audio->pitch);
         m_audioLoop->setChecked(audio->loop);
         m_audioPlayOnStart->setChecked(audio->playOnStart);
+    }
+
+    const auto *sceneInst = entity->getComponent<kaira::shared::SceneInstanceComponent>();
+    m_sceneInstanceGroup->setVisible(sceneInst != nullptr);
+    if (sceneInst != nullptr) {
+        m_sceneInstancePathEdit->setText(QString::fromStdString(sceneInst->scenePath));
+        std::size_t totalOverrides = 0;
+        for (const auto &ov : sceneInst->overrides) {
+            totalOverrides += ov.properties.size();
+        }
+        m_sceneInstanceOverrideCount->setText(QString::number(totalOverrides));
     }
 }
 
@@ -1005,4 +1072,71 @@ void InspectorWidget::onColliderEdited()
         entity->setComponent(newVal);
         Q_EMIT sceneModified();
     }
+}
+
+void InspectorWidget::onSceneInstanceEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::SceneInstanceComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::SceneInstanceComponent oldVal = *existing;
+    kaira::shared::SceneInstanceComponent newVal = *existing;
+    newVal.scenePath = m_sceneInstancePathEdit->text().trimmed().toStdString();
+    if (newVal.scenePath == oldVal.scenePath) {
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(
+            m_scene, m_entityId, oldVal, newVal, i18n("Edit Scene Instance"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onBrowseSceneInstance()
+{
+    const QString startDir = m_projectRoot.isEmpty() ? QString() : m_projectRoot;
+    const QString path = QFileDialog::getOpenFileName(this,
+                                                      i18n("Select Scene File"),
+                                                      startDir,
+                                                      i18n("Kaira Scene Files (*.kscene);;All Files (*)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString storedPath = path;
+    if (!m_projectRoot.isEmpty()) {
+        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+            KMessageBox::error(this,
+                               i18n("Scene files must be located inside the current project folder."),
+                               i18n("Select Scene File"));
+            return;
+        }
+        storedPath = relative;
+    }
+    m_sceneInstancePathEdit->setText(storedPath);
+    onSceneInstanceEdited();
+}
+
+void InspectorWidget::onOpenSceneInstance()
+{
+    const QString scenePath = m_sceneInstancePathEdit->text().trimmed();
+    if (scenePath.isEmpty()) {
+        return;
+    }
+    Q_EMIT openSceneRequested(scenePath);
 }
