@@ -258,6 +258,207 @@ std::vector<AxisAlignedBox2D> mergeAxisAlignedBoxes(std::vector<AxisAlignedBox2D
     return merged;
 }
 
+std::vector<float> collectUniqueSortedCoords(const std::vector<AxisAlignedBox2D> &boxes, bool xAxis)
+{
+    std::vector<std::pair<std::int64_t, float>> keyed;
+    keyed.reserve(boxes.size() * 2);
+    for (const auto &box : boxes) {
+        const float v0 = xAxis ? box.xLeft : box.yBottom;
+        const float v1 = xAxis ? box.xRight : box.yTop;
+        keyed.emplace_back(quantizeCoord(v0), v0);
+        keyed.emplace_back(quantizeCoord(v1), v1);
+    }
+    std::sort(keyed.begin(), keyed.end(), [](const auto &a, const auto &b) {
+        return a.first < b.first;
+    });
+
+    std::vector<float> unique;
+    unique.reserve(keyed.size());
+    std::int64_t lastKey = 0;
+    for (std::size_t i = 0; i < keyed.size(); ++i) {
+        if (i == 0 || keyed[i].first != lastKey) {
+            unique.push_back(keyed[i].second);
+            lastKey = keyed[i].first;
+        }
+    }
+    return unique;
+}
+
+std::size_t findCoordIndex(const std::vector<float> &coords, float value)
+{
+    const std::int64_t target = quantizeCoord(value);
+    auto it = std::lower_bound(coords.begin(), coords.end(), target, [](float elem, std::int64_t key) {
+        return quantizeCoord(elem) < key;
+    });
+    if (it == coords.end()) {
+        return coords.size() - 1;
+    }
+    return static_cast<std::size_t>(it - coords.begin());
+}
+
+struct GridPoint {
+    std::size_t x = 0;
+    std::size_t y = 0;
+    bool operator==(const GridPoint &) const = default;
+};
+
+struct GridPointHash {
+    std::size_t operator()(const GridPoint &p) const noexcept
+    {
+        return (std::hash<std::size_t>{}(p.x) * 1315423911u) ^ std::hash<std::size_t>{}(p.y);
+    }
+};
+
+struct GridEdge {
+    GridPoint start;
+    GridPoint end;
+    bool used = false;
+};
+
+int edgeDirection(const GridEdge &edge)
+{
+    if (edge.end.x > edge.start.x) {
+        return 0; // east (+x)
+    }
+    if (edge.end.y > edge.start.y) {
+        return 1; // north (+y)
+    }
+    if (edge.end.x < edge.start.x) {
+        return 2; // west (-x)
+    }
+    return 3; // south (-y)
+}
+
+// extracts closed CCW outer boundary loops (with CW loops for interior holes) from axis-aligned rects
+std::vector<std::vector<b2Vec2>> extractOuterBoundaryLoops(const std::vector<AxisAlignedBox2D> &boxes)
+{
+    if (boxes.empty()) {
+        return {};
+    }
+
+    const std::vector<float> xs = collectUniqueSortedCoords(boxes, true);
+    const std::vector<float> ys = collectUniqueSortedCoords(boxes, false);
+    if (xs.size() < 2 || ys.size() < 2) {
+        return {};
+    }
+
+    const std::size_t gridW = xs.size() - 1;
+    const std::size_t gridH = ys.size() - 1;
+    std::vector<std::uint8_t> occupied(gridW * gridH, 0);
+
+    auto isOccupied = [&](std::size_t ix, std::size_t iy) -> bool {
+        return ix < gridW && iy < gridH && occupied[iy * gridW + ix] != 0;
+    };
+
+    for (const auto &box : boxes) {
+        const std::size_t x0 = findCoordIndex(xs, box.xLeft);
+        const std::size_t x1 = findCoordIndex(xs, box.xRight);
+        const std::size_t y0 = findCoordIndex(ys, box.yBottom);
+        const std::size_t y1 = findCoordIndex(ys, box.yTop);
+        for (std::size_t iy = y0; iy < y1; ++iy) {
+            for (std::size_t ix = x0; ix < x1; ++ix) {
+                occupied[iy * gridW + ix] = 1;
+            }
+        }
+    }
+
+    // directed edges keep solid interior on the left and empty space on the right, matching Box2D v3 chain normals
+    std::vector<GridEdge> edges;
+    std::unordered_map<GridPoint, std::vector<std::size_t>, GridPointHash> outgoing;
+    auto addEdge = [&](GridPoint start, GridPoint end) {
+        const std::size_t idx = edges.size();
+        edges.push_back(GridEdge{start, end, false});
+        outgoing[start].push_back(idx);
+    };
+
+    for (std::size_t iy = 0; iy < gridH; ++iy) {
+        for (std::size_t ix = 0; ix < gridW; ++ix) {
+            if (!isOccupied(ix, iy)) {
+                continue;
+            }
+            if (iy == 0 || !isOccupied(ix, iy - 1)) {
+                addEdge({ix, iy}, {ix + 1, iy});
+            }
+            if (ix + 1 >= gridW || !isOccupied(ix + 1, iy)) {
+                addEdge({ix + 1, iy}, {ix + 1, iy + 1});
+            }
+            if (iy + 1 >= gridH || !isOccupied(ix, iy + 1)) {
+                addEdge({ix + 1, iy + 1}, {ix, iy + 1});
+            }
+            if (ix == 0 || !isOccupied(ix - 1, iy)) {
+                addEdge({ix, iy + 1}, {ix, iy});
+            }
+        }
+    }
+
+    std::vector<std::vector<b2Vec2>> loops;
+    for (std::size_t startIdx = 0; startIdx < edges.size(); ++startIdx) {
+        if (edges[startIdx].used) {
+            continue;
+        }
+
+        std::vector<GridPoint> gridLoop;
+        std::size_t currentIdx = startIdx;
+        while (!edges[currentIdx].used) {
+            edges[currentIdx].used = true;
+            const GridPoint from = edges[currentIdx].start;
+            const GridPoint to = edges[currentIdx].end;
+            gridLoop.push_back(from);
+
+            const auto outIt = outgoing.find(to);
+            if (outIt == outgoing.end()) {
+                break;
+            }
+
+            // prefer right turn at diagonal corners so touching regions do not cross each other
+            const int inDir = edgeDirection(edges[currentIdx]);
+            const int desiredOrder[3] = {(inDir + 3) % 4, inDir, (inDir + 1) % 4};
+            std::size_t nextIdx = edges.size();
+            for (const int wantDir : desiredOrder) {
+                for (const std::size_t candidateIdx : outIt->second) {
+                    if (!edges[candidateIdx].used && edgeDirection(edges[candidateIdx]) == wantDir) {
+                        nextIdx = candidateIdx;
+                        break;
+                    }
+                }
+                if (nextIdx < edges.size()) {
+                    break;
+                }
+            }
+            if (nextIdx == edges.size()) {
+                break;
+            }
+            currentIdx = nextIdx;
+        }
+
+        if (gridLoop.size() < 4) {
+            continue;
+        }
+
+        // drop collinear intermediate vertices along straight floors and walls
+        std::vector<b2Vec2> simplified;
+        simplified.reserve(gridLoop.size());
+        const std::size_t n = gridLoop.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const GridPoint prev = gridLoop[(i + n - 1) % n];
+            const GridPoint curr = gridLoop[i];
+            const GridPoint next = gridLoop[(i + 1) % n];
+            const bool collinearX = (prev.x == curr.x && curr.x == next.x);
+            const bool collinearY = (prev.y == curr.y && curr.y == next.y);
+            if (collinearX || collinearY) {
+                continue;
+            }
+            simplified.push_back({xs[curr.x], ys[curr.y]});
+        }
+
+        if (simplified.size() >= 4) {
+            loops.push_back(std::move(simplified));
+        }
+    }
+
+    return loops;
+}
+
 void collectAxisAlignedBox(std::vector<AxisAlignedBox2D> &boxes,
                            float xLeft,
                            float yTop,
@@ -830,13 +1031,30 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
     }
 
     const std::vector<AxisAlignedBox2D> mergedBoxes = mergeAxisAlignedBoxes(std::move(pendingBoxes));
-    for (const auto &box : mergedBoxes) {
-        createdAny |= attachLocalBox(bodyId,
-                                     shapeDef,
-                                     box.xLeft,
-                                     box.yTop,
-                                     box.xRight - box.xLeft,
-                                     box.yTop - box.yBottom);
+    const std::vector<std::vector<b2Vec2>> boundaryLoops = extractOuterBoundaryLoops(mergedBoxes);
+    if (!boundaryLoops.empty()) {
+        for (const auto &loop : boundaryLoops) {
+            b2ChainDef chainDef = b2DefaultChainDef();
+            chainDef.points = loop.data();
+            chainDef.count = static_cast<int>(loop.size());
+            chainDef.materials = &shapeDef.material;
+            chainDef.materialCount = 1;
+            chainDef.filter = shapeDef.filter;
+            chainDef.isLoop = true;
+            chainDef.enableSensorEvents = shapeDef.enableSensorEvents;
+            chainDef.userData = shapeDef.userData;
+            const b2ChainId chainId = b2CreateChain(bodyId, &chainDef);
+            createdAny |= b2Chain_IsValid(chainId);
+        }
+    } else {
+        for (const auto &box : mergedBoxes) {
+            createdAny |= attachLocalBox(bodyId,
+                                         shapeDef,
+                                         box.xLeft,
+                                         box.yTop,
+                                         box.xRight - box.xLeft,
+                                         box.yTop - box.yBottom);
+        }
     }
 
     if (!createdAny) {

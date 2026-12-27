@@ -354,6 +354,81 @@ void testTilemapMergePreservesMismatchedShapes()
     CHECK(hitRight.hit && approxEqual(hitRight.point.y, 0.0f, 0.05f));
 }
 
+void testTilemapVerticalWallSlideAcrossTileRows()
+{
+    // reproduces the L-shaped wall seam between a shorter top grass row and a wider dirt block below
+    kaira::shared::TilemapData tilemap;
+    tilemap.width = 4;
+    tilemap.height = 3;
+    tilemap.tileWidth = 16;
+    tilemap.tileHeight = 16;
+
+    kaira::shared::TilesetInfo tileset;
+    tileset.tileWidth = 16;
+    tileset.tileHeight = 16;
+
+    kaira::shared::TileCollisionShape fullTile;
+    fullTile.position = {0.0f, 0.0f};
+    fullTile.size = {16.0f, 16.0f};
+    tileset.collisions.emplace_back(0, std::vector<kaira::shared::TileCollisionShape>{fullTile});
+    tilemap.tilesets.push_back(std::move(tileset));
+
+    kaira::shared::TileLayer layer;
+    layer.width = 4;
+    layer.height = 3;
+    layer.cells = {
+        // row 0: solid on cols 0..1 only
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = -1, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = -1, .flipFlags = 0},
+        // row 1: solid on cols 0..3
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        // row 2: solid on cols 0..3
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+    };
+    tilemap.tileLayers.push_back(std::move(layer));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, -20.0f}));
+    CHECK(world.createTilemapBody(300, {}, tilemap, 16.0f));
+
+    const auto hitWall = world.raycastClosest({-0.5f, -0.5f}, {2.0f, 0.0f});
+    CHECK(hitWall.hit);
+    CHECK(approxEqual(hitWall.point.x, 0.0f, 0.05f));
+
+    kaira::shared::RigidBody2DComponent rb;
+    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
+    rb.friction = 0.0f;
+    rb.fixedRotation = true;
+    kaira::shared::Collider2DComponent box;
+    box.shape = kaira::shared::Collider2DShape::Box;
+    box.size = {1.0f, 1.0f};
+
+    kaira::shared::Transform playerTr;
+    playerTr.position = {-0.55f, -0.5f};
+    const kaira::shared::EntityId playerId = 301;
+    CHECK(world.createBodyForEntity(playerId, playerTr, rb, &box));
+
+    // press continuously right into the x = 0 wall while falling past the row 0 / row 1 seam at y = -1.0
+    for (int i = 0; i < 24; ++i) {
+        const auto vel = world.linearVelocity(playerId);
+        world.setLinearVelocity(playerId, {5.0f, vel.y});
+        world.step(1.0f / 60.0f, 4);
+    }
+
+    const auto fallen = world.overlapAabb({-1.5f, -5.0f}, {-0.05f, -1.6f});
+    CHECK(std::find(fallen.begin(), fallen.end(), playerId) != fallen.end());
+    const auto stuckAtSeam = world.overlapAabb({-1.5f, -1.0f}, {-0.05f, 0.5f});
+    CHECK(std::find(stuckAtSeam.begin(), stuckAtSeam.end(), playerId) == stuckAtSeam.end());
+}
+
 void testCollisionDebugDraw()
 {
     kaira::runtime::PhysicsWorld2D world;
@@ -436,6 +511,7 @@ int main()
     testIsGrounded();
     testTilemapLandingSlideAcrossSeams();
     testTilemapMergePreservesMismatchedShapes();
+    testTilemapVerticalWallSlideAcrossTileRows();
     testCollisionDebugDraw();
     return g_failures == 0 ? 0 : 1;
 }
