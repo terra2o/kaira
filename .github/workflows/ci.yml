@@ -20,7 +20,7 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False \
             cmake gcc-c++ ninja-build \
             SDL3-devel vulkan-loader-devel vulkan-headers glslang \
-            glm-devel box2d-devel
+            glm-devel Box2D-devel
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False \
             cmake gcc-c++ ninja-build extra-cmake-modules \
             SDL3-devel vulkan-loader-devel vulkan-headers glslang \
-            glm-devel box2d-devel \
+            glm-devel Box2D-devel \
             qt6-qtbase-devel qt6-qtbase-private-devel \
             kf6-kcoreaddons-devel kf6-ki18n-devel kf6-kxmlgui-devel \
             kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kwidgetsaddons-devel \
