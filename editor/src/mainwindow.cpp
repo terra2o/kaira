@@ -251,6 +251,21 @@ void MainWindow::setupDocks()
             : QDir(projectDir()).filePath(scriptPath);
         onOpenFileInScriptEditor(resolved);
     });
+    connect(m_inspectorWidget, &InspectorWidget::openSceneRequested, this, [this](const QString &scenePath) {
+        if (!maybeSaveChanges()) {
+            return;
+        }
+        const QString resolved = QFileInfo(scenePath).isAbsolute()
+            ? scenePath
+            : QDir(projectDir()).filePath(scenePath);
+        if (loadSceneFromPath(resolved)) {
+            m_isDirty = false;
+            m_undoStack->clear();
+            m_undoStack->setClean();
+            resetSceneView();
+            updateWindowTitle();
+        }
+    });
 
     m_viewportWindow->setScriptLogCallback([this](kaira::runtime::ScriptLogLevel level, const std::string &message) {
         const QString qmsg = QString::fromStdString(message);
