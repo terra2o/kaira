@@ -31,6 +31,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
@@ -44,6 +45,18 @@
 #include <cmath>
 #include <functional>
 #include <unordered_set>
+
+namespace
+{
+
+bool hasPhysicsBody(const kaira::shared::Entity &entity)
+{
+    return entity.hasComponent<kaira::shared::Area2DComponent>() || entity.hasComponent<kaira::shared::CharacterBody2DComponent>()
+        || entity.hasComponent<kaira::shared::StaticBody2DComponent>() || entity.hasComponent<kaira::shared::AnimatableBody2DComponent>()
+        || entity.hasComponent<kaira::shared::RigidBody2DComponent>();
+}
+
+} // namespace
 
 InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent)
     : QWidget(parent)
@@ -888,6 +901,15 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     signalsOuterLayout->addWidget(connectSignalButton);
     componentsLayout->addWidget(m_signalsGroup);
 
+    m_addComponentButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Add Component"), m_componentsContainer);
+    auto *addComponentMenu = new QMenu(m_addComponentButton);
+    addComponentMenu->setToolTipsVisible(true);
+    connect(addComponentMenu, &QMenu::aboutToShow, this, [this, addComponentMenu]() {
+        populateAddComponentMenu(addComponentMenu);
+    });
+    m_addComponentButton->setMenu(addComponentMenu);
+    componentsLayout->addWidget(m_addComponentButton);
+
     m_scriptWatcher = new QFileSystemWatcher(this);
     connect(m_scriptWatcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &changedPath) {
         if (!changedPath.isEmpty() && QFileInfo::exists(changedPath) && !m_scriptWatcher->files().contains(changedPath)) {
@@ -1097,6 +1119,94 @@ void InspectorWidget::setEntity(kaira::shared::EntityId id)
     applyMode(Mode::Entity);
 }
 
+template<typename T>
+void InspectorWidget::addComponentToSelected(const QString &label)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr || entity->hasComponent<T>()) {
+        return;
+    }
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<T>(m_scene, m_entityId, std::nullopt, T{}, i18n("Add %1", label), [this](kaira::shared::EntityId targetId) {
+            refreshEntity(targetId);
+        }));
+    } else {
+        entity->setComponent(T{});
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::populateAddComponentMenu(QMenu *menu)
+{
+    menu->clear();
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    const auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+
+    auto addAction = [this, menu, entity]<typename T>(const QString &label) {
+        QAction *action = menu->addAction(label);
+        if (entity->hasComponent<T>()) {
+            action->setEnabled(false);
+            action->setToolTip(i18n("Already attached to this node"));
+            return;
+        }
+        connect(action, &QAction::triggered, this, [this, label]() {
+            addComponentToSelected<T>(label);
+        });
+    };
+
+    const bool entityHasBody = hasPhysicsBody(*entity);
+    auto addBodyAction = [this, menu, entity, entityHasBody]<typename T>(const QString &label) {
+        QAction *action = menu->addAction(label);
+        if (entity->hasComponent<T>()) {
+            action->setEnabled(false);
+            action->setToolTip(i18n("Already attached to this node"));
+            return;
+        }
+        if (entityHasBody) {
+            action->setEnabled(false);
+            action->setToolTip(i18n("Only one physics body type can be attached per node"));
+            return;
+        }
+        connect(action, &QAction::triggered, this, [this, label]() {
+            addComponentToSelected<T>(label);
+        });
+    };
+
+    addAction.template operator()<kaira::shared::SpriteComponent>(i18n("Sprite"));
+    addAction.template operator()<kaira::shared::Camera2DComponent>(i18n("Camera 2D"));
+    addAction.template operator()<kaira::shared::AudioSourceComponent>(i18n("Audio Source"));
+    addAction.template operator()<kaira::shared::TilemapComponent>(i18n("Tilemap"));
+
+    menu->addSeparator();
+
+    addAction.template operator()<kaira::shared::Collider2DComponent>(i18n("Collider 2D"));
+    addBodyAction.template operator()<kaira::shared::Area2DComponent>(i18n("Area 2D"));
+    addBodyAction.template operator()<kaira::shared::CharacterBody2DComponent>(i18n("Character Body 2D"));
+    addBodyAction.template operator()<kaira::shared::StaticBody2DComponent>(i18n("Static Body 2D"));
+    addBodyAction.template operator()<kaira::shared::AnimatableBody2DComponent>(i18n("Animatable Body 2D"));
+    addBodyAction.template operator()<kaira::shared::RigidBody2DComponent>(i18n("Rigid Body 2D"));
+
+    menu->addSeparator();
+
+    addAction.template operator()<kaira::shared::SceneInstanceComponent>(i18n("Scene Instance"));
+    QAction *scriptAction = menu->addAction(i18n("Script"));
+    if (const auto *existingScript = entity->getComponent<kaira::shared::ScriptComponent>(); existingScript != nullptr && !existingScript->scriptPath.empty()) {
+        scriptAction->setEnabled(false);
+        scriptAction->setToolTip(i18n("Already attached to this node"));
+    } else {
+        connect(scriptAction, &QAction::triggered, this, &InspectorWidget::onBrowseScript);
+    }
+}
+
 void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entity)
 {
     if (entity == nullptr) {
@@ -1163,19 +1273,10 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         bool hasParentBody = false;
         if (entity->parent != kaira::shared::kInvalidEntityId) {
             if (const auto *parent = m_scene->findEntity(entity->parent)) {
-                hasParentBody = parent->getComponent<kaira::shared::Area2DComponent>() != nullptr
-                    || parent->getComponent<kaira::shared::CharacterBody2DComponent>() != nullptr
-                    || parent->getComponent<kaira::shared::StaticBody2DComponent>() != nullptr
-                    || parent->getComponent<kaira::shared::AnimatableBody2DComponent>() != nullptr
-                    || parent->getComponent<kaira::shared::RigidBody2DComponent>() != nullptr;
+                hasParentBody = hasPhysicsBody(*parent);
             }
         }
-        const bool hasOwnBody = entity->getComponent<kaira::shared::Area2DComponent>() != nullptr
-            || entity->getComponent<kaira::shared::CharacterBody2DComponent>() != nullptr
-            || entity->getComponent<kaira::shared::StaticBody2DComponent>() != nullptr
-            || entity->getComponent<kaira::shared::AnimatableBody2DComponent>() != nullptr
-            || entity->getComponent<kaira::shared::RigidBody2DComponent>() != nullptr;
-        m_colNoBodyWarning->setVisible(!hasOwnBody && !hasParentBody);
+        m_colNoBodyWarning->setVisible(!hasPhysicsBody(*entity) && !hasParentBody);
     }
 
     bool hasChildCollider = false;

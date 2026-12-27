@@ -16,6 +16,8 @@ class QFormLayout;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
+class QMenu;
+class QPushButton;
 class QSpinBox;
 class QUndoStack;
 
@@ -76,6 +78,9 @@ private:
     QDoubleSpinBox *createSpinBox(double value, double step = 0.1);
     void applyMode(Mode mode);
     void updateComponentSections(const kaira::shared::Entity *entity);
+    void populateAddComponentMenu(QMenu *menu);
+    template<typename T>
+    void addComponentToSelected(const QString &label);
     void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
     void updateSignalsSection(const kaira::shared::Entity *entity);
     void disconnectSignalAt(std::size_t index);
@@ -244,6 +249,8 @@ private:
     // signals section
     QGroupBox *m_signalsGroup = nullptr;
     QWidget *m_signalsListContainer = nullptr;
+
+    QPushButton *m_addComponentButton = nullptr;
 
     bool m_updating = false;
 };

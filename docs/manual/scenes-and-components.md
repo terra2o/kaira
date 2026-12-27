@@ -7,6 +7,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 A Kaira scene is a hierarchy of entities stored in a `.kscene` file. Each entity has a unique ID, a name, a local 2D transform, and zero or more optional components.
 
+You can attach multiple components directly to the same entity using the **Add Component** button in the **Inspector** (for example, combining a `Sprite`, `Character Body 2D`, `Audio Source`, and `Script` on a single `Player` entity). Each entity can hold at most one component of a given type, and physics body types (`Area 2D`, `Character Body 2D`, `Static Body 2D`, `Animatable Body 2D`, and `Rigid Body 2D`) are mutually exclusive on the same entity. Use child entities whenever you need a separate local transform or multiple instances of the same component (such as multiple `Collider 2D` shapes).
+
 ## Entities and 2D Transforms
 
 Every entity stores a local transform relative to its parent (`parent_id = 0` means a root entity):
