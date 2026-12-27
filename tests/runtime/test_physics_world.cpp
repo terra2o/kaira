@@ -176,6 +176,71 @@ void testParentedRigidBodyUsesWorldTransform()
     CHECK(approxEqual(tr.local.position.y, 0.0f));
 }
 
+void testIsGrounded()
+{
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, 0.0f}));
+
+    kaira::shared::Collider2DComponent box;
+    box.shape = kaira::shared::Collider2DShape::Box;
+    box.size = {1.0f, 1.0f};
+
+    kaira::shared::Collider2DComponent groundBox;
+    groundBox.shape = kaira::shared::Collider2DShape::Box;
+    groundBox.size = {4.0f, 1.0f};
+
+    // flat ground top is at y = 0.0
+    kaira::shared::Transform groundTr;
+    groundTr.position = {0.0f, -0.5f};
+    CHECK(world.createBodyForEntity(1, groundTr, groundBox, kaira::runtime::BodyType2D::Static));
+
+    // player standing flush on flat ground (bottom at y = 0.0)
+    kaira::shared::Transform playerTr;
+    playerTr.position = {0.0f, 0.5f};
+    CHECK(world.createBodyForEntity(2, playerTr, box, kaira::runtime::BodyType2D::Dynamic));
+    CHECK(world.isGrounded(2));
+
+    // player hanging over the right edge (only left foot ray hits ground at x <= 2.0)
+    playerTr.position = {2.35f, 0.5f};
+    CHECK(world.createBodyForEntity(2, playerTr, box, kaira::runtime::BodyType2D::Dynamic));
+    CHECK(world.isGrounded(2));
+
+    // player clearly airborne
+    playerTr.position = {0.0f, 2.0f};
+    CHECK(world.createBodyForEntity(2, playerTr, box, kaira::runtime::BodyType2D::Dynamic));
+    CHECK(!world.isGrounded(2));
+
+    // sensor beneath airborne player must not count as ground
+    kaira::shared::Collider2DComponent triggerBox;
+    triggerBox.shape = kaira::shared::Collider2DShape::Box;
+    triggerBox.size = {4.0f, 1.0f};
+    triggerBox.isTrigger = true;
+    kaira::shared::Transform triggerTr;
+    triggerTr.position = {0.0f, 1.0f};
+    CHECK(world.createBodyForEntity(3, triggerTr, triggerBox, kaira::runtime::BodyType2D::Static));
+    CHECK(!world.isGrounded(2));
+
+    // missing entity body returns false
+    CHECK(!world.isGrounded(999));
+
+    // player hovering slightly above a platform is grounded only when extraDistance covers the gap
+    playerTr.position = {0.0f, 0.7f};
+    CHECK(world.createBodyForEntity(2, playerTr, box, kaira::runtime::BodyType2D::Dynamic));
+    CHECK(!world.isGrounded(2, 0.1f));
+    CHECK(world.isGrounded(2, 0.3f));
+
+    // steep surface exceeding maxSlopeDegrees is rejected
+    kaira::shared::Transform slopeTr;
+    slopeTr.position = {10.0f, -0.5f};
+    slopeTr.rotation = 1.2f; // ~68.8 degrees
+    CHECK(world.createBodyForEntity(4, slopeTr, groundBox, kaira::runtime::BodyType2D::Static));
+    // position above the long steep face (at x=9.45 the face is around y=-0.53)
+    playerTr.position = {9.0f, 0.5f};
+    CHECK(world.createBodyForEntity(2, playerTr, box, kaira::runtime::BodyType2D::Dynamic));
+    CHECK(!world.isGrounded(2, 0.8f, 60.0f));
+    CHECK(world.isGrounded(2, 0.8f, 75.0f));
+}
+
 } // namespace
 
 int main()
@@ -185,5 +250,6 @@ int main()
     testDynamicVelocityAndStep();
     testRigidBodySyncFromScene();
     testParentedRigidBodyUsesWorldTransform();
+    testIsGrounded();
     return g_failures == 0 ? 0 : 1;
 }

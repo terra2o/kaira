@@ -652,6 +652,23 @@ int nodeSetVelocity(lua_State *L)
     return 0;
 }
 
+int nodeIsGrounded(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto distance = static_cast<float>(luaL_optnumber(L, 2, 0.1));
+    const auto maxSlopeDegrees = static_cast<float>(luaL_optnumber(L, 3, 60.0));
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene ||
+        !node->scene->registry().valid(node->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const auto *id = node->scene->registry().try_get<IdComponent>(node->entity);
+    const bool grounded = id ? (*bridge->physics)->isGrounded(id->id, distance, maxSlopeDegrees) : false;
+    lua_pushboolean(L, grounded ? 1 : 0);
+    return 1;
+}
+
 int physicsRaycast(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
@@ -780,6 +797,7 @@ const luaL_Reg kNodeMethods[] = {
     {"setVisible", nodeSetVisible},
     {"getVelocity", nodeGetVelocity},
     {"setVelocity", nodeSetVelocity},
+    {"isGrounded", nodeIsGrounded},
     {nullptr, nullptr},
 };
 

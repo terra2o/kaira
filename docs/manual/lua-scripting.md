@@ -102,17 +102,12 @@ end
 ```lua
 exports {
     jumpSpeed = { type = "float", default = 8.0, min = 0, max = 50 },
-    groundCheckDistance = { type = "float", default = 0.6, min = 0.1, max = 5.0 },
 }
 
 function onUpdate(dt)
-    if input.isKeyPressed(Key.Space) then
-        local x, y = node:getWorldPosition()
-        local hit = physics.raycast(x, y, 0, -props.groundCheckDistance)
-        if hit then
-            local vx, _ = node:getVelocity()
-            node:setVelocity(vx, props.jumpSpeed)
-        end
+    if input.isKeyPressed(Key.Space) and node:isGrounded() then
+        local vx, _ = node:getVelocity()
+        node:setVelocity(vx, props.jumpSpeed)
     end
 end
 ```

@@ -248,6 +248,57 @@ struct OverlapContext {
     std::vector<shared::EntityId> *results = nullptr;
 };
 
+struct GroundCheckContext {
+    b2BodyId selfBody = b2_nullBodyId;
+    float minNormalY = 0.5f;
+    bool grounded = false;
+};
+
+bool computeSolidBodyAabb(b2BodyId bodyId, b2AABB &outAabb)
+{
+    const int shapeCount = b2Body_GetShapeCount(bodyId);
+    if (shapeCount <= 0) {
+        return false;
+    }
+
+    std::vector<b2ShapeId> shapes(static_cast<std::size_t>(shapeCount));
+    const int retrieved = b2Body_GetShapes(bodyId, shapes.data(), shapeCount);
+
+    bool hasSolid = false;
+    for (int i = 0; i < retrieved; ++i) {
+        if (!b2Shape_IsValid(shapes[i]) || b2Shape_IsSensor(shapes[i])) {
+            continue;
+        }
+        const b2AABB shapeAabb = b2Shape_GetAABB(shapes[i]);
+        if (!hasSolid) {
+            outAabb = shapeAabb;
+            hasSolid = true;
+            continue;
+        }
+        outAabb.lowerBound.x = std::min(outAabb.lowerBound.x, shapeAabb.lowerBound.x);
+        outAabb.lowerBound.y = std::min(outAabb.lowerBound.y, shapeAabb.lowerBound.y);
+        outAabb.upperBound.x = std::max(outAabb.upperBound.x, shapeAabb.upperBound.x);
+        outAabb.upperBound.y = std::max(outAabb.upperBound.y, shapeAabb.upperBound.y);
+    }
+    return hasSolid;
+}
+
+float groundCheckCallback(b2ShapeId shapeId, b2Vec2, b2Vec2 normal, float, void *context)
+{
+    if (!b2Shape_IsValid(shapeId) || context == nullptr) {
+        return -1.0f;
+    }
+    auto *ctx = static_cast<GroundCheckContext *>(context);
+    if (B2_ID_EQUALS(b2Shape_GetBody(shapeId), ctx->selfBody) || b2Shape_IsSensor(shapeId)) {
+        return -1.0f;
+    }
+    if (normal.y >= ctx->minNormalY) {
+        ctx->grounded = true;
+        return 0.0f;
+    }
+    return -1.0f;
+}
+
 bool overlapCallback(b2ShapeId shapeId, void *context)
 {
     if (!b2Shape_IsValid(shapeId) || context == nullptr) {
@@ -826,6 +877,51 @@ RaycastHit2D PhysicsWorld2D::raycastClosest(shared::Vec2 origin, shared::Vec2 tr
     result.normal = fromB2(hit.normal);
     result.fraction = hit.fraction;
     return result;
+}
+
+bool PhysicsWorld2D::isGrounded(shared::EntityId entityId, float extraDistance, float maxSlopeDegrees) const
+{
+    if (!isInitialized()) {
+        return false;
+    }
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it == m_impl->entityBodies.end() || !b2Body_IsValid(it->second)) {
+        return false;
+    }
+
+    b2AABB aabb{};
+    if (!computeSolidBodyAabb(it->second, aabb)) {
+        return false;
+    }
+
+    constexpr float kPi = 3.14159265358979323846f;
+    const float clampedSlope = std::clamp(maxSlopeDegrees, 0.0f, 89.9f);
+    const float clampedExtra = std::max(0.0f, extraDistance);
+    const float width = aabb.upperBound.x - aabb.lowerBound.x;
+    const float height = aabb.upperBound.y - aabb.lowerBound.y;
+    const float xInset = std::min(0.05f, width * 0.25f);
+    const float yInset = std::min(0.05f, height * 0.25f);
+    const float rayStartY = aabb.lowerBound.y + yInset;
+    const b2Vec2 rayTranslation{0.0f, -(yInset + clampedExtra)};
+
+    const float sampleXs[3] = {
+        aabb.lowerBound.x + xInset,
+        (aabb.lowerBound.x + aabb.upperBound.x) * 0.5f,
+        aabb.upperBound.x - xInset,
+    };
+
+    const b2QueryFilter filter = b2DefaultQueryFilter();
+    GroundCheckContext ctx;
+    ctx.selfBody = it->second;
+    ctx.minNormalY = std::cos(clampedSlope * (kPi / 180.0f));
+
+    for (const float x : sampleXs) {
+        b2World_CastRay(m_impl->worldId, {x, rayStartY}, rayTranslation, filter, groundCheckCallback, &ctx);
+        if (ctx.grounded) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<shared::EntityId> PhysicsWorld2D::overlapAabb(shared::Vec2 minCorner, shared::Vec2 maxCorner) const

@@ -114,6 +114,10 @@ public:
 
     /// casts a ray from `origin` along `translation` and returns the closest hit
     [[nodiscard]] RaycastHit2D raycastClosest(shared::Vec2 origin, shared::Vec2 translation) const;
+    /// returns true when `entityId` has solid ground within `extraDistance` below its collider bounds
+    [[nodiscard]] bool isGrounded(shared::EntityId entityId,
+                                  float extraDistance = 0.1f,
+                                  float maxSlopeDegrees = 60.0f) const;
     /// returns all entity ids whose shapes overlap the given world-space AABB
     [[nodiscard]] std::vector<shared::EntityId> overlapAabb(shared::Vec2 minCorner, shared::Vec2 maxCorner) const;
 

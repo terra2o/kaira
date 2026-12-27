@@ -836,6 +836,9 @@ void MainWindow::onSwitchToViewport()
     if (m_view2DAction != nullptr) {
         m_view2DAction->setChecked(true);
     }
+    if (m_viewportToolGroup != nullptr) {
+        m_viewportToolGroup->setEnabled(true);
+    }
 }
 
 void MainWindow::onSwitchToScriptEditor()
@@ -845,6 +848,10 @@ void MainWindow::onSwitchToScriptEditor()
     }
     if (m_viewScriptAction != nullptr) {
         m_viewScriptAction->setChecked(true);
+    }
+    // disable single-key viewport tool shortcuts (Q/W/E/R) so they don't swallow typing in KTextEditor
+    if (m_viewportToolGroup != nullptr) {
+        m_viewportToolGroup->setEnabled(false);
     }
 }
 

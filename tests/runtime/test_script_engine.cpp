@@ -243,6 +243,9 @@ function onReady()
 
     local vx, vy = node:getVelocity()
     log("vel:" .. tostring(vx) .. "," .. tostring(vy))
+
+    log("groundedDefault:" .. tostring(node:isGrounded()))
+    log("groundedFar:" .. tostring(node:isGrounded(1.2)))
 end
 )lua";
 
@@ -253,6 +256,8 @@ end
 
     bool sawHit = false;
     bool sawMiss = false;
+    bool sawGroundedDefault = false;
+    bool sawGroundedFar = false;
     for (const auto &entry : logs) {
         if (entry == "hit:" + std::to_string(groundColId)) {
             sawHit = true;
@@ -260,9 +265,17 @@ end
         if (entry == "miss:nil") {
             sawMiss = true;
         }
+        if (entry == "groundedDefault:false") {
+            sawGroundedDefault = true;
+        }
+        if (entry == "groundedFar:true") {
+            sawGroundedFar = true;
+        }
     }
     check(sawHit, "physics.raycast hit ground entity");
     check(sawMiss, "physics.raycast returned nil on miss");
+    check(sawGroundedDefault, "node:isGrounded() returned false when airborne");
+    check(sawGroundedFar, "node:isGrounded(1.2) returned true when ground is within distance");
 
     scripts.clearScene();
     scripts.setPhysics(nullptr);
