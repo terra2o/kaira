@@ -107,7 +107,7 @@ exports {
 
 function onUpdate(dt)
     if input.isKeyPressed(Key.Space) then
-        local x, y = node:getPosition()
+        local x, y = node:getWorldPosition()
         local hit = physics.raycast(x, y, 0, -props.groundCheckDistance)
         if hit then
             local vx, _ = node:getVelocity()

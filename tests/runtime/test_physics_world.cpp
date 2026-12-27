@@ -130,6 +130,52 @@ void testRigidBodySyncFromScene()
     CHECK(!hit.hit);
 }
 
+void testParentedRigidBodyUsesWorldTransform()
+{
+    kaira::shared::Scene scene;
+    auto &root = scene.createEntity("PlayerInstance");
+    root.transform.position = {5.0f, -10.0f};
+    const kaira::shared::EntityId rootId = root.id;
+
+    auto &body = scene.createEntity("RigidBody2D", rootId);
+    body.transform.position = {0.0f, 0.0f};
+    kaira::shared::RigidBody2DComponent rb;
+    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
+    body.setComponent(rb);
+    const kaira::shared::EntityId bodyId = body.id;
+
+    auto &col = scene.createEntity("Collider2D", bodyId);
+    kaira::shared::Collider2DComponent collider;
+    collider.shape = kaira::shared::Collider2DShape::Box;
+    collider.size = {1.0f, 1.0f};
+    col.setComponent(collider);
+    const kaira::shared::EntityId colId = col.id;
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(scene));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, 0.0f}));
+    world.syncFromScene(runtimeScene);
+
+    // raycast at the parented world position must hit the body's collider
+    const auto hitWorld = world.raycastClosest({2.0f, -10.0f}, {6.0f, 0.0f});
+    CHECK(hitWorld.hit);
+    CHECK(hitWorld.entity == colId);
+
+    // raycast at the unparented local origin (0, 0) must miss
+    const auto missLocal = world.raycastClosest({-2.0f, 0.0f}, {4.0f, 0.0f});
+    CHECK(!missLocal.hit);
+
+    // syncToScene without motion must preserve local position (0, 0)
+    world.step(1.0f / 60.0f, 4);
+    world.syncToScene(runtimeScene);
+    const entt::entity bodyHandle = runtimeScene.findEntity(bodyId);
+    const auto &tr = runtimeScene.registry().get<kaira::runtime::TransformComponent>(bodyHandle);
+    CHECK(approxEqual(tr.local.position.x, 0.0f));
+    CHECK(approxEqual(tr.local.position.y, 0.0f));
+}
+
 } // namespace
 
 int main()
@@ -138,5 +184,6 @@ int main()
     testRaycastAndOverlap();
     testDynamicVelocityAndStep();
     testRigidBodySyncFromScene();
+    testParentedRigidBodyUsesWorldTransform();
     return g_failures == 0 ? 0 : 1;
 }

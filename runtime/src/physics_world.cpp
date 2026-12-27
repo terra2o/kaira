@@ -65,6 +65,26 @@ shared::EntityId decodeEntityId(void *userData)
     return static_cast<shared::EntityId>(reinterpret_cast<std::uintptr_t>(userData));
 }
 
+shared::Transform decomposeTransform2D(const shared::Mat3 &matrix)
+{
+    shared::Transform out;
+    out.position = {matrix[2][0], matrix[2][1]};
+    out.scale.x = std::hypot(matrix[0][0], matrix[0][1]);
+    out.scale.y = std::hypot(matrix[1][0], matrix[1][1]);
+    out.rotation = std::atan2(matrix[0][1], matrix[0][0]);
+    return out;
+}
+
+shared::Transform resolveEntityWorldTransform(const entt::registry &registry,
+                                              entt::entity entity,
+                                              const shared::Transform &fallbackLocal)
+{
+    if (const auto *worldComp = registry.try_get<WorldTransformComponent>(entity)) {
+        return decomposeTransform2D(worldComp->world);
+    }
+    return fallbackLocal;
+}
+
 void attachColliderShape(b2BodyId bodyId,
                          shared::EntityId entityId,
                          const shared::Transform &transform,
@@ -657,6 +677,7 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
             .fixedRotation = bodyComp.fixedRotation,
         };
 
+        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
         if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
             const shared::Collider2DComponent sharedCollider{
                 .shape = colliderComp->shape,
@@ -665,9 +686,9 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
                 .radius = colliderComp->radius,
                 .isTrigger = colliderComp->isTrigger,
             };
-            createBodyForEntity(idComp.id, transformComp.local, sharedBody, &sharedCollider);
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
         } else {
-            createBodyForEntity(idComp.id, transformComp.local, sharedBody, nullptr);
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
         }
     }
 
@@ -721,7 +742,9 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
             }
             const auto &idComp = tilemapView.get<IdComponent>(entity);
             const auto &transformComp = tilemapView.get<TransformComponent>(entity);
-            createTilemapBody(idComp.id, transformComp.local, res->data, tilemapComp.pixelsPerUnit);
+            const shared::Transform worldTransform =
+                resolveEntityWorldTransform(registry, entity, transformComp.local);
+            createTilemapBody(idComp.id, worldTransform, res->data, tilemapComp.pixelsPerUnit);
         }
     }
 }
@@ -744,8 +767,26 @@ void PhysicsWorld2D::syncToScene(RuntimeScene &scene) const
         if (!transform) {
             continue;
         }
-        transform->local.position = fromB2(b2Body_GetPosition(bodyId));
-        transform->local.rotation = b2Rot_GetAngle(b2Body_GetRotation(bodyId));
+        const shared::Vec2 worldPos = fromB2(b2Body_GetPosition(bodyId));
+        const float worldRot = b2Rot_GetAngle(b2Body_GetRotation(bodyId));
+
+        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(entity);
+            hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
+            const entt::entity parentEntity = scene.findEntity(hierarchy->parent);
+            const auto *parentWorldComp =
+                parentEntity != entt::null ? registry.try_get<WorldTransformComponent>(parentEntity) : nullptr;
+            if (parentWorldComp != nullptr && std::fabs(glm::determinant(parentWorldComp->world)) > 1e-6f) {
+                const shared::Mat3 parentInv = glm::inverse(parentWorldComp->world);
+                const glm::vec3 localPos = parentInv * glm::vec3(worldPos.x, worldPos.y, 1.0f);
+                const float parentRot = std::atan2(parentWorldComp->world[0][1], parentWorldComp->world[0][0]);
+                transform->local.position = {localPos.x, localPos.y};
+                transform->local.rotation = worldRot - parentRot;
+                continue;
+            }
+        }
+
+        transform->local.position = worldPos;
+        transform->local.rotation = worldRot;
     }
 }
 

@@ -497,6 +497,25 @@ int nodeGetPosition(lua_State *L)
     return 2;
 }
 
+int nodeGetWorldPosition(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (!node->scene || !node->scene->registry().valid(node->entity)) {
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        return 2;
+    }
+    if (const auto *world = node->scene->registry().try_get<WorldTransformComponent>(node->entity)) {
+        lua_pushnumber(L, world->world[2][0]);
+        lua_pushnumber(L, world->world[2][1]);
+        return 2;
+    }
+    const auto *tr = node->scene->registry().try_get<TransformComponent>(node->entity);
+    lua_pushnumber(L, tr ? tr->local.position.x : 0.0);
+    lua_pushnumber(L, tr ? tr->local.position.y : 0.0);
+    return 2;
+}
+
 int nodeSetPosition(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -751,6 +770,7 @@ const luaL_Reg kNodeMethods[] = {
     {"getId", nodeGetId},
     {"getName", nodeGetName},
     {"getPosition", nodeGetPosition},
+    {"getWorldPosition", nodeGetWorldPosition},
     {"setPosition", nodeSetPosition},
     {"getRotation", nodeGetRotation},
     {"setRotation", nodeSetRotation},

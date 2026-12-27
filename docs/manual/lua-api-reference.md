@@ -32,6 +32,7 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:getId()` | `integer` | Returns the entity's numeric `EntityId` (`0` if invalid). |
 | `node:getName()` | `string` | Returns the entity's name (`""` if invalid). |
 | `node:getPosition()` | `number, number` | Returns local `x, y` position. |
+| `node:getWorldPosition()` | `number, number` | Returns world-space `x, y` position (matches Box2D body coordinates). |
 | `node:setPosition(x, y)` | none | Sets local `x, y` position. |
 | `node:getRotation()` | `number` | Returns local rotation in radians. |
 | `node:setRotation(radians)` | none | Sets local rotation in radians. |
