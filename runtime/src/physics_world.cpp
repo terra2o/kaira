@@ -165,6 +165,114 @@ bool attachLocalBox(b2BodyId bodyId,
     return true;
 }
 
+struct AxisAlignedBox2D {
+    float xLeft = 0.0f;
+    float xRight = 0.0f;
+    float yBottom = 0.0f;
+    float yTop = 0.0f;
+};
+
+constexpr float kBoxMergeEpsilon = 1e-4f;
+
+std::int64_t quantizeCoord(float value)
+{
+    return std::llround(static_cast<double>(value) / static_cast<double>(kBoxMergeEpsilon));
+}
+
+bool nearlyEqual(float a, float b)
+{
+    return std::fabs(a - b) <= kBoxMergeEpsilon;
+}
+
+// merges adjacent axis-aligned tile rectangles into larger boxes to eliminate internal seams
+std::vector<AxisAlignedBox2D> mergeAxisAlignedBoxes(std::vector<AxisAlignedBox2D> boxes)
+{
+    if (boxes.size() < 2) {
+        return boxes;
+    }
+
+    // pass 1: merge contiguous horizontal runs sharing [yBottom, yTop]
+    std::sort(boxes.begin(), boxes.end(), [](const AxisAlignedBox2D &a, const AxisAlignedBox2D &b) {
+        const auto ayb = quantizeCoord(a.yBottom);
+        const auto byb = quantizeCoord(b.yBottom);
+        if (ayb != byb) {
+            return ayb < byb;
+        }
+        const auto ayt = quantizeCoord(a.yTop);
+        const auto byt = quantizeCoord(b.yTop);
+        if (ayt != byt) {
+            return ayt < byt;
+        }
+        return a.xLeft < b.xLeft;
+    });
+
+    std::vector<AxisAlignedBox2D> horizontal;
+    horizontal.reserve(boxes.size());
+    horizontal.push_back(boxes[0]);
+    for (std::size_t i = 1; i < boxes.size(); ++i) {
+        AxisAlignedBox2D &current = horizontal.back();
+        const AxisAlignedBox2D &next = boxes[i];
+        const bool sameRow = nearlyEqual(current.yBottom, next.yBottom) && nearlyEqual(current.yTop, next.yTop);
+        if (sameRow && nearlyEqual(current.xRight, next.xLeft)) {
+            current.xRight = next.xRight;
+        } else {
+            horizontal.push_back(next);
+        }
+    }
+
+    if (horizontal.size() < 2) {
+        return horizontal;
+    }
+
+    // pass 2: merge stacked spans sharing [xLeft, xRight]
+    std::sort(horizontal.begin(), horizontal.end(), [](const AxisAlignedBox2D &a, const AxisAlignedBox2D &b) {
+        const auto axl = quantizeCoord(a.xLeft);
+        const auto bxl = quantizeCoord(b.xLeft);
+        if (axl != bxl) {
+            return axl < bxl;
+        }
+        const auto axr = quantizeCoord(a.xRight);
+        const auto bxr = quantizeCoord(b.xRight);
+        if (axr != bxr) {
+            return axr < bxr;
+        }
+        return a.yBottom < b.yBottom;
+    });
+
+    std::vector<AxisAlignedBox2D> merged;
+    merged.reserve(horizontal.size());
+    merged.push_back(horizontal[0]);
+    for (std::size_t i = 1; i < horizontal.size(); ++i) {
+        AxisAlignedBox2D &current = merged.back();
+        const AxisAlignedBox2D &next = horizontal[i];
+        const bool sameCol = nearlyEqual(current.xLeft, next.xLeft) && nearlyEqual(current.xRight, next.xRight);
+        if (sameCol && nearlyEqual(current.yTop, next.yBottom)) {
+            current.yTop = next.yTop;
+        } else {
+            merged.push_back(next);
+        }
+    }
+
+    return merged;
+}
+
+void collectAxisAlignedBox(std::vector<AxisAlignedBox2D> &boxes,
+                           float xLeft,
+                           float yTop,
+                           float width,
+                           float height)
+{
+    if (width <= kBoxMergeEpsilon || height <= kBoxMergeEpsilon) {
+        return;
+    }
+    boxes.push_back(AxisAlignedBox2D{
+        .xLeft = xLeft,
+        .xRight = xLeft + width,
+        .yBottom = yTop - height,
+        .yTop = yTop,
+    });
+}
+
 bool attachLocalPolygon(b2BodyId bodyId,
                         const b2ShapeDef &shapeDef,
                         const std::vector<b2Vec2> &verts,
@@ -598,6 +706,7 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
     shapeDef.userData = encodeEntityId(entityId);
 
     bool createdAny = false;
+    std::vector<AxisAlignedBox2D> pendingBoxes;
 
     for (const auto &objLayer : tilemap.objectLayers) {
         if (!objLayer.isCollision) {
@@ -628,6 +737,8 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
                 const b2Circle circle{{xLeft + width * 0.5f, yTop - height * 0.5f}, radius};
                 b2CreateCircleShape(bodyId, &shapeDef, &circle);
                 createdAny = true;
+            } else if (std::fabs(obj.rotation) <= kBoxMergeEpsilon) {
+                collectAxisAlignedBox(pendingBoxes, xLeft, yTop, width, height);
             } else {
                 createdAny |= attachLocalBox(bodyId, shapeDef, xLeft, yTop, width, height, -obj.rotation);
             }
@@ -687,11 +798,21 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
                         b2CreateCircleShape(bodyId, &shapeDef, &circle);
                         createdAny = true;
                     } else {
-                        createdAny |= attachLocalBox(bodyId, shapeDef, xLeft, yTop, width, height);
+                        collectAxisAlignedBox(pendingBoxes, xLeft, yTop, width, height);
                     }
                 }
             }
         }
+    }
+
+    const std::vector<AxisAlignedBox2D> mergedBoxes = mergeAxisAlignedBoxes(std::move(pendingBoxes));
+    for (const auto &box : mergedBoxes) {
+        createdAny |= attachLocalBox(bodyId,
+                                     shapeDef,
+                                     box.xLeft,
+                                     box.yTop,
+                                     box.xRight - box.xLeft,
+                                     box.yTop - box.yBottom);
     }
 
     if (!createdAny) {

@@ -90,7 +90,8 @@ public:
                              const shared::Transform &transform,
                              const shared::RigidBody2DComponent &rigidBody,
                              const shared::Collider2DComponent *collider = nullptr);
-    /// creates or replaces a static body for `entityId` from collision layers and tile collision shapes in `tilemap`
+    /// creates or replaces a static body for `entityId` from collision layers and tile collision shapes in `tilemap`,
+    /// merging adjacent axis-aligned boxes to avoid internal seams
     bool createTilemapBody(shared::EntityId entityId,
                            const shared::Transform &transform,
                            const shared::TilemapData &tilemap,

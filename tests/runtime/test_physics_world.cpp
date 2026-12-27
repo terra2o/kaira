@@ -241,6 +241,119 @@ void testIsGrounded()
     CHECK(world.isGrounded(2, 0.8f, 75.0f));
 }
 
+void testTilemapLandingSlideAcrossSeams()
+{
+    kaira::shared::TilemapData tilemap;
+    tilemap.width = 10;
+    tilemap.height = 1;
+    tilemap.tileWidth = 16;
+    tilemap.tileHeight = 16;
+
+    kaira::shared::TilesetInfo tileset;
+    tileset.tileWidth = 16;
+    tileset.tileHeight = 16;
+    kaira::shared::TileCollisionShape fullTile;
+    fullTile.position = {0.0f, 0.0f};
+    fullTile.size = {16.0f, 16.0f};
+    tileset.collisions.emplace_back(0, std::vector<kaira::shared::TileCollisionShape>{fullTile});
+    tilemap.tilesets.push_back(std::move(tileset));
+
+    kaira::shared::TileLayer layer;
+    layer.width = 10;
+    layer.height = 1;
+    layer.cells.assign(10, kaira::shared::TileCell{.localId = 0, .tilesetIndex = 0, .flipFlags = 0});
+    tilemap.tileLayers.push_back(std::move(layer));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, -20.0f}));
+
+    kaira::shared::Transform mapTr;
+    CHECK(world.createTilemapBody(100, mapTr, tilemap, 16.0f));
+
+    kaira::shared::RigidBody2DComponent rb;
+    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
+    rb.friction = 0.3f;
+    rb.fixedRotation = true;
+    kaira::shared::Collider2DComponent box;
+    box.shape = kaira::shared::Collider2DShape::Box;
+    box.size = {0.8f, 0.8f};
+
+    kaira::shared::Transform playerTr;
+    playerTr.position = {1.0f, 1.5f};
+    const kaira::shared::EntityId playerId = 101;
+    CHECK(world.createBodyForEntity(playerId, playerTr, rb, &box));
+
+    // mimic jumping and landing while continuously holding right across tile boundaries
+    world.setLinearVelocity(playerId, {5.0f, -12.0f});
+    for (int i = 0; i < 60; ++i) {
+        const auto vel = world.linearVelocity(playerId);
+        world.setLinearVelocity(playerId, {5.0f, vel.y});
+        world.step(1.0f / 60.0f, 4);
+    }
+
+    const auto hitEnd = world.raycastClosest({6.0f, 1.5f}, {0.0f, -2.0f});
+    CHECK(hitEnd.hit);
+    CHECK(hitEnd.entity == playerId);
+    CHECK(approxEqual(hitEnd.point.y, 0.8f, 0.05f));
+}
+
+void testTilemapMergePreservesMismatchedShapes()
+{
+    kaira::shared::TilemapData tilemap;
+    tilemap.width = 3;
+    tilemap.height = 1;
+    tilemap.tileWidth = 16;
+    tilemap.tileHeight = 16;
+
+    kaira::shared::TilesetInfo tileset;
+    tileset.tileWidth = 16;
+    tileset.tileHeight = 16;
+
+    // tile 0: full 16x16 box
+    kaira::shared::TileCollisionShape fullTile;
+    fullTile.position = {0.0f, 0.0f};
+    fullTile.size = {16.0f, 16.0f};
+    tileset.collisions.emplace_back(0, std::vector<kaira::shared::TileCollisionShape>{fullTile});
+
+    // tile 1: bottom-half 16x8 slab (must not merge with tile 0's top edge)
+    kaira::shared::TileCollisionShape halfTile;
+    halfTile.position = {0.0f, 8.0f};
+    halfTile.size = {16.0f, 8.0f};
+    tileset.collisions.emplace_back(1, std::vector<kaira::shared::TileCollisionShape>{halfTile});
+
+    tilemap.tilesets.push_back(std::move(tileset));
+
+    kaira::shared::TileLayer layer;
+    layer.width = 3;
+    layer.height = 1;
+    layer.cells = {
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 1, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+    };
+    tilemap.tileLayers.push_back(std::move(layer));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, 0.0f}));
+    CHECK(world.createTilemapBody(200, {}, tilemap, 16.0f));
+
+    // top half of middle tile must remain empty
+    const auto missGap = world.raycastClosest({1.5f, 0.5f}, {0.0f, -0.7f});
+    CHECK(!missGap.hit);
+
+    // bottom half of middle tile must still collide
+    const auto hitSlab = world.raycastClosest({1.5f, 0.0f}, {0.0f, -1.0f});
+    CHECK(hitSlab.hit);
+    CHECK(hitSlab.entity == 200);
+    CHECK(approxEqual(hitSlab.point.y, -0.5f, 0.05f));
+
+    // flanking full tiles must still reach y = 0
+    const auto hitLeft = world.raycastClosest({0.5f, 0.5f}, {0.0f, -1.0f});
+    CHECK(hitLeft.hit && approxEqual(hitLeft.point.y, 0.0f, 0.05f));
+    const auto hitRight = world.raycastClosest({2.5f, 0.5f}, {0.0f, -1.0f});
+    CHECK(hitRight.hit && approxEqual(hitRight.point.y, 0.0f, 0.05f));
+}
+
 } // namespace
 
 int main()
@@ -251,5 +364,7 @@ int main()
     testRigidBodySyncFromScene();
     testParentedRigidBodyUsesWorldTransform();
     testIsGrounded();
+    testTilemapLandingSlideAcrossSeams();
+    testTilemapMergePreservesMismatchedShapes();
     return g_failures == 0 ? 0 : 1;
 }
