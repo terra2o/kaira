@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/manual/**"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/manual/**"
+      - ".github/workflows/docs.yml"
+
+jobs:
+  manual:
+    name: Build user manual (Sphinx)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: docs/manual/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r docs/manual/requirements.txt
+
+      - name: Build manual
+        run: sphinx-build -W --keep-going -b html docs/manual build/manual
