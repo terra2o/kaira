@@ -8,9 +8,11 @@
 
 #include <entt.hpp>
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 struct lua_State;
@@ -21,6 +23,7 @@ namespace kaira::runtime
 class Input;
 class PhysicsWorld2D;
 class RuntimeScene;
+class SignalDispatcher;
 
 /// severity level for messages emitted by `ScriptEngine`
 enum class ScriptLogLevel {
@@ -100,6 +103,8 @@ public:
     void setInput(const Input *input);
     /// binds the optional physics world exposed to Lua scripts and node velocity methods
     void setPhysics(PhysicsWorld2D *physics);
+    /// binds the optional signal dispatcher exposed to Lua `node:connect`, `node:disconnect`, and `node:emit`
+    void setSignalDispatcher(SignalDispatcher *dispatcher);
     /// sets the project root directory used to resolve relative `ScriptComponent::scriptPath` values
     void setBasePath(std::string basePath);
     /// returns the current project root directory for relative script paths
@@ -120,10 +125,6 @@ public:
     void update(double deltaTime);
     /// invokes `onFixedUpdate(fixedDt)` on every active script instance
     void fixedUpdate(double fixedDeltaTime);
-    /// invokes `onAreaEnter(other)` on the area entity's script when a visitor shape enters its sensor
-    void notifyAreaEnter(shared::EntityId areaEntityId, shared::EntityId visitorEntityId);
-    /// invokes `onAreaExit(other)` on the area entity's script when a visitor shape leaves its sensor
-    void notifyAreaExit(shared::EntityId areaEntityId, shared::EntityId visitorEntityId);
 
     /// returns the number of currently bound script instances
     [[nodiscard]] std::size_t activeScriptCount() const
@@ -139,19 +140,20 @@ private:
     };
 
     void logMessage(ScriptLogLevel level, const std::string &message) const;
+    void disconnectLuaSignals();
     int createEntityEnvironment(RuntimeScene &scene, entt::entity entity, const std::vector<shared::ScriptProperty> *overrides = nullptr);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
-    bool callNodeCallback(const ScriptInstance &instance, const char *functionName, entt::entity otherEntity);
-    void dispatchAreaCallback(const char *functionName, shared::EntityId areaEntityId, shared::EntityId visitorEntityId);
     bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef);
 
     lua_State *m_lua = nullptr;
     RuntimeScene *m_scene = nullptr;
     const Input *m_input = nullptr;
     PhysicsWorld2D *m_physics = nullptr;
+    SignalDispatcher *m_signals = nullptr;
     std::string m_basePath;
     LogCallback m_logCallback;
     std::unordered_map<entt::entity, ScriptInstance> m_instances;
+    std::unordered_set<std::uint64_t> m_luaSignalConnections;
 };
 
 } // namespace kaira::runtime

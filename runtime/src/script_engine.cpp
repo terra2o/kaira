@@ -6,6 +6,7 @@
 #include "kaira/runtime/input.hpp"
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
+#include "kaira/runtime/signal_dispatcher.hpp"
 
 extern "C" {
 #include <lauxlib.h>
@@ -419,6 +420,8 @@ struct EngineBridge {
     RuntimeScene **scene = nullptr;
     const Input **input = nullptr;
     PhysicsWorld2D **physics = nullptr;
+    SignalDispatcher **signals = nullptr;
+    std::unordered_set<std::uint64_t> *luaConnections = nullptr;
     ScriptEngine::LogCallback *log = nullptr;
 };
 
@@ -745,11 +748,9 @@ int nodeMoveAndSlide(lua_State *L)
     const CharacterMoveResult2D res = (*bridge->physics)->moveAndSlide(id->id, {vx, vy}, dt, config);
     if (auto *tr = registry.try_get<TransformComponent>(node->entity)) {
         shared::Vec2 localPos = res.position;
-        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(node->entity);
-            hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
+        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(node->entity); hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
             const entt::entity parentEntity = node->scene->findEntity(hierarchy->parent);
-            const auto *parentWorld =
-                parentEntity != entt::null ? registry.try_get<WorldTransformComponent>(parentEntity) : nullptr;
+            const auto *parentWorld = parentEntity != entt::null ? registry.try_get<WorldTransformComponent>(parentEntity) : nullptr;
             if (parentWorld != nullptr && std::fabs(glm::determinant(parentWorld->world)) > 1e-6f) {
                 const shared::Mat3 parentInv = glm::inverse(parentWorld->world);
                 const glm::vec3 p = parentInv * glm::vec3(res.position.x, res.position.y, 1.0f);
@@ -897,6 +898,215 @@ int sceneFindNode(lua_State *L)
     return 1;
 }
 
+int sceneFindNodeByName(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const char *targetName = luaL_checkstring(L, 1);
+    if (!bridge || !bridge->scene || !*bridge->scene) {
+        lua_pushnil(L);
+        return 1;
+    }
+    auto &registry = (*bridge->scene)->registry();
+    const auto view = registry.view<NameComponent>();
+    for (const entt::entity entity : view) {
+        if (view.get<NameComponent>(entity).name == targetName) {
+            pushNode(L, *bridge->scene, entity);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+void pushSignalArg(lua_State *L, RuntimeScene *scene, const SignalArg &arg)
+{
+    std::visit(
+        [L, scene](const auto &value) {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, std::monostate>) {
+                lua_pushnil(L);
+            } else if constexpr (std::is_same_v<T, bool>) {
+                lua_pushboolean(L, value ? 1 : 0);
+            } else if constexpr (std::is_same_v<T, std::int64_t>) {
+                lua_pushinteger(L, static_cast<lua_Integer>(value));
+            } else if constexpr (std::is_same_v<T, double>) {
+                lua_pushnumber(L, static_cast<lua_Number>(value));
+            } else if constexpr (std::is_same_v<T, shared::Vec2>) {
+                lua_createtable(L, 2, 0);
+                lua_pushnumber(L, static_cast<lua_Number>(value.x));
+                lua_rawseti(L, -2, 1);
+                lua_pushnumber(L, static_cast<lua_Number>(value.y));
+                lua_rawseti(L, -2, 2);
+            } else if constexpr (std::is_same_v<T, shared::Vec4>) {
+                lua_createtable(L, 4, 0);
+                lua_pushnumber(L, static_cast<lua_Number>(value.x));
+                lua_rawseti(L, -2, 1);
+                lua_pushnumber(L, static_cast<lua_Number>(value.y));
+                lua_rawseti(L, -2, 2);
+                lua_pushnumber(L, static_cast<lua_Number>(value.z));
+                lua_rawseti(L, -2, 3);
+                lua_pushnumber(L, static_cast<lua_Number>(value.w));
+                lua_rawseti(L, -2, 4);
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                lua_pushlstring(L, value.data(), value.size());
+            } else if constexpr (std::is_same_v<T, SignalEntityRef>) {
+                if (scene) {
+                    const entt::entity entity = scene->findEntity(value.id);
+                    if (entity != entt::null) {
+                        pushNode(L, scene, entity);
+                        return;
+                    }
+                }
+                lua_pushnil(L);
+            }
+        },
+        arg);
+}
+
+SignalArg readSignalArg(lua_State *L, int index)
+{
+    const int absIndex = lua_absindex(L, index);
+    const int luaType = lua_type(L, absIndex);
+    if (luaType == LUA_TNIL || luaType == LUA_TNONE) {
+        return std::monostate{};
+    }
+    if (luaType == LUA_TBOOLEAN) {
+        return lua_toboolean(L, absIndex) != 0;
+    }
+    if (luaType == LUA_TNUMBER) {
+        if (lua_isinteger(L, absIndex)) {
+            return static_cast<std::int64_t>(lua_tointeger(L, absIndex));
+        }
+        return static_cast<double>(lua_tonumber(L, absIndex));
+    }
+    if (luaType == LUA_TSTRING) {
+        std::size_t len = 0;
+        const char *str = lua_tolstring(L, absIndex, &len);
+        return std::string(str, len);
+    }
+    if (luaType == LUA_TUSERDATA) {
+        if (auto *node = static_cast<NodeUserdata *>(luaL_testudata(L, absIndex, kNodeMetatable))) {
+            if (node->scene && node->scene->registry().valid(node->entity)) {
+                if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
+                    return SignalEntityRef{id->id};
+                }
+            }
+        }
+        return std::monostate{};
+    }
+    if (luaType == LUA_TTABLE) {
+        float v4[4]{};
+        if (readVecFromTable(L, absIndex, 4, v4)) {
+            return shared::Vec4{v4[0], v4[1], v4[2], v4[3]};
+        }
+        float v2[2]{};
+        if (readVecFromTable(L, absIndex, 2, v2)) {
+            return shared::Vec2{v2[0], v2[1]};
+        }
+    }
+    return std::monostate{};
+}
+
+int nodeConnectSignal(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const char *signalName = luaL_checkstring(L, 2);
+    luaL_checktype(L, 3, LUA_TFUNCTION);
+
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->signals || !*bridge->signals || !node->scene || !node->scene->registry().valid(node->entity)) {
+        lua_pushinteger(L, static_cast<lua_Integer>(kInvalidSignalConnectionId));
+        return 1;
+    }
+
+    const auto *emitterId = node->scene->registry().try_get<IdComponent>(node->entity);
+    if (!emitterId) {
+        lua_pushinteger(L, static_cast<lua_Integer>(kInvalidSignalConnectionId));
+        return 1;
+    }
+
+    lua_pushvalue(L, 3);
+    const int fnRef = luaL_ref(L, LUA_REGISTRYINDEX);
+    const std::string signalCopy(signalName);
+
+    const SignalConnectionId id =
+        (*bridge->signals)
+            ->connect(
+                emitterId->id,
+                signalCopy,
+                [L, bridge, fnRef, signalCopy](std::span<const SignalArg> args) {
+                    lua_rawgeti(L, LUA_REGISTRYINDEX, fnRef);
+                    if (!lua_isfunction(L, -1)) {
+                        lua_pop(L, 1);
+                        return;
+                    }
+                    RuntimeScene *activeScene = (bridge && bridge->scene) ? *bridge->scene : nullptr;
+                    for (const auto &arg : args) {
+                        pushSignalArg(L, activeScene, arg);
+                    }
+                    if (lua_pcall(L, static_cast<int>(args.size()), 0, 0) != LUA_OK) {
+                        if (bridge && bridge->log && *bridge->log) {
+                            const char *err = lua_tostring(L, -1);
+                            (*bridge->log)(ScriptLogLevel::Error, "lua error in signal '" + signalCopy + "': " + (err ? err : "(non-string error)"));
+                        }
+                        lua_pop(L, 1);
+                    }
+                },
+                shared::kInvalidEntityId,
+                [L, bridge, fnRef](SignalConnectionId removedId) {
+                    if (bridge && bridge->luaConnections) {
+                        bridge->luaConnections->erase(removedId);
+                    }
+                    luaL_unref(L, LUA_REGISTRYINDEX, fnRef);
+                });
+
+    if (id == kInvalidSignalConnectionId) {
+        luaL_unref(L, LUA_REGISTRYINDEX, fnRef);
+    } else if (bridge->luaConnections) {
+        bridge->luaConnections->insert(id);
+    }
+
+    lua_pushinteger(L, static_cast<lua_Integer>(id));
+    return 1;
+}
+
+int nodeDisconnectSignal(lua_State *L)
+{
+    (void)checkNode(L, 1);
+    const auto id = static_cast<SignalConnectionId>(luaL_checkinteger(L, 2));
+    EngineBridge *bridge = getBridge(L);
+    const bool removed = (bridge && bridge->signals && *bridge->signals) ? (*bridge->signals)->disconnect(id) : false;
+    lua_pushboolean(L, removed ? 1 : 0);
+    return 1;
+}
+
+int nodeEmitSignal(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const char *signalName = luaL_checkstring(L, 2);
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->signals || !*bridge->signals || !node->scene || !node->scene->registry().valid(node->entity)) {
+        return 0;
+    }
+
+    const auto *emitterId = node->scene->registry().try_get<IdComponent>(node->entity);
+    if (!emitterId) {
+        return 0;
+    }
+
+    const int argCount = lua_gettop(L);
+    std::vector<SignalArg> args;
+    if (argCount >= 3) {
+        args.reserve(static_cast<std::size_t>(argCount - 2));
+        for (int i = 3; i <= argCount; ++i) {
+            args.push_back(readSignalArg(L, i));
+        }
+    }
+
+    (*bridge->signals)->emitSignal(emitterId->id, signalName, args);
+    return 0;
+}
+
 int inputIsKeyDown(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
@@ -936,11 +1146,15 @@ const luaL_Reg kNodeMethods[] = {
     {"applyTorque", nodeApplyTorque},
     {"moveAndSlide", nodeMoveAndSlide},
     {"isGrounded", nodeIsGrounded},
+    {"connect", nodeConnectSignal},
+    {"disconnect", nodeDisconnectSignal},
+    {"emit", nodeEmitSignal},
     {nullptr, nullptr},
 };
 
 const luaL_Reg kSceneFunctions[] = {
     {"findNode", sceneFindNode},
+    {"findNodeByName", sceneFindNodeByName},
     {nullptr, nullptr},
 };
 
@@ -983,6 +1197,8 @@ bool ScriptEngine::init()
     bridge->scene = &m_scene;
     bridge->input = &m_input;
     bridge->physics = &m_physics;
+    bridge->signals = &m_signals;
+    bridge->luaConnections = &m_luaSignalConnections;
     bridge->log = &m_logCallback;
     lua_setfield(m_lua, LUA_REGISTRYINDEX, kEngineRegistryKey);
 
@@ -1059,6 +1275,28 @@ void ScriptEngine::setPhysics(PhysicsWorld2D *physics)
     m_physics = physics;
 }
 
+void ScriptEngine::setSignalDispatcher(SignalDispatcher *dispatcher)
+{
+    if (m_signals == dispatcher) {
+        return;
+    }
+    disconnectLuaSignals();
+    m_signals = dispatcher;
+}
+
+void ScriptEngine::disconnectLuaSignals()
+{
+    if (!m_signals) {
+        m_luaSignalConnections.clear();
+        return;
+    }
+    std::unordered_set<std::uint64_t> pending;
+    pending.swap(m_luaSignalConnections);
+    for (const SignalConnectionId id : pending) {
+        m_signals->disconnect(id);
+    }
+}
+
 void ScriptEngine::setBasePath(std::string basePath)
 {
     m_basePath = std::move(basePath);
@@ -1102,6 +1340,7 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
 
 void ScriptEngine::clearScene()
 {
+    disconnectLuaSignals();
     if (m_lua) {
         for (const auto &[entity, instance] : m_instances) {
             (void)entity;
@@ -1163,79 +1402,6 @@ void ScriptEngine::fixedUpdate(double fixedDeltaTime)
         (void)entity;
         callLifecycle(instance, "onFixedUpdate", 1, fixedDeltaTime);
     }
-}
-
-namespace
-{
-
-entt::entity resolvePhysicsOwner(RuntimeScene &scene, entt::entity entity)
-{
-    auto &registry = scene.registry();
-    entt::entity current = entity;
-    for (int depth = 0; depth < 32 && current != entt::null && registry.valid(current); ++depth) {
-        if (registry.any_of<Area2DComponent, CharacterBody2DComponent, RigidBody2DComponent, StaticBody2DComponent, AnimatableBody2DComponent>(current)) {
-            return current;
-        }
-        const auto *hierarchy = registry.try_get<HierarchyComponent>(current);
-        if (!hierarchy || hierarchy->parent == shared::kInvalidEntityId) {
-            break;
-        }
-        current = scene.findEntity(hierarchy->parent);
-    }
-    return entity;
-}
-
-} // namespace
-
-void ScriptEngine::notifyAreaEnter(shared::EntityId areaEntityId, shared::EntityId visitorEntityId)
-{
-    dispatchAreaCallback("onAreaEnter", areaEntityId, visitorEntityId);
-}
-
-void ScriptEngine::notifyAreaExit(shared::EntityId areaEntityId, shared::EntityId visitorEntityId)
-{
-    dispatchAreaCallback("onAreaExit", areaEntityId, visitorEntityId);
-}
-
-void ScriptEngine::dispatchAreaCallback(const char *functionName, shared::EntityId areaEntityId, shared::EntityId visitorEntityId)
-{
-    if (!m_lua || !m_scene) {
-        return;
-    }
-
-    const entt::entity rawArea = m_scene->findEntity(areaEntityId);
-    const entt::entity rawVisitor = m_scene->findEntity(visitorEntityId);
-    if (rawArea == entt::null || rawVisitor == entt::null) {
-        return;
-    }
-
-    const entt::entity areaOwner = resolvePhysicsOwner(*m_scene, rawArea);
-    const entt::entity visitorOwner = resolvePhysicsOwner(*m_scene, rawVisitor);
-
-    const auto it = m_instances.find(areaOwner);
-    if (it != m_instances.end()) {
-        callNodeCallback(it->second, functionName, visitorOwner);
-    }
-}
-
-bool ScriptEngine::callNodeCallback(const ScriptInstance &instance, const char *functionName, entt::entity otherEntity)
-{
-    lua_rawgeti(m_lua, LUA_REGISTRYINDEX, instance.envRef);
-    lua_getfield(m_lua, -1, functionName);
-    if (!lua_isfunction(m_lua, -1)) {
-        lua_pop(m_lua, 2);
-        return true;
-    }
-
-    pushNode(m_lua, m_scene, otherEntity);
-    if (lua_pcall(m_lua, 1, 0, 0) != LUA_OK) {
-        logMessage(ScriptLogLevel::Error, std::string("lua error in ") + functionName + ": " + lua_tostring(m_lua, -1));
-        lua_pop(m_lua, 2);
-        return false;
-    }
-
-    lua_pop(m_lua, 1);
-    return true;
 }
 
 void ScriptEngine::logMessage(ScriptLogLevel level, const std::string &message) const

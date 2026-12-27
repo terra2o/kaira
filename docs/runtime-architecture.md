@@ -59,12 +59,18 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `playSound()` triggers one-shot sound effects on a target bus via `ma_engine_play_sound`, while `playMusic()` streams a single active track using `MA_SOUND_FLAG_STREAM` with `stopMusic()`, `pauseMusic()`, `resumeMusic()`, and `isMusicPlaying()`. Callers resolve relative asset paths via `ResourceManager::resolveAssetPath()`.
 - `AudioEngine::stopAllSources()` stops active playback when reloading or switching scenes so sources from the previous scene do not keep playing.
 
+## Signals
+
+- `SignalDispatcher` (`runtime/include/kaira/runtime/signal_dispatcher.hpp`) provides per-entity signal registration and emission shared by C++ runtime systems and Lua scripts.
+- Connections snapshot active listener IDs during `emitSignal()` so callbacks can safely disconnect or modify listeners mid-dispatch, and enforce a recursion depth limit.
+- Lua scripts interact through `node:connect(signal, fn)`, `node:disconnect(connectionId)`, `node:emit(signal, ...)`, and `scene.findNodeByName(name)`. Entity reference arguments (`SignalEntityRef`) are automatically pushed to Lua as `Node` userdata when valid.
+
 ## Runtime Components
 
 - `SpriteComponent`: resolves and loads referenced textures through `ResourceManager` for textured rendering via `VulkanRenderer`.
 - `Camera2DComponent`: selects the primary active camera for rendering and honors `ignoreRotation` when computing the view transform.
 - `Collider2DComponent`: attaches as a shape to its parent body (`Area2DComponent`, `CharacterBody2DComponent`, `StaticBody2DComponent`, `AnimatableBody2DComponent`, or `RigidBody2DComponent`); there is no standalone static body fallback for unparented colliders.
-- `Area2DComponent`: sensor-only static body that forces attached colliders to `isSensor = true` and emits overlap callbacks; `Engine` forwards sensor begin/end events to Lua `onAreaEnter(other)` and `onAreaExit(other)` on the owning area entity's script (resolving child `Collider2D` entities to their parent body/area).
+- `Area2DComponent`: sensor-only static body that forces attached colliders to `isSensor = true`. `Engine` resolves child `Collider2D` shapes to their owning area/body entity and emits `body_entered` / `body_exited` (or `area_entered` / `area_exited` when the visitor owns an `Area2DComponent`) through `SignalDispatcher`.
 - `CharacterBody2DComponent`: kinematic query-backed body moved via `PhysicsWorld2D::moveAndSlide()` (and Lua `node:moveAndSlide()`) with iterative sliding and floor/wall/ceiling classification.
 - `StaticBody2DComponent`, `AnimatableBody2DComponent`, `RigidBody2DComponent`: Godot-style 2D body components mapped to Box2D static, kinematic, and dynamic bodies with `collisionLayer` / `collisionMask` filtering. `Area2DComponent`, `CharacterBody2DComponent`, and `AnimatableBody2DComponent` transforms are never overwritten by `syncToScene()`.
 

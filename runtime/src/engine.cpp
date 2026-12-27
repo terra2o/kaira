@@ -22,6 +22,7 @@ struct Engine::Impl {
     AudioEngine audio;
     PhysicsWorld2D physics;
     CollisionDebugOptions collisionDebugOptions;
+    SignalDispatcher signals;
     ScriptEngine scripts;
     bool scriptsEnabled = true;
     FrameTimer frameTimer;
@@ -112,16 +113,8 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
     m_impl->scripts.setPhysics(&m_impl->physics);
-    m_impl->physics.setSensorBeginCallback([this](const CollisionEvent2D &ev) {
-        if (m_impl->scriptsEnabled && ev.isSensor) {
-            m_impl->scripts.notifyAreaEnter(ev.entityA, ev.entityB);
-        }
-    });
-    m_impl->physics.setSensorEndCallback([this](const CollisionEvent2D &ev) {
-        if (m_impl->scriptsEnabled && ev.isSensor) {
-            m_impl->scripts.notifyAreaExit(ev.entityA, ev.entityB);
-        }
-    });
+    m_impl->scripts.setSignalDispatcher(&m_impl->signals);
+    bindSensorSignals();
     return true;
 }
 
@@ -179,17 +172,68 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
     m_impl->scripts.setPhysics(&m_impl->physics);
+    m_impl->scripts.setSignalDispatcher(&m_impl->signals);
+    bindSensorSignals();
+    return true;
+}
+
+namespace
+{
+
+entt::entity resolvePhysicsOwner(RuntimeScene &scene, entt::entity entity)
+{
+    auto &registry = scene.registry();
+    entt::entity current = entity;
+    for (int depth = 0; depth < 32 && current != entt::null && registry.valid(current); ++depth) {
+        if (registry.any_of<Area2DComponent, CharacterBody2DComponent, RigidBody2DComponent, StaticBody2DComponent, AnimatableBody2DComponent>(current)) {
+            return current;
+        }
+        const auto *hierarchy = registry.try_get<HierarchyComponent>(current);
+        if (!hierarchy || hierarchy->parent == shared::kInvalidEntityId) {
+            break;
+        }
+        current = scene.findEntity(hierarchy->parent);
+    }
+    return entity;
+}
+
+void emitSensorSignal(RuntimeScene &scene, SignalDispatcher &signals, const CollisionEvent2D &ev, bool isBegin)
+{
+    const entt::entity rawArea = scene.findEntity(ev.entityA);
+    const entt::entity rawVisitor = scene.findEntity(ev.entityB);
+    if (rawArea == entt::null || rawVisitor == entt::null) {
+        return;
+    }
+
+    const entt::entity areaOwner = resolvePhysicsOwner(scene, rawArea);
+    const entt::entity visitorOwner = resolvePhysicsOwner(scene, rawVisitor);
+
+    const auto *areaId = scene.registry().try_get<IdComponent>(areaOwner);
+    const auto *visitorId = scene.registry().try_get<IdComponent>(visitorOwner);
+    if (!areaId || !visitorId) {
+        return;
+    }
+
+    const bool visitorIsArea = scene.registry().all_of<Area2DComponent>(visitorOwner);
+    const char *signalName = visitorIsArea ? (isBegin ? "area_entered" : "area_exited") : (isBegin ? "body_entered" : "body_exited");
+    const SignalArg arg = SignalEntityRef{visitorId->id};
+    signals.emitSignal(areaId->id, signalName, std::span<const SignalArg>(&arg, 1));
+}
+
+} // namespace
+
+void Engine::bindSensorSignals()
+{
     m_impl->physics.setSensorBeginCallback([this](const CollisionEvent2D &ev) {
         if (m_impl->scriptsEnabled && ev.isSensor) {
-            m_impl->scripts.notifyAreaEnter(ev.entityA, ev.entityB);
+            emitSensorSignal(m_impl->runtimeScene, m_impl->signals, ev, true);
         }
     });
     m_impl->physics.setSensorEndCallback([this](const CollisionEvent2D &ev) {
         if (m_impl->scriptsEnabled && ev.isSensor) {
-            m_impl->scripts.notifyAreaExit(ev.entityA, ev.entityB);
+            emitSensorSignal(m_impl->runtimeScene, m_impl->signals, ev, false);
         }
     });
-    return true;
 }
 
 void Engine::resize(uint32_t width, uint32_t height)
@@ -320,6 +364,16 @@ ScriptEngine &Engine::scripts()
 const ScriptEngine &Engine::scripts() const
 {
     return m_impl->scripts;
+}
+
+SignalDispatcher &Engine::signalDispatcher()
+{
+    return m_impl->signals;
+}
+
+const SignalDispatcher &Engine::signalDispatcher() const
+{
+    return m_impl->signals;
 }
 
 void Engine::setScriptsEnabled(bool enabled)

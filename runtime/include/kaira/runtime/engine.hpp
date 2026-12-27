@@ -10,6 +10,7 @@
 #include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/script_engine.hpp"
+#include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
 
@@ -91,6 +92,10 @@ public:
     [[nodiscard]] ScriptEngine &scripts();
     /// returns the Lua scripting engine (const)
     [[nodiscard]] const ScriptEngine &scripts() const;
+    /// returns the per-entity signal dispatcher shared by C++ systems and Lua scripts
+    [[nodiscard]] SignalDispatcher &signalDispatcher();
+    /// returns the per-entity signal dispatcher (const)
+    [[nodiscard]] const SignalDispatcher &signalDispatcher() const;
     /// enables or disables automatic Lua script binding and lifecycle callbacks (disable for design-time viewports)
     void setScriptsEnabled(bool enabled);
     /// returns true when automatic Lua script execution is enabled
@@ -174,6 +179,7 @@ public:
     }
 
 private:
+    void bindSensorSignals();
     struct Impl;
     std::unique_ptr<Impl> m_impl;
     bool m_initialized = false;

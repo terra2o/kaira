@@ -4,6 +4,7 @@
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/script_engine.hpp"
+#include "kaira/runtime/signal_dispatcher.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -276,7 +277,94 @@ end
     scripts.setPhysics(nullptr);
     physics.shutdown();
 
-    // test Area2D onAreaEnter / onAreaExit callback dispatch (with child Collider2D entities)
+    // test Lua signals (node:connect, node:disconnect, node:emit, scene.findNodeByName, and SignalEntityRef -> Node)
+    kaira::shared::Scene sigSharedScene;
+    auto &pad = sigSharedScene.createEntity("Pad");
+    const auto padId = pad.id;
+    auto &hero = sigSharedScene.createEntity("Hero");
+    const auto heroId = hero.id;
+
+    kaira::runtime::RuntimeScene sigScene;
+    check(sigScene.instantiate(sigSharedScene), "instantiate signal scene");
+    kaira::runtime::SignalDispatcher signalDispatcher;
+    scripts.setSignalDispatcher(&signalDispatcher);
+
+    const entt::entity heroHandle = sigScene.findEntity(heroId);
+    const std::string signalScript = R"lua(
+local connId = nil
+function onReady()
+    local padNode = scene.findNodeByName("Pad")
+    if not padNode then
+        log("sig:no_pad")
+        return
+    end
+    connId = padNode:connect("body_entered", function(body)
+        log("sig_enter:" .. body:getName())
+    end)
+    padNode:connect("custom", function(label, amount)
+        log("sig_custom:" .. tostring(label) .. ":" .. tostring(amount))
+    end)
+    padNode:emit("custom", "gold", 3)
+    padNode:disconnect(connId)
+    log("sig_missing:" .. tostring(scene.findNodeByName("DoesNotExist")))
+end
+)lua";
+    check(scripts.loadScriptString(sigScene, heroHandle, signalScript, "signals.lua"), "load signal script");
+
+    const kaira::runtime::SignalArg heroRef = kaira::runtime::SignalEntityRef{heroId};
+    signalDispatcher.emitSignal(padId, "body_entered", std::span<const kaira::runtime::SignalArg>(&heroRef, 1));
+
+    // reconnect from C++ check that disconnected Lua listener did not fire
+    bool sawCustom = false;
+    bool sawMissing = false;
+    bool sawEnterAfterDisconnect = false;
+    for (const auto &entry : logs) {
+        if (entry == "sig_custom:gold:3") {
+            sawCustom = true;
+        }
+        if (entry == "sig_missing:nil") {
+            sawMissing = true;
+        }
+        if (entry == "sig_enter:Hero") {
+            sawEnterAfterDisconnect = true;
+        }
+    }
+    check(sawCustom, "node:emit delivered custom signal args");
+    check(sawMissing, "scene.findNodeByName returned nil for missing entity");
+    check(!sawEnterAfterDisconnect, "disconnected Lua signal callback did not fire");
+
+    // verify active Lua callback receives Node userdata for SignalEntityRef and C++ listeners survive clearScene
+    int cppListenerCalls = 0;
+    const auto cppConnId = signalDispatcher.connect(padId, "body_entered", [&cppListenerCalls](std::span<const kaira::runtime::SignalArg>) {
+        ++cppListenerCalls;
+    });
+    const std::string enterScript = R"lua(
+function onReady()
+    local padNode = scene.findNodeByName("Pad")
+    padNode:connect("body_entered", function(body)
+        log("sig_active_enter:" .. body:getName())
+    end)
+end
+)lua";
+    check(scripts.loadScriptString(sigScene, heroHandle, enterScript, "signals_enter.lua"), "load active enter script");
+    signalDispatcher.emitSignal(padId, "body_entered", std::span<const kaira::runtime::SignalArg>(&heroRef, 1));
+
+    bool sawActiveEnter = false;
+    for (const auto &entry : logs) {
+        if (entry == "sig_active_enter:Hero") {
+            sawActiveEnter = true;
+        }
+    }
+    check(sawActiveEnter, "Lua signal callback received Node userdata for SignalEntityRef");
+    check(cppListenerCalls == 1, "C++ signal listener invoked");
+
+    scripts.clearScene();
+    check(signalDispatcher.connectionCount() == 1, "clearScene cleared only Lua signal connections");
+    signalDispatcher.emitSignal(padId, "body_entered", std::span<const kaira::runtime::SignalArg>(&heroRef, 1));
+    check(cppListenerCalls == 2, "C++ signal listener survived clearScene");
+    check(signalDispatcher.disconnect(cppConnId), "disconnect C++ signal listener");
+
+    // test Area2D physics sensor -> SignalDispatcher -> Lua body_entered / body_exited
     kaira::shared::Scene areaSharedScene;
     auto &zone = areaSharedScene.createEntity("SensorZone");
     zone.transform.position = {0.0f, 0.0f};
@@ -308,29 +396,60 @@ end
     check(areaScene.instantiate(areaSharedScene), "instantiate area scene");
     kaira::runtime::PhysicsWorld2D areaPhysics;
     check(areaPhysics.init({0.0f, 0.0f}), "init area physics world");
-    areaPhysics.setSensorBeginCallback([&scripts](const kaira::runtime::CollisionEvent2D &ev) {
-        if (ev.isSensor) {
-            scripts.notifyAreaEnter(ev.entityA, ev.entityB);
+    const auto emitAreaSignal = [&areaScene, &signalDispatcher](const kaira::runtime::CollisionEvent2D &ev, const char *signalName) {
+        if (!ev.isSensor) {
+            return;
         }
+        auto resolveOwner = [&areaScene](entt::entity entity) {
+            auto &registry = areaScene.registry();
+            entt::entity current = entity;
+            for (int depth = 0; depth < 32 && current != entt::null && registry.valid(current); ++depth) {
+                if (registry.any_of<kaira::runtime::Area2DComponent,
+                                    kaira::runtime::CharacterBody2DComponent,
+                                    kaira::runtime::RigidBody2DComponent,
+                                    kaira::runtime::StaticBody2DComponent,
+                                    kaira::runtime::AnimatableBody2DComponent>(current)) {
+                    return current;
+                }
+                const auto *hierarchy = registry.try_get<kaira::runtime::HierarchyComponent>(current);
+                if (!hierarchy || hierarchy->parent == kaira::shared::kInvalidEntityId) {
+                    break;
+                }
+                current = areaScene.findEntity(hierarchy->parent);
+            }
+            return entity;
+        };
+        const entt::entity areaOwner = resolveOwner(areaScene.findEntity(ev.entityA));
+        const entt::entity visitorOwner = resolveOwner(areaScene.findEntity(ev.entityB));
+        const auto *areaOwnerId = areaScene.registry().try_get<kaira::runtime::IdComponent>(areaOwner);
+        const auto *visitorOwnerId = areaScene.registry().try_get<kaira::runtime::IdComponent>(visitorOwner);
+        if (!areaOwnerId || !visitorOwnerId) {
+            return;
+        }
+        const kaira::runtime::SignalArg arg = kaira::runtime::SignalEntityRef{visitorOwnerId->id};
+        signalDispatcher.emitSignal(areaOwnerId->id, signalName, std::span<const kaira::runtime::SignalArg>(&arg, 1));
+    };
+    areaPhysics.setSensorBeginCallback([&emitAreaSignal](const kaira::runtime::CollisionEvent2D &ev) {
+        emitAreaSignal(ev, "body_entered");
     });
-    areaPhysics.setSensorEndCallback([&scripts](const kaira::runtime::CollisionEvent2D &ev) {
-        if (ev.isSensor) {
-            scripts.notifyAreaExit(ev.entityA, ev.entityB);
-        }
+    areaPhysics.setSensorEndCallback([&emitAreaSignal](const kaira::runtime::CollisionEvent2D &ev) {
+        emitAreaSignal(ev, "body_exited");
     });
     areaPhysics.syncFromScene(areaScene);
     scripts.setPhysics(&areaPhysics);
 
     const entt::entity zoneHandle = areaScene.findEntity(zoneId);
     const std::string areaScript = R"lua(
-function onAreaEnter(other)
-    log("area_enter:" .. other:getName())
-end
-function onAreaExit(other)
-    log("area_exit:" .. other:getName())
+function onReady()
+    node:connect("body_entered", function(other)
+        log("area_enter:" .. other:getName())
+    end)
+    node:connect("body_exited", function(other)
+        log("area_exit:" .. other:getName())
+    end)
 end
 )lua";
-    check(scripts.loadScriptString(areaScene, zoneHandle, areaScript, "area.lua"), "load area script");
+    check(scripts.loadScriptString(areaScene, zoneHandle, areaScript, "area.lua"), "load area signal script");
 
     areaPhysics.step(1.0f / 60.0f, 4);
     areaPhysics.setLinearVelocity(visitorId, {50.0f, 0.0f});
@@ -348,11 +467,13 @@ end
             sawAreaExit = true;
         }
     }
-    check(sawAreaEnter, "onAreaEnter invoked with owning Visitor entity");
-    check(sawAreaExit, "onAreaExit invoked with owning Visitor entity");
+    check(sawAreaEnter, "body_entered signal invoked with owning Visitor entity");
+    check(sawAreaExit, "body_exited signal invoked with owning Visitor entity");
 
     scripts.clearScene();
+    check(signalDispatcher.connectionCount() == 0, "clearScene cleared area signal connections");
     scripts.setPhysics(nullptr);
+    scripts.setSignalDispatcher(nullptr);
     areaPhysics.shutdown();
 
     scripts.shutdown();
