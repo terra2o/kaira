@@ -18,6 +18,8 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QMenu>
+#include <QMimeData>
+#include <QUrl>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QUndoStack>
@@ -42,16 +44,39 @@ class SceneTreeWidget : public QTreeWidget
 public:
     using MoveCallback =
         std::function<void(kaira::shared::EntityId, kaira::shared::EntityId, kaira::shared::EntityId)>;
+    using SceneFileDropCallback = std::function<void(const QString &filePath, kaira::shared::EntityId parentId)>;
 
-    explicit SceneTreeWidget(MoveCallback onMove, QWidget *parent = nullptr)
+    explicit SceneTreeWidget(MoveCallback onMove, SceneFileDropCallback onSceneFileDropped, QWidget *parent = nullptr)
         : QTreeWidget(parent)
         , m_onMove(std::move(onMove))
+        , m_onSceneFileDropped(std::move(onSceneFileDropped))
     {
     }
 
 protected:
     void dropEvent(QDropEvent *event) override
     {
+        if (event->mimeData()->hasUrls()) {
+            QTreeWidgetItem *targetItem = itemAt(event->position().toPoint());
+            const kaira::shared::EntityId parentId =
+                (targetItem != nullptr) ? entityIdFromItem(targetItem) : kaira::shared::kInvalidEntityId;
+            bool handled = false;
+            for (const QUrl &url : event->mimeData()->urls()) {
+                const QString localPath = url.toLocalFile();
+                if (!localPath.endsWith(QStringLiteral(".kscene"), Qt::CaseInsensitive)) {
+                    continue;
+                }
+                if (m_onSceneFileDropped) {
+                    m_onSceneFileDropped(localPath, parentId);
+                    handled = true;
+                }
+            }
+            if (handled) {
+                event->acceptProposedAction();
+                return;
+            }
+        }
+
         QTreeWidgetItem *draggedItem = currentItem();
         if (draggedItem == nullptr) {
             event->ignore();
@@ -107,6 +132,7 @@ protected:
 
 private:
     MoveCallback m_onMove;
+    SceneFileDropCallback m_onSceneFileDropped;
 };
 } // namespace
 
@@ -148,6 +174,21 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
                kaira::shared::EntityId beforeId) {
             reparentEntity(entityId, newParentId, beforeId);
         },
+        [this](const QString &filePath, kaira::shared::EntityId parentId) {
+            QString storedPath = filePath;
+            if (!m_projectRoot.isEmpty()) {
+                const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+                const QString canonicalFile = QFileInfo(filePath).canonicalFilePath();
+                const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+                if (!relative.startsWith(QStringLiteral("..")) && !QFileInfo(relative).isAbsolute()) {
+                    storedPath = relative;
+                }
+            }
+            kaira::shared::SceneInstanceComponent instance;
+            instance.scenePath = storedPath.toStdString();
+            const std::string entityName = QFileInfo(filePath).completeBaseName().toStdString();
+            createEntityWithParent(parentId, entityName, {std::move(instance)});
+        },
         this);
     m_tree->setHeaderHidden(true);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -155,7 +196,7 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
     m_tree->setDragEnabled(true);
     m_tree->setAcceptDrops(true);
     m_tree->setDropIndicatorShown(true);
-    m_tree->setDragDropMode(QAbstractItemView::InternalMove);
+    m_tree->setDragDropMode(QAbstractItemView::DragDrop);
     layout->addWidget(m_tree);
 
     connect(m_deleteButton, &QToolButton::clicked, this, &SceneHierarchyWidget::onDeleteEntity);
