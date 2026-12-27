@@ -9,8 +9,8 @@ namespace kaira::shared
 /// major semantic version of the shared library
 inline constexpr int kVersionMajor = 0;
 /// minor semantic version of the shared library
-inline constexpr int kVersionMinor = 16;
+inline constexpr int kVersionMinor = 17;
 /// patch semantic version of the shared library
-inline constexpr int kVersionPatch = 2;
+inline constexpr int kVersionPatch = 0;
 
 } // namespace kaira::shared

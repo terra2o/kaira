@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 8;
+inline constexpr int kSceneFormatVersion = 9;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -55,7 +55,7 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 7 && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 8 && version != 7 && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -90,6 +90,51 @@ inline SceneIoResult parseSpriteLine(std::istringstream &iss, std::size_t lineNu
     sprite.flipY = intToBool(flipY);
     sprite.visible = intToBool(visible);
     entity.setComponent(std::move(sprite));
+    return {true, {}};
+}
+
+inline SceneIoResult parseAnimatedSprite2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    AnimatedSprite2DComponent anim;
+    int autoplay = 1;
+    if (!(iss >> anim.columns >> anim.rows >> autoplay >> std::quoted(anim.defaultClip))) {
+        return {false, "invalid animated_sprite2d on line " + std::to_string(lineNumber)};
+    }
+    if (anim.columns < 1 || anim.rows < 1) {
+        return {false, "invalid animated_sprite2d grid dimensions on line " + std::to_string(lineNumber)};
+    }
+    anim.autoplay = intToBool(autoplay);
+    entity.setComponent(std::move(anim));
+    return {true, {}};
+}
+
+inline SceneIoResult parseAnimClipLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *anim = entity.getComponent<AnimatedSprite2DComponent>();
+    if (anim == nullptr) {
+        return {false, "anim_clip without animated_sprite2d on line " + std::to_string(lineNumber)};
+    }
+
+    SpriteAnimationClip clip;
+    int loop = 1;
+    if (!(iss >> std::quoted(clip.name) >> clip.startFrame >> clip.endFrame >> clip.fps >> loop)) {
+        return {false, "invalid anim_clip on line " + std::to_string(lineNumber)};
+    }
+    if (clip.name.empty()) {
+        return {false, "empty anim_clip name on line " + std::to_string(lineNumber)};
+    }
+    if (clip.startFrame < 0 || clip.endFrame < clip.startFrame) {
+        return {false, "invalid anim_clip frame range on line " + std::to_string(lineNumber)};
+    }
+    clip.loop = intToBool(loop);
+
+    for (auto &existing : anim->clips) {
+        if (existing.name == clip.name) {
+            existing = std::move(clip);
+            return {true, {}};
+        }
+    }
+    anim->clips.push_back(std::move(clip));
     return {true, {}};
 }
 
@@ -524,10 +569,10 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
     }
 
     if (currentEntity == nullptr) {
-        if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
-            || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "characterbody2d" || keyword == "rigidbody2d"
-            || keyword == "audio_source" || keyword == "script" || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
-            || keyword == "tilemap" || keyword == "signal_conn") {
+        if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "animated_sprite2d" || keyword == "anim_clip"
+            || keyword == "camera2d" || keyword == "collider2d" || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d"
+            || keyword == "characterbody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script" || keyword == "script_prop"
+            || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap" || keyword == "signal_conn") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -549,6 +594,10 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         }
     } else if (keyword == "sprite") {
         return parseSpriteLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "animated_sprite2d") {
+        return parseAnimatedSprite2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "anim_clip") {
+        return parseAnimClipLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "camera2d") {
         return parseCamera2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "collider2d") {
@@ -587,6 +636,15 @@ inline void writeComponent(std::ostream &out, const SpriteComponent &sprite)
     out << "  sprite" << ' ' << std::quoted(sprite.texturePath) << ' ' << sprite.color.x << ' ' << sprite.color.y << ' ' << sprite.color.z << ' '
         << sprite.color.w << ' ' << sprite.size.x << ' ' << sprite.size.y << ' ' << sprite.layer << ' ' << boolToInt(sprite.flipX) << ' '
         << boolToInt(sprite.flipY) << ' ' << boolToInt(sprite.visible) << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const AnimatedSprite2DComponent &anim)
+{
+    out << "  animated_sprite2d " << anim.columns << ' ' << anim.rows << ' ' << boolToInt(anim.autoplay) << ' ' << std::quoted(anim.defaultClip) << '\n';
+    for (const auto &clip : anim.clips) {
+        out << "  anim_clip " << std::quoted(clip.name) << ' ' << clip.startFrame << ' ' << clip.endFrame << ' ' << clip.fps << ' ' << boolToInt(clip.loop)
+            << '\n';
+    }
 }
 
 inline void writeComponent(std::ostream &out, const Camera2DComponent &camera)

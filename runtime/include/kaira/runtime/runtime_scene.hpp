@@ -52,6 +52,22 @@ struct SpriteComponent {
     bool flipX = false; ///< mirror horizontally when true
     bool flipY = false; ///< mirror vertically when true
     bool visible = true; ///< whether the sprite is rendered
+    shared::Vec2 uvMin{0.0f, 0.0f}; ///< normalized top-left UV corner (0..1)
+    shared::Vec2 uvMax{1.0f, 1.0f}; ///< normalized bottom-right UV corner (0..1)
+};
+
+/// runtime sprite sheet flipbook animation component and playback state
+struct AnimatedSprite2DComponent {
+    int columns = 1; ///< horizontal frame count in the sprite sheet
+    int rows = 1; ///< vertical frame count in the sprite sheet
+    std::string defaultClip; ///< clip started automatically when playback begins
+    bool autoplay = true; ///< start `defaultClip` automatically on scene load
+    std::vector<shared::SpriteAnimationClip> clips; ///< named animation clips
+    std::string currentClip; ///< name of the currently active clip, or empty if none
+    int currentFrame = 0; ///< current 0-based sprite sheet frame index
+    double frameAccumulator = 0.0; ///< elapsed seconds accumulated toward the next frame step
+    bool playing = false; ///< true while advancing frames each update
+    bool finishedEmitted = false; ///< tracks whether `animation_finished` already fired for the current one-shot run
 };
 
 /// runtime 2D orthographic camera component

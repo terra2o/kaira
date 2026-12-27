@@ -203,6 +203,50 @@ void testSignalConnectionRemapping()
     }
 }
 
+void testAnimatedSprite2DOverrides()
+{
+    kaira::shared::Scene subScene;
+    auto &hero = subScene.createEntity("Hero");
+    kaira::shared::AnimatedSprite2DComponent anim;
+    anim.columns = 2;
+    anim.rows = 1;
+    anim.defaultClip = "idle";
+    anim.autoplay = false;
+    hero.setComponent(anim);
+    const auto heroId = hero.id;
+
+    kaira::shared::Scene root;
+    auto &inst = root.createEntity("HeroInstance");
+    kaira::shared::SceneInstanceComponent ref;
+    ref.scenePath = "hero.kscene";
+    kaira::shared::EntityOverride ov;
+    ov.targetPath = {heroId};
+    ov.properties.push_back({"animated_sprite2d.columns", 4});
+    ov.properties.push_back({"animated_sprite2d.rows", 2});
+    ov.properties.push_back({"animated_sprite2d.defaultClip", std::string{"run"}});
+    ov.properties.push_back({"animated_sprite2d.autoplay", true});
+    ref.overrides.push_back(ov);
+    inst.setComponent(ref);
+
+    const std::unordered_map<std::string, kaira::shared::Scene> scenes{
+        {"hero.kscene", subScene},
+    };
+    const auto res = kaira::shared::resolveScene(root, makeMapLoader(scenes), "root.kscene");
+    CHECK(res.ok);
+
+    bool found = false;
+    for (const auto &entity : res.resolved.scene.entities) {
+        if (const auto *resolvedAnim = entity.getComponent<kaira::shared::AnimatedSprite2DComponent>()) {
+            found = true;
+            CHECK(resolvedAnim->columns == 4);
+            CHECK(resolvedAnim->rows == 2);
+            CHECK(resolvedAnim->defaultClip == "run");
+            CHECK(resolvedAnim->autoplay);
+        }
+    }
+    CHECK(found);
+}
+
 } // namespace
 
 int main()
@@ -210,5 +254,6 @@ int main()
     testNestedResolutionAndOverrideLayering();
     testCycleDetection();
     testSignalConnectionRemapping();
+    testAnimatedSprite2DOverrides();
     return g_failures == 0 ? 0 : 1;
 }

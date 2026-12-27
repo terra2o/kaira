@@ -5,6 +5,7 @@
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/script_engine.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
+#include "kaira/runtime/sprite_animation.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -511,6 +512,49 @@ end
     }
     check(lampCalls == 1, "oneShot authored signal_conn invoked target method exactly once");
     check(signalDispatcher.connectionCount() == 0, "oneShot authored signal_conn disconnected after firing");
+
+    scripts.clearScene();
+
+    // sprite animation bindings and animation_finished signal delivery to Lua
+    kaira::shared::Scene animSharedScene;
+    auto &actor = animSharedScene.createEntity("Actor");
+    actor.setComponent(kaira::shared::SpriteComponent{});
+    kaira::shared::AnimatedSprite2DComponent actorAnim;
+    actorAnim.columns = 2;
+    actorAnim.rows = 1;
+    actorAnim.defaultClip = "swing";
+    actorAnim.autoplay = false;
+    actorAnim.clips.push_back({"swing", 0, 1, 10.0f, false});
+    actor.setComponent(actorAnim);
+    const auto actorId = actor.id;
+
+    kaira::runtime::RuntimeScene animRuntimeScene;
+    check(animRuntimeScene.instantiate(animSharedScene), "instantiate animation script scene");
+    const entt::entity actorHandle = animRuntimeScene.findEntity(actorId);
+    const std::string actorScript = R"lua(
+function onReady()
+    node:connect("animation_finished", function(clipName)
+        log("anim_done:" .. clipName)
+    end)
+    local ok = node:playAnimation("swing")
+    log("anim_started:" .. tostring(ok) .. ":" .. tostring(node:getAnimation()) .. ":" .. tostring(node:isAnimationPlaying()))
+end
+)lua";
+    check(scripts.loadScriptString(animRuntimeScene, actorHandle, actorScript, "actor.lua"), "load actor animation script");
+    kaira::runtime::updateSpriteAnimations(animRuntimeScene, 0.5, &signalDispatcher);
+
+    bool sawAnimStarted = false;
+    bool sawAnimDone = false;
+    for (const auto &entry : logs) {
+        if (entry == "anim_started:true:swing:true") {
+            sawAnimStarted = true;
+        }
+        if (entry == "anim_done:swing") {
+            sawAnimDone = true;
+        }
+    }
+    check(sawAnimStarted, "Lua playAnimation/getAnimation/isAnimationPlaying worked");
+    check(sawAnimDone, "Lua received animation_finished signal");
 
     scripts.clearScene();
     scripts.setSignalDispatcher(nullptr);

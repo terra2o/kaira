@@ -7,6 +7,7 @@
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
+#include "kaira/runtime/sprite_animation.hpp"
 
 extern "C" {
 #include <lauxlib.h>
@@ -607,6 +608,75 @@ int nodeSetVisible(lua_State *L)
     return 0;
 }
 
+int nodePlayAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const char *clipName = luaL_checkstring(L, 2);
+    const bool restart = lua_toboolean(L, 3) != 0;
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        ok = playSpriteAnimation(*node->scene, node->entity, clipName, restart);
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeStopAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        stopSpriteAnimation(*node->scene, node->entity);
+    }
+    return 0;
+}
+
+int nodePauseAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        pauseSpriteAnimation(*node->scene, node->entity);
+    }
+    return 0;
+}
+
+int nodeSetAnimationFrame(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto frame = static_cast<int>(luaL_checkinteger(L, 2));
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        setSpriteAnimationFrame(*node->scene, node->entity, frame);
+    }
+    return 0;
+}
+
+int nodeGetAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *anim = node->scene->registry().try_get<AnimatedSprite2DComponent>(node->entity)) {
+            if (!anim->currentClip.empty()) {
+                lua_pushlstring(L, anim->currentClip.data(), anim->currentClip.size());
+                return 1;
+            }
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeIsAnimationPlaying(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool playing = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *anim = node->scene->registry().try_get<AnimatedSprite2DComponent>(node->entity)) {
+            playing = anim->playing;
+        }
+    }
+    lua_pushboolean(L, playing ? 1 : 0);
+    return 1;
+}
+
 int nodeGetVelocity(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -1137,6 +1207,12 @@ const luaL_Reg kNodeMethods[] = {
     {"setScale", nodeSetScale},
     {"setColor", nodeSetColor},
     {"setVisible", nodeSetVisible},
+    {"playAnimation", nodePlayAnimation},
+    {"stopAnimation", nodeStopAnimation},
+    {"pauseAnimation", nodePauseAnimation},
+    {"setAnimationFrame", nodeSetAnimationFrame},
+    {"getAnimation", nodeGetAnimation},
+    {"isAnimationPlaying", nodeIsAnimationPlaying},
     {"getVelocity", nodeGetVelocity},
     {"setVelocity", nodeSetVelocity},
     {"getAngularVelocity", nodeGetAngularVelocity},

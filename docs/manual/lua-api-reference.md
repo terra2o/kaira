@@ -40,9 +40,17 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:setScale(x, y)` | none | Sets local `x, y` scale. |
 | `node:setColor(r, g, b, [a=1.0])` | none | Sets the entity's `Sprite` RGBA tint color (no-op if no sprite). |
 | `node:setVisible(visible)` | none | Sets the entity's `Sprite` visibility boolean (no-op if no sprite). |
+| `node:playAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimatedSprite2D` component; returns `false` if missing. |
+| `node:stopAnimation()` | none | Stops playback and resets the current clip to its `startFrame`. |
+| `node:pauseAnimation()` | none | Pauses playback while keeping the current clip and frame. |
+| `node:setAnimationFrame(index)` | none | Jumps directly to a 0-based frame index (clamped to the sheet grid). |
+| `node:getAnimation()` | `string \| nil` | Returns the active clip name, or `nil` if none is selected. |
+| `node:isAnimationPlaying()` | `boolean` | Returns `true` while sprite animation playback is active. |
 | `node:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
 | `node:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
 | `node:isGrounded([distance=0.1], [maxSlopeDegrees=60])` | `boolean` | Checks three downward rays (left, center, right) below the entity's solid collider bounds, ignoring sensors and its own body. Returns `true` if any ray hits a surface within `distance` no steeper than `maxSlopeDegrees`. |
+
+When a non-looping clip reaches its `endFrame`, the entity emits the `"animation_finished"` signal with the finished clip name as its string argument.
 
 ## `scene` Module
 

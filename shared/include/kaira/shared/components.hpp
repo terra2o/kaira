@@ -24,6 +24,24 @@ struct SpriteComponent {
     bool visible = true; ///< whether the sprite is rendered
 };
 
+/// single named frame-range clip inside an `AnimatedSprite2DComponent`
+struct SpriteAnimationClip {
+    std::string name; ///< clip identifier, e.g. `"idle"` or `"run"`
+    int startFrame = 0; ///< 0-based row-major start frame index
+    int endFrame = 0; ///< 0-based inclusive end frame index
+    float fps = 12.0f; ///< playback speed in frames per second
+    bool loop = true; ///< wrap back to `startFrame` after `endFrame` when true
+};
+
+/// authored sprite sheet flipbook animation component driving a sibling `SpriteComponent`
+struct AnimatedSprite2DComponent {
+    int columns = 1; ///< horizontal frame count in the sprite sheet
+    int rows = 1; ///< vertical frame count in the sprite sheet
+    std::string defaultClip; ///< clip started automatically when playback begins
+    bool autoplay = true; ///< start `defaultClip` automatically on scene load
+    std::vector<SpriteAnimationClip> clips; ///< named animation clips
+};
+
 /// authored 2D orthographic camera component
 struct Camera2DComponent {
     float zoom = 1.0f; ///< zoom factor (> 1 zooms in, < 1 zooms out)
@@ -175,6 +193,7 @@ struct TilemapComponent {
 
 /// tagged union of all authored optional components stored on a `shared::Entity`
 using ComponentData = std::variant<SpriteComponent,
+                                   AnimatedSprite2DComponent,
                                    Camera2DComponent,
                                    Collider2DComponent,
                                    Area2DComponent,

@@ -84,6 +84,7 @@ add_library(kaira_runtime STATIC
     src/runtime_scene.cpp
     src/script_engine.cpp
     src/signal_dispatcher.cpp
+    src/sprite_animation.cpp
     src/sprite_batch.cpp
     src/tilemap_loader.cpp
     src/vulkan_buffer.cpp

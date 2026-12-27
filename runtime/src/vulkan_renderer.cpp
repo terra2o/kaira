@@ -1135,6 +1135,8 @@ void VulkanRenderer::submitSceneSprites()
         // sprite fields
         shared::Vec2 size{1.0f, 1.0f};
         shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+        shared::Vec2 uvMin{0.0f, 0.0f};
+        shared::Vec2 uvMax{1.0f, 1.0f};
         bool flipX = false;
         bool flipY = false;
         VkDescriptorSet textureSet = VK_NULL_HANDLE;
@@ -1167,6 +1169,8 @@ void VulkanRenderer::submitSceneSprites()
             item.world = world;
             item.size = sprite->size;
             item.color = sprite->color;
+            item.uvMin = sprite->uvMin;
+            item.uvMax = sprite->uvMax;
             item.flipX = sprite->flipX;
             item.flipY = sprite->flipY;
             item.textureSet = textureSet;
@@ -1213,11 +1217,11 @@ void VulkanRenderer::submitSceneSprites()
                 {halfW, halfH},
                 {-halfW, halfH},
             };
-            const float u0 = item.flipX ? 1.0f : 0.0f;
-            const float u1 = item.flipX ? 0.0f : 1.0f;
+            const float u0 = item.flipX ? item.uvMax.x : item.uvMin.x;
+            const float u1 = item.flipX ? item.uvMin.x : item.uvMax.x;
             // y points up in world space while texture v=0 is the top edge
-            const float v0 = item.flipY ? 0.0f : 1.0f;
-            const float v1 = item.flipY ? 1.0f : 0.0f;
+            const float v0 = item.flipY ? item.uvMin.y : item.uvMax.y;
+            const float v1 = item.flipY ? item.uvMax.y : item.uvMin.y;
             const shared::Vec2 uvs[4] = {
                 {u0, v0},
                 {u1, v0},

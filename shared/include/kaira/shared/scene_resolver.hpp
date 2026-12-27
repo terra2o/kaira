@@ -114,6 +114,30 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
         }
     }
 
+    if (auto *anim = entity.getComponent<AnimatedSprite2DComponent>()) {
+        if (key == "animated_sprite2d.columns") {
+            if (const auto *v = std::get_if<int>(&prop.value); v && *v >= 1) {
+                anim->columns = *v;
+                return true;
+            }
+        } else if (key == "animated_sprite2d.rows") {
+            if (const auto *v = std::get_if<int>(&prop.value); v && *v >= 1) {
+                anim->rows = *v;
+                return true;
+            }
+        } else if (key == "animated_sprite2d.defaultClip") {
+            if (const auto *v = std::get_if<std::string>(&prop.value)) {
+                anim->defaultClip = *v;
+                return true;
+            }
+        } else if (key == "animated_sprite2d.autoplay") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                anim->autoplay = *v;
+                return true;
+            }
+        }
+    }
+
     if (auto *camera = entity.getComponent<Camera2DComponent>()) {
         if (key == "camera2d.zoom") {
             if (const auto *v = std::get_if<float>(&prop.value)) {

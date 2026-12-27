@@ -40,3 +40,7 @@ add_test(NAME runtime.script_engine COMMAND test_script_engine)
 add_executable(test_signals runtime/test_signals.cpp)
 target_link_libraries(test_signals PRIVATE kaira::runtime)
 add_test(NAME runtime.signals COMMAND test_signals)
+
+add_executable(test_sprite_animation runtime/test_sprite_animation.cpp)
+target_link_libraries(test_sprite_animation PRIVATE kaira::runtime)
+add_test(NAME runtime.sprite_animation COMMAND test_sprite_animation)

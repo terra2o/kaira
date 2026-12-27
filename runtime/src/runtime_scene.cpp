@@ -31,6 +31,18 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                       });
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimatedSprite2DComponent &anim)
+{
+    registry.emplace<AnimatedSprite2DComponent>(handle,
+                                                AnimatedSprite2DComponent{
+                                                    anim.columns,
+                                                    anim.rows,
+                                                    anim.defaultClip,
+                                                    anim.autoplay,
+                                                    anim.clips,
+                                                });
+}
+
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Camera2DComponent &camera)
 {
     registry.emplace<Camera2DComponent>(handle,

@@ -511,6 +511,82 @@ void testSignalConnectionsRoundTripAndV7Migration()
     CHECK(loadedV7.name == "LegacyV7");
 }
 
+void testAnimatedSprite2DRoundTripAndV8Migration()
+{
+    kaira::shared::Scene scene;
+    scene.name = "AnimScene";
+    auto &hero = scene.createEntity("Hero");
+    kaira::shared::AnimatedSprite2DComponent anim;
+    anim.columns = 4;
+    anim.rows = 2;
+    anim.defaultClip = "idle";
+    anim.autoplay = true;
+    anim.clips.push_back({"idle", 0, 1, 6.0f, true});
+    anim.clips.push_back({"attack", 2, 5, 12.5f, false});
+    hero.setComponent(anim);
+    const auto heroId = hero.id;
+
+    TempFile tmp("kaira_test_scene_v9_anim.kscene");
+    const auto saveRes = kaira::shared::saveScene(scene, tmp.string());
+    CHECK(saveRes.ok);
+
+    kaira::shared::Scene loaded;
+    const auto loadRes = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(loadRes.ok);
+    CHECK(!loadRes.migrated);
+    CHECK(loadRes.loadedVersion == kaira::shared::kSceneFormatVersion);
+
+    const auto *loadedHero = loaded.findEntity(heroId);
+    CHECK(loadedHero != nullptr);
+    if (loadedHero != nullptr) {
+        const auto *lanim = loadedHero->getComponent<kaira::shared::AnimatedSprite2DComponent>();
+        CHECK(lanim != nullptr);
+        if (lanim != nullptr) {
+            CHECK(lanim->columns == 4);
+            CHECK(lanim->rows == 2);
+            CHECK(lanim->autoplay);
+            CHECK(lanim->defaultClip == "idle");
+            CHECK(lanim->clips.size() == 2);
+            if (lanim->clips.size() == 2) {
+                CHECK(lanim->clips[0].name == "idle");
+                CHECK(lanim->clips[0].startFrame == 0);
+                CHECK(lanim->clips[0].endFrame == 1);
+                CHECK(approxEqual(lanim->clips[0].fps, 6.0f));
+                CHECK(lanim->clips[0].loop);
+                CHECK(lanim->clips[1].name == "attack");
+                CHECK(lanim->clips[1].startFrame == 2);
+                CHECK(lanim->clips[1].endFrame == 5);
+                CHECK(approxEqual(lanim->clips[1].fps, 12.5f));
+                CHECK(!lanim->clips[1].loop);
+            }
+        }
+    }
+
+    TempFile tmpV8("kaira_test_scene_v8.kscene");
+    writeText(tmpV8.path,
+              "kaira_scene 8\n"
+              "name \"LegacyV8\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  pos 0 0\n"
+              "  rot 0\n"
+              "  scale 1 1\n");
+    kaira::shared::Scene loadedV8;
+    const auto resV8 = kaira::shared::loadScene(tmpV8.string(), loadedV8);
+    CHECK(resV8.ok);
+    CHECK(resV8.migrated);
+    CHECK(resV8.loadedVersion == 8);
+    CHECK(loadedV8.name == "LegacyV8");
+
+    TempFile tmpBad("kaira_test_scene_bad_anim_clip.kscene");
+    writeText(tmpBad.path,
+              "kaira_scene 9\n"
+              "name \"Bad\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  anim_clip \"idle\" 0 1 12 1\n");
+    kaira::shared::Scene loadedBad;
+    CHECK(!kaira::shared::loadScene(tmpBad.string(), loadedBad).ok);
+}
+
 } // namespace
 
 int main()
@@ -520,6 +596,7 @@ int main()
     testMigrateV2Scene();
     testMigrateV5Scene();
     testSignalConnectionsRoundTripAndV7Migration();
+    testAnimatedSprite2DRoundTripAndV8Migration();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/engine.hpp"
 #include "input_state.hpp"
+#include "kaira/runtime/sprite_animation.hpp"
 #include "vulkan_renderer.hpp"
 
 #include <SDL3/SDL.h>
@@ -295,6 +296,7 @@ bool Engine::loadScene(const std::string &path, std::string *outError)
     const bool ok = m_impl->runtimeScene.loadFromFile(path, outError);
     if (ok && m_impl->scriptsEnabled) {
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
+        initializeSpriteAnimations(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
     }
@@ -310,6 +312,7 @@ bool Engine::instantiateScene(const shared::Scene &scene)
     const bool ok = m_impl->runtimeScene.instantiate(scene);
     if (ok && m_impl->scriptsEnabled) {
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
+        initializeSpriteAnimations(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
     }
@@ -437,6 +440,7 @@ uint32_t Engine::update()
     }
     if (m_impl->scriptsEnabled) {
         m_impl->scripts.update(dt);
+        updateSpriteAnimations(m_impl->runtimeScene, dt, &m_impl->signals);
     }
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);
