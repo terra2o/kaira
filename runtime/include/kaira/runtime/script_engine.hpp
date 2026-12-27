@@ -113,8 +113,10 @@ public:
         return m_basePath;
     }
 
-    /// instantiates scripts for all entities in `scene` that carry a `ScriptComponent` and calls `onReady()`
+    /// instantiates scripts for all entities in `scene` that carry a `ScriptComponent`, binds authored signal connections, and calls `onReady()`
     void bindScene(RuntimeScene &scene);
+    /// binds all authored `SignalConnectionsComponent` entries in `scene` into the active `SignalDispatcher`
+    void bindSignalConnections(RuntimeScene &scene);
     /// calls `onDestroy()` on all active script instances and releases their Lua references
     void clearScene();
 
@@ -143,7 +145,7 @@ private:
     void disconnectLuaSignals();
     int createEntityEnvironment(RuntimeScene &scene, entt::entity entity, const std::vector<shared::ScriptProperty> *overrides = nullptr);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
-    bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef);
+    bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef, bool invokeReady = true);
 
     lua_State *m_lua = nullptr;
     RuntimeScene *m_scene = nullptr;

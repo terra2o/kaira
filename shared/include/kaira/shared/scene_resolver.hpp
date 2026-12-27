@@ -408,6 +408,7 @@ inline bool expandEntitiesInto(const Scene &sourceScene,
         }
         Entity &created = outResolved.scene.createEntity(src.name, kInvalidEntityId);
         created.transform = src.transform;
+        created.signalConnections = src.signalConnections;
         for (const auto &comp : src.components) {
             if (!std::holds_alternative<SceneInstanceComponent>(comp)) {
                 created.components.push_back(comp);
@@ -440,6 +441,16 @@ inline bool expandEntitiesInto(const Scene &sourceScene,
             const auto parentIt = outLocalToResolved.find(src.parent);
             dst->parent = (parentIt != outLocalToResolved.end()) ? parentIt->second : parentResolvedId;
         }
+
+        // remap signal connection targets inside the sub-scene and drop dangling links
+        std::erase_if(dst->signalConnections, [&outLocalToResolved](SignalConnection &conn) {
+            const auto targetIt = outLocalToResolved.find(conn.target);
+            if (targetIt == outLocalToResolved.end()) {
+                return true;
+            }
+            conn.target = targetIt->second;
+            return false;
+        });
     }
 
     // recursively expand nested SceneInstanceComponents

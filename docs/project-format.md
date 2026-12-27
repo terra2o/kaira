@@ -34,12 +34,12 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `7` (`kSceneFormatVersion`).
+Current format version: `8` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
 ```text
-kaira_scene 7
+kaira_scene 8
 name "Main Scene"
 entity 1 0 "Player"
   pos 0 0
@@ -66,7 +66,7 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `7` (v5 and v6 scenes remain loadable and migrate in memory, mapping old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `8` (v5, v6, and v7 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
@@ -83,6 +83,7 @@ Lines:
 - `script_prop "<name>" <bool|int|float|vec2|vec4|string> <value...>`: optional per-entity override for an exported property declared in the script's `exports` table
 - `scene_instance "<scene_path>"`: optional reference to another `.kscene` file to instantiate under this entity
 - `override <id[/id...]> "<property>" <bool|int|float|vec2|vec4|string> <value...>`: property override applied to a target entity inside the preceding `scene_instance`
+- `signal_conn "<signal>" <target_id> "<method>" <oneShot>`: persistent outgoing signal connection invoking `<method>` on the target entity's Lua script (`oneShot` stored as `0`/`1`)
 - `tilemap "<map_path>" <pixelsPerUnit> <baseLayer> <generateCollision> <visible> <r> <g> <b> <a> [inherit|linear|nearest]`: optional 2D Tiled map (`.tmx`) component (`pixelsPerUnit` of `0` uses the map's `tileWidth`; trailing texture filter defaults to `inherit`)
 
 Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.

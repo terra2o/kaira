@@ -64,6 +64,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `SignalDispatcher` (`runtime/include/kaira/runtime/signal_dispatcher.hpp`) provides per-entity signal registration and emission shared by C++ runtime systems and Lua scripts.
 - Connections snapshot active listener IDs during `emitSignal()` so callbacks can safely disconnect or modify listeners mid-dispatch, and enforce a recursion depth limit.
 - Lua scripts interact through `node:connect(signal, fn)`, `node:disconnect(connectionId)`, `node:emit(signal, ...)`, and `scene.findNodeByName(name)`. Entity reference arguments (`SignalEntityRef`) are automatically pushed to Lua as `Node` userdata when valid.
+- Authored `SignalConnectionsComponent` entries loaded from `.kscene` v8 `signal_conn` lines are bound automatically by `ScriptEngine::bindScene()` (before `onReady()` runs), including `oneShot` auto-disconnect support.
 
 ## Runtime Components
 

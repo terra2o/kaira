@@ -45,6 +45,14 @@ struct Transform {
     }
 };
 
+/// persistent authored signal connection from an emitter entity to a target entity's script method
+struct SignalConnection {
+    std::string signal; ///< emitted signal name, e.g. `"body_entered"`
+    EntityId target = kInvalidEntityId; ///< target entity whose script receives the call
+    std::string method; ///< Lua function name invoked on the target entity
+    bool oneShot = false; ///< automatically disconnect after the first emission when true
+};
+
 /// single node in a `Scene` hierarchy
 struct Entity {
     EntityId id = kInvalidEntityId; ///< unique id within its owning scene
@@ -52,6 +60,7 @@ struct Entity {
     EntityId parent = kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for root entities
     Transform transform; ///< local 2D transform
     std::vector<ComponentData> components; ///< optional authored components attached to this entity
+    std::vector<SignalConnection> signalConnections; ///< authored outgoing signal connections from this entity
 
     /// returns a pointer to the first component of type `T`, or `nullptr` if absent
     template<typename T>

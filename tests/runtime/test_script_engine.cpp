@@ -473,8 +473,47 @@ end
     scripts.clearScene();
     check(signalDispatcher.connectionCount() == 0, "clearScene cleared area signal connections");
     scripts.setPhysics(nullptr);
-    scripts.setSignalDispatcher(nullptr);
     areaPhysics.shutdown();
+
+    // test persistent SignalConnectionsComponent binding (including oneShot)
+    kaira::shared::Scene authoredSigScene;
+    auto &switchNode = authoredSigScene.createEntity("Switch");
+    const auto switchId = switchNode.id;
+    auto &lampNode = authoredSigScene.createEntity("Lamp");
+    const auto lampId = lampNode.id;
+    authoredSigScene.findEntity(switchId)->signalConnections.push_back(kaira::shared::SignalConnection{
+        .signal = "flipped",
+        .target = lampId,
+        .method = "onSwitchFlipped",
+        .oneShot = true,
+    });
+
+    kaira::runtime::RuntimeScene runtimeAuthoredScene;
+    check(runtimeAuthoredScene.instantiate(authoredSigScene), "instantiate authored signal scene");
+    const entt::entity lampHandle = runtimeAuthoredScene.findEntity(lampId);
+    const std::string lampScript = R"lua(
+function onSwitchFlipped(state)
+    log("lamp_flipped:" .. tostring(state))
+end
+)lua";
+    check(scripts.loadScriptString(runtimeAuthoredScene, lampHandle, lampScript, "lamp.lua"), "load lamp script");
+    scripts.bindSignalConnections(runtimeAuthoredScene);
+
+    const kaira::runtime::SignalArg onArg = true;
+    signalDispatcher.emitSignal(switchId, "flipped", std::span<const kaira::runtime::SignalArg>(&onArg, 1));
+    signalDispatcher.emitSignal(switchId, "flipped", std::span<const kaira::runtime::SignalArg>(&onArg, 1));
+
+    int lampCalls = 0;
+    for (const auto &entry : logs) {
+        if (entry == "lamp_flipped:true") {
+            ++lampCalls;
+        }
+    }
+    check(lampCalls == 1, "oneShot authored signal_conn invoked target method exactly once");
+    check(signalDispatcher.connectionCount() == 0, "oneShot authored signal_conn disconnected after firing");
+
+    scripts.clearScene();
+    scripts.setSignalDispatcher(nullptr);
 
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

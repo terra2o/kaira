@@ -145,11 +145,70 @@ void testCycleDetection()
     CHECK(!res.ok);
 }
 
+void testSignalConnectionRemapping()
+{
+    kaira::shared::Scene subScene;
+    auto &pad = subScene.createEntity("Pad");
+    const auto padId = pad.id;
+    auto &door = subScene.createEntity("Door");
+    const auto doorId = door.id;
+    auto *padEntity = subScene.findEntity(padId);
+    padEntity->signalConnections.push_back(kaira::shared::SignalConnection{
+        .signal = "body_entered",
+        .target = doorId,
+        .method = "openDoor",
+        .oneShot = false,
+    });
+    // dangling target outside sub-scene must be dropped during expansion
+    padEntity->signalConnections.push_back(kaira::shared::SignalConnection{
+        .signal = "body_exited",
+        .target = 9999,
+        .method = "closeDoor",
+        .oneShot = false,
+    });
+
+    kaira::shared::Scene root;
+    auto &rootFiller = root.createEntity("RootFiller");
+    (void)rootFiller;
+    auto &inst = root.createEntity("RoomInstance");
+    kaira::shared::SceneInstanceComponent sc;
+    sc.scenePath = "room.kscene";
+    inst.setComponent(sc);
+
+    const std::unordered_map<std::string, kaira::shared::Scene> scenes{
+        {"room.kscene", subScene},
+    };
+
+    const auto res = kaira::shared::resolveScene(root, makeMapLoader(scenes));
+    CHECK(res.ok);
+
+    const kaira::shared::Entity *resolvedPad = nullptr;
+    const kaira::shared::Entity *resolvedDoor = nullptr;
+    for (const auto &entity : res.resolved.scene.entities) {
+        if (entity.name == "Pad") {
+            resolvedPad = &entity;
+        } else if (entity.name == "Door") {
+            resolvedDoor = &entity;
+        }
+    }
+    CHECK(resolvedPad != nullptr && resolvedDoor != nullptr);
+    if (resolvedPad != nullptr && resolvedDoor != nullptr) {
+        CHECK(resolvedPad->signalConnections.size() == 1);
+        if (resolvedPad->signalConnections.size() == 1) {
+            const auto &c = resolvedPad->signalConnections[0];
+            CHECK(c.signal == "body_entered");
+            CHECK(c.target == resolvedDoor->id);
+            CHECK(c.method == "openDoor");
+        }
+    }
+}
+
 } // namespace
 
 int main()
 {
     testNestedResolutionAndOverrideLayering();
     testCycleDetection();
+    testSignalConnectionRemapping();
     return g_failures == 0 ? 0 : 1;
 }

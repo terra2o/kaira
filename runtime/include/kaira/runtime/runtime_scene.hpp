@@ -146,6 +146,11 @@ struct ScriptComponent {
     std::vector<shared::ScriptProperty> properties; ///< per-entity overrides for exported script properties
 };
 
+/// runtime component holding authored outgoing signal connections for an entity
+struct SignalConnectionsComponent {
+    std::vector<shared::SignalConnection> connections; ///< connections emitted by this entity
+};
+
 /// runtime 2D tilemap component referencing a project-relative Tiled map (`.tmx`)
 struct TilemapComponent {
     std::string mapPath; ///< project-relative path to a `.tmx` map file

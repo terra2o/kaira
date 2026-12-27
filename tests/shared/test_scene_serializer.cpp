@@ -456,6 +456,61 @@ void testErrorCases()
     CHECK(!kaira::shared::loadScene(tmpBadShape.string(), loaded).ok);
 }
 
+void testSignalConnectionsRoundTripAndV7Migration()
+{
+    kaira::shared::Scene scene;
+    scene.name = "SignalScene";
+    auto &pad = scene.createEntity("Pad");
+    const auto padId = pad.id;
+    auto &door = scene.createEntity("Door");
+    const auto doorId = door.id;
+
+    scene.findEntity(padId)->signalConnections.push_back(kaira::shared::SignalConnection{
+        .signal = "body_entered",
+        .target = doorId,
+        .method = "onPadEntered",
+        .oneShot = true,
+    });
+
+    TempFile tmp("kaira_test_scene_signals.kscene");
+    const auto saveRes = kaira::shared::saveScene(scene, tmp.string());
+    CHECK(saveRes.ok);
+
+    kaira::shared::Scene loaded;
+    const auto loadRes = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(loadRes.ok);
+    CHECK(!loadRes.migrated);
+    CHECK(loadRes.loadedVersion == kaira::shared::kSceneFormatVersion);
+
+    const auto *loadedPad = loaded.findEntity(padId);
+    CHECK(loadedPad != nullptr);
+    if (loadedPad != nullptr) {
+        CHECK(loadedPad->signalConnections.size() == 1);
+        if (loadedPad->signalConnections.size() == 1) {
+            const auto &c = loadedPad->signalConnections[0];
+            CHECK(c.signal == "body_entered");
+            CHECK(c.target == doorId);
+            CHECK(c.method == "onPadEntered");
+            CHECK(c.oneShot);
+        }
+    }
+
+    TempFile tmpV7("kaira_test_scene_v7.kscene");
+    writeText(tmpV7.path,
+              "kaira_scene 7\n"
+              "name \"LegacyV7\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  pos 0 0\n"
+              "  rot 0\n"
+              "  scale 1 1\n");
+    kaira::shared::Scene loadedV7;
+    const auto resV7 = kaira::shared::loadScene(tmpV7.string(), loadedV7);
+    CHECK(resV7.ok);
+    CHECK(resV7.migrated);
+    CHECK(resV7.loadedVersion == 7);
+    CHECK(loadedV7.name == "LegacyV7");
+}
+
 } // namespace
 
 int main()
@@ -464,6 +519,7 @@ int main()
     testMigrateV1Scene();
     testMigrateV2Scene();
     testMigrateV5Scene();
+    testSignalConnectionsRoundTripAndV7Migration();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

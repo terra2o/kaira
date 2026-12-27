@@ -214,6 +214,10 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
                 comp);
         }
 
+        if (!src.signalConnections.empty()) {
+            m_registry.emplace<SignalConnectionsComponent>(handle, src.signalConnections);
+        }
+
         m_idToEntity.emplace(src.id, handle);
     }
 

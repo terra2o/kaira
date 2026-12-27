@@ -1332,8 +1332,78 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
             continue;
         }
 
-        if (!createInstanceFromResult(scene, entity, envRef)) {
+        if (!createInstanceFromResult(scene, entity, envRef, false)) {
             luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
+        }
+    }
+
+    bindSignalConnections(scene);
+
+    for (auto &[entity, instance] : m_instances) {
+        (void)entity;
+        instance.readyCalled = callLifecycle(instance, "onReady", 0);
+    }
+}
+
+void ScriptEngine::bindSignalConnections(RuntimeScene &scene)
+{
+    if (!m_lua || !m_signals) {
+        return;
+    }
+
+    auto view = scene.registry().view<IdComponent, SignalConnectionsComponent>();
+    for (const entt::entity emitterEntity : view) {
+        const auto &emitterId = view.get<IdComponent>(emitterEntity);
+        const auto &connComp = view.get<SignalConnectionsComponent>(emitterEntity);
+
+        for (const auto &conn : connComp.connections) {
+            if (conn.signal.empty() || conn.target == shared::kInvalidEntityId || conn.method.empty()) {
+                continue;
+            }
+            const entt::entity targetEntity = scene.findEntity(conn.target);
+            if (targetEntity == entt::null) {
+                continue;
+            }
+            const auto instanceIt = m_instances.find(targetEntity);
+            if (instanceIt == m_instances.end()) {
+                continue;
+            }
+
+            const int envRef = instanceIt->second.envRef;
+            const std::string method = conn.method;
+            const std::string signalName = conn.signal;
+            const bool oneShot = conn.oneShot;
+            auto connIdPtr = std::make_shared<SignalConnectionId>(kInvalidSignalConnectionId);
+
+            const SignalConnectionId id = m_signals->connect(
+                emitterId.id,
+                signalName,
+                [this, envRef, method, signalName, oneShot, connIdPtr](std::span<const SignalArg> args) {
+                    if (!m_lua) {
+                        return;
+                    }
+                    if (oneShot && m_signals && *connIdPtr != kInvalidSignalConnectionId) {
+                        m_signals->disconnect(*connIdPtr);
+                    }
+                    lua_rawgeti(m_lua, LUA_REGISTRYINDEX, envRef);
+                    lua_getfield(m_lua, -1, method.c_str());
+                    if (!lua_isfunction(m_lua, -1)) {
+                        lua_pop(m_lua, 2);
+                        return;
+                    }
+                    for (const auto &arg : args) {
+                        pushSignalArg(m_lua, m_scene, arg);
+                    }
+                    if (lua_pcall(m_lua, static_cast<int>(args.size()), 0, 0) != LUA_OK) {
+                        logMessage(ScriptLogLevel::Error,
+                                   "lua error in signal '" + signalName + "' -> " + method + ": " + lua_tostring(m_lua, -1));
+                        lua_pop(m_lua, 2);
+                        return;
+                    }
+                    lua_pop(m_lua, 1);
+                },
+                conn.target);
+            *connIdPtr = id;
         }
     }
 }
@@ -1459,7 +1529,7 @@ bool ScriptEngine::callLifecycle(const ScriptInstance &instance, const char *fun
     return true;
 }
 
-bool ScriptEngine::createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef)
+bool ScriptEngine::createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef, bool invokeReady)
 {
     (void)scene;
     lua_rawgeti(m_lua, LUA_REGISTRYINDEX, envRef);
@@ -1478,7 +1548,9 @@ bool ScriptEngine::createInstanceFromResult(RuntimeScene &scene, entt::entity en
     ScriptInstance instance;
     instance.entity = entity;
     instance.envRef = envRef;
-    instance.readyCalled = callLifecycle(instance, "onReady", 0);
+    if (invokeReady) {
+        instance.readyCalled = callLifecycle(instance, "onReady", 0);
+    }
     m_instances.emplace(entity, instance);
     return true;
 }

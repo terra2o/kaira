@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 7;
+inline constexpr int kSceneFormatVersion = 8;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -55,7 +55,7 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 7 && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -447,6 +447,21 @@ inline SceneIoResult parseTilemapLine(std::istringstream &iss, std::size_t lineN
     return {true, {}};
 }
 
+inline SceneIoResult parseSignalConnLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    SignalConnection conn;
+    int oneShot = 0;
+    if (!(iss >> std::quoted(conn.signal) >> conn.target >> std::quoted(conn.method) >> oneShot)) {
+        return {false, "invalid signal_conn on line " + std::to_string(lineNumber)};
+    }
+    if (conn.signal.empty() || conn.target == kInvalidEntityId || conn.method.empty()) {
+        return {false, "incomplete signal_conn on line " + std::to_string(lineNumber)};
+    }
+    conn.oneShot = intToBool(oneShot);
+    entity.signalConnections.push_back(std::move(conn));
+    return {true, {}};
+}
+
 inline SceneIoResult parseOverrideLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     auto *instance = entity.getComponent<SceneInstanceComponent>();
@@ -512,7 +527,7 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
             || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "characterbody2d" || keyword == "rigidbody2d"
             || keyword == "audio_source" || keyword == "script" || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
-            || keyword == "tilemap") {
+            || keyword == "tilemap" || keyword == "signal_conn") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -560,6 +575,8 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return parseOverrideLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "tilemap") {
         return parseTilemapLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "signal_conn") {
+        return parseSignalConnLine(iss, lineNumber, *currentEntity);
     }
 
     return {true, {}};
@@ -697,6 +714,10 @@ inline void writeEntity(std::ostream &out, const Entity &entity)
                 writeComponent(out, c);
             },
             comp);
+    }
+
+    for (const auto &conn : entity.signalConnections) {
+        out << "  signal_conn " << std::quoted(conn.signal) << ' ' << conn.target << ' ' << std::quoted(conn.method) << ' ' << boolToInt(conn.oneShot) << '\n';
     }
 }
 
