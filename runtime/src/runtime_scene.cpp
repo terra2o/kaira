@@ -84,6 +84,11 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
     registry.emplace<ScriptComponent>(handle, ScriptComponent{script.scriptPath});
 }
 
+void emplaceComponent(entt::registry &, entt::entity, const shared::SceneInstanceComponent &)
+{
+    // scene instances are expanded by shared::resolveScene before runtime instantiation
+}
+
 bool hasParentCycle(entt::registry &registry,
                     entt::entity entity,
                     shared::EntityId entityId,

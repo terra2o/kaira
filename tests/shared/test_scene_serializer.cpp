@@ -107,6 +107,19 @@ void testRoundTripWithComponentsAndHierarchy()
     audio.playOnStart = true;
     root.setComponent(audio);
 
+    kaira::shared::SceneInstanceComponent instance;
+    instance.scenePath = "scenes/weapon.kscene";
+    kaira::shared::EntityOverride ov;
+    ov.targetPath = {2, 5};
+    ov.properties.push_back({"pos", kaira::shared::Vec2{4.0f, -1.5f}});
+    ov.properties.push_back({"sprite.color", kaira::shared::Vec4{1.0f, 0.25f, 0.5f, 1.0f}});
+    ov.properties.push_back({"sprite.visible", false});
+    ov.properties.push_back({"sprite.layer", 3});
+    ov.properties.push_back({"rot", 1.25f});
+    ov.properties.push_back({"name", std::string{"Laser"}});
+    instance.overrides.push_back(ov);
+    root.setComponent(instance);
+
     const kaira::shared::EntityId rootId = root.id;
     auto &child = saved.createEntity("Main Camera", rootId);
     kaira::shared::Camera2DComponent cam;
@@ -187,6 +200,20 @@ void testRoundTripWithComponentsAndHierarchy()
             CHECK(approxEqual(laudio->pitch, 1.2f));
             CHECK(laudio->loop);
             CHECK(laudio->playOnStart);
+        }
+
+        const auto *linst = loadedRoot->getComponent<kaira::shared::SceneInstanceComponent>();
+        CHECK(linst != nullptr);
+        if (linst != nullptr) {
+            CHECK(linst->scenePath == "scenes/weapon.kscene");
+            CHECK(linst->overrides.size() == 1);
+            if (linst->overrides.size() == 1) {
+                const auto &lov = linst->overrides[0];
+                CHECK(lov.targetPath.size() == 2);
+                CHECK(lov.targetPath[0] == 2);
+                CHECK(lov.targetPath[1] == 5);
+                CHECK(lov.properties.size() == 6);
+            }
         }
     }
 

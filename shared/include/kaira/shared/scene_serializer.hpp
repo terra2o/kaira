@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 4;
+inline constexpr int kSceneFormatVersion = 5;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult
@@ -198,6 +198,115 @@ inline SceneIoResult parseScriptLine(std::istringstream &iss, std::size_t lineNu
     return {true, {}};
 }
 
+inline SceneIoResult parseTargetPath(const std::string &token,
+                                     std::size_t lineNumber,
+                                     std::vector<std::uint64_t> &outPath)
+{
+    outPath.clear();
+    std::istringstream pathStream(token);
+    std::string part;
+    while (std::getline(pathStream, part, '/')) {
+        if (part.empty()) {
+            return {false, "invalid override target path on line " + std::to_string(lineNumber)};
+        }
+        std::uint64_t id = 0;
+        std::istringstream idStream(part);
+        if (!(idStream >> id) || id == kInvalidEntityId || !(idStream >> std::ws).eof()) {
+            return {false, "invalid override target id on line " + std::to_string(lineNumber)};
+        }
+        outPath.push_back(id);
+    }
+    if (outPath.empty()) {
+        return {false, "empty override target path on line " + std::to_string(lineNumber)};
+    }
+    return {true, {}};
+}
+
+inline SceneIoResult parseSceneInstanceLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    SceneInstanceComponent instance;
+    if (!(iss >> std::quoted(instance.scenePath))) {
+        return {false, "invalid scene_instance on line " + std::to_string(lineNumber)};
+    }
+    entity.setComponent(std::move(instance));
+    return {true, {}};
+}
+
+inline SceneIoResult parseOverrideLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *instance = entity.getComponent<SceneInstanceComponent>();
+    if (instance == nullptr) {
+        return {false, "override without scene_instance on line " + std::to_string(lineNumber)};
+    }
+
+    std::string pathToken;
+    std::string property;
+    std::string typeTag;
+    if (!(iss >> pathToken >> std::quoted(property) >> typeTag)) {
+        return {false, "invalid override header on line " + std::to_string(lineNumber)};
+    }
+
+    std::vector<std::uint64_t> targetPath;
+    const SceneIoResult pathResult = parseTargetPath(pathToken, lineNumber, targetPath);
+    if (!pathResult.ok) {
+        return pathResult;
+    }
+
+    OverrideValue value;
+    if (typeTag == "bool") {
+        int raw = 0;
+        if (!(iss >> raw)) {
+            return {false, "invalid bool override on line " + std::to_string(lineNumber)};
+        }
+        value = intToBool(raw);
+    } else if (typeTag == "int") {
+        int raw = 0;
+        if (!(iss >> raw)) {
+            return {false, "invalid int override on line " + std::to_string(lineNumber)};
+        }
+        value = raw;
+    } else if (typeTag == "float") {
+        float raw = 0.0f;
+        if (!(iss >> raw)) {
+            return {false, "invalid float override on line " + std::to_string(lineNumber)};
+        }
+        value = raw;
+    } else if (typeTag == "vec2") {
+        Vec2 raw{0.0f, 0.0f};
+        if (!(iss >> raw.x >> raw.y)) {
+            return {false, "invalid vec2 override on line " + std::to_string(lineNumber)};
+        }
+        value = raw;
+    } else if (typeTag == "vec4") {
+        Vec4 raw{0.0f, 0.0f, 0.0f, 0.0f};
+        if (!(iss >> raw.x >> raw.y >> raw.z >> raw.w)) {
+            return {false, "invalid vec4 override on line " + std::to_string(lineNumber)};
+        }
+        value = raw;
+    } else if (typeTag == "string") {
+        std::string raw;
+        if (!(iss >> std::quoted(raw))) {
+            return {false, "invalid string override on line " + std::to_string(lineNumber)};
+        }
+        value = std::move(raw);
+    } else {
+        return {false, "unknown override value type '" + typeTag + "' on line " + std::to_string(lineNumber)};
+    }
+
+    for (auto &existing : instance->overrides) {
+        if (existing.targetPath == targetPath) {
+            existing.properties.push_back(PropertyOverride{std::move(property), std::move(value)});
+            return {true, {}};
+        }
+    }
+
+    EntityOverride entityOverride;
+    entityOverride.targetPath = std::move(targetPath);
+    entityOverride.properties.push_back(PropertyOverride{std::move(property), std::move(value)});
+    instance->overrides.push_back(std::move(entityOverride));
+    return {true, {}};
+}
+
 inline SceneIoResult parseSceneLine(const std::string &line,
                                     std::size_t lineNumber,
                                     Scene &loaded,
@@ -225,7 +334,8 @@ inline SceneIoResult parseSceneLine(const std::string &line,
     if (currentEntity == nullptr) {
         if (keyword == "pos" || keyword == "rot" || keyword == "scale"
             || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
-            || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script") {
+            || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script"
+            || keyword == "scene_instance" || keyword == "override") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -257,6 +367,10 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         return parseAudioSourceLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "script") {
         return parseScriptLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "scene_instance") {
+        return parseSceneInstanceLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "override") {
+        return parseOverrideLine(iss, lineNumber, *currentEntity);
     }
 
     return {true, {}};
@@ -333,6 +447,42 @@ inline void writeComponent(std::ostream &out, const ScriptComponent &script)
     out << "  script"
         << ' ' << std::quoted(script.scriptPath)
         << '\n';
+}
+
+inline void writeOverrideValue(std::ostream &out, const OverrideValue &value)
+{
+    if (const auto *b = std::get_if<bool>(&value)) {
+        out << "bool " << boolToInt(*b);
+    } else if (const auto *i = std::get_if<int>(&value)) {
+        out << "int " << *i;
+    } else if (const auto *f = std::get_if<float>(&value)) {
+        out << "float " << *f;
+    } else if (const auto *v2 = std::get_if<Vec2>(&value)) {
+        out << "vec2 " << v2->x << ' ' << v2->y;
+    } else if (const auto *v4 = std::get_if<Vec4>(&value)) {
+        out << "vec4 " << v4->x << ' ' << v4->y << ' ' << v4->z << ' ' << v4->w;
+    } else if (const auto *s = std::get_if<std::string>(&value)) {
+        out << "string " << std::quoted(*s);
+    }
+}
+
+inline void writeComponent(std::ostream &out, const SceneInstanceComponent &instance)
+{
+    out << "  scene_instance " << std::quoted(instance.scenePath) << '\n';
+    for (const auto &entityOverride : instance.overrides) {
+        for (const auto &prop : entityOverride.properties) {
+            out << "  override ";
+            for (std::size_t i = 0; i < entityOverride.targetPath.size(); ++i) {
+                if (i > 0) {
+                    out << '/';
+                }
+                out << entityOverride.targetPath[i];
+            }
+            out << ' ' << std::quoted(prop.property) << ' ';
+            writeOverrideValue(out, prop.value);
+            out << '\n';
+        }
+    }
 }
 
 inline void writeEntity(std::ostream &out, const Entity &entity)
