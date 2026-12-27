@@ -37,6 +37,10 @@
 namespace
 {
 
+constexpr float kMinViewportZoom = 0.05f;
+constexpr float kMaxViewportZoom = 100.0f;
+constexpr float kDefaultViewportZoom = 50.0f;
+
 kaira::runtime::KeyCode qtKeyToKeyCode(int qtKey)
 {
     using kaira::runtime::KeyCode;
@@ -585,6 +589,7 @@ bool ViewportWindow::initEngine()
     // design-time viewport previews the scene without executing gameplay scripts
     m_engine.setScriptsEnabled(false);
     m_engine.setUseSceneCamera(false);
+    m_engine.camera().zoom = kDefaultViewportZoom;
     m_engine.setCollisionDebugOptions(m_collisionDebugOptions);
     if (m_scriptLogCallback) {
         m_engine.scripts().setLogCallback(m_scriptLogCallback);
@@ -683,7 +688,7 @@ void ViewportWindow::zoomAt(const QPointF &pixelPos, float factor)
     auto &cam = m_engine.camera();
     const kaira::shared::Vec2 screenPos{static_cast<float>(pixelPos.x()), static_cast<float>(pixelPos.y())};
     const kaira::shared::Vec2 worldBefore = cam.screenToWorld(screenPos);
-    cam.zoom = std::clamp(cam.zoom * factor, 0.05f, 20.0f);
+    cam.zoom = std::clamp(cam.zoom * factor, kMinViewportZoom, kMaxViewportZoom);
     const kaira::shared::Vec2 worldAfter = cam.screenToWorld(screenPos);
     cam.position += (worldBefore - worldAfter);
 }
