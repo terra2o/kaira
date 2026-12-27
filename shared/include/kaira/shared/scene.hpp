@@ -23,11 +23,10 @@ using EntityId = std::uint64_t;
 inline constexpr EntityId kInvalidEntityId = 0;
 
 /// 2D local transform (translation, rotation in radians, and scale)
-struct Transform
-{
+struct Transform {
     Vec2 position{0.0f, 0.0f}; ///< local position in 2D space
-    float rotation = 0.0f;     ///< rotation angle in radians
-    Vec2 scale{1.0f, 1.0f};    ///< local scale factor
+    float rotation = 0.0f; ///< rotation angle in radians
+    Vec2 scale{1.0f, 1.0f}; ///< local scale factor
 
     /// builds a 3x3 affine matrix representing this transform
     [[nodiscard]] Mat3 toMatrix() const
@@ -47,16 +46,15 @@ struct Transform
 };
 
 /// single node in a `Scene` hierarchy
-struct Entity
-{
-    EntityId id = kInvalidEntityId;      ///< unique id within its owning scene
-    std::string name;                    ///< display name
-    EntityId parent = kInvalidEntityId;  ///< parent entity id, or `kInvalidEntityId` for root entities
-    Transform transform;                 ///< local 2D transform
+struct Entity {
+    EntityId id = kInvalidEntityId; ///< unique id within its owning scene
+    std::string name; ///< display name
+    EntityId parent = kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for root entities
+    Transform transform; ///< local 2D transform
     std::vector<ComponentData> components; ///< optional authored components attached to this entity
 
     /// returns a pointer to the first component of type `T`, or `nullptr` if absent
-    template <typename T>
+    template<typename T>
     [[nodiscard]] T *getComponent()
     {
         for (auto &comp : components) {
@@ -68,7 +66,7 @@ struct Entity
     }
 
     /// returns a const pointer to the first component of type `T`, or `nullptr` if absent
-    template <typename T>
+    template<typename T>
     [[nodiscard]] const T *getComponent() const
     {
         for (const auto &comp : components) {
@@ -80,14 +78,14 @@ struct Entity
     }
 
     /// returns true when a component of type `T` is attached
-    template <typename T>
+    template<typename T>
     [[nodiscard]] bool hasComponent() const
     {
         return getComponent<T>() != nullptr;
     }
 
     /// attaches or replaces the component of type `T` on this entity
-    template <typename T>
+    template<typename T>
     T &setComponent(T value)
     {
         if (auto *existing = getComponent<T>()) {
@@ -99,7 +97,7 @@ struct Entity
     }
 
     /// removes the component of type `T` if present; returns true when removed
-    template <typename T>
+    template<typename T>
     bool removeComponent()
     {
         const auto it = std::find_if(components.begin(), components.end(), [](const ComponentData &comp) {
@@ -118,7 +116,7 @@ class Scene
 {
 public:
     std::string name{"Untitled Scene"}; ///< scene display name
-    std::vector<Entity> entities;       ///< all entities stored in the scene
+    std::vector<Entity> entities; ///< all entities stored in the scene
 
     /// creates a new entity and attaches it to `parent` if that entity exists
     Entity &createEntity(std::string entityName, EntityId parent = kInvalidEntityId)

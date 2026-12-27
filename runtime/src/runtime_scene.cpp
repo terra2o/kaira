@@ -57,17 +57,47 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                           });
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::StaticBody2DComponent &body)
+{
+    registry.emplace<StaticBody2DComponent>(handle,
+                                            StaticBody2DComponent{
+                                                body.friction,
+                                                body.restitution,
+                                                body.constantLinearVelocity,
+                                                body.constantAngularVelocity,
+                                                body.collisionLayer,
+                                                body.collisionMask,
+                                            });
+}
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimatableBody2DComponent &body)
+{
+    registry.emplace<AnimatableBody2DComponent>(handle,
+                                                AnimatableBody2DComponent{
+                                                    body.friction,
+                                                    body.restitution,
+                                                    body.syncToPhysics,
+                                                    body.collisionLayer,
+                                                    body.collisionMask,
+                                                });
+}
+
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::RigidBody2DComponent &body)
 {
     registry.emplace<RigidBody2DComponent>(handle,
                                            RigidBody2DComponent{
-                                               body.bodyType,
                                                body.gravityScale,
                                                body.mass,
                                                body.linearDamping,
+                                               body.angularDamping,
                                                body.friction,
                                                body.restitution,
                                                body.fixedRotation,
+                                               body.canSleep,
+                                               body.continuousCollision,
+                                               body.inertia,
+                                               body.collisionLayer,
+                                               body.collisionMask,
                                            });
 }
 
@@ -167,8 +197,7 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
         if (hierarchy.parent == shared::kInvalidEntityId) {
             continue;
         }
-        if (hierarchy.parent == idComp.id || !m_idToEntity.contains(hierarchy.parent) ||
-            hasParentCycle(m_registry, entity, idComp.id, m_idToEntity)) {
+        if (hierarchy.parent == idComp.id || !m_idToEntity.contains(hierarchy.parent) || hasParentCycle(m_registry, entity, idComp.id, m_idToEntity)) {
             hierarchy.parent = shared::kInvalidEntityId;
         }
     }

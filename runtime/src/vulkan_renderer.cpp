@@ -12,9 +12,9 @@
 #if defined(__linux__)
 #define VK_USE_PLATFORM_WAYLAND_KHR
 #define VK_USE_PLATFORM_XCB_KHR
-#include <xcb/xcb.h>
 #include <vulkan/vulkan_wayland.h>
 #include <vulkan/vulkan_xcb.h>
+#include <xcb/xcb.h>
 #elif defined(_WIN32)
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan_win32.h>
@@ -66,10 +66,7 @@ bool deviceSupportsSwapchain(VkPhysicalDevice device)
     return false;
 }
 
-bool findQueueFamilies(VkPhysicalDevice device,
-                       VkSurfaceKHR surface,
-                       uint32_t &outGraphics,
-                       uint32_t &outPresent)
+bool findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface, uint32_t &outGraphics, uint32_t &outPresent)
 {
     uint32_t queueCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(device, &queueCount, nullptr);
@@ -98,11 +95,10 @@ bool findQueueFamilies(VkPhysicalDevice device,
 
 } // namespace
 
-VKAPI_ATTR VkBool32 VKAPI_CALL VulkanRenderer::debugCallback(
-    VkDebugUtilsMessageSeverityFlagBitsEXT severity,
-    VkDebugUtilsMessageTypeFlagsEXT /*type*/,
-    const VkDebugUtilsMessengerCallbackDataEXT *data,
-    void * /*userData*/)
+VKAPI_ATTR VkBool32 VKAPI_CALL VulkanRenderer::debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                                                             VkDebugUtilsMessageTypeFlagsEXT /*type*/,
+                                                             const VkDebugUtilsMessengerCallbackDataEXT *data,
+                                                             void * /*userData*/)
 {
     if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
         SDL_Log("[vulkan] %s", data->pMessage);
@@ -262,19 +258,16 @@ bool VulkanRenderer::setupDebugMessenger()
         return true;
     }
 
-    auto createFn = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
-        vkGetInstanceProcAddr(m_instance, "vkCreateDebugUtilsMessengerEXT"));
+    auto createFn = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(m_instance, "vkCreateDebugUtilsMessengerEXT"));
     if (!createFn) {
         return true;
     }
 
     VkDebugUtilsMessengerCreateInfoEXT createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
-    createInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT
-        | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    createInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT
-        | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT
-        | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+    createInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+    createInfo.messageType =
+        VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     createInfo.pfnUserCallback = debugCallback;
 
     if (createFn(m_instance, &createInfo, nullptr, &m_debugMessenger) != VK_SUCCESS) {
@@ -424,8 +417,7 @@ bool VulkanRenderer::createSwapchain()
 
     VkSurfaceFormatKHR chosenFormat = formats[0];
     for (const auto &fmt : formats) {
-        if (fmt.format == VK_FORMAT_B8G8R8A8_SRGB
-            && fmt.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+        if (fmt.format == VK_FORMAT_B8G8R8A8_SRGB && fmt.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
             chosenFormat = fmt;
             break;
         }
@@ -557,12 +549,8 @@ bool VulkanRenderer::recreateSwapchain()
         SDL_GetWindowSizeInPixels(m_window, &w, &h);
     }
 
-    const uint32_t extentWidth = caps.currentExtent.width != std::numeric_limits<uint32_t>::max()
-        ? caps.currentExtent.width
-        : static_cast<uint32_t>(w);
-    const uint32_t extentHeight = caps.currentExtent.height != std::numeric_limits<uint32_t>::max()
-        ? caps.currentExtent.height
-        : static_cast<uint32_t>(h);
+    const uint32_t extentWidth = caps.currentExtent.width != std::numeric_limits<uint32_t>::max() ? caps.currentExtent.width : static_cast<uint32_t>(w);
+    const uint32_t extentHeight = caps.currentExtent.height != std::numeric_limits<uint32_t>::max() ? caps.currentExtent.height : static_cast<uint32_t>(h);
 
     if (extentWidth == 0 || extentHeight == 0) {
         return false;
@@ -740,15 +728,7 @@ bool VulkanRenderer::createDefaultTexture()
     options.filter = VK_FILTER_NEAREST;
     options.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 
-    if (!createTextureFromRgba(m_physicalDevice,
-                               m_device,
-                               m_commandPool,
-                               m_graphicsQueue,
-                               whitePixel,
-                               1,
-                               1,
-                               options,
-                               m_whiteTexture)) {
+    if (!createTextureFromRgba(m_physicalDevice, m_device, m_commandPool, m_graphicsQueue, whitePixel, 1, 1, options, m_whiteTexture)) {
         return false;
     }
 
@@ -766,13 +746,7 @@ VulkanTexture *VulkanRenderer::loadTexture(const std::string &path, shared::Text
     options.filter = (filter == shared::TextureFilter::Nearest) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
     options.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 
-    if (!createTextureFromFile(m_physicalDevice,
-                               m_device,
-                               m_commandPool,
-                               m_graphicsQueue,
-                               path,
-                               options,
-                               *texture)) {
+    if (!createTextureFromFile(m_physicalDevice, m_device, m_commandPool, m_graphicsQueue, path, options, *texture)) {
         delete texture;
         return nullptr;
     }
@@ -836,10 +810,8 @@ bool VulkanRenderer::createPipelineLayout()
 
 bool VulkanRenderer::createGraphicsPipeline()
 {
-    VkShaderModule vertModule = createShaderModule(
-        shaders::kSpriteVertSpv.data(), shaders::kSpriteVertSpv.size() * sizeof(uint32_t));
-    VkShaderModule fragModule = createShaderModule(
-        shaders::kSpriteFragSpv.data(), shaders::kSpriteFragSpv.size() * sizeof(uint32_t));
+    VkShaderModule vertModule = createShaderModule(shaders::kSpriteVertSpv.data(), shaders::kSpriteVertSpv.size() * sizeof(uint32_t));
+    VkShaderModule fragModule = createShaderModule(shaders::kSpriteFragSpv.data(), shaders::kSpriteFragSpv.size() * sizeof(uint32_t));
     if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
         if (vertModule != VK_NULL_HANDLE) {
             vkDestroyShaderModule(m_device, vertModule, nullptr);
@@ -900,10 +872,7 @@ bool VulkanRenderer::createGraphicsPipeline()
     multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
 
     VkPipelineColorBlendAttachmentState colorBlendAttachment{};
-    colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT
-        | VK_COLOR_COMPONENT_G_BIT
-        | VK_COLOR_COMPONENT_B_BIT
-        | VK_COLOR_COMPONENT_A_BIT;
+    colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
     colorBlendAttachment.blendEnable = VK_TRUE;
     colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
     colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -948,8 +917,7 @@ bool VulkanRenderer::createGraphicsPipeline()
     pipelineInfo.renderPass = m_renderPass;
     pipelineInfo.subpass = 0;
 
-    const VkResult result = vkCreateGraphicsPipelines(
-        m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_graphicsPipeline);
+    const VkResult result = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_graphicsPipeline);
 
     vkDestroyShaderModule(m_device, fragModule, nullptr);
     vkDestroyShaderModule(m_device, vertModule, nullptr);
@@ -1089,11 +1057,7 @@ struct TileUvQuad {
     shared::Vec2 uv[4];
 };
 
-TileUvQuad computeTileUvs(const shared::TilesetInfo &tileset,
-                          std::uint32_t localId,
-                          std::uint32_t texWidth,
-                          std::uint32_t texHeight,
-                          std::uint8_t flipFlags)
+TileUvQuad computeTileUvs(const shared::TilesetInfo &tileset, std::uint32_t localId, std::uint32_t texWidth, std::uint32_t texHeight, std::uint8_t flipFlags)
 {
     TileUvQuad out{};
     if (tileset.columns == 0 || texWidth == 0 || texHeight == 0) {
@@ -1224,10 +1188,7 @@ void VulkanRenderer::submitSceneSprites()
                 item.kind = DrawItem::Kind::TileLayer;
                 item.layer = tilemap->baseLayer + tileLayer.sortOrder;
                 item.world = world;
-                item.color = {tilemap->tint.x,
-                              tilemap->tint.y,
-                              tilemap->tint.z,
-                              tilemap->tint.w * tileLayer.opacity};
+                item.color = {tilemap->tint.x, tilemap->tint.y, tilemap->tint.z, tilemap->tint.w * tileLayer.opacity};
                 item.tilemap = &res->data;
                 item.tileLayer = &tileLayer;
                 item.pixelsPerUnit = ppu;
@@ -1501,12 +1462,7 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
     shared::Mat4 proj = activeCamera.projectionMatrix();
     proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
     const SpritePushConstants pushConstants{proj * activeCamera.viewMatrix()};
-    vkCmdPushConstants(m_commandBuffer,
-                       m_pipelineLayout,
-                       VK_SHADER_STAGE_VERTEX_BIT,
-                       0,
-                       sizeof(pushConstants),
-                       &pushConstants);
+    vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pushConstants), &pushConstants);
 
     submitSceneSprites();
     submitOverlays();
@@ -1563,8 +1519,7 @@ void VulkanRenderer::drawFrame()
     vkWaitForFences(m_device, 1, &m_inFlight, VK_TRUE, UINT64_MAX);
 
     uint32_t imageIndex = 0;
-    const VkResult acquireResult = vkAcquireNextImageKHR(
-        m_device, m_swapchain, UINT64_MAX, m_imageAvailable, VK_NULL_HANDLE, &imageIndex);
+    const VkResult acquireResult = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX, m_imageAvailable, VK_NULL_HANDLE, &imageIndex);
 
     if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR) {
         m_needsResize = !recreateSwapchain();
@@ -1640,8 +1595,7 @@ void VulkanRenderer::shutdown()
         m_surface = VK_NULL_HANDLE;
     }
     if (m_debugMessenger != VK_NULL_HANDLE) {
-        auto destroyFn = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
-            vkGetInstanceProcAddr(m_instance, "vkDestroyDebugUtilsMessengerEXT"));
+        auto destroyFn = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(m_instance, "vkDestroyDebugUtilsMessengerEXT"));
         if (destroyFn) {
             destroyFn(m_instance, m_debugMessenger, nullptr);
         }

@@ -39,8 +39,7 @@ public:
     void addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color);
     void addOverlayTriangle(shared::Vec2 p0, shared::Vec2 p1, shared::Vec2 p2, shared::Vec4 color);
     [[nodiscard]] shared::Camera2D resolveActiveCamera() const;
-    VulkanTexture *loadTexture(const std::string &path,
-                               shared::TextureFilter filter = shared::TextureFilter::Linear);
+    VulkanTexture *loadTexture(const std::string &path, shared::TextureFilter filter = shared::TextureFilter::Linear);
     void destroyLoadedTexture(VulkanTexture *texture);
     [[nodiscard]] shared::Camera2D &camera();
     [[nodiscard]] const shared::Camera2D &camera() const;
@@ -73,11 +72,10 @@ private:
     void submitAndPresent(uint32_t imageIndex);
     VkShaderModule createShaderModule(const uint32_t *code, size_t sizeInBytes);
 
-    static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
-        VkDebugUtilsMessageSeverityFlagBitsEXT severity,
-        VkDebugUtilsMessageTypeFlagsEXT type,
-        const VkDebugUtilsMessengerCallbackDataEXT *data,
-        void *userData);
+    static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                                                        VkDebugUtilsMessageTypeFlagsEXT type,
+                                                        const VkDebugUtilsMessengerCallbackDataEXT *data,
+                                                        void *userData);
 
     SDL_Window *m_window = nullptr;
     NativeWindowHandle m_nativeHandle{};

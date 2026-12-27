@@ -17,10 +17,9 @@ namespace kaira::shared
 {
 
 /// outcome of loading or saving a `project.kaira` manifest
-struct ProjectIoResult
-{
-    bool ok = false;       ///< true on success
-    std::string error;     ///< human-readable error message when `ok` is false
+struct ProjectIoResult {
+    bool ok = false; ///< true on success
+    std::string error; ///< human-readable error message when `ok` is false
     int loadedVersion = 0; ///< format version read from disk on load (0 if not applicable)
     bool migrated = false; ///< true when an older format version was migrated in memory
 };
@@ -63,10 +62,7 @@ inline bool parseQuotedOrRawString(const std::string &raw, std::string &out)
     return true;
 }
 
-inline ProjectIoResult parseSectionHeader(const std::string &trimmed,
-                                          std::size_t lineNumber,
-                                          std::string &currentSection,
-                                          bool &sawProjectSection)
+inline ProjectIoResult parseSectionHeader(const std::string &trimmed, std::size_t lineNumber, std::string &currentSection, bool &sawProjectSection)
 {
     if (trimmed.back() != ']') {
         return {false, "malformed section header on line " + std::to_string(lineNumber)};
@@ -81,10 +77,7 @@ inline ProjectIoResult parseSectionHeader(const std::string &trimmed,
     return {true, {}};
 }
 
-inline ProjectIoResult parseFormatVersion(const std::string &rawValue,
-                                          std::size_t lineNumber,
-                                          Project &loaded,
-                                          bool &sawFormatVersion)
+inline ProjectIoResult parseFormatVersion(const std::string &rawValue, std::size_t lineNumber, Project &loaded, bool &sawFormatVersion)
 {
     std::istringstream iss(rawValue);
     iss.imbue(std::locale::classic());
@@ -95,9 +88,8 @@ inline ProjectIoResult parseFormatVersion(const std::string &rawValue,
     }
     if (version < kMinProjectFormatVersion || version > kProjectFormatVersion) {
         return {false,
-                "unsupported project format version " + std::to_string(version)
-                    + " (supported: " + std::to_string(kMinProjectFormatVersion)
-                    + ".." + std::to_string(kProjectFormatVersion) + ")"};
+                "unsupported project format version " + std::to_string(version) + " (supported: " + std::to_string(kMinProjectFormatVersion) + ".."
+                    + std::to_string(kProjectFormatVersion) + ")"};
     }
     loaded.formatVersion = version;
     sawFormatVersion = true;
@@ -108,20 +100,14 @@ inline ProjectIoResult migrateProject(Project &project, int fromVersion)
 {
     for (int version = fromVersion; version < kProjectFormatVersion; ++version) {
         // add sequential version -> version + 1 migration steps here as the schema evolves
-        return {false,
-                "missing project migration from version " + std::to_string(version)
-                    + " to " + std::to_string(version + 1)};
+        return {false, "missing project migration from version " + std::to_string(version) + " to " + std::to_string(version + 1)};
     }
     project.formatVersion = kProjectFormatVersion;
     return {true, {}, fromVersion, fromVersion < kProjectFormatVersion};
 }
 
-inline ProjectIoResult parseProjectEntry(const std::string &key,
-                                         const std::string &rawValue,
-                                         std::size_t lineNumber,
-                                         Project &loaded,
-                                         bool &sawFormatVersion,
-                                         bool &sawName)
+inline ProjectIoResult
+parseProjectEntry(const std::string &key, const std::string &rawValue, std::size_t lineNumber, Project &loaded, bool &sawFormatVersion, bool &sawName)
 {
     if (key == "format_version") {
         return parseFormatVersion(rawValue, lineNumber, loaded, sawFormatVersion);
@@ -155,9 +141,7 @@ inline ProjectIoResult parseProjectEntry(const std::string &key,
         } else if (filterName == "linear") {
             loaded.textureFilter = TextureFilter::Linear;
         } else {
-            return {false,
-                    "invalid texture_filter '" + filterName + "' on line " + std::to_string(lineNumber)
-                        + " (expected linear or nearest)"};
+            return {false, "invalid texture_filter '" + filterName + "' on line " + std::to_string(lineNumber) + " (expected linear or nearest)"};
         }
         return {true, {}};
     }
@@ -218,8 +202,7 @@ inline ProjectIoResult loadProject(const std::string &path, Project &outProject)
         }
 
         if (trimmed.front() == '[') {
-            const ProjectIoResult headerResult =
-                detail::parseSectionHeader(trimmed, lineNumber, currentSection, sawProjectSection);
+            const ProjectIoResult headerResult = detail::parseSectionHeader(trimmed, lineNumber, currentSection, sawProjectSection);
             if (!headerResult.ok) {
                 return headerResult;
             }
@@ -242,8 +225,7 @@ inline ProjectIoResult loadProject(const std::string &path, Project &outProject)
             continue;
         }
 
-        const ProjectIoResult entryResult =
-            detail::parseProjectEntry(key, rawValue, lineNumber, loaded, sawFormatVersion, sawName);
+        const ProjectIoResult entryResult = detail::parseProjectEntry(key, rawValue, lineNumber, loaded, sawFormatVersion, sawName);
         if (!entryResult.ok) {
             return entryResult;
         }

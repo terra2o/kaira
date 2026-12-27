@@ -139,10 +139,7 @@ bool readPropertyType(const std::string &name, ScriptPropertyType &outType)
     return false;
 }
 
-bool readDefaultValue(lua_State *L,
-                      int index,
-                      ScriptPropertyType type,
-                      shared::OverrideValue &outValue)
+bool readDefaultValue(lua_State *L, int index, ScriptPropertyType type, shared::OverrideValue &outValue)
 {
     const int absIndex = lua_absindex(L, index);
     switch (type) {
@@ -208,10 +205,7 @@ bool isDescriptorTable(lua_State *L, int index)
     return hasType || hasDefault;
 }
 
-bool inferTypeAndValue(lua_State *L,
-                       int index,
-                       ScriptPropertyType &outType,
-                       shared::OverrideValue &outValue)
+bool inferTypeAndValue(lua_State *L, int index, ScriptPropertyType &outType, shared::OverrideValue &outValue)
 {
     const int absIndex = lua_absindex(L, index);
     const int luaType = lua_type(L, absIndex);
@@ -252,11 +246,7 @@ bool inferTypeAndValue(lua_State *L,
     return false;
 }
 
-bool parseDescriptorTable(lua_State *L,
-                          int index,
-                          const std::string &name,
-                          ScriptExportDescriptor &outDesc,
-                          std::string &outError)
+bool parseDescriptorTable(lua_State *L, int index, const std::string &name, ScriptExportDescriptor &outDesc, std::string &outError)
 {
     const int absIndex = lua_absindex(L, index);
     outDesc.name = name;
@@ -618,8 +608,7 @@ int nodeGetVelocity(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
     EngineBridge *bridge = getBridge(L);
-    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene ||
-        !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
         lua_pushnumber(L, 0.0);
         lua_pushnumber(L, 0.0);
         return 2;
@@ -642,8 +631,7 @@ int nodeSetVelocity(lua_State *L)
     const auto vx = static_cast<float>(luaL_checknumber(L, 2));
     const auto vy = static_cast<float>(luaL_checknumber(L, 3));
     EngineBridge *bridge = getBridge(L);
-    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene ||
-        !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
         return 0;
     }
     if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
@@ -658,8 +646,7 @@ int nodeIsGrounded(lua_State *L)
     const auto distance = static_cast<float>(luaL_optnumber(L, 2, 0.1));
     const auto maxSlopeDegrees = static_cast<float>(luaL_optnumber(L, 3, 60.0));
     EngineBridge *bridge = getBridge(L);
-    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene ||
-        !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
         lua_pushboolean(L, 0);
         return 1;
     }
@@ -950,8 +937,7 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
         const int envRef = createEntityEnvironment(scene, entity, &script.properties);
 
         if (luaL_loadfile(m_lua, resolvedPath.string().c_str()) != LUA_OK) {
-            logMessage(ScriptLogLevel::Error,
-                       "lua load error (" + script.scriptPath + "): " + lua_tostring(m_lua, -1));
+            logMessage(ScriptLogLevel::Error, "lua load error (" + script.scriptPath + "): " + lua_tostring(m_lua, -1));
             lua_pop(m_lua, 1);
             luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
             continue;
@@ -976,10 +962,7 @@ void ScriptEngine::clearScene()
     m_scene = nullptr;
 }
 
-bool ScriptEngine::loadScriptString(RuntimeScene &scene,
-                                    entt::entity entity,
-                                    const std::string &source,
-                                    const std::string &chunkName)
+bool ScriptEngine::loadScriptString(RuntimeScene &scene, entt::entity entity, const std::string &source, const std::string &chunkName)
 {
     if (!m_lua) {
         return false;
@@ -1038,9 +1021,7 @@ void ScriptEngine::logMessage(ScriptLogLevel level, const std::string &message) 
     }
 }
 
-int ScriptEngine::createEntityEnvironment(RuntimeScene &scene,
-                                          entt::entity entity,
-                                          const std::vector<shared::ScriptProperty> *overrides)
+int ScriptEngine::createEntityEnvironment(RuntimeScene &scene, entt::entity entity, const std::vector<shared::ScriptProperty> *overrides)
 {
     lua_newtable(m_lua);
     lua_newtable(m_lua);
@@ -1065,10 +1046,7 @@ int ScriptEngine::createEntityEnvironment(RuntimeScene &scene,
     return luaL_ref(m_lua, LUA_REGISTRYINDEX);
 }
 
-bool ScriptEngine::callLifecycle(const ScriptInstance &instance,
-                                 const char *functionName,
-                                 int argCount,
-                                 double argValue)
+bool ScriptEngine::callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue)
 {
     lua_rawgeti(m_lua, LUA_REGISTRYINDEX, instance.envRef);
     lua_getfield(m_lua, -1, functionName);
@@ -1193,17 +1171,15 @@ ScriptExportsResult extractScriptExports(const std::string &source, const std::s
 
     lua_close(L);
 
-    std::sort(result.exports.begin(),
-              result.exports.end(),
-              [](const ScriptExportDescriptor &a, const ScriptExportDescriptor &b) {
-                  if (a.hasOrder != b.hasOrder) {
-                      return a.hasOrder;
-                  }
-                  if (a.hasOrder && a.order != b.order) {
-                      return a.order < b.order;
-                  }
-                  return a.name < b.name;
-              });
+    std::sort(result.exports.begin(), result.exports.end(), [](const ScriptExportDescriptor &a, const ScriptExportDescriptor &b) {
+        if (a.hasOrder != b.hasOrder) {
+            return a.hasOrder;
+        }
+        if (a.hasOrder && a.order != b.order) {
+            return a.order < b.order;
+        }
+        return a.name < b.name;
+    });
 
     result.ok = true;
     return result;

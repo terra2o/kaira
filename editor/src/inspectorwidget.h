@@ -47,6 +47,8 @@ private Q_SLOTS:
     void onBrowseScript();
     void onClearScript();
     void onOpenScript();
+    void onStaticBodyEdited();
+    void onAnimatableBodyEdited();
     void onRigidBodyEdited();
     void onAudioSourceEdited();
     void onBrowseAudio();
@@ -72,15 +74,11 @@ private:
     void applyMode(Mode mode);
     void updateComponentSections(const kaira::shared::Entity *entity);
     void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
-    void updateSceneInstanceScriptOverrides(const kaira::shared::SceneInstanceComponent &sceneInstance,
-                                            QStringList &outWatchPaths);
+    void updateSceneInstanceScriptOverrides(const kaira::shared::SceneInstanceComponent &sceneInstance, QStringList &outWatchPaths);
     void setScriptPropertyOverride(const std::string &propName, const kaira::shared::OverrideValue &value);
     void resetScriptPropertyOverride(const std::string &propName);
-    void setSceneInstanceOverride(const std::vector<std::uint64_t> &targetPath,
-                                  const std::string &propertyKey,
-                                  const kaira::shared::OverrideValue &value);
-    void revertSceneInstanceOverrideByKey(const std::vector<std::uint64_t> &targetPath,
-                                          const std::string &propertyKey);
+    void setSceneInstanceOverride(const std::vector<std::uint64_t> &targetPath, const std::string &propertyKey, const kaira::shared::OverrideValue &value);
+    void revertSceneInstanceOverrideByKey(const std::vector<std::uint64_t> &targetPath, const std::string &propertyKey);
     void setWatchedFiles(const QStringList &paths);
     void rebuildSceneInstanceOverridesList(const kaira::shared::SceneInstanceComponent &sceneInstance);
     void revertSceneInstanceOverride(std::size_t overrideIndex, std::size_t propertyIndex);
@@ -150,15 +148,34 @@ private:
     QCheckBox *m_colUseDebugColor = nullptr;
     KColorButton *m_colDebugColor = nullptr;
 
+    // static body 2d section
+    QGroupBox *m_staticBodyGroup = nullptr;
+    QDoubleSpinBox *m_sbFriction = nullptr;
+    QDoubleSpinBox *m_sbRestitution = nullptr;
+    QDoubleSpinBox *m_sbConstLinX = nullptr;
+    QDoubleSpinBox *m_sbConstLinY = nullptr;
+    QDoubleSpinBox *m_sbConstAng = nullptr;
+    QWidget *m_sbNoColliderWarning = nullptr;
+
+    // animatable body 2d section
+    QGroupBox *m_animatableBodyGroup = nullptr;
+    QDoubleSpinBox *m_abFriction = nullptr;
+    QDoubleSpinBox *m_abRestitution = nullptr;
+    QCheckBox *m_abSyncToPhysics = nullptr;
+    QWidget *m_abNoColliderWarning = nullptr;
+
     // rigid body 2d section
     QGroupBox *m_rigidBodyGroup = nullptr;
-    QComboBox *m_rbType = nullptr;
     QDoubleSpinBox *m_rbGravityScale = nullptr;
     QDoubleSpinBox *m_rbMass = nullptr;
     QDoubleSpinBox *m_rbLinearDamping = nullptr;
+    QDoubleSpinBox *m_rbAngularDamping = nullptr;
     QDoubleSpinBox *m_rbFriction = nullptr;
     QDoubleSpinBox *m_rbRestitution = nullptr;
     QCheckBox *m_rbFixedRotation = nullptr;
+    QCheckBox *m_rbCanSleep = nullptr;
+    QCheckBox *m_rbContinuousCollision = nullptr;
+    QDoubleSpinBox *m_rbInertia = nullptr;
     QWidget *m_rbNoColliderWarning = nullptr;
 
     // audio source section

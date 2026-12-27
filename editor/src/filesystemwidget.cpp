@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "assetmetadataprovider.h"
 #include "filesystemwidget.h"
+#include "assetmetadataprovider.h"
 #include "jobmanager.h"
 #include "thumbnailprovider.h"
 
 #include <kaira/shared/scene.hpp>
 #include <kaira/shared/scene_serializer.hpp>
 
+#include <KIO/DeleteOrTrashJob>
 #include <KIO/JobUiDelegateFactory>
 #include <KIO/MkdirJob>
 #include <KIO/OpenFileManagerWindowJob>
-#include <KIO/DeleteOrTrashJob>
 #include <KLocalizedString>
 #include <KMessageBox>
 
@@ -273,10 +273,22 @@ void FileSystemWidget::onDoubleClicked(const QModelIndex &proxyIndex)
     }
 
     static const QStringList kTextExtensions = {
-        QStringLiteral("kaira"), QStringLiteral("glsl"), QStringLiteral("vert"), QStringLiteral("frag"),
-        QStringLiteral("comp"),  QStringLiteral("lua"),  QStringLiteral("py"),   QStringLiteral("js"),
-        QStringLiteral("json"),  QStringLiteral("toml"), QStringLiteral("yaml"), QStringLiteral("yml"),
-        QStringLiteral("txt"),   QStringLiteral("md"),   QStringLiteral("cfg"),  QStringLiteral("ini"),
+        QStringLiteral("kaira"),
+        QStringLiteral("glsl"),
+        QStringLiteral("vert"),
+        QStringLiteral("frag"),
+        QStringLiteral("comp"),
+        QStringLiteral("lua"),
+        QStringLiteral("py"),
+        QStringLiteral("js"),
+        QStringLiteral("json"),
+        QStringLiteral("toml"),
+        QStringLiteral("yaml"),
+        QStringLiteral("yml"),
+        QStringLiteral("txt"),
+        QStringLiteral("md"),
+        QStringLiteral("cfg"),
+        QStringLiteral("ini"),
     };
     if (kTextExtensions.contains(suffix)) {
         Q_EMIT fileOpenRequested(path);
@@ -302,12 +314,9 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
         const QString path = filePathForProxyIndex(index);
         if (QFileInfo(path).isFile()) {
             menu.addSeparator();
-            menu.addAction(QIcon::fromTheme(QStringLiteral("document-edit")),
-                           i18n("Open in Script Editor"),
-                           this,
-                           [this, path]() {
-                               Q_EMIT fileOpenRequested(path);
-                           });
+            menu.addAction(QIcon::fromTheme(QStringLiteral("document-edit")), i18n("Open in Script Editor"), this, [this, path]() {
+                Q_EMIT fileOpenRequested(path);
+            });
         }
 
         menu.addSeparator();
@@ -317,10 +326,7 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     }
 
     menu.addSeparator();
-    menu.addAction(QIcon::fromTheme(QStringLiteral("document-open-folder")),
-                   i18n("Open in File Manager"),
-                   this,
-                   &FileSystemWidget::onRevealInFileManager);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("document-open-folder")), i18n("Open in File Manager"), this, &FileSystemWidget::onRevealInFileManager);
 
     menu.exec(m_treeView->viewport()->mapToGlobal(pos));
 }
@@ -370,9 +376,7 @@ void FileSystemWidget::onNewScene()
     emptyScene.name = QFileInfo(name).completeBaseName().toStdString();
     const auto result = kaira::shared::saveScene(emptyScene, targetPath.toStdString());
     if (!result.ok) {
-        KMessageBox::error(this,
-                           i18n("Could not create scene file:\n%1\n\n%2", targetPath, QString::fromStdString(result.error)),
-                           i18n("New Scene"));
+        KMessageBox::error(this, i18n("Could not create scene file:\n%1\n\n%2", targetPath, QString::fromStdString(result.error)), i18n("New Scene"));
         return;
     }
 
@@ -386,13 +390,7 @@ void FileSystemWidget::onNewScript()
     }
 
     bool ok = false;
-    QString name = QInputDialog::getText(this,
-                                         i18n("New Lua Script"),
-                                         i18n("Script name:"),
-                                         QLineEdit::Normal,
-                                         QStringLiteral("script.lua"),
-                                         &ok)
-                       .trimmed();
+    QString name = QInputDialog::getText(this, i18n("New Lua Script"), i18n("Script name:"), QLineEdit::Normal, QStringLiteral("script.lua"), &ok).trimmed();
     if (!ok || name.isEmpty()) {
         return;
     }

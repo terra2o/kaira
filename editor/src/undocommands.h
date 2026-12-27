@@ -38,10 +38,7 @@ private:
 class DeleteEntityCommand : public QUndoCommand
 {
 public:
-    DeleteEntityCommand(kaira::shared::Scene *scene,
-                        kaira::shared::EntityId entityId,
-                        SceneSyncCallback onSync,
-                        QUndoCommand *parent = nullptr);
+    DeleteEntityCommand(kaira::shared::Scene *scene, kaira::shared::EntityId entityId, SceneSyncCallback onSync, QUndoCommand *parent = nullptr);
 
     void undo() override;
     void redo() override;
@@ -102,11 +99,7 @@ private:
 class RenameSceneCommand : public QUndoCommand
 {
 public:
-    RenameSceneCommand(kaira::shared::Scene *scene,
-                       std::string oldName,
-                       std::string newName,
-                       SceneSyncCallback onSync,
-                       QUndoCommand *parent = nullptr);
+    RenameSceneCommand(kaira::shared::Scene *scene, std::string oldName, std::string newName, SceneSyncCallback onSync, QUndoCommand *parent = nullptr);
 
     void undo() override;
     void redo() override;
@@ -166,7 +159,7 @@ private:
     SceneSyncCallback m_onSync;
 };
 
-template <typename T>
+template<typename T>
 class SetComponentCommand : public QUndoCommand
 {
 public:

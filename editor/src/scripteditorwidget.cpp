@@ -149,12 +149,11 @@ bool ScriptEditorWidget::closeTab(int index)
 
     if (entry->document != nullptr && entry->document->isModified()) {
         const QString fileName = QFileInfo(entry->canonicalPath).fileName();
-        const int choice = KMessageBox::warningTwoActionsCancel(
-            this,
-            i18n("The file \"%1\" has unsaved changes. Do you want to save them before closing?", fileName),
-            i18n("Unsaved Changes"),
-            KStandardGuiItem::save(),
-            KStandardGuiItem::discard());
+        const int choice = KMessageBox::warningTwoActionsCancel(this,
+                                                                i18n("The file \"%1\" has unsaved changes. Do you want to save them before closing?", fileName),
+                                                                i18n("Unsaved Changes"),
+                                                                KStandardGuiItem::save(),
+                                                                KStandardGuiItem::discard());
         if (choice == KMessageBox::Cancel) {
             return false;
         }

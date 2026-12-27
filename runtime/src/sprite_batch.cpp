@@ -11,10 +11,7 @@
 namespace kaira::runtime
 {
 
-bool SpriteBatch::init(VkPhysicalDevice physicalDevice,
-                       VkDevice device,
-                       VkCommandPool commandPool,
-                       VkQueue queue)
+bool SpriteBatch::init(VkPhysicalDevice physicalDevice, VkDevice device, VkCommandPool commandPool, VkQueue queue)
 {
     const VkDeviceSize vertexBytes = static_cast<VkDeviceSize>(kMaxVertices) * sizeof(SpriteVertex);
     if (!createVertexBuffer(physicalDevice, device, vertexBytes, true, m_vertexBuffer)) {
@@ -153,14 +150,7 @@ void SpriteBatch::flush(VkDevice device, VkCommandBuffer commandBuffer, VkPipeli
     VkDescriptorSet boundSet = VK_NULL_HANDLE;
     for (const auto &call : m_drawCalls) {
         if (call.textureSet != boundSet && call.textureSet != VK_NULL_HANDLE) {
-            vkCmdBindDescriptorSets(commandBuffer,
-                                    VK_PIPELINE_BIND_POINT_GRAPHICS,
-                                    pipelineLayout,
-                                    0,
-                                    1,
-                                    &call.textureSet,
-                                    0,
-                                    nullptr);
+            vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &call.textureSet, 0, nullptr);
             boundSet = call.textureSet;
         }
         vkCmdDrawIndexed(commandBuffer, call.indexCount, 1, call.firstIndex, 0, 0);

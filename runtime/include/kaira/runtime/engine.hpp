@@ -34,11 +34,11 @@ enum class NativeWindowSystem {
 /// platform-specific window handle passed to `Engine::initEmbedded`
 struct NativeWindowHandle {
     NativeWindowSystem system = NativeWindowSystem::None; ///< active windowing system
-    void *display = nullptr;                              ///< `wl_display*`, `xcb_connection_t*`, or `HINSTANCE`
-    std::uintptr_t window = 0;                            ///< `xcb_window_t` or `HWND`
-    void *surface = nullptr;                              ///< `wl_surface*` or `CAMetalLayer*`
-    uint32_t width = 0;                                   ///< initial viewport width in pixels
-    uint32_t height = 0;                                  ///< initial viewport height in pixels
+    void *display = nullptr; ///< `wl_display*`, `xcb_connection_t*`, or `HINSTANCE`
+    std::uintptr_t window = 0; ///< `xcb_window_t` or `HWND`
+    void *surface = nullptr; ///< `wl_surface*` or `CAMetalLayer*`
+    uint32_t width = 0; ///< initial viewport width in pixels
+    uint32_t height = 0; ///< initial viewport height in pixels
 };
 
 /// main entry point for the Kaira 2D game runtime (pure C++20, no Qt/KF)
@@ -149,11 +149,7 @@ public:
     /// queues a filled world-space 2D quad drawn on top of the scene
     void addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color);
     /// queues a world-space 2D circle outline drawn with line segments on top of the scene
-    void addOverlayCircleOutline(shared::Vec2 center,
-                                 float radius,
-                                 float thickness,
-                                 shared::Vec4 color,
-                                 int segments = 48);
+    void addOverlayCircleOutline(shared::Vec2 center, float radius, float thickness, shared::Vec4 color, int segments = 48);
     /// queues a filled convex world-space 2D polygon drawn on top of the scene
     void addOverlayFilledPolygon(std::span<const shared::Vec2> vertices, shared::Vec4 color);
     /// queues a filled world-space 2D circle drawn on top of the scene

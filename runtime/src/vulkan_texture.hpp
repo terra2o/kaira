@@ -37,30 +37,13 @@ bool createImage(VkPhysicalDevice physicalDevice,
                  VkImage &outImage,
                  VkDeviceMemory &outMemory);
 
-bool transitionImageLayout(VkDevice device,
-                           VkCommandPool commandPool,
-                           VkQueue queue,
-                           VkImage image,
-                           VkImageLayout oldLayout,
-                           VkImageLayout newLayout);
+bool transitionImageLayout(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout);
 
-bool copyBufferToImage(VkDevice device,
-                       VkCommandPool commandPool,
-                       VkQueue queue,
-                       VkBuffer buffer,
-                       VkImage image,
-                       uint32_t width,
-                       uint32_t height);
+bool copyBufferToImage(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkBuffer buffer, VkImage image, uint32_t width, uint32_t height);
 
-bool createImageView(VkDevice device,
-                     VkImage image,
-                     VkFormat format,
-                     VkImageAspectFlags aspectFlags,
-                     VkImageView &outView);
+bool createImageView(VkDevice device, VkImage image, VkFormat format, VkImageAspectFlags aspectFlags, VkImageView &outView);
 
-bool createTextureSampler(VkDevice device,
-                          const TextureSamplerOptions &options,
-                          VkSampler &outSampler);
+bool createTextureSampler(VkDevice device, const TextureSamplerOptions &options, VkSampler &outSampler);
 
 bool createTextureFromRgba(VkPhysicalDevice physicalDevice,
                            VkDevice device,

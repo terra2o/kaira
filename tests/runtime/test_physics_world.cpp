@@ -103,7 +103,6 @@ void testRigidBodySyncFromScene()
     auto &rbOnly = scene.createEntity("BodyOnly");
     const kaira::shared::EntityId rbOnlyId = rbOnly.id;
     kaira::shared::RigidBody2DComponent rb;
-    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
     rb.gravityScale = 1.0f;
     rbOnly.setComponent(rb);
 
@@ -140,7 +139,6 @@ void testParentedRigidBodyUsesWorldTransform()
     auto &body = scene.createEntity("RigidBody2D", rootId);
     body.transform.position = {0.0f, 0.0f};
     kaira::shared::RigidBody2DComponent rb;
-    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
     body.setComponent(rb);
     const kaira::shared::EntityId bodyId = body.id;
 
@@ -271,7 +269,6 @@ void testTilemapLandingSlideAcrossSeams()
     CHECK(world.createTilemapBody(100, mapTr, tilemap, 16.0f));
 
     kaira::shared::RigidBody2DComponent rb;
-    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
     rb.friction = 0.3f;
     rb.fixedRotation = true;
     kaira::shared::Collider2DComponent box;
@@ -404,7 +401,6 @@ void testTilemapVerticalWallSlideAcrossTileRows()
     CHECK(approxEqual(hitWall.point.x, 0.0f, 0.05f));
 
     kaira::shared::RigidBody2DComponent rb;
-    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
     rb.friction = 0.0f;
     rb.fixedRotation = true;
     kaira::shared::Collider2DComponent box;
@@ -471,7 +467,6 @@ void testTilemapVerticalWallSlideWithDefaultFriction()
     CHECK(world.createTilemapBody(400, {}, tilemap, 16.0f));
 
     kaira::shared::RigidBody2DComponent rb;
-    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
     rb.friction = 0.3f;
     rb.fixedRotation = true;
     kaira::shared::Collider2DComponent box;
@@ -537,20 +532,28 @@ void testCollisionDebugDraw()
     options.triggerColor = {1.0f, 0.0f, 1.0f, 1.0f};
 
     const kaira::runtime::CollisionDebugDrawSink sink{
-        .drawLine = [&](kaira::shared::Vec2, kaira::shared::Vec2, kaira::shared::Vec4 color) {
-            ++lineCount;
-            if (approxEqual(color.r, 0.1f) && approxEqual(color.g, 0.9f) && approxEqual(color.b, 0.2f)) {
-                sawCustomBoxColor = true;
-            }
-        },
-        .drawFilledPolygon = [&](std::span<const kaira::shared::Vec2>, kaira::shared::Vec4) { ++filledPolyCount; },
-        .drawCircleOutline = [&](kaira::shared::Vec2, float, kaira::shared::Vec4 color) {
-            ++circleOutlineCount;
-            if (approxEqual(color.r, 1.0f) && approxEqual(color.g, 0.0f) && approxEqual(color.b, 1.0f)) {
-                sawTriggerColor = true;
-            }
-        },
-        .drawFilledCircle = [&](kaira::shared::Vec2, float, kaira::shared::Vec4) { ++filledCircleCount; },
+        .drawLine =
+            [&](kaira::shared::Vec2, kaira::shared::Vec2, kaira::shared::Vec4 color) {
+                ++lineCount;
+                if (approxEqual(color.r, 0.1f) && approxEqual(color.g, 0.9f) && approxEqual(color.b, 0.2f)) {
+                    sawCustomBoxColor = true;
+                }
+            },
+        .drawFilledPolygon =
+            [&](std::span<const kaira::shared::Vec2>, kaira::shared::Vec4) {
+                ++filledPolyCount;
+            },
+        .drawCircleOutline =
+            [&](kaira::shared::Vec2, float, kaira::shared::Vec4 color) {
+                ++circleOutlineCount;
+                if (approxEqual(color.r, 1.0f) && approxEqual(color.g, 0.0f) && approxEqual(color.b, 1.0f)) {
+                    sawTriggerColor = true;
+                }
+            },
+        .drawFilledCircle =
+            [&](kaira::shared::Vec2, float, kaira::shared::Vec4) {
+                ++filledCircleCount;
+            },
     };
 
     // disabled options must emit nothing

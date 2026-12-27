@@ -45,69 +45,93 @@ struct WorldTransformComponent {
 
 /// runtime 2D sprite component decoupled from authored string-based scene data
 struct SpriteComponent {
-    std::string texturePath;                    ///< project-relative texture path, or empty for a solid quad
+    std::string texturePath; ///< project-relative texture path, or empty for a solid quad
     shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< tint or fill color (RGBA, linear 0..1)
-    shared::Vec2 size{1.0f, 1.0f};              ///< base world-space quad dimensions before entity scale
-    int layer = 0;                              ///< draw order sorting layer (lower draws first)
-    bool flipX = false;                         ///< mirror horizontally when true
-    bool flipY = false;                         ///< mirror vertically when true
-    bool visible = true;                        ///< whether the sprite is rendered
+    shared::Vec2 size{1.0f, 1.0f}; ///< base world-space quad dimensions before entity scale
+    int layer = 0; ///< draw order sorting layer (lower draws first)
+    bool flipX = false; ///< mirror horizontally when true
+    bool flipY = false; ///< mirror vertically when true
+    bool visible = true; ///< whether the sprite is rendered
 };
 
 /// runtime 2D orthographic camera component
 struct Camera2DComponent {
-    float zoom = 1.0f;       ///< zoom factor (> 1 zooms in, < 1 zooms out)
+    float zoom = 1.0f; ///< zoom factor (> 1 zooms in, < 1 zooms out)
     float nearPlane = -1.0f; ///< near clipping plane distance
-    float farPlane = 1.0f;   ///< far clipping plane distance
-    bool primary = false;    ///< marks the active scene camera when true
+    float farPlane = 1.0f; ///< far clipping plane distance
+    bool primary = false; ///< marks the active scene camera when true
     bool ignoreRotation = false; ///< keep upright even when a parent entity rotates
 };
 
 /// runtime 2D collider component describing shape and trigger behavior
 struct Collider2DComponent {
     shared::Collider2DShape shape = shared::Collider2DShape::Box; ///< collision shape type
-    shared::Vec2 offset{0.0f, 0.0f};                              ///< local offset from the entity transform origin
-    shared::Vec2 size{1.0f, 1.0f};                                ///< width and height when `shape` is `Box`
-    float radius = 0.5f;                                          ///< radius when `shape` is `Circle`
-    bool isTrigger = false;                                       ///< true for non-solid overlap/trigger volumes
-    bool hasDebugColor = false;                                   ///< when true, override global debug color with `debugColor`
-    shared::Vec4 debugColor{0.25f, 0.85f, 0.55f, 1.0f};           ///< per-collider RGBA debug color override (0..1)
+    shared::Vec2 offset{0.0f, 0.0f}; ///< local offset from the entity transform origin
+    shared::Vec2 size{1.0f, 1.0f}; ///< width and height when `shape` is `Box`
+    float radius = 0.5f; ///< radius when `shape` is `Circle`
+    bool isTrigger = false; ///< true for non-solid overlap/trigger volumes
+    bool hasDebugColor = false; ///< when true, override global debug color with `debugColor`
+    shared::Vec4 debugColor{0.25f, 0.85f, 0.55f, 1.0f}; ///< per-collider RGBA debug color override (0..1)
 };
 
-/// runtime 2D rigid body component describing physics simulation properties
+/// runtime 2D static body component for immovable solid world geometry
+struct StaticBody2DComponent {
+    float friction = 0.6f; ///< surface friction coefficient
+    float restitution = 0.0f; ///< bounciness coefficient (0..1)
+    shared::Vec2 constantLinearVelocity{0.0f, 0.0f}; ///< constant surface velocity on contact
+    float constantAngularVelocity = 0.0f; ///< constant angular surface velocity in rad/s
+    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
+    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
+};
+
+/// runtime 2D animatable (kinematic) body component moved by scripts or animation
+struct AnimatableBody2DComponent {
+    float friction = 0.6f; ///< surface friction coefficient
+    float restitution = 0.0f; ///< bounciness coefficient (0..1)
+    bool syncToPhysics = true; ///< push transform deltas into the physics world each step
+    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
+    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
+};
+
+/// runtime 2D dynamic rigid body component simulated by forces, impulses, and gravity
 struct RigidBody2DComponent {
-    shared::RigidBody2DType bodyType = shared::RigidBody2DType::Dynamic; ///< simulation mode
-    float gravityScale = 1.0f;                                           ///< multiplier applied to world gravity
-    float mass = 1.0f;                                                   ///< body mass used when `bodyType` is `Dynamic`
-    float linearDamping = 0.0f;                                          ///< velocity damping factor
-    float friction = 0.3f;                                               ///< surface friction coefficient
-    float restitution = 0.0f;                                            ///< bounciness coefficient (0..1)
-    bool fixedRotation = false;                                          ///< prevents angular rotation when true
+    float gravityScale = 1.0f; ///< multiplier applied to world gravity
+    float mass = 1.0f; ///< body mass density multiplier
+    float linearDamping = 0.0f; ///< linear velocity damping factor
+    float angularDamping = 0.0f; ///< angular velocity damping factor
+    float friction = 0.3f; ///< surface friction coefficient
+    float restitution = 0.0f; ///< bounciness coefficient (0..1)
+    bool fixedRotation = false; ///< prevents angular rotation when true
+    bool canSleep = true; ///< allow the body to sleep when at rest
+    bool continuousCollision = false; ///< enable continuous collision detection (bullet mode)
+    float inertia = 0.0f; ///< rotational inertia override (0 = auto-compute from shapes)
+    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
+    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
 };
 
 /// runtime audio source component referencing a project-relative sound file
 struct AudioSourceComponent {
-    std::string audioPath;    ///< project-relative path to an audio file
-    float volume = 1.0f;      ///< playback volume multiplier (0..1)
-    float pitch = 1.0f;       ///< playback pitch/speed multiplier
-    bool loop = false;        ///< repeat playback continuously when true
+    std::string audioPath; ///< project-relative path to an audio file
+    float volume = 1.0f; ///< playback volume multiplier (0..1)
+    float pitch = 1.0f; ///< playback pitch/speed multiplier
+    bool loop = false; ///< repeat playback continuously when true
     bool playOnStart = false; ///< start playback automatically when the scene starts
 };
 
 /// runtime Lua script component referencing a project-relative `.lua` file
 struct ScriptComponent {
-    std::string scriptPath;                         ///< project-relative path to a `.lua` script file
+    std::string scriptPath; ///< project-relative path to a `.lua` script file
     std::vector<shared::ScriptProperty> properties; ///< per-entity overrides for exported script properties
 };
 
 /// runtime 2D tilemap component referencing a project-relative Tiled map (`.tmx`)
 struct TilemapComponent {
-    std::string mapPath;                        ///< project-relative path to a `.tmx` map file
-    float pixelsPerUnit = 0.0f;                 ///< map pixels per world unit (`0` = auto from map `tileWidth`)
-    int baseLayer = 0;                          ///< starting draw order layer; tile layers offset from this
-    bool generateCollision = true;              ///< build static Box2D shapes from collision layers and tile shapes
-    bool visible = true;                        ///< whether the tilemap is rendered
-    shared::Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};  ///< global color multiplier applied to all tiles
+    std::string mapPath; ///< project-relative path to a `.tmx` map file
+    float pixelsPerUnit = 0.0f; ///< map pixels per world unit (`0` = auto from map `tileWidth`)
+    int baseLayer = 0; ///< starting draw order layer; tile layers offset from this
+    bool generateCollision = true; ///< build static Box2D shapes from collision layers and tile shapes
+    bool visible = true; ///< whether the tilemap is rendered
+    shared::Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f}; ///< global color multiplier applied to all tiles
     shared::TextureFilterOverride textureFilter = shared::TextureFilterOverride::Inherit; ///< sampling filter override
 };
 

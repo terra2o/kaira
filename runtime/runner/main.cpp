@@ -48,9 +48,7 @@ bool parseHexColor(std::string_view hex, kaira::shared::Vec4 &outColor)
         }
         offset = 2;
     }
-    if (!parseByte(hex.substr(offset, 2), r)
-        || !parseByte(hex.substr(offset + 2, 2), g)
-        || !parseByte(hex.substr(offset + 4, 2), b)) {
+    if (!parseByte(hex.substr(offset, 2), r) || !parseByte(hex.substr(offset + 2, 2), g) || !parseByte(hex.substr(offset + 4, 2), b)) {
         return false;
     }
 

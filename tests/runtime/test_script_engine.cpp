@@ -108,8 +108,7 @@ end
     check(approxEqual(afterUpdate.local.position.y, 2.25f), "onFixedUpdate updated player y");
 
     // syntax error should be caught and logged without crashing
-    check(!scripts.loadScriptString(runtimeScene, enemyHandle, "function broken(", "broken.lua"),
-          "invalid lua fails cleanly");
+    check(!scripts.loadScriptString(runtimeScene, enemyHandle, "function broken(", "broken.lua"), "invalid lua fails cleanly");
     check(!errors.empty(), "syntax error routed as ScriptLogLevel::Error");
 
     // exported property extraction and per-entity override injection
@@ -142,8 +141,7 @@ exports {
 )lua",
         "call_syntax.lua");
     check(callSyntax.ok, "extractScriptExports supports exports { ... } syntax");
-    check(callSyntax.exports.size() == 1 && callSyntax.exports[0].name == "moveSpeed",
-          "extracted moveSpeed from call syntax");
+    check(callSyntax.exports.size() == 1 && callSyntax.exports[0].name == "moveSpeed", "extracted moveSpeed from call syntax");
 
     // verify sandbox catches runaway top-level loops
     const auto runaway = kaira::runtime::extractScriptExports("while true do end", "loop.lua");
@@ -157,8 +155,7 @@ exports {
     overrideScript.properties.push_back({"mode", std::string{"fast"}});
     runtimeScene.registry().emplace<kaira::runtime::ScriptComponent>(overrideEntity, overrideScript);
 
-    check(scripts.loadScriptString(runtimeScene, overrideEntity, exportedScript, "exported.lua"),
-          "load exported script with overrides");
+    check(scripts.loadScriptString(runtimeScene, overrideEntity, exportedScript, "exported.lua"), "load exported script with overrides");
     const auto &overrideTr = runtimeScene.registry().get<kaira::runtime::TransformComponent>(overrideEntity);
     check(approxEqual(overrideTr.local.position.x, 25.0f), "override speed injected into props");
     check(approxEqual(overrideTr.local.position.y, 3.0f), "default lives merged into props");
@@ -193,8 +190,7 @@ exports {
     kaira::shared::Scene physSharedScene;
     auto &ground = physSharedScene.createEntity("Ground");
     ground.transform.position = {0.0f, 0.0f};
-    kaira::shared::RigidBody2DComponent groundBody;
-    groundBody.bodyType = kaira::shared::RigidBody2DType::Static;
+    kaira::shared::StaticBody2DComponent groundBody;
     ground.setComponent(groundBody);
     const auto groundId = ground.id;
     auto &groundCol = physSharedScene.createEntity("GroundCollider", groundId);
@@ -207,7 +203,6 @@ exports {
     auto &jumper = physSharedScene.createEntity("Jumper");
     jumper.transform.position = {0.0f, 2.0f};
     kaira::shared::RigidBody2DComponent jumperBody;
-    jumperBody.bodyType = kaira::shared::RigidBody2DType::Dynamic;
     jumper.setComponent(jumperBody);
     const auto jumperId = jumper.id;
     auto &jumperCol = physSharedScene.createEntity("JumperCollider", jumperId);

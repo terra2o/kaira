@@ -64,11 +64,7 @@ public:
     bool playSound(const std::string &path, std::string_view bus = "Master");
 
     /// plays an audio source with volume, pitch, and looping settings on `bus`; returns false on failure
-    bool playSource(const std::string &path,
-                    float volume = 1.0f,
-                    float pitch = 1.0f,
-                    bool loop = false,
-                    std::string_view bus = "Master");
+    bool playSource(const std::string &path, float volume = 1.0f, float pitch = 1.0f, bool loop = false, std::string_view bus = "Master");
     /// stops and unloads all active audio sources started via `playSource()`
     void stopAllSources();
 

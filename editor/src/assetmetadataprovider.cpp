@@ -58,7 +58,10 @@ AssetMetadata extractMetadata(const QString &filePath)
 class MetadataJob : public ThreadWeaver::Job
 {
 public:
-    MetadataJob(QString filePath, QDateTime lastModified, AssetMetadataProvider *provider, std::function<void(const QString &, const QDateTime &, AssetMetadata)> callback)
+    MetadataJob(QString filePath,
+                QDateTime lastModified,
+                AssetMetadataProvider *provider,
+                std::function<void(const QString &, const QDateTime &, AssetMetadata)> callback)
         : m_filePath(std::move(filePath))
         , m_lastModified(std::move(lastModified))
         , m_provider(provider)

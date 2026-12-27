@@ -377,11 +377,7 @@ bool AudioEngine::playSound(const std::string &path, std::string_view bus)
     return true;
 }
 
-bool AudioEngine::playSource(const std::string &path,
-                             float volume,
-                             float pitch,
-                             bool loop,
-                             std::string_view bus)
+bool AudioEngine::playSource(const std::string &path, float volume, float pitch, bool loop, std::string_view bus)
 {
     if (!m_initialized || path.empty()) {
         return false;

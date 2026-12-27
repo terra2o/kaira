@@ -16,15 +16,15 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QHash>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QIcon>
 #include <QMenu>
 #include <QMimeData>
-#include <QUrl>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QUndoStack>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -57,8 +57,7 @@ bool hasSceneFileUrl(const QMimeData *mimeData)
 class SceneTreeWidget : public QTreeWidget
 {
 public:
-    using MoveCallback =
-        std::function<void(kaira::shared::EntityId, kaira::shared::EntityId, kaira::shared::EntityId)>;
+    using MoveCallback = std::function<void(kaira::shared::EntityId, kaira::shared::EntityId, kaira::shared::EntityId)>;
     using SceneFileDropCallback = std::function<void(const QString &filePath, kaira::shared::EntityId parentId)>;
 
     explicit SceneTreeWidget(MoveCallback onMove, SceneFileDropCallback onSceneFileDropped, QWidget *parent = nullptr)
@@ -98,8 +97,7 @@ protected:
     {
         if (event->mimeData()->hasUrls()) {
             QTreeWidgetItem *targetItem = itemAt(event->position().toPoint());
-            const kaira::shared::EntityId parentId =
-                (targetItem != nullptr) ? entityIdFromItem(targetItem) : kaira::shared::kInvalidEntityId;
+            const kaira::shared::EntityId parentId = (targetItem != nullptr) ? entityIdFromItem(targetItem) : kaira::shared::kInvalidEntityId;
             bool handled = false;
             for (const QUrl &url : event->mimeData()->urls()) {
                 const QString localPath = url.toLocalFile();
@@ -209,9 +207,7 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
     layout->addLayout(toolbarLayout);
 
     m_tree = new SceneTreeWidget(
-        [this](kaira::shared::EntityId entityId,
-               kaira::shared::EntityId newParentId,
-               kaira::shared::EntityId beforeId) {
+        [this](kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId) {
             reparentEntity(entityId, newParentId, beforeId);
         },
         [this](const QString &filePath, kaira::shared::EntityId parentId) {
@@ -464,31 +460,25 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
     populateCreateMenu(createMenu, kaira::shared::kInvalidEntityId);
 
     if (id != kaira::shared::kInvalidEntityId) {
-        QMenu *createChildMenu =
-            menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Node"));
+        QMenu *createChildMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Node"));
         populateCreateMenu(createChildMenu, id);
 
         if (m_scene != nullptr) {
             const auto *selectedEntity = m_scene->findEntity(id);
             if (selectedEntity != nullptr && selectedEntity->hasComponent<kaira::shared::SceneInstanceComponent>()) {
-                QAction *makeLocalAction =
-                    menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Make Local"));
+                QAction *makeLocalAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Make Local"));
                 connect(makeLocalAction, &QAction::triggered, this, [this, id]() {
                     makeInstanceLocal(id);
                 });
             }
         }
 
-        QAction *attachScriptAction =
-            menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("Attach Script..."));
+        QAction *attachScriptAction = menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("Attach Script..."));
         connect(attachScriptAction, &QAction::triggered, this, [this, id]() {
             if (m_scene == nullptr) {
                 return;
             }
-            const QString path = QFileDialog::getOpenFileName(this,
-                                                              i18n("Select Lua Script"),
-                                                              m_projectRoot,
-                                                              i18n("Lua Scripts (*.lua)"));
+            const QString path = QFileDialog::getOpenFileName(this, i18n("Select Lua Script"), m_projectRoot, i18n("Lua Scripts (*.lua)"));
             if (path.isEmpty()) {
                 return;
             }
@@ -498,9 +488,7 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
                 const QString canonicalFile = QFileInfo(path).canonicalFilePath();
                 const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
                 if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
-                    KMessageBox::error(this,
-                                       i18n("Scripts must be located inside the current project folder."),
-                                       i18n("Attach Script"));
+                    KMessageBox::error(this, i18n("Scripts must be located inside the current project folder."), i18n("Attach Script"));
                     return;
                 }
                 storedPath = relative;
@@ -525,10 +513,8 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
         });
 
         if (m_scene != nullptr) {
-            if (const auto *entity = m_scene->findEntity(id);
-                entity != nullptr && entity->hasComponent<kaira::shared::ScriptComponent>()) {
-                QAction *detachScriptAction =
-                    menu.addAction(QIcon::fromTheme(QStringLiteral("edit-clear")), i18n("Detach Script"));
+            if (const auto *entity = m_scene->findEntity(id); entity != nullptr && entity->hasComponent<kaira::shared::ScriptComponent>()) {
+                QAction *detachScriptAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-clear")), i18n("Detach Script"));
                 connect(detachScriptAction, &QAction::triggered, this, [this, id]() {
                     if (auto *target = m_scene->findEntity(id)) {
                         const auto *existing = target->getComponent<kaira::shared::ScriptComponent>();
@@ -584,6 +570,8 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
     addPreset(i18n("Sprite"), {kaira::shared::SpriteComponent{}});
     addPreset(i18n("Camera 2D"), {kaira::shared::Camera2DComponent{}});
     addPreset(i18n("Collider 2D"), {kaira::shared::Collider2DComponent{}});
+    addPreset(i18n("Static Body 2D"), {kaira::shared::StaticBody2DComponent{}});
+    addPreset(i18n("Animatable Body 2D"), {kaira::shared::AnimatableBody2DComponent{}});
     addPreset(i18n("Rigid Body 2D"), {kaira::shared::RigidBody2DComponent{}});
     addPreset(i18n("Audio Source"), {kaira::shared::AudioSourceComponent{}});
     addPreset(i18n("Scene Instance"), {kaira::shared::SceneInstanceComponent{}});
@@ -606,17 +594,14 @@ void SceneHierarchyWidget::makeInstanceLocal(kaira::shared::EntityId instanceRoo
     }
 
     const auto loader = [this](const std::string &scenePath, kaira::shared::Scene &outScene) {
-        const QString fullPath = QFileInfo(QString::fromStdString(scenePath)).isAbsolute()
-            ? QString::fromStdString(scenePath)
-            : QDir(m_projectRoot).filePath(QString::fromStdString(scenePath));
+        const QString fullPath = QFileInfo(QString::fromStdString(scenePath)).isAbsolute() ? QString::fromStdString(scenePath)
+                                                                                           : QDir(m_projectRoot).filePath(QString::fromStdString(scenePath));
         return kaira::shared::loadScene(fullPath.toStdString(), outScene);
     };
 
     const auto resolveResult = kaira::shared::resolveScene(*m_scene, loader);
     if (!resolveResult.ok) {
-        KMessageBox::error(this,
-                           i18n("Failed to make scene instance local: %1", QString::fromStdString(resolveResult.error)),
-                           i18n("Make Local"));
+        KMessageBox::error(this, i18n("Failed to make scene instance local: %1", QString::fromStdString(resolveResult.error)), i18n("Make Local"));
         return;
     }
 
@@ -684,9 +669,7 @@ void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parent
     }
 }
 
-void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId,
-                                            kaira::shared::EntityId newParentId,
-                                            kaira::shared::EntityId beforeId)
+void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId)
 {
     if (m_scene == nullptr || entityId == kaira::shared::kInvalidEntityId) {
         return;
@@ -727,14 +710,8 @@ void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId,
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new ReparentEntityCommand(
-            m_scene,
-            entityId,
-            oldParentId,
-            newParentId,
-            oldBeforeId,
-            beforeId,
-            [this](kaira::shared::EntityId targetId) {
+        m_undoStack->push(
+            new ReparentEntityCommand(m_scene, entityId, oldParentId, newParentId, oldBeforeId, beforeId, [this](kaira::shared::EntityId targetId) {
                 rebuild();
                 if (QTreeWidgetItem *item = findItemById(targetId)) {
                     m_tree->setCurrentItem(item);

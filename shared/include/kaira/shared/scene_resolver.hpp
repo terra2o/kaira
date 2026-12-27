@@ -20,25 +20,22 @@ namespace kaira::shared
 using SceneLoadCallback = std::function<SceneIoResult(const std::string &scenePath, Scene &outScene)>;
 
 /// tracks where an expanded entity originated inside a nested scene tree
-struct EntityProvenance
-{
+struct EntityProvenance {
     EntityId instanceRootId = kInvalidEntityId; ///< owning entity with `SceneInstanceComponent` in the root scene
-    std::string sourceScenePath;                ///< scene path that directly defines this entity
-    std::vector<EntityId> localPath;            ///< chain of local entity ids relative to `instanceRootId`
+    std::string sourceScenePath; ///< scene path that directly defines this entity
+    std::vector<EntityId> localPath; ///< chain of local entity ids relative to `instanceRootId`
 };
 
 /// flattened scene paired with provenance metadata for each instanced entity
-struct ResolvedScene
-{
-    Scene scene;                                            ///< expanded flat scene ready for runtime or viewport use
+struct ResolvedScene {
+    Scene scene; ///< expanded flat scene ready for runtime or viewport use
     std::unordered_map<EntityId, EntityProvenance> provenance; ///< provenance indexed by resolved `EntityId`
 };
 
 /// outcome of resolving nested scene instances
-struct SceneResolveResult
-{
-    bool ok = false;       ///< true when all referenced scenes loaded without cycles
-    std::string error;     ///< human-readable error message when `ok` is false
+struct SceneResolveResult {
+    bool ok = false; ///< true when all referenced scenes loaded without cycles
+    std::string error; ///< human-readable error message when `ok` is false
     ResolvedScene resolved; ///< populated when `ok` is true
 };
 
@@ -180,6 +177,49 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
         }
     }
 
+    if (auto *body = entity.getComponent<StaticBody2DComponent>()) {
+        if (key == "staticbody2d.friction") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->friction = *v;
+                return true;
+            }
+        } else if (key == "staticbody2d.restitution") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->restitution = *v;
+                return true;
+            }
+        } else if (key == "staticbody2d.constantLinearVelocity") {
+            if (const auto *v = std::get_if<Vec2>(&prop.value)) {
+                body->constantLinearVelocity = *v;
+                return true;
+            }
+        } else if (key == "staticbody2d.constantAngularVelocity") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->constantAngularVelocity = *v;
+                return true;
+            }
+        }
+    }
+
+    if (auto *body = entity.getComponent<AnimatableBody2DComponent>()) {
+        if (key == "animatablebody2d.friction") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->friction = *v;
+                return true;
+            }
+        } else if (key == "animatablebody2d.restitution") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->restitution = *v;
+                return true;
+            }
+        } else if (key == "animatablebody2d.syncToPhysics") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                body->syncToPhysics = *v;
+                return true;
+            }
+        }
+    }
+
     if (auto *body = entity.getComponent<RigidBody2DComponent>()) {
         if (key == "rigidbody2d.gravityScale") {
             if (const auto *v = std::get_if<float>(&prop.value)) {
@@ -196,6 +236,11 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 body->linearDamping = *v;
                 return true;
             }
+        } else if (key == "rigidbody2d.angularDamping") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->angularDamping = *v;
+                return true;
+            }
         } else if (key == "rigidbody2d.friction") {
             if (const auto *v = std::get_if<float>(&prop.value)) {
                 body->friction = *v;
@@ -209,6 +254,21 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
         } else if (key == "rigidbody2d.fixedRotation") {
             if (const auto *v = std::get_if<bool>(&prop.value)) {
                 body->fixedRotation = *v;
+                return true;
+            }
+        } else if (key == "rigidbody2d.canSleep") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                body->canSleep = *v;
+                return true;
+            }
+        } else if (key == "rigidbody2d.continuousCollision") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                body->continuousCollision = *v;
+                return true;
+            }
+        } else if (key == "rigidbody2d.inertia") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->inertia = *v;
                 return true;
             }
         }
@@ -426,9 +486,7 @@ inline SceneResolveResult expandSceneInstance(const SceneInstanceComponent &inst
 } // namespace detail
 
 /// expands all `SceneInstanceComponent` nodes in `root` into a flat `ResolvedScene` with overrides applied
-inline SceneResolveResult resolveScene(const Scene &root,
-                                       const SceneLoadCallback &loader,
-                                       const std::string &rootPath = {})
+inline SceneResolveResult resolveScene(const Scene &root, const SceneLoadCallback &loader, const std::string &rootPath = {})
 {
     SceneResolveResult result;
     result.resolved.scene = root;
@@ -445,13 +503,7 @@ inline SceneResolveResult resolveScene(const Scene &root,
             continue;
         }
         const std::vector<EntityId> emptyPrefix;
-        const SceneResolveResult expandResult = detail::expandSceneInstance(*instance,
-                                                                            entity.id,
-                                                                            entity.id,
-                                                                            emptyPrefix,
-                                                                            loader,
-                                                                            activeStack,
-                                                                            result.resolved);
+        const SceneResolveResult expandResult = detail::expandSceneInstance(*instance, entity.id, entity.id, emptyPrefix, loader, activeStack, result.resolved);
         if (!expandResult.ok) {
             return {false, expandResult.error, {}};
         }

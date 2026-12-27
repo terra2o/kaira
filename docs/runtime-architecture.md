@@ -63,7 +63,8 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 
 - `SpriteComponent`: resolves and loads referenced textures through `ResourceManager` for textured rendering via `VulkanRenderer`.
 - `Camera2DComponent`: selects the primary active camera for rendering and honors `ignoreRotation` when computing the view transform.
-- `Collider2DComponent`: attaches as a shape to its parent `RigidBody2DComponent`; there is no standalone static body fallback for unparented colliders.
+- `Collider2DComponent`: attaches as a shape to its parent body (`StaticBody2DComponent`, `AnimatableBody2DComponent`, or `RigidBody2DComponent`); there is no standalone static body fallback for unparented colliders.
+- `StaticBody2DComponent`, `AnimatableBody2DComponent`, `RigidBody2DComponent`: Godot-style 2D body components mapped to Box2D static, kinematic, and dynamic bodies with `collisionLayer` / `collisionMask` filtering. `AnimatableBody2DComponent` transforms are never overwritten by `syncToScene()`.
 
 ## Editor Layout
 

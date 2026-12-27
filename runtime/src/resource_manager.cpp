@@ -76,9 +76,7 @@ std::string ResourceManager::resolveAssetPath(std::string_view path) const
     return std::string(path);
 }
 
-TextureHandle ResourceManager::loadTexture(const std::string &path,
-                                            std::string *outError,
-                                            shared::TextureFilterOverride filterOverride)
+TextureHandle ResourceManager::loadTexture(const std::string &path, std::string *outError, shared::TextureFilterOverride filterOverride)
 {
     if (path.empty()) {
         setError(outError, "texture path is empty");
@@ -93,8 +91,7 @@ TextureHandle ResourceManager::loadTexture(const std::string &path,
     }
 
     const std::string resolvedPath = resolveAssetPath(path);
-    const std::string cacheKey = resolvedPath
-        + (resolvedFilter == shared::TextureFilter::Nearest ? "#nearest" : "#linear");
+    const std::string cacheKey = resolvedPath + (resolvedFilter == shared::TextureFilter::Nearest ? "#nearest" : "#linear");
     if (const TextureHandle cached = m_textures.find(cacheKey)) {
         return cached;
     }

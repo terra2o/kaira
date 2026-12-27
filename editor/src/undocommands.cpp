@@ -80,10 +80,7 @@ void CreateEntityCommand::redo()
     }
 }
 
-DeleteEntityCommand::DeleteEntityCommand(kaira::shared::Scene *scene,
-                                         kaira::shared::EntityId entityId,
-                                         SceneSyncCallback onSync,
-                                         QUndoCommand *parent)
+DeleteEntityCommand::DeleteEntityCommand(kaira::shared::Scene *scene, kaira::shared::EntityId entityId, SceneSyncCallback onSync, QUndoCommand *parent)
     : QUndoCommand(i18n("Delete Node"), parent)
     , m_scene(scene)
     , m_rootId(entityId)
@@ -201,11 +198,7 @@ void ReparentEntityCommand::redo()
     }
 }
 
-RenameSceneCommand::RenameSceneCommand(kaira::shared::Scene *scene,
-                                       std::string oldName,
-                                       std::string newName,
-                                       SceneSyncCallback onSync,
-                                       QUndoCommand *parent)
+RenameSceneCommand::RenameSceneCommand(kaira::shared::Scene *scene, std::string oldName, std::string newName, SceneSyncCallback onSync, QUndoCommand *parent)
     : QUndoCommand(i18n("Rename Scene"), parent)
     , m_scene(scene)
     , m_oldName(std::move(oldName))

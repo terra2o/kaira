@@ -21,11 +21,7 @@ public:
     static QString findTool(const QString &toolName);
 
     /// runs a cli tool asynchronously with a progress dialog and streams output to OutputLogWidget.
-    bool run(const QString &toolName,
-             const QStringList &arguments,
-             const QString &dialogTitle,
-             const QString &successTitle,
-             const QString &successMessage);
+    bool run(const QString &toolName, const QStringList &arguments, const QString &dialogTitle, const QString &successTitle, const QString &successMessage);
 
 private:
     QWidget *m_parentWidget = nullptr;

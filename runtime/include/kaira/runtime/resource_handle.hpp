@@ -13,7 +13,7 @@ namespace kaira::runtime
 /// generational handle referencing a resource stored in a `ResourceCache`
 template<typename Tag>
 struct ResourceHandle {
-    uint32_t index = 0;      ///< slot index in the cache pool
+    uint32_t index = 0; ///< slot index in the cache pool
     uint32_t generation = 0; ///< slot generation; 0 denotes an invalid handle
 
     /// returns true when the handle refers to a potentially live slot
@@ -31,16 +31,11 @@ struct ResourceHandle {
     constexpr bool operator==(const ResourceHandle &) const noexcept = default;
 };
 
-struct TextureTag {
-};
-struct FontTag {
-};
-struct AudioClipTag {
-};
-struct ShaderTag {
-};
-struct TilemapTag {
-};
+struct TextureTag { };
+struct FontTag { };
+struct AudioClipTag { };
+struct ShaderTag { };
+struct TilemapTag { };
 
 /// handle to a cached 2D texture resource
 using TextureHandle = ResourceHandle<TextureTag>;

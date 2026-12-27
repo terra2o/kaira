@@ -118,7 +118,7 @@ public:
     /// removes the resource identified by `handle` without a custom destroyer
     bool release(Handle handle)
     {
-        return release(handle, [](T &) {});
+        return release(handle, [](T &) { });
     }
 
     /// releases every live resource, invoking `destroyFn` on each before clearing
@@ -146,7 +146,7 @@ public:
     /// releases every live resource without a custom destroyer
     void clear()
     {
-        clear([](T &) {});
+        clear([](T &) { });
     }
 
     /// invokes `fn` on every live cached resource

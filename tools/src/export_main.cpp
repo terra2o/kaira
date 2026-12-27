@@ -58,24 +58,13 @@ int main(int argc, char *argv[])
     parser.addHelpOption();
     parser.addVersionOption();
 
-    const QCommandLineOption projectOption(
-        {QStringLiteral("p"), QStringLiteral("project")},
-        i18n("Path to the project directory containing project.kaira."),
-        i18n("dir"));
-    const QCommandLineOption outputOption(
-        {QStringLiteral("o"), QStringLiteral("output")},
-        i18n("Output archive path (.zip, .tar.gz, or .tgz)."),
-        i18n("file"));
-    const QCommandLineOption excludeOption(
-        QStringLiteral("exclude"),
-        i18n("Exclude paths containing the given substring (may be repeated)."),
-        i18n("pattern"));
-    const QCommandLineOption validateOption(
-        QStringLiteral("validate"),
-        i18n("Validate project.kaira and entry scene before exporting."));
-    const QCommandLineOption progressOption(
-        QStringLiteral("progress"),
-        i18n("Print machine-readable [current/total] progress lines."));
+    const QCommandLineOption projectOption({QStringLiteral("p"), QStringLiteral("project")},
+                                           i18n("Path to the project directory containing project.kaira."),
+                                           i18n("dir"));
+    const QCommandLineOption outputOption({QStringLiteral("o"), QStringLiteral("output")}, i18n("Output archive path (.zip, .tar.gz, or .tgz)."), i18n("file"));
+    const QCommandLineOption excludeOption(QStringLiteral("exclude"), i18n("Exclude paths containing the given substring (may be repeated)."), i18n("pattern"));
+    const QCommandLineOption validateOption(QStringLiteral("validate"), i18n("Validate project.kaira and entry scene before exporting."));
+    const QCommandLineOption progressOption(QStringLiteral("progress"), i18n("Print machine-readable [current/total] progress lines."));
 
     parser.addOption(projectOption);
     parser.addOption(outputOption);

@@ -33,9 +33,7 @@ struct SpritePushConstants {
     shared::Mat4 viewProj;
 };
 
-uint32_t findMemoryType(VkPhysicalDevice physicalDevice,
-                        uint32_t typeFilter,
-                        VkMemoryPropertyFlags properties);
+uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter, VkMemoryPropertyFlags properties);
 
 bool createBuffer(VkPhysicalDevice physicalDevice,
                   VkDevice device,
@@ -47,38 +45,18 @@ bool createBuffer(VkPhysicalDevice physicalDevice,
 
 void destroyBuffer(VkDevice device, VulkanBuffer &buffer);
 
-bool uploadBufferData(VkDevice device,
-                      VulkanBuffer &buffer,
-                      const void *data,
-                      VkDeviceSize size,
-                      VkDeviceSize offset = 0);
+bool uploadBufferData(VkDevice device, VulkanBuffer &buffer, const void *data, VkDeviceSize size, VkDeviceSize offset = 0);
 
 VkCommandBuffer beginSingleTimeCommands(VkDevice device, VkCommandPool commandPool);
 bool endSingleTimeCommands(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkCommandBuffer cmd);
 
-bool copyBuffer(VkDevice device,
-                VkCommandPool commandPool,
-                VkQueue queue,
-                VkBuffer srcBuffer,
-                VkBuffer dstBuffer,
-                VkDeviceSize size);
+bool copyBuffer(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size);
 
 // dynamic buffers are persistently mapped host-visible coherent; static ones use device-local memory
-bool createVertexBuffer(VkPhysicalDevice physicalDevice,
-                        VkDevice device,
-                        VkDeviceSize size,
-                        bool dynamic,
-                        VulkanBuffer &outBuffer);
+bool createVertexBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize size, bool dynamic, VulkanBuffer &outBuffer);
 
-bool createIndexBuffer(VkPhysicalDevice physicalDevice,
-                       VkDevice device,
-                       VkDeviceSize size,
-                       bool dynamic,
-                       VulkanBuffer &outBuffer);
+bool createIndexBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize size, bool dynamic, VulkanBuffer &outBuffer);
 
-bool createUniformBuffer(VkPhysicalDevice physicalDevice,
-                         VkDevice device,
-                         VkDeviceSize size,
-                         VulkanBuffer &outBuffer);
+bool createUniformBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize size, VulkanBuffer &outBuffer);
 
 } // namespace kaira::runtime

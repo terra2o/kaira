@@ -42,9 +42,7 @@ std::array<VkVertexInputAttributeDescription, 3> SpriteVertex::attributeDescript
     return attrs;
 }
 
-uint32_t findMemoryType(VkPhysicalDevice physicalDevice,
-                        uint32_t typeFilter,
-                        VkMemoryPropertyFlags properties)
+uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter, VkMemoryPropertyFlags properties)
 {
     VkPhysicalDeviceMemoryProperties memProps{};
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProps);
@@ -141,11 +139,7 @@ void destroyBuffer(VkDevice device, VulkanBuffer &buffer)
     buffer = {};
 }
 
-bool uploadBufferData(VkDevice device,
-                      VulkanBuffer &buffer,
-                      const void *data,
-                      VkDeviceSize size,
-                      VkDeviceSize offset)
+bool uploadBufferData(VkDevice device, VulkanBuffer &buffer, const void *data, VkDeviceSize size, VkDeviceSize offset)
 {
     if (data == nullptr || buffer.memory == VK_NULL_HANDLE || offset + size > buffer.size) {
         SDL_Log("invalid arguments to uploadBufferData");
@@ -211,12 +205,7 @@ bool endSingleTimeCommands(VkDevice device, VkCommandPool commandPool, VkQueue q
     return result == VK_SUCCESS;
 }
 
-bool copyBuffer(VkDevice device,
-                VkCommandPool commandPool,
-                VkQueue queue,
-                VkBuffer srcBuffer,
-                VkBuffer dstBuffer,
-                VkDeviceSize size)
+bool copyBuffer(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkBuffer srcBuffer, VkBuffer dstBuffer, VkDeviceSize size)
 {
     VkCommandBuffer cmd = beginSingleTimeCommands(device, commandPool);
     if (cmd == VK_NULL_HANDLE) {
@@ -232,11 +221,7 @@ bool copyBuffer(VkDevice device,
     return endSingleTimeCommands(device, commandPool, queue, cmd);
 }
 
-bool createVertexBuffer(VkPhysicalDevice physicalDevice,
-                        VkDevice device,
-                        VkDeviceSize size,
-                        bool dynamic,
-                        VulkanBuffer &outBuffer)
+bool createVertexBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize size, bool dynamic, VulkanBuffer &outBuffer)
 {
     if (dynamic) {
         return createBuffer(physicalDevice,
@@ -257,11 +242,7 @@ bool createVertexBuffer(VkPhysicalDevice physicalDevice,
                         false);
 }
 
-bool createIndexBuffer(VkPhysicalDevice physicalDevice,
-                       VkDevice device,
-                       VkDeviceSize size,
-                       bool dynamic,
-                       VulkanBuffer &outBuffer)
+bool createIndexBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize size, bool dynamic, VulkanBuffer &outBuffer)
 {
     if (dynamic) {
         return createBuffer(physicalDevice,
@@ -282,10 +263,7 @@ bool createIndexBuffer(VkPhysicalDevice physicalDevice,
                         false);
 }
 
-bool createUniformBuffer(VkPhysicalDevice physicalDevice,
-                         VkDevice device,
-                         VkDeviceSize size,
-                         VulkanBuffer &outBuffer)
+bool createUniformBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize size, VulkanBuffer &outBuffer)
 {
     return createBuffer(physicalDevice,
                         device,

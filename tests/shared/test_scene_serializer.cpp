@@ -94,14 +94,36 @@ void testRoundTripWithComponentsAndHierarchy()
     script.properties.push_back({"tag", std::string{"hero"}});
     root.setComponent(script);
 
+    kaira::shared::StaticBody2DComponent sb;
+    sb.friction = 0.8f;
+    sb.restitution = 0.1f;
+    sb.constantLinearVelocity = {2.0f, -1.0f};
+    sb.constantAngularVelocity = 0.5f;
+    sb.collisionLayer = 2u;
+    sb.collisionMask = 3u;
+    root.setComponent(sb);
+
+    kaira::shared::AnimatableBody2DComponent ab;
+    ab.friction = 0.5f;
+    ab.restitution = 0.2f;
+    ab.syncToPhysics = false;
+    ab.collisionLayer = 4u;
+    ab.collisionMask = 1u;
+    root.setComponent(ab);
+
     kaira::shared::RigidBody2DComponent rb;
-    rb.bodyType = kaira::shared::RigidBody2DType::Kinematic;
     rb.gravityScale = 0.5f;
     rb.mass = 2.5f;
     rb.linearDamping = 0.2f;
+    rb.angularDamping = 0.3f;
     rb.friction = 0.4f;
     rb.restitution = 0.7f;
     rb.fixedRotation = true;
+    rb.canSleep = false;
+    rb.continuousCollision = true;
+    rb.inertia = 1.5f;
+    rb.collisionLayer = 8u;
+    rb.collisionMask = 15u;
     root.setComponent(rb);
 
     kaira::shared::AudioSourceComponent audio;
@@ -209,16 +231,43 @@ void testRoundTripWithComponentsAndHierarchy()
             }
         }
 
+        const auto *lsb = loadedRoot->getComponent<kaira::shared::StaticBody2DComponent>();
+        CHECK(lsb != nullptr);
+        if (lsb != nullptr) {
+            CHECK(approxEqual(lsb->friction, 0.8f));
+            CHECK(approxEqual(lsb->restitution, 0.1f));
+            CHECK(approxEqual(lsb->constantLinearVelocity.x, 2.0f));
+            CHECK(approxEqual(lsb->constantLinearVelocity.y, -1.0f));
+            CHECK(approxEqual(lsb->constantAngularVelocity, 0.5f));
+            CHECK(lsb->collisionLayer == 2u);
+            CHECK(lsb->collisionMask == 3u);
+        }
+
+        const auto *lab = loadedRoot->getComponent<kaira::shared::AnimatableBody2DComponent>();
+        CHECK(lab != nullptr);
+        if (lab != nullptr) {
+            CHECK(approxEqual(lab->friction, 0.5f));
+            CHECK(approxEqual(lab->restitution, 0.2f));
+            CHECK(!lab->syncToPhysics);
+            CHECK(lab->collisionLayer == 4u);
+            CHECK(lab->collisionMask == 1u);
+        }
+
         const auto *lrb = loadedRoot->getComponent<kaira::shared::RigidBody2DComponent>();
         CHECK(lrb != nullptr);
         if (lrb != nullptr) {
-            CHECK(lrb->bodyType == kaira::shared::RigidBody2DType::Kinematic);
             CHECK(approxEqual(lrb->gravityScale, 0.5f));
             CHECK(approxEqual(lrb->mass, 2.5f));
             CHECK(approxEqual(lrb->linearDamping, 0.2f));
+            CHECK(approxEqual(lrb->angularDamping, 0.3f));
             CHECK(approxEqual(lrb->friction, 0.4f));
             CHECK(approxEqual(lrb->restitution, 0.7f));
             CHECK(lrb->fixedRotation);
+            CHECK(!lrb->canSleep);
+            CHECK(lrb->continuousCollision);
+            CHECK(approxEqual(lrb->inertia, 1.5f));
+            CHECK(lrb->collisionLayer == 8u);
+            CHECK(lrb->collisionMask == 15u);
         }
 
         const auto *laudio = loadedRoot->getComponent<kaira::shared::AudioSourceComponent>();

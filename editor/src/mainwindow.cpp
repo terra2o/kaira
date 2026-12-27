@@ -11,8 +11,8 @@
 #include "projectexporter.h"
 #include "scenehierarchywidget.h"
 #include "scripteditorwidget.h"
-#include "toolrunner.h"
 #include "settingsdialog.h"
+#include "toolrunner.h"
 #include "viewportwindow.h"
 
 #include <kaira/shared/project_serializer.hpp>
@@ -192,11 +192,8 @@ void MainWindow::setupViewportToolbar(QVBoxLayout *parentLayout)
     m_viewportToolGroup = new QActionGroup(this);
     m_viewportToolGroup->setExclusive(true);
 
-    auto addToolAction = [this, actions](const QString &actionName,
-                                         const QString &iconName,
-                                         const QString &label,
-                                         const QKeySequence &shortcut,
-                                         ViewportTool tool) {
+    auto addToolAction = [this,
+                          actions](const QString &actionName, const QString &iconName, const QString &label, const QKeySequence &shortcut, ViewportTool tool) {
         auto *action = new QAction(QIcon::fromTheme(iconName), label, this);
         action->setCheckable(true);
         action->setShortcut(shortcut);
@@ -212,26 +209,17 @@ void MainWindow::setupViewportToolbar(QVBoxLayout *parentLayout)
         return action;
     };
 
-    m_toolSelectAction = addToolAction(QStringLiteral("viewport_tool_select"),
-                                       QStringLiteral("edit-select"),
-                                       i18n("Select"),
-                                       QKeySequence(Qt::Key_Q),
-                                       ViewportTool::Select);
-    m_toolMoveAction = addToolAction(QStringLiteral("viewport_tool_move"),
-                                     QStringLiteral("transform-move"),
-                                     i18n("Move"),
-                                     QKeySequence(Qt::Key_W),
-                                     ViewportTool::Move);
+    m_toolSelectAction =
+        addToolAction(QStringLiteral("viewport_tool_select"), QStringLiteral("edit-select"), i18n("Select"), QKeySequence(Qt::Key_Q), ViewportTool::Select);
+    m_toolMoveAction =
+        addToolAction(QStringLiteral("viewport_tool_move"), QStringLiteral("transform-move"), i18n("Move"), QKeySequence(Qt::Key_W), ViewportTool::Move);
     m_toolRotateAction = addToolAction(QStringLiteral("viewport_tool_rotate"),
                                        QStringLiteral("transform-rotate"),
                                        i18n("Rotate"),
                                        QKeySequence(Qt::Key_E),
                                        ViewportTool::Rotate);
-    m_toolScaleAction = addToolAction(QStringLiteral("viewport_tool_scale"),
-                                      QStringLiteral("transform-scale"),
-                                      i18n("Scale"),
-                                      QKeySequence(Qt::Key_R),
-                                      ViewportTool::Scale);
+    m_toolScaleAction =
+        addToolAction(QStringLiteral("viewport_tool_scale"), QStringLiteral("transform-scale"), i18n("Scale"), QKeySequence(Qt::Key_R), ViewportTool::Scale);
     m_toolSelectAction->setChecked(true);
 
     auto *bar = new QWidget(this);
@@ -324,18 +312,14 @@ void MainWindow::setupDocks()
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_inspectorWidget, &InspectorWidget::addChildColliderRequested, m_hierarchyWidget, &SceneHierarchyWidget::addChildCollider);
     connect(m_inspectorWidget, &InspectorWidget::openScriptRequested, this, [this](const QString &scriptPath) {
-        const QString resolved = QFileInfo(scriptPath).isAbsolute()
-            ? scriptPath
-            : QDir(projectDir()).filePath(scriptPath);
+        const QString resolved = QFileInfo(scriptPath).isAbsolute() ? scriptPath : QDir(projectDir()).filePath(scriptPath);
         onOpenFileInScriptEditor(resolved);
     });
     connect(m_inspectorWidget, &InspectorWidget::openSceneRequested, this, [this](const QString &scenePath) {
         if (!maybeSaveChanges()) {
             return;
         }
-        const QString resolved = QFileInfo(scenePath).isAbsolute()
-            ? scenePath
-            : QDir(projectDir()).filePath(scenePath);
+        const QString resolved = QFileInfo(scenePath).isAbsolute() ? scenePath : QDir(projectDir()).filePath(scenePath);
         if (loadSceneFromPath(resolved)) {
             m_isDirty = false;
             m_undoStack->clear();
@@ -347,9 +331,7 @@ void MainWindow::setupDocks()
 
     m_viewportWindow->setScriptLogCallback([this](kaira::runtime::ScriptLogLevel level, const std::string &message) {
         const QString qmsg = QString::fromStdString(message);
-        const auto logLevel = (level == kaira::runtime::ScriptLogLevel::Error)
-            ? OutputLogWidget::LogLevel::Error
-            : OutputLogWidget::LogLevel::Info;
+        const auto logLevel = (level == kaira::runtime::ScriptLogLevel::Error) ? OutputLogWidget::LogLevel::Error : OutputLogWidget::LogLevel::Info;
         QMetaObject::invokeMethod(this, [this, qmsg, logLevel]() {
             if (!m_outputWidget) {
                 return;
@@ -549,13 +531,8 @@ void MainWindow::setupRunnerProcess()
 void MainWindow::onNewProject()
 {
     bool ok = false;
-    const QString projectName = QInputDialog::getText(this,
-                                                      i18n("New Project"),
-                                                      i18n("Project name:"),
-                                                      QLineEdit::Normal,
-                                                      QStringLiteral("NewGame"),
-                                                      &ok)
-                                    .trimmed();
+    const QString projectName =
+        QInputDialog::getText(this, i18n("New Project"), i18n("Project name:"), QLineEdit::Normal, QStringLiteral("NewGame"), &ok).trimmed();
     if (!ok || projectName.isEmpty()) {
         return;
     }
@@ -568,9 +545,7 @@ void MainWindow::onNewProject()
     const QString projectDirPath = QDir(parentDir).filePath(projectName);
     QDir dir;
     if (!dir.mkpath(projectDirPath)) {
-        KMessageBox::error(this,
-                           i18n("Could not create project directory:\n%1", projectDirPath),
-                           i18n("Failed to Create Project"));
+        KMessageBox::error(this, i18n("Could not create project directory:\n%1", projectDirPath), i18n("Failed to Create Project"));
         return;
     }
 
@@ -589,18 +564,14 @@ void MainWindow::onNewProject()
     const QString scenePath = QDir(projectDirPath).filePath(QString::fromLatin1(kDefaultSceneRelativePath));
     const auto sceneResult = kaira::shared::saveScene(defaultScene, scenePath.toStdString());
     if (!sceneResult.ok) {
-        KMessageBox::error(this,
-                           QString::fromStdString(sceneResult.error),
-                           i18n("Failed to Create Default Scene"));
+        KMessageBox::error(this, QString::fromStdString(sceneResult.error), i18n("Failed to Create Default Scene"));
         return;
     }
 
     const QString manifestPath = QDir(projectDirPath).filePath(QString::fromLatin1(kaira::shared::kProjectManifestFilename));
     const auto result = kaira::shared::saveProject(created, manifestPath.toStdString());
     if (!result.ok) {
-        KMessageBox::error(this,
-                           QString::fromStdString(result.error),
-                           i18n("Failed to Create Project"));
+        KMessageBox::error(this, QString::fromStdString(result.error), i18n("Failed to Create Project"));
         return;
     }
 
@@ -625,10 +596,7 @@ void MainWindow::onNewProject()
 
 void MainWindow::onOpenProject()
 {
-    const QString path = QFileDialog::getOpenFileName(this,
-                                                      i18n("Open Project"),
-                                                      QString(),
-                                                      i18n("Kaira Project (project.kaira *.kaira);;All Files (*)"));
+    const QString path = QFileDialog::getOpenFileName(this, i18n("Open Project"), QString(), i18n("Kaira Project (project.kaira *.kaira);;All Files (*)"));
     if (path.isEmpty()) {
         return;
     }
@@ -639,9 +607,7 @@ void MainWindow::onOpenProject()
 void MainWindow::onOpenRecentProject(const QUrl &url)
 {
     if (!url.isLocalFile()) {
-        KMessageBox::error(this,
-                           i18n("Only local project files are supported:\n%1", url.toDisplayString()),
-                           i18n("Failed to Open Project"));
+        KMessageBox::error(this, i18n("Only local project files are supported:\n%1", url.toDisplayString()), i18n("Failed to Open Project"));
         return;
     }
 
@@ -660,9 +626,7 @@ bool MainWindow::openProjectFromPath(const QString &path)
     kaira::shared::Project loaded;
     const auto result = kaira::shared::loadProject(path.toStdString(), loaded);
     if (!result.ok) {
-        KMessageBox::error(this,
-                           i18n("Could not open project file:\n%1\n\n%2", path, QString::fromStdString(result.error)),
-                           i18n("Failed to Open Project"));
+        KMessageBox::error(this, i18n("Could not open project file:\n%1\n\n%2", path, QString::fromStdString(result.error)), i18n("Failed to Open Project"));
         return false;
     }
 
@@ -672,40 +636,32 @@ bool MainWindow::openProjectFromPath(const QString &path)
     m_isDirty = false;
 
     if (result.migrated) {
-        const auto reply = KMessageBox::questionTwoActions(
-            this,
-            i18n("This project uses format v%1, but the current version is v%2.\n\n"
-                 "Convert and save it to the new format now?\n%3",
-                 result.loadedVersion,
-                 kaira::shared::kProjectFormatVersion,
-                 m_projectPath),
-            i18n("Convert Project Format"),
-            KGuiItem(i18n("Convert")),
-            KGuiItem(i18n("Not Now")));
+        const auto reply = KMessageBox::questionTwoActions(this,
+                                                           i18n("This project uses format v%1, but the current version is v%2.\n\n"
+                                                                "Convert and save it to the new format now?\n%3",
+                                                                result.loadedVersion,
+                                                                kaira::shared::kProjectFormatVersion,
+                                                                m_projectPath),
+                                                           i18n("Convert Project Format"),
+                                                           KGuiItem(i18n("Convert")),
+                                                           KGuiItem(i18n("Not Now")));
         if (reply == KMessageBox::PrimaryAction) {
             const auto saveResult = kaira::shared::saveProject(m_project, m_projectPath.toStdString());
             if (!saveResult.ok) {
-                KMessageBox::error(
-                    this,
-                    i18n("Could not save converted project:\n%1\n\n%2",
-                         m_projectPath,
-                         QString::fromStdString(saveResult.error)),
-                    i18n("Failed to Convert Project"));
+                KMessageBox::error(this,
+                                   i18n("Could not save converted project:\n%1\n\n%2", m_projectPath, QString::fromStdString(saveResult.error)),
+                                   i18n("Failed to Convert Project"));
             } else if (m_outputWidget != nullptr) {
                 m_outputWidget->appendMessage(
-                    i18n("Converted project format from v%1 to v%2 (%3).",
-                         result.loadedVersion,
-                         kaira::shared::kProjectFormatVersion,
-                         m_projectPath),
+                    i18n("Converted project format from v%1 to v%2 (%3).", result.loadedVersion, kaira::shared::kProjectFormatVersion, m_projectPath),
                     OutputLogWidget::LogLevel::Info);
             }
         } else if (m_outputWidget != nullptr) {
-            m_outputWidget->appendMessage(
-                i18n("Opened project format v%1 in memory (%2). Saving will write v%3.",
-                     result.loadedVersion,
-                     m_projectPath,
-                     kaira::shared::kProjectFormatVersion),
-                OutputLogWidget::LogLevel::Info);
+            m_outputWidget->appendMessage(i18n("Opened project format v%1 in memory (%2). Saving will write v%3.",
+                                               result.loadedVersion,
+                                               m_projectPath,
+                                               kaira::shared::kProjectFormatVersion),
+                                          OutputLogWidget::LogLevel::Info);
         }
     }
 
@@ -753,10 +709,8 @@ bool MainWindow::onSaveProjectAs()
         return false;
     }
 
-    const QString path = QFileDialog::getSaveFileName(this,
-                                                      i18n("Save Project As"),
-                                                      m_projectPath,
-                                                      i18n("Kaira Project (project.kaira *.kaira);;All Files (*)"));
+    const QString path =
+        QFileDialog::getSaveFileName(this, i18n("Save Project As"), m_projectPath, i18n("Kaira Project (project.kaira *.kaira);;All Files (*)"));
     if (path.isEmpty()) {
         return false;
     }
@@ -778,9 +732,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
         const auto sceneResult = kaira::shared::saveScene(m_scene, m_scenePath.toStdString());
         if (!sceneResult.ok) {
             KMessageBox::error(this,
-                               i18n("Could not save scene file:\n%1\n\n%2",
-                                    m_scenePath,
-                                    QString::fromStdString(sceneResult.error)),
+                               i18n("Could not save scene file:\n%1\n\n%2", m_scenePath, QString::fromStdString(sceneResult.error)),
                                i18n("Failed to Save Scene"));
             return false;
         }
@@ -788,9 +740,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
 
     const auto result = kaira::shared::saveProject(m_project, path.toStdString());
     if (!result.ok) {
-        KMessageBox::error(this,
-                           i18n("Could not save project file:\n%1\n\n%2", path, QString::fromStdString(result.error)),
-                           i18n("Failed to Save Project"));
+        KMessageBox::error(this, i18n("Could not save project file:\n%1\n\n%2", path, QString::fromStdString(result.error)), i18n("Failed to Save Project"));
         return false;
     }
 
@@ -893,13 +843,7 @@ void MainWindow::onNewScene()
     }
 
     bool ok = false;
-    const QString sceneName = QInputDialog::getText(this,
-                                                    i18n("New Scene"),
-                                                    i18n("Scene name:"),
-                                                    QLineEdit::Normal,
-                                                    QStringLiteral("NewScene"),
-                                                    &ok)
-                                  .trimmed();
+    const QString sceneName = QInputDialog::getText(this, i18n("New Scene"), i18n("Scene name:"), QLineEdit::Normal, QStringLiteral("NewScene"), &ok).trimmed();
     if (!ok || sceneName.isEmpty()) {
         return;
     }
@@ -922,10 +866,7 @@ void MainWindow::onOpenScene()
     const QString lastSceneDir = KairaEditorSettings::lastSceneDir();
     const QString startDir = lastSceneDir.isEmpty() ? projectDir() : lastSceneDir;
 
-    const QString path = QFileDialog::getOpenFileName(this,
-                                                      i18n("Open Scene"),
-                                                      startDir,
-                                                      i18n("Kaira Scene (*.kscene);;All Files (*)"));
+    const QString path = QFileDialog::getOpenFileName(this, i18n("Open Scene"), startDir, i18n("Kaira Scene (*.kscene);;All Files (*)"));
     if (path.isEmpty()) {
         return;
     }
@@ -958,10 +899,7 @@ bool MainWindow::onSaveSceneAs()
         }
     }
 
-    const QString path = QFileDialog::getSaveFileName(this,
-                                                      i18n("Save Scene As"),
-                                                      startPath,
-                                                      i18n("Kaira Scene (*.kscene);;All Files (*)"));
+    const QString path = QFileDialog::getSaveFileName(this, i18n("Save Scene As"), startPath, i18n("Kaira Scene (*.kscene);;All Files (*)"));
     if (path.isEmpty()) {
         return false;
     }
@@ -978,9 +916,7 @@ bool MainWindow::loadSceneFromPath(const QString &path)
     kaira::shared::Scene loaded;
     const auto result = kaira::shared::loadScene(path.toStdString(), loaded);
     if (!result.ok) {
-        KMessageBox::error(this,
-                           i18n("Could not open scene file:\n%1\n\n%2", path, QString::fromStdString(result.error)),
-                           i18n("Failed to Open Scene"));
+        KMessageBox::error(this, i18n("Could not open scene file:\n%1\n\n%2", path, QString::fromStdString(result.error)), i18n("Failed to Open Scene"));
         return false;
     }
 
@@ -990,39 +926,29 @@ bool MainWindow::loadSceneFromPath(const QString &path)
     KairaEditorSettings::self()->save();
 
     if (result.migrated) {
-        const auto reply = KMessageBox::questionTwoActions(
-            this,
-            i18n("This scene uses format v%1, but the current version is v%2.\n\n"
-                 "Convert and save it to the new format now?\n%3",
-                 result.loadedVersion,
-                 kaira::shared::kSceneFormatVersion,
-                 m_scenePath),
-            i18n("Convert Scene Format"),
-            KGuiItem(i18n("Convert")),
-            KGuiItem(i18n("Not Now")));
+        const auto reply = KMessageBox::questionTwoActions(this,
+                                                           i18n("This scene uses format v%1, but the current version is v%2.\n\n"
+                                                                "Convert and save it to the new format now?\n%3",
+                                                                result.loadedVersion,
+                                                                kaira::shared::kSceneFormatVersion,
+                                                                m_scenePath),
+                                                           i18n("Convert Scene Format"),
+                                                           KGuiItem(i18n("Convert")),
+                                                           KGuiItem(i18n("Not Now")));
         if (reply == KMessageBox::PrimaryAction) {
             const auto saveResult = kaira::shared::saveScene(m_scene, m_scenePath.toStdString());
             if (!saveResult.ok) {
-                KMessageBox::error(
-                    this,
-                    i18n("Could not save converted scene:\n%1\n\n%2",
-                         m_scenePath,
-                         QString::fromStdString(saveResult.error)),
-                    i18n("Failed to Convert Scene"));
+                KMessageBox::error(this,
+                                   i18n("Could not save converted scene:\n%1\n\n%2", m_scenePath, QString::fromStdString(saveResult.error)),
+                                   i18n("Failed to Convert Scene"));
             } else if (m_outputWidget != nullptr) {
                 m_outputWidget->appendMessage(
-                    i18n("Converted scene format from v%1 to v%2 (%3).",
-                         result.loadedVersion,
-                         kaira::shared::kSceneFormatVersion,
-                         m_scenePath),
+                    i18n("Converted scene format from v%1 to v%2 (%3).", result.loadedVersion, kaira::shared::kSceneFormatVersion, m_scenePath),
                     OutputLogWidget::LogLevel::Info);
             }
         } else if (m_outputWidget != nullptr) {
             m_outputWidget->appendMessage(
-                i18n("Opened scene format v%1 in memory (%2). Saving will write v%3.",
-                     result.loadedVersion,
-                     m_scenePath,
-                     kaira::shared::kSceneFormatVersion),
+                i18n("Opened scene format v%1 in memory (%2). Saving will write v%3.", result.loadedVersion, m_scenePath, kaira::shared::kSceneFormatVersion),
                 OutputLogWidget::LogLevel::Info);
         }
     }
@@ -1033,9 +959,7 @@ bool MainWindow::saveSceneToPath(const QString &path)
 {
     const auto result = kaira::shared::saveScene(m_scene, path.toStdString());
     if (!result.ok) {
-        KMessageBox::error(this,
-                           i18n("Could not save scene file:\n%1\n\n%2", path, QString::fromStdString(result.error)),
-                           i18n("Failed to Save Scene"));
+        KMessageBox::error(this, i18n("Could not save scene file:\n%1\n\n%2", path, QString::fromStdString(result.error)), i18n("Failed to Save Scene"));
         return false;
     }
 
@@ -1053,9 +977,7 @@ bool MainWindow::saveSceneToPath(const QString &path)
             const auto projectResult = kaira::shared::saveProject(m_project, m_projectPath.toStdString());
             if (!projectResult.ok) {
                 KMessageBox::error(this,
-                                   i18n("Could not update project entry scene:\n%1\n\n%2",
-                                        m_projectPath,
-                                        QString::fromStdString(projectResult.error)),
+                                   i18n("Could not update project entry scene:\n%1\n\n%2", m_projectPath, QString::fromStdString(projectResult.error)),
                                    i18n("Failed to Update Project"));
             }
         }
@@ -1085,12 +1007,11 @@ bool MainWindow::maybeSaveChanges()
         return true;
     }
 
-    const auto reply = KMessageBox::warningTwoActionsCancel(
-        this,
-        i18n("There are unsaved changes. Do you want to save them before continuing?"),
-        i18n("Unsaved Changes"),
-        KStandardGuiItem::save(),
-        KStandardGuiItem::discard());
+    const auto reply = KMessageBox::warningTwoActionsCancel(this,
+                                                            i18n("There are unsaved changes. Do you want to save them before continuing?"),
+                                                            i18n("Unsaved Changes"),
+                                                            KStandardGuiItem::save(),
+                                                            KStandardGuiItem::discard());
 
     if (reply == KMessageBox::PrimaryAction) {
         return m_hasProject ? onSaveProject() : onSaveScene();
@@ -1154,9 +1075,7 @@ void MainWindow::onPlayProject()
 
     const QString runnerPath = findRuntimeRunner();
     if (runnerPath.isEmpty()) {
-        KMessageBox::error(this,
-                           i18n("Could not find kaira_runtime_runner. Make sure the runtime runner target is built."),
-                           i18n("Failed to Run Project"));
+        KMessageBox::error(this, i18n("Could not find kaira_runtime_runner. Make sure the runtime runner target is built."), i18n("Failed to Run Project"));
         return;
     }
 

@@ -44,12 +44,9 @@ private Q_SLOTS:
 
 private:
     void populateCreateMenu(QMenu *menu, kaira::shared::EntityId parentId);
-    void createEntityWithParent(kaira::shared::EntityId parentId,
-                                const std::string &name,
-                                std::vector<kaira::shared::ComponentData> initialComponents = {});
-    void reparentEntity(kaira::shared::EntityId entityId,
-                        kaira::shared::EntityId newParentId,
-                        kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId);
+    void createEntityWithParent(kaira::shared::EntityId parentId, const std::string &name, std::vector<kaira::shared::ComponentData> initialComponents = {});
+    void
+    reparentEntity(kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId);
     void makeInstanceLocal(kaira::shared::EntityId instanceRootId);
     QTreeWidgetItem *findItemById(kaira::shared::EntityId id) const;
 

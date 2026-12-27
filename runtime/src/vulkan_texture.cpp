@@ -79,12 +79,7 @@ bool createImage(VkPhysicalDevice physicalDevice,
     return true;
 }
 
-bool transitionImageLayout(VkDevice device,
-                           VkCommandPool commandPool,
-                           VkQueue queue,
-                           VkImage image,
-                           VkImageLayout oldLayout,
-                           VkImageLayout newLayout)
+bool transitionImageLayout(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout)
 {
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -126,13 +121,7 @@ bool transitionImageLayout(VkDevice device,
     return endSingleTimeCommands(device, commandPool, queue, cmd);
 }
 
-bool copyBufferToImage(VkDevice device,
-                       VkCommandPool commandPool,
-                       VkQueue queue,
-                       VkBuffer buffer,
-                       VkImage image,
-                       uint32_t width,
-                       uint32_t height)
+bool copyBufferToImage(VkDevice device, VkCommandPool commandPool, VkQueue queue, VkBuffer buffer, VkImage image, uint32_t width, uint32_t height)
 {
     VkCommandBuffer cmd = beginSingleTimeCommands(device, commandPool);
     if (cmd == VK_NULL_HANDLE) {
@@ -154,11 +143,7 @@ bool copyBufferToImage(VkDevice device,
     return endSingleTimeCommands(device, commandPool, queue, cmd);
 }
 
-bool createImageView(VkDevice device,
-                     VkImage image,
-                     VkFormat format,
-                     VkImageAspectFlags aspectFlags,
-                     VkImageView &outView)
+bool createImageView(VkDevice device, VkImage image, VkFormat format, VkImageAspectFlags aspectFlags, VkImageView &outView)
 {
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -179,9 +164,7 @@ bool createImageView(VkDevice device,
     return true;
 }
 
-bool createTextureSampler(VkDevice device,
-                          const TextureSamplerOptions &options,
-                          VkSampler &outSampler)
+bool createTextureSampler(VkDevice device, const TextureSamplerOptions &options, VkSampler &outSampler)
 {
     VkSamplerCreateInfo samplerInfo{};
     samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -265,12 +248,7 @@ bool createTextureFromRgba(VkPhysicalDevice physicalDevice,
         return cleanupFailure();
     }
 
-    if (!transitionImageLayout(device,
-                               commandPool,
-                               queue,
-                               tex.image,
-                               VK_IMAGE_LAYOUT_UNDEFINED,
-                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)) {
+    if (!transitionImageLayout(device, commandPool, queue, tex.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)) {
         return cleanupFailure();
     }
 
@@ -278,12 +256,7 @@ bool createTextureFromRgba(VkPhysicalDevice physicalDevice,
         return cleanupFailure();
     }
 
-    if (!transitionImageLayout(device,
-                               commandPool,
-                               queue,
-                               tex.image,
-                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)) {
+    if (!transitionImageLayout(device, commandPool, queue, tex.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)) {
         return cleanupFailure();
     }
 

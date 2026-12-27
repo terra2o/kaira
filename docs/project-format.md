@@ -34,12 +34,12 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `6` (`kSceneFormatVersion`).
+Current format version: `7` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
 ```text
-kaira_scene 6
+kaira_scene 7
 name "Main Scene"
 entity 1 0 "Player"
   pos 0 0
@@ -47,7 +47,7 @@ entity 1 0 "Player"
   scale 1 1
   sprite "" 1 1 1 1 1 1 0 0 0 1
   collider2d box 0 0 1 1 0.5 0
-  rigidbody2d dynamic 1 1 0 0.3 0 0
+  rigidbody2d 1 1 0 0 0.3 0 0 1 0 0 1 1
   audio_source "audio/jump.wav" 1 1 0 0
   script "scripts/player.lua"
   script_prop "moveSpeed" float 280
@@ -66,14 +66,16 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `6` (v5 scenes remain loadable and migrate in memory)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `7` (v5 and v6 scenes remain loadable and migrate in memory, mapping old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
 - `camera2d <zoom> <near> <far> <primary> [ignoreRotation]`: optional 2D orthographic camera component
 - `collider2d <box|circle> <ox> <oy> <w> <h> <radius> <isTrigger>`: optional 2D collider component
-- `rigidbody2d <static|kinematic|dynamic> <gravityScale> <mass> <linearDamping> <friction> <restitution> <fixedRotation>`: optional 2D rigid body component
+- `staticbody2d <friction> <restitution> <constLinX> <constLinY> <constAng> [collisionLayer collisionMask]`: optional 2D static body component for immovable geometry
+- `animatablebody2d <friction> <restitution> <syncToPhysics> [collisionLayer collisionMask]`: optional 2D kinematic body component driven by scripts or animation
+- `rigidbody2d <gravityScale> <mass> <linearDamping> <angularDamping> <friction> <restitution> <fixedRotation> <canSleep> <continuousCollision> <inertia> [collisionLayer collisionMask]`: optional 2D dynamic rigid body component
 - `audio_source "<audio_path>" <volume> <pitch> <loop> <playOnStart>`: optional audio source component
 - `script "<script_path>"`: optional Lua script component referencing a project-relative `.lua` file
 - `script_prop "<name>" <bool|int|float|vec2|vec4|string> <value...>`: optional per-entity override for an exported property declared in the script's `exports` table

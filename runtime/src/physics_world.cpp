@@ -44,19 +44,6 @@ b2BodyType toB2BodyType(BodyType2D type)
     return b2_staticBody;
 }
 
-b2BodyType toB2BodyType(shared::RigidBody2DType type)
-{
-    switch (type) {
-    case shared::RigidBody2DType::Static:
-        return b2_staticBody;
-    case shared::RigidBody2DType::Kinematic:
-        return b2_kinematicBody;
-    case shared::RigidBody2DType::Dynamic:
-        return b2_dynamicBody;
-    }
-    return b2_staticBody;
-}
-
 void *encodeEntityId(shared::EntityId id)
 {
     return reinterpret_cast<void *>(static_cast<std::uintptr_t>(id));
@@ -77,9 +64,7 @@ shared::Transform decomposeTransform2D(const shared::Mat3 &matrix)
     return out;
 }
 
-shared::Transform resolveEntityWorldTransform(const entt::registry &registry,
-                                              entt::entity entity,
-                                              const shared::Transform &fallbackLocal)
+shared::Transform resolveEntityWorldTransform(const entt::registry &registry, entt::entity entity, const shared::Transform &fallbackLocal)
 {
     if (const auto *worldComp = registry.try_get<WorldTransformComponent>(entity)) {
         return decomposeTransform2D(worldComp->world);
@@ -97,6 +82,8 @@ b2ShapeId attachColliderShape(b2BodyId bodyId,
     shapeDef.density = material.density;
     shapeDef.material.friction = material.friction;
     shapeDef.material.restitution = material.restitution;
+    shapeDef.filter.categoryBits = material.collisionLayer;
+    shapeDef.filter.maskBits = material.collisionMask;
     shapeDef.isSensor = collider.isTrigger;
     shapeDef.enableContactEvents = true;
     shapeDef.enableSensorEvents = true;
@@ -146,13 +133,7 @@ b2Vec2 rotateOffset(b2Vec2 offset, float radians)
     return {offset.x * c - offset.y * s, offset.x * s + offset.y * c};
 }
 
-bool attachLocalBox(b2BodyId bodyId,
-                    const b2ShapeDef &shapeDef,
-                    float xLeft,
-                    float yTop,
-                    float width,
-                    float height,
-                    float rotationRadians = 0.0f)
+bool attachLocalBox(b2BodyId bodyId, const b2ShapeDef &shapeDef, float xLeft, float yTop, float width, float height, float rotationRadians = 0.0f)
 {
     if (width <= 1e-4f || height <= 1e-4f) {
         return false;
@@ -472,9 +453,7 @@ bool isVerticalWallSegment(b2Vec2 start, b2Vec2 end, float bodyRotationRadians)
     return absNormalY < kMaxFloorNormalCos;
 }
 
-std::vector<b2SurfaceMaterial> buildChainSegmentMaterials(const std::vector<b2Vec2> &loop,
-                                                          const b2SurfaceMaterial &baseMaterial,
-                                                          float bodyRotationRadians)
+std::vector<b2SurfaceMaterial> buildChainSegmentMaterials(const std::vector<b2Vec2> &loop, const b2SurfaceMaterial &baseMaterial, float bodyRotationRadians)
 {
     std::vector<b2SurfaceMaterial> materials;
     materials.reserve(loop.size());
@@ -491,11 +470,7 @@ std::vector<b2SurfaceMaterial> buildChainSegmentMaterials(const std::vector<b2Ve
     return materials;
 }
 
-void collectAxisAlignedBox(std::vector<AxisAlignedBox2D> &boxes,
-                           float xLeft,
-                           float yTop,
-                           float width,
-                           float height)
+void collectAxisAlignedBox(std::vector<AxisAlignedBox2D> &boxes, float xLeft, float yTop, float width, float height)
 {
     if (width <= kBoxMergeEpsilon || height <= kBoxMergeEpsilon) {
         return;
@@ -508,10 +483,7 @@ void collectAxisAlignedBox(std::vector<AxisAlignedBox2D> &boxes,
     });
 }
 
-bool attachLocalPolygon(b2BodyId bodyId,
-                        const b2ShapeDef &shapeDef,
-                        const std::vector<b2Vec2> &verts,
-                        bool isPolyline)
+bool attachLocalPolygon(b2BodyId bodyId, const b2ShapeDef &shapeDef, const std::vector<b2Vec2> &verts, bool isPolyline)
 {
     const std::size_t count = verts.size();
     if (count < 2) {
@@ -576,8 +548,7 @@ bool attachObjectPolygon(b2BodyId bodyId,
     return attachLocalPolygon(bodyId, shapeDef, verts, isPolyline);
 }
 
-const std::vector<shared::TileCollisionShape> *findTileCollisions(const shared::TilesetInfo &tileset,
-                                                                  std::uint32_t localId)
+const std::vector<shared::TileCollisionShape> *findTileCollisions(const shared::TilesetInfo &tileset, std::uint32_t localId)
 {
     for (const auto &[id, shapes] : tileset.collisions) {
         if (id == localId) {
@@ -844,6 +815,80 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
                                          const shared::Transform &transform,
+                                         const shared::StaticBody2DComponent &staticBody,
+                                         const shared::Collider2DComponent *collider)
+{
+    if (!isInitialized() || entityId == shared::kInvalidEntityId) {
+        return false;
+    }
+
+    destroyBodyForEntity(entityId);
+
+    b2BodyDef bodyDef = b2DefaultBodyDef();
+    bodyDef.type = b2_staticBody;
+    bodyDef.position = toB2(transform.position);
+    bodyDef.rotation = b2MakeRot(transform.rotation);
+    bodyDef.userData = encodeEntityId(entityId);
+
+    const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
+    if (!b2Body_IsValid(bodyId)) {
+        return false;
+    }
+
+    if (collider != nullptr) {
+        PhysicsMaterial2D material;
+        material.density = 0.0f;
+        material.friction = staticBody.friction;
+        material.restitution = staticBody.restitution;
+        material.collisionLayer = staticBody.collisionLayer;
+        material.collisionMask = staticBody.collisionMask;
+        const b2ShapeId shapeId = attachColliderShape(bodyId, entityId, transform, *collider, material);
+        m_impl->recordShapeDebugColor(shapeId, *collider);
+    }
+
+    m_impl->entityBodies.emplace(entityId, bodyId);
+    return true;
+}
+
+bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
+                                         const shared::Transform &transform,
+                                         const shared::AnimatableBody2DComponent &animatableBody,
+                                         const shared::Collider2DComponent *collider)
+{
+    if (!isInitialized() || entityId == shared::kInvalidEntityId) {
+        return false;
+    }
+
+    destroyBodyForEntity(entityId);
+
+    b2BodyDef bodyDef = b2DefaultBodyDef();
+    bodyDef.type = b2_kinematicBody;
+    bodyDef.position = toB2(transform.position);
+    bodyDef.rotation = b2MakeRot(transform.rotation);
+    bodyDef.userData = encodeEntityId(entityId);
+
+    const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
+    if (!b2Body_IsValid(bodyId)) {
+        return false;
+    }
+
+    if (collider != nullptr) {
+        PhysicsMaterial2D material;
+        material.density = 0.0f;
+        material.friction = animatableBody.friction;
+        material.restitution = animatableBody.restitution;
+        material.collisionLayer = animatableBody.collisionLayer;
+        material.collisionMask = animatableBody.collisionMask;
+        const b2ShapeId shapeId = attachColliderShape(bodyId, entityId, transform, *collider, material);
+        m_impl->recordShapeDebugColor(shapeId, *collider);
+    }
+
+    m_impl->entityBodies.emplace(entityId, bodyId);
+    return true;
+}
+
+bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
+                                         const shared::Transform &transform,
                                          const shared::RigidBody2DComponent &rigidBody,
                                          const shared::Collider2DComponent *collider)
 {
@@ -854,12 +899,15 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
     destroyBodyForEntity(entityId);
 
     b2BodyDef bodyDef = b2DefaultBodyDef();
-    bodyDef.type = toB2BodyType(rigidBody.bodyType);
+    bodyDef.type = b2_dynamicBody;
     bodyDef.position = toB2(transform.position);
     bodyDef.rotation = b2MakeRot(transform.rotation);
     bodyDef.gravityScale = rigidBody.gravityScale;
     bodyDef.linearDamping = rigidBody.linearDamping;
+    bodyDef.angularDamping = rigidBody.angularDamping;
     bodyDef.fixedRotation = rigidBody.fixedRotation;
+    bodyDef.enableSleep = rigidBody.canSleep;
+    bodyDef.isBullet = rigidBody.continuousCollision;
     bodyDef.userData = encodeEntityId(entityId);
 
     const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
@@ -872,8 +920,15 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
         material.density = rigidBody.mass > 0.0f ? rigidBody.mass : 1.0f;
         material.friction = rigidBody.friction;
         material.restitution = rigidBody.restitution;
+        material.collisionLayer = rigidBody.collisionLayer;
+        material.collisionMask = rigidBody.collisionMask;
         const b2ShapeId shapeId = attachColliderShape(bodyId, entityId, transform, *collider, material);
         m_impl->recordShapeDebugColor(shapeId, *collider);
+        if (rigidBody.inertia > 0.0f) {
+            b2MassData massData = b2Body_GetMassData(bodyId);
+            massData.rotationalInertia = rigidBody.inertia;
+            b2Body_SetMassData(bodyId, massData);
+        }
     }
 
     m_impl->entityBodies.emplace(entityId, bodyId);
@@ -924,10 +979,7 @@ void PhysicsWorld2D::clearBodies()
     m_impl->shapeDebugColors.clear();
 }
 
-bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
-                                       const shared::Transform &transform,
-                                       const shared::TilemapData &tilemap,
-                                       float pixelsPerUnit)
+bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId, const shared::Transform &transform, const shared::TilemapData &tilemap, float pixelsPerUnit)
 {
     if (!isInitialized() || entityId == shared::kInvalidEntityId) {
         return false;
@@ -974,15 +1026,7 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
                 continue;
             }
             if (!obj.polygon.empty()) {
-                createdAny |= attachObjectPolygon(bodyId,
-                                                  shapeDef,
-                                                  obj.polygon,
-                                                  obj.position,
-                                                  -obj.rotation,
-                                                  obj.isPolyline,
-                                                  invPpu,
-                                                  scaleX,
-                                                  scaleY);
+                createdAny |= attachObjectPolygon(bodyId, shapeDef, obj.polygon, obj.position, -obj.rotation, obj.isPolyline, invPpu, scaleX, scaleY);
                 continue;
             }
             const float xLeft = obj.position.x * invPpu * scaleX;
@@ -1011,8 +1055,7 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
         for (std::uint32_t ty = 0; ty < layer.height; ++ty) {
             for (std::uint32_t tx = 0; tx < layer.width; ++tx) {
                 const auto &cell = layer.cells[static_cast<std::size_t>(ty) * layer.width + tx];
-                if (cell.tilesetIndex < 0
-                    || static_cast<std::size_t>(cell.tilesetIndex) >= tilemap.tilesets.size()) {
+                if (cell.tilesetIndex < 0 || static_cast<std::size_t>(cell.tilesetIndex) >= tilemap.tilesets.size()) {
                     continue;
                 }
                 const auto &ts = tilemap.tilesets[static_cast<std::size_t>(cell.tilesetIndex)];
@@ -1040,11 +1083,8 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
                         continue;
                     }
                     const shared::Vec2 p0 = applyTileFlipToPoint(shape.position, tsTileW, tsTileH, cell.flipFlags);
-                    const shared::Vec2 p1 = applyTileFlipToPoint(
-                        {shape.position.x + shape.size.x, shape.position.y + shape.size.y},
-                        tsTileW,
-                        tsTileH,
-                        cell.flipFlags);
+                    const shared::Vec2 p1 =
+                        applyTileFlipToPoint({shape.position.x + shape.size.x, shape.position.y + shape.size.y}, tsTileW, tsTileH, cell.flipFlags);
                     const float xLeft = (tileOriginX + std::min(p0.x, p1.x)) * invPpu * scaleX;
                     const float yTop = -(tileOriginY + std::min(p0.y, p1.y)) * invPpu * scaleY;
                     const float width = std::fabs(p1.x - p0.x) * invPpu * scaleX;
@@ -1066,8 +1106,7 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
     const std::vector<std::vector<b2Vec2>> boundaryLoops = extractOuterBoundaryLoops(mergedBoxes);
     if (!boundaryLoops.empty()) {
         for (const auto &loop : boundaryLoops) {
-            const std::vector<b2SurfaceMaterial> segmentMaterials =
-                buildChainSegmentMaterials(loop, shapeDef.material, transform.rotation);
+            const std::vector<b2SurfaceMaterial> segmentMaterials = buildChainSegmentMaterials(loop, shapeDef.material, transform.rotation);
             b2ChainDef chainDef = b2DefaultChainDef();
             chainDef.points = loop.data();
             chainDef.count = static_cast<int>(loop.size());
@@ -1082,12 +1121,7 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
         }
     } else {
         for (const auto &box : mergedBoxes) {
-            createdAny |= attachLocalBox(bodyId,
-                                         shapeDef,
-                                         box.xLeft,
-                                         box.yTop,
-                                         box.xRight - box.xLeft,
-                                         box.yTop - box.yBottom);
+            createdAny |= attachLocalBox(bodyId, shapeDef, box.xLeft, box.yTop, box.xRight - box.xLeft, box.yTop - box.yBottom);
         }
     }
 
@@ -1110,20 +1144,89 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
 
     const auto &registry = scene.registry();
 
-    const auto rigidBodyView = registry.view<IdComponent, TransformComponent, RigidBody2DComponent>();
+    const auto staticBodyView = registry.view<IdComponent, TransformComponent, StaticBody2DComponent>();
+    for (const entt::entity entity : staticBodyView) {
+        const auto &idComp = staticBodyView.get<IdComponent>(entity);
+        const auto &transformComp = staticBodyView.get<TransformComponent>(entity);
+        const auto &bodyComp = staticBodyView.get<StaticBody2DComponent>(entity);
+
+        const shared::StaticBody2DComponent sharedBody{
+            .friction = bodyComp.friction,
+            .restitution = bodyComp.restitution,
+            .constantLinearVelocity = bodyComp.constantLinearVelocity,
+            .constantAngularVelocity = bodyComp.constantAngularVelocity,
+            .collisionLayer = bodyComp.collisionLayer,
+            .collisionMask = bodyComp.collisionMask,
+        };
+
+        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
+            const shared::Collider2DComponent sharedCollider{
+                .shape = colliderComp->shape,
+                .offset = colliderComp->offset,
+                .size = colliderComp->size,
+                .radius = colliderComp->radius,
+                .isTrigger = colliderComp->isTrigger,
+                .hasDebugColor = colliderComp->hasDebugColor,
+                .debugColor = colliderComp->debugColor,
+            };
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
+        } else {
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
+        }
+    }
+
+    const auto animatableBodyView = registry.view<IdComponent, TransformComponent, AnimatableBody2DComponent>(entt::exclude<StaticBody2DComponent>);
+    for (const entt::entity entity : animatableBodyView) {
+        const auto &idComp = animatableBodyView.get<IdComponent>(entity);
+        const auto &transformComp = animatableBodyView.get<TransformComponent>(entity);
+        const auto &bodyComp = animatableBodyView.get<AnimatableBody2DComponent>(entity);
+
+        const shared::AnimatableBody2DComponent sharedBody{
+            .friction = bodyComp.friction,
+            .restitution = bodyComp.restitution,
+            .syncToPhysics = bodyComp.syncToPhysics,
+            .collisionLayer = bodyComp.collisionLayer,
+            .collisionMask = bodyComp.collisionMask,
+        };
+
+        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
+            const shared::Collider2DComponent sharedCollider{
+                .shape = colliderComp->shape,
+                .offset = colliderComp->offset,
+                .size = colliderComp->size,
+                .radius = colliderComp->radius,
+                .isTrigger = colliderComp->isTrigger,
+                .hasDebugColor = colliderComp->hasDebugColor,
+                .debugColor = colliderComp->debugColor,
+            };
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
+        } else {
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
+        }
+    }
+
+    const auto rigidBodyView =
+        registry.view<IdComponent, TransformComponent, RigidBody2DComponent>(entt::exclude<StaticBody2DComponent, AnimatableBody2DComponent>);
     for (const entt::entity entity : rigidBodyView) {
         const auto &idComp = rigidBodyView.get<IdComponent>(entity);
         const auto &transformComp = rigidBodyView.get<TransformComponent>(entity);
         const auto &bodyComp = rigidBodyView.get<RigidBody2DComponent>(entity);
 
         const shared::RigidBody2DComponent sharedBody{
-            .bodyType = bodyComp.bodyType,
             .gravityScale = bodyComp.gravityScale,
             .mass = bodyComp.mass,
             .linearDamping = bodyComp.linearDamping,
+            .angularDamping = bodyComp.angularDamping,
             .friction = bodyComp.friction,
             .restitution = bodyComp.restitution,
             .fixedRotation = bodyComp.fixedRotation,
+            .canSleep = bodyComp.canSleep,
+            .continuousCollision = bodyComp.continuousCollision,
+            .inertia = bodyComp.inertia,
+            .collisionLayer = bodyComp.collisionLayer,
+            .collisionMask = bodyComp.collisionMask,
         };
 
         const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
@@ -1144,7 +1247,7 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
     }
 
     const auto colliderView = registry.view<IdComponent, TransformComponent, Collider2DComponent>(
-        entt::exclude<RigidBody2DComponent>);
+        entt::exclude<StaticBody2DComponent, AnimatableBody2DComponent, RigidBody2DComponent>);
     for (const entt::entity entity : colliderView) {
         const auto &idComp = colliderView.get<IdComponent>(entity);
         const auto &transformComp = colliderView.get<TransformComponent>(entity);
@@ -1160,25 +1263,47 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
             .debugColor = colliderComp.debugColor,
         };
 
-        // colliders only attach to a direct parent rigid body and do nothing on their own
-        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(entity);
-            hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
+        // colliders only attach to a direct parent body and do nothing on their own
+        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(entity); hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
             const entt::entity parentEntity = scene.findEntity(hierarchy->parent);
-            if (parentEntity != entt::null) {
-                if (const auto *parentBodyComp = registry.try_get<RigidBody2DComponent>(parentEntity)) {
-                    if (const auto bodyIt = m_impl->entityBodies.find(hierarchy->parent);
-                        bodyIt != m_impl->entityBodies.end() && b2Body_IsValid(bodyIt->second)) {
-                        PhysicsMaterial2D material;
-                        material.density = parentBodyComp->mass > 0.0f ? parentBodyComp->mass : 1.0f;
-                        material.friction = parentBodyComp->friction;
-                        material.restitution = parentBodyComp->restitution;
-                        shared::Collider2DComponent offsetCollider = sharedCollider;
-                        offsetCollider.offset = offsetCollider.offset + transformComp.local.position;
-                        const b2ShapeId shapeId =
-                            attachColliderShape(bodyIt->second, idComp.id, transformComp.local, offsetCollider, material);
-                        m_impl->recordShapeDebugColor(shapeId, offsetCollider);
-                    }
-                }
+            if (parentEntity == entt::null) {
+                continue;
+            }
+            const auto bodyIt = m_impl->entityBodies.find(hierarchy->parent);
+            if (bodyIt == m_impl->entityBodies.end() || !b2Body_IsValid(bodyIt->second)) {
+                continue;
+            }
+
+            PhysicsMaterial2D material;
+            bool hasParentBody = false;
+            if (const auto *parentBody = registry.try_get<RigidBody2DComponent>(parentEntity)) {
+                material.density = parentBody->mass > 0.0f ? parentBody->mass : 1.0f;
+                material.friction = parentBody->friction;
+                material.restitution = parentBody->restitution;
+                material.collisionLayer = parentBody->collisionLayer;
+                material.collisionMask = parentBody->collisionMask;
+                hasParentBody = true;
+            } else if (const auto *parentStatic = registry.try_get<StaticBody2DComponent>(parentEntity)) {
+                material.density = 0.0f;
+                material.friction = parentStatic->friction;
+                material.restitution = parentStatic->restitution;
+                material.collisionLayer = parentStatic->collisionLayer;
+                material.collisionMask = parentStatic->collisionMask;
+                hasParentBody = true;
+            } else if (const auto *parentAnim = registry.try_get<AnimatableBody2DComponent>(parentEntity)) {
+                material.density = 0.0f;
+                material.friction = parentAnim->friction;
+                material.restitution = parentAnim->restitution;
+                material.collisionLayer = parentAnim->collisionLayer;
+                material.collisionMask = parentAnim->collisionMask;
+                hasParentBody = true;
+            }
+
+            if (hasParentBody) {
+                shared::Collider2DComponent offsetCollider = sharedCollider;
+                offsetCollider.offset = offsetCollider.offset + transformComp.local.position;
+                const b2ShapeId shapeId = attachColliderShape(bodyIt->second, idComp.id, transformComp.local, offsetCollider, material);
+                m_impl->recordShapeDebugColor(shapeId, offsetCollider);
             }
         }
     }
@@ -1197,8 +1322,7 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
             }
             const auto &idComp = tilemapView.get<IdComponent>(entity);
             const auto &transformComp = tilemapView.get<TransformComponent>(entity);
-            const shared::Transform worldTransform =
-                resolveEntityWorldTransform(registry, entity, transformComp.local);
+            const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
             createTilemapBody(idComp.id, worldTransform, res->data, tilemapComp.pixelsPerUnit);
         }
     }
@@ -1218,6 +1342,10 @@ void PhysicsWorld2D::syncToScene(RuntimeScene &scene) const
         if (entity == entt::null) {
             continue;
         }
+        // animatable bodies are driven by scripts/animation, not written back by the solver
+        if (registry.all_of<AnimatableBody2DComponent>(entity)) {
+            continue;
+        }
         auto *transform = registry.try_get<TransformComponent>(entity);
         if (!transform) {
             continue;
@@ -1225,11 +1353,9 @@ void PhysicsWorld2D::syncToScene(RuntimeScene &scene) const
         const shared::Vec2 worldPos = fromB2(b2Body_GetPosition(bodyId));
         const float worldRot = b2Rot_GetAngle(b2Body_GetRotation(bodyId));
 
-        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(entity);
-            hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
+        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(entity); hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
             const entt::entity parentEntity = scene.findEntity(hierarchy->parent);
-            const auto *parentWorldComp =
-                parentEntity != entt::null ? registry.try_get<WorldTransformComponent>(parentEntity) : nullptr;
+            const auto *parentWorldComp = parentEntity != entt::null ? registry.try_get<WorldTransformComponent>(parentEntity) : nullptr;
             if (parentWorldComp != nullptr && std::fabs(glm::determinant(parentWorldComp->world)) > 1e-6f) {
                 const shared::Mat3 parentInv = glm::inverse(parentWorldComp->world);
                 const glm::vec3 localPos = parentInv * glm::vec3(worldPos.x, worldPos.y, 1.0f);
@@ -1260,6 +1386,47 @@ shared::Vec2 PhysicsWorld2D::linearVelocity(shared::EntityId entityId) const
         return fromB2(b2Body_GetLinearVelocity(it->second));
     }
     return shared::Vec2{0.0f, 0.0f};
+}
+
+void PhysicsWorld2D::setAngularVelocity(shared::EntityId entityId, float angularVelocity)
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        b2Body_SetAngularVelocity(it->second, angularVelocity);
+    }
+}
+
+float PhysicsWorld2D::angularVelocity(shared::EntityId entityId) const
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        return b2Body_GetAngularVelocity(it->second);
+    }
+    return 0.0f;
+}
+
+void PhysicsWorld2D::applyForce(shared::EntityId entityId, shared::Vec2 force, bool wake)
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        b2Body_ApplyForceToCenter(it->second, toB2(force), wake);
+    }
+}
+
+void PhysicsWorld2D::applyImpulse(shared::EntityId entityId, shared::Vec2 impulse, bool wake)
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        b2Body_ApplyLinearImpulseToCenter(it->second, toB2(impulse), wake);
+    }
+}
+
+void PhysicsWorld2D::applyTorque(shared::EntityId entityId, float torque, bool wake)
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        b2Body_ApplyTorque(it->second, torque, wake);
+    }
 }
 
 RaycastHit2D PhysicsWorld2D::raycastClosest(shared::Vec2 origin, shared::Vec2 translation) const
@@ -1345,10 +1512,7 @@ std::vector<shared::EntityId> PhysicsWorld2D::overlapAabb(shared::Vec2 minCorner
 namespace
 {
 
-shared::Vec4 resolveShapeDebugColor(b2BodyId bodyId,
-                                    b2ShapeId shapeId,
-                                    bool isTilemap,
-                                    const CollisionDebugOptions &options)
+shared::Vec4 resolveShapeDebugColor(b2BodyId bodyId, b2ShapeId shapeId, bool isTilemap, const CollisionDebugOptions &options)
 {
     if (b2Shape_IsSensor(shapeId)) {
         return options.triggerColor;
@@ -1429,18 +1593,14 @@ void emitDebugShape(const CollisionDebugDrawSink &sink,
     case b2_segmentShape: {
         if (options.drawOutlines && sink.drawLine) {
             const b2Segment seg = b2Shape_GetSegment(shapeId);
-            sink.drawLine(fromB2(b2TransformPoint(transform, seg.point1)),
-                          fromB2(b2TransformPoint(transform, seg.point2)),
-                          outlineColor);
+            sink.drawLine(fromB2(b2TransformPoint(transform, seg.point1)), fromB2(b2TransformPoint(transform, seg.point2)), outlineColor);
         }
         break;
     }
     case b2_chainSegmentShape: {
         if (options.drawOutlines && sink.drawLine) {
             const b2ChainSegment chain = b2Shape_GetChainSegment(shapeId);
-            sink.drawLine(fromB2(b2TransformPoint(transform, chain.segment.point1)),
-                          fromB2(b2TransformPoint(transform, chain.segment.point2)),
-                          outlineColor);
+            sink.drawLine(fromB2(b2TransformPoint(transform, chain.segment.point1)), fromB2(b2TransformPoint(transform, chain.segment.point2)), outlineColor);
         }
         break;
     }
@@ -1497,9 +1657,8 @@ void PhysicsWorld2D::debugDraw(const CollisionDebugDrawSink &sink, const Collisi
                 continue;
             }
             const auto customColorIt = m_impl->shapeDebugColors.find(b2StoreShapeId(shapeId));
-            const shared::Vec4 color = (customColorIt != m_impl->shapeDebugColors.end())
-                ? customColorIt->second
-                : resolveShapeDebugColor(bodyId, shapeId, isTilemap, options);
+            const shared::Vec4 color =
+                (customColorIt != m_impl->shapeDebugColors.end()) ? customColorIt->second : resolveShapeDebugColor(bodyId, shapeId, isTilemap, options);
             emitDebugShape(sink, options, transform, shapeId, color);
         }
     }

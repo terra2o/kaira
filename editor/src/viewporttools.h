@@ -55,16 +55,10 @@ GizmoHandle hitTest(ViewportTool tool,
                     const kaira::shared::Vec2 &worldPos);
 
 /// initializes drag state for a newly grabbed gizmo handle
-GizmoDragState beginDrag(GizmoHandle handle,
-                         const kaira::shared::Scene &scene,
-                         kaira::shared::EntityId entityId,
-                         const kaira::shared::Vec2 &worldPos);
+GizmoDragState beginDrag(GizmoHandle handle, const kaira::shared::Scene &scene, kaira::shared::EntityId entityId, const kaira::shared::Vec2 &worldPos);
 
 /// computes the updated local transform for the active drag
-kaira::shared::Transform applyDrag(const GizmoDragState &drag,
-                                   const kaira::shared::Vec2 &currentWorldPos,
-                                   bool snap,
-                                   bool uniformScale = false);
+kaira::shared::Transform applyDrag(const GizmoDragState &drag, const kaira::shared::Vec2 &currentWorldPos, bool snap, bool uniformScale = false);
 
 /// queues selection outline and active tool gizmo overlays onto `engine`
 void drawSelectionAndGizmo(kaira::runtime::Engine &engine,

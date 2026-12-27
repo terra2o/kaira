@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
-#include "input_state.hpp"
 #include "kaira/runtime/engine.hpp"
+#include "input_state.hpp"
 #include "vulkan_renderer.hpp"
 
 #include <SDL3/SDL.h>
@@ -64,10 +64,10 @@ bool Engine::init(const char *title, int width, int height)
 
     if (!m_impl->renderer.init(m_impl->window)) {
         m_impl->physics.shutdown();
-    m_impl->audio.shutdown();
-    m_impl->resources.clear();
-    m_impl->resources.setTextureBackend({});
-    m_impl->renderer.shutdown();
+        m_impl->audio.shutdown();
+        m_impl->resources.clear();
+        m_impl->resources.setTextureBackend({});
+        m_impl->renderer.shutdown();
         SDL_DestroyWindow(m_impl->window);
         m_impl->window = nullptr;
         SDL_Quit();
@@ -79,25 +79,24 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->renderer.setScene(&m_impl->runtimeScene);
     m_impl->renderer.setResourceManager(&m_impl->resources);
     m_impl->resources.setTextureBackend({
-        .load = [this](const std::string &path,
-                       shared::TextureFilter filter,
-                       TextureResource &outResource,
-                       std::string *outError) {
-            VulkanTexture *texture = m_impl->renderer.loadTexture(path, filter);
-            if (!texture) {
-                if (outError) {
-                    *outError = "failed to load texture: " + path;
+        .load =
+            [this](const std::string &path, shared::TextureFilter filter, TextureResource &outResource, std::string *outError) {
+                VulkanTexture *texture = m_impl->renderer.loadTexture(path, filter);
+                if (!texture) {
+                    if (outError) {
+                        *outError = "failed to load texture: " + path;
+                    }
+                    return false;
                 }
-                return false;
-            }
-            outResource.width = texture->width;
-            outResource.height = texture->height;
-            outResource.backend = texture;
-            return true;
-        },
-        .destroy = [this](TextureResource &resource) {
-            m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
-        },
+                outResource.width = texture->width;
+                outResource.height = texture->height;
+                outResource.backend = texture;
+                return true;
+            },
+        .destroy =
+            [this](TextureResource &resource) {
+                m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
+            },
     });
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
@@ -128,10 +127,10 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
 
     if (!m_impl->renderer.init(handle)) {
         m_impl->physics.shutdown();
-    m_impl->audio.shutdown();
-    m_impl->resources.clear();
-    m_impl->resources.setTextureBackend({});
-    m_impl->renderer.shutdown();
+        m_impl->audio.shutdown();
+        m_impl->resources.clear();
+        m_impl->resources.setTextureBackend({});
+        m_impl->renderer.shutdown();
         return false;
     }
 
@@ -140,25 +139,24 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->renderer.setScene(&m_impl->runtimeScene);
     m_impl->renderer.setResourceManager(&m_impl->resources);
     m_impl->resources.setTextureBackend({
-        .load = [this](const std::string &path,
-                       shared::TextureFilter filter,
-                       TextureResource &outResource,
-                       std::string *outError) {
-            VulkanTexture *texture = m_impl->renderer.loadTexture(path, filter);
-            if (!texture) {
-                if (outError) {
-                    *outError = "failed to load texture: " + path;
+        .load =
+            [this](const std::string &path, shared::TextureFilter filter, TextureResource &outResource, std::string *outError) {
+                VulkanTexture *texture = m_impl->renderer.loadTexture(path, filter);
+                if (!texture) {
+                    if (outError) {
+                        *outError = "failed to load texture: " + path;
+                    }
+                    return false;
                 }
-                return false;
-            }
-            outResource.width = texture->width;
-            outResource.height = texture->height;
-            outResource.backend = texture;
-            return true;
-        },
-        .destroy = [this](TextureResource &resource) {
-            m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
-        },
+                outResource.width = texture->width;
+                outResource.height = texture->height;
+                outResource.backend = texture;
+                return true;
+            },
+        .destroy =
+            [this](TextureResource &resource) {
+                m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
+            },
     });
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
@@ -497,11 +495,7 @@ void Engine::addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotati
     m_impl->renderer.addOverlayQuad(center, size, rotation, color);
 }
 
-void Engine::addOverlayCircleOutline(shared::Vec2 center,
-                                     float radius,
-                                     float thickness,
-                                     shared::Vec4 color,
-                                     int segments)
+void Engine::addOverlayCircleOutline(shared::Vec2 center, float radius, float thickness, shared::Vec4 color, int segments)
 {
     const int safeSegments = std::max(8, segments);
     constexpr float kTwoPi = 6.28318530717958647692f;
@@ -571,18 +565,22 @@ void Engine::drawCollisionDebugOverlays()
     const float thickness = std::max(0.5f, m_impl->collisionDebugOptions.lineThicknessPx) / safeZoom;
 
     const CollisionDebugDrawSink sink{
-        .drawLine = [this, thickness](shared::Vec2 start, shared::Vec2 end, shared::Vec4 color) {
-            addOverlayLine(start, end, thickness, color);
-        },
-        .drawFilledPolygon = [this](std::span<const shared::Vec2> vertices, shared::Vec4 color) {
-            addOverlayFilledPolygon(vertices, color);
-        },
-        .drawCircleOutline = [this, thickness](shared::Vec2 center, float radius, shared::Vec4 color) {
-            addOverlayCircleOutline(center, radius, thickness, color, 24);
-        },
-        .drawFilledCircle = [this](shared::Vec2 center, float radius, shared::Vec4 color) {
-            addOverlayFilledCircle(center, radius, color, 24);
-        },
+        .drawLine =
+            [this, thickness](shared::Vec2 start, shared::Vec2 end, shared::Vec4 color) {
+                addOverlayLine(start, end, thickness, color);
+            },
+        .drawFilledPolygon =
+            [this](std::span<const shared::Vec2> vertices, shared::Vec4 color) {
+                addOverlayFilledPolygon(vertices, color);
+            },
+        .drawCircleOutline =
+            [this, thickness](shared::Vec2 center, float radius, shared::Vec4 color) {
+                addOverlayCircleOutline(center, radius, thickness, color, 24);
+            },
+        .drawFilledCircle =
+            [this](shared::Vec2 center, float radius, shared::Vec4 color) {
+                addOverlayFilledCircle(center, radius, color, 24);
+            },
     };
     m_impl->physics.debugDraw(sink, m_impl->collisionDebugOptions);
 }

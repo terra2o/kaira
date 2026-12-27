@@ -17,13 +17,12 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 6;
+inline constexpr int kSceneFormatVersion = 7;
 
 /// outcome of loading or saving a `.kscene` file
-struct SceneIoResult
-{
-    bool ok = false;       ///< true on success
-    std::string error;     ///< human-readable error message when `ok` is false
+struct SceneIoResult {
+    bool ok = false; ///< true on success
+    std::string error; ///< human-readable error message when `ok` is false
     int loadedVersion = 0; ///< format version read from disk on load (0 if not applicable)
     bool migrated = false; ///< true when an older format version was migrated in memory
 };
@@ -56,19 +55,14 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 5) {
-        return {false,
-                "unsupported scene format version " + std::to_string(version)
-                    + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
+    if (version != kSceneFormatVersion && version != 6 && version != 5) {
+        return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
     return {true, {}, version, false};
 }
 
-inline SceneIoResult parseEntityLine(std::istringstream &iss,
-                                     std::size_t lineNumber,
-                                     Scene &loaded,
-                                     Entity *&currentEntity)
+inline SceneIoResult parseEntityLine(std::istringstream &iss, std::size_t lineNumber, Scene &loaded, Entity *&currentEntity)
 {
     Entity entity;
     if (!(iss >> entity.id >> entity.parent >> std::quoted(entity.name))) {
@@ -88,11 +82,8 @@ inline SceneIoResult parseSpriteLine(std::istringstream &iss, std::size_t lineNu
     int flipX = 0;
     int flipY = 0;
     int visible = 1;
-    if (!(iss >> std::quoted(sprite.texturePath)
-          >> sprite.color.x >> sprite.color.y >> sprite.color.z >> sprite.color.w
-          >> sprite.size.x >> sprite.size.y
-          >> sprite.layer
-          >> flipX >> flipY >> visible)) {
+    if (!(iss >> std::quoted(sprite.texturePath) >> sprite.color.x >> sprite.color.y >> sprite.color.z >> sprite.color.w >> sprite.size.x >> sprite.size.y
+          >> sprite.layer >> flipX >> flipY >> visible)) {
         return {false, "invalid sprite on line " + std::to_string(lineNumber)};
     }
     sprite.flipX = intToBool(flipX);
@@ -123,11 +114,7 @@ inline SceneIoResult parseCollider2DLine(std::istringstream &iss, std::size_t li
     Collider2DComponent collider;
     std::string shapeName;
     int isTrigger = 0;
-    if (!(iss >> shapeName
-          >> collider.offset.x >> collider.offset.y
-          >> collider.size.x >> collider.size.y
-          >> collider.radius
-          >> isTrigger)) {
+    if (!(iss >> shapeName >> collider.offset.x >> collider.offset.y >> collider.size.x >> collider.size.y >> collider.radius >> isTrigger)) {
         return {false, "invalid collider2d on line " + std::to_string(lineNumber)};
     }
     if (shapeName == "circle") {
@@ -139,41 +126,105 @@ inline SceneIoResult parseCollider2DLine(std::istringstream &iss, std::size_t li
     }
     collider.isTrigger = intToBool(isTrigger);
     int hasDebugColor = 0;
-    if (iss >> hasDebugColor
-        >> collider.debugColor.r
-        >> collider.debugColor.g
-        >> collider.debugColor.b
-        >> collider.debugColor.a) {
+    if (iss >> hasDebugColor >> collider.debugColor.r >> collider.debugColor.g >> collider.debugColor.b >> collider.debugColor.a) {
         collider.hasDebugColor = intToBool(hasDebugColor);
     }
     entity.setComponent(collider);
     return {true, {}};
 }
 
-inline SceneIoResult parseRigidBody2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+inline SceneIoResult parseStaticBody2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
-    RigidBody2DComponent body;
-    std::string typeName;
-    int fixedRotation = 0;
-    if (!(iss >> typeName
-          >> body.gravityScale
-          >> body.mass
-          >> body.linearDamping
-          >> body.friction
-          >> body.restitution
-          >> fixedRotation)) {
-        return {false, "invalid rigidbody2d on line " + std::to_string(lineNumber)};
+    StaticBody2DComponent body;
+    if (!(iss >> body.friction >> body.restitution >> body.constantLinearVelocity.x >> body.constantLinearVelocity.y >> body.constantAngularVelocity)) {
+        return {false, "invalid staticbody2d on line " + std::to_string(lineNumber)};
     }
-    if (typeName == "static") {
-        body.bodyType = RigidBody2DType::Static;
-    } else if (typeName == "kinematic") {
-        body.bodyType = RigidBody2DType::Kinematic;
-    } else if (typeName == "dynamic") {
-        body.bodyType = RigidBody2DType::Dynamic;
-    } else {
+    std::uint32_t layer = 1u;
+    std::uint32_t mask = 1u;
+    if (iss >> layer >> mask) {
+        body.collisionLayer = layer;
+        body.collisionMask = mask;
+    }
+    entity.setComponent(body);
+    return {true, {}};
+}
+
+inline SceneIoResult parseAnimatableBody2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    AnimatableBody2DComponent body;
+    int syncToPhysics = 1;
+    if (!(iss >> body.friction >> body.restitution >> syncToPhysics)) {
+        return {false, "invalid animatablebody2d on line " + std::to_string(lineNumber)};
+    }
+    body.syncToPhysics = intToBool(syncToPhysics);
+    std::uint32_t layer = 1u;
+    std::uint32_t mask = 1u;
+    if (iss >> layer >> mask) {
+        body.collisionLayer = layer;
+        body.collisionMask = mask;
+    }
+    entity.setComponent(body);
+    return {true, {}};
+}
+
+inline SceneIoResult parseRigidBody2DLine(std::istringstream &iss, std::size_t lineNumber, int loadedVersion, Entity &entity)
+{
+    if (loadedVersion <= 6) {
+        std::string typeName;
+        float gravityScale = 1.0f;
+        float mass = 1.0f;
+        float linearDamping = 0.0f;
+        float friction = 0.3f;
+        float restitution = 0.0f;
+        int fixedRotation = 0;
+        if (!(iss >> typeName >> gravityScale >> mass >> linearDamping >> friction >> restitution >> fixedRotation)) {
+            return {false, "invalid rigidbody2d on line " + std::to_string(lineNumber)};
+        }
+        if (typeName == "static") {
+            StaticBody2DComponent body;
+            body.friction = friction;
+            body.restitution = restitution;
+            entity.setComponent(body);
+            return {true, {}};
+        }
+        if (typeName == "kinematic") {
+            AnimatableBody2DComponent body;
+            body.friction = friction;
+            body.restitution = restitution;
+            entity.setComponent(body);
+            return {true, {}};
+        }
+        if (typeName == "dynamic") {
+            RigidBody2DComponent body;
+            body.gravityScale = gravityScale;
+            body.mass = mass;
+            body.linearDamping = linearDamping;
+            body.friction = friction;
+            body.restitution = restitution;
+            body.fixedRotation = intToBool(fixedRotation);
+            entity.setComponent(body);
+            return {true, {}};
+        }
         return {false, "invalid rigidbody2d type on line " + std::to_string(lineNumber)};
     }
+
+    RigidBody2DComponent body;
+    int fixedRotation = 0;
+    int canSleep = 1;
+    int continuousCollision = 0;
+    if (!(iss >> body.gravityScale >> body.mass >> body.linearDamping >> body.angularDamping >> body.friction >> body.restitution >> fixedRotation >> canSleep
+          >> continuousCollision >> body.inertia)) {
+        return {false, "invalid rigidbody2d on line " + std::to_string(lineNumber)};
+    }
     body.fixedRotation = intToBool(fixedRotation);
+    body.canSleep = intToBool(canSleep);
+    body.continuousCollision = intToBool(continuousCollision);
+    std::uint32_t layer = 1u;
+    std::uint32_t mask = 1u;
+    if (iss >> layer >> mask) {
+        body.collisionLayer = layer;
+        body.collisionMask = mask;
+    }
     entity.setComponent(body);
     return {true, {}};
 }
@@ -183,11 +234,7 @@ inline SceneIoResult parseAudioSourceLine(std::istringstream &iss, std::size_t l
     AudioSourceComponent source;
     int loop = 0;
     int playOnStart = 0;
-    if (!(iss >> std::quoted(source.audioPath)
-          >> source.volume
-          >> source.pitch
-          >> loop
-          >> playOnStart)) {
+    if (!(iss >> std::quoted(source.audioPath) >> source.volume >> source.pitch >> loop >> playOnStart)) {
         return {false, "invalid audio_source on line " + std::to_string(lineNumber)};
     }
     source.loop = intToBool(loop);
@@ -196,11 +243,8 @@ inline SceneIoResult parseAudioSourceLine(std::istringstream &iss, std::size_t l
     return {true, {}};
 }
 
-inline SceneIoResult parseOverrideValue(std::istringstream &iss,
-                                        const std::string &typeTag,
-                                        std::size_t lineNumber,
-                                        const char *contextLabel,
-                                        OverrideValue &outValue)
+inline SceneIoResult
+parseOverrideValue(std::istringstream &iss, const std::string &typeTag, std::size_t lineNumber, const char *contextLabel, OverrideValue &outValue)
 {
     if (typeTag == "bool") {
         int raw = 0;
@@ -250,9 +294,7 @@ inline SceneIoResult parseOverrideValue(std::istringstream &iss,
         outValue = std::move(raw);
         return {true, {}};
     }
-    return {false,
-            std::string("unknown ") + contextLabel + " value type '" + typeTag + "' on line "
-                + std::to_string(lineNumber)};
+    return {false, std::string("unknown ") + contextLabel + " value type '" + typeTag + "' on line " + std::to_string(lineNumber)};
 }
 
 inline SceneIoResult parseScriptLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
@@ -297,9 +339,7 @@ inline SceneIoResult parseScriptPropLine(std::istringstream &iss, std::size_t li
     return {true, {}};
 }
 
-inline SceneIoResult parseTargetPath(const std::string &token,
-                                     std::size_t lineNumber,
-                                     std::vector<std::uint64_t> &outPath)
+inline SceneIoResult parseTargetPath(const std::string &token, std::size_t lineNumber, std::vector<std::uint64_t> &outPath)
 {
     outPath.clear();
     std::istringstream pathStream(token);
@@ -336,12 +376,8 @@ inline SceneIoResult parseTilemapLine(std::istringstream &iss, std::size_t lineN
     TilemapComponent tilemap;
     int collisionFlag = 0;
     int visibleFlag = 0;
-    if (!(iss >> std::quoted(tilemap.mapPath)
-          >> tilemap.pixelsPerUnit
-          >> tilemap.baseLayer
-          >> collisionFlag
-          >> visibleFlag
-          >> tilemap.tint.x >> tilemap.tint.y >> tilemap.tint.z >> tilemap.tint.w)) {
+    if (!(iss >> std::quoted(tilemap.mapPath) >> tilemap.pixelsPerUnit >> tilemap.baseLayer >> collisionFlag >> visibleFlag >> tilemap.tint.x >> tilemap.tint.y
+          >> tilemap.tint.z >> tilemap.tint.w)) {
         return {false, "invalid tilemap on line " + std::to_string(lineNumber)};
     }
     tilemap.generateCollision = intToBool(collisionFlag);
@@ -402,10 +438,7 @@ inline SceneIoResult parseOverrideLine(std::istringstream &iss, std::size_t line
     return {true, {}};
 }
 
-inline SceneIoResult parseSceneLine(const std::string &line,
-                                    std::size_t lineNumber,
-                                    Scene &loaded,
-                                    Entity *&currentEntity)
+inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNumber, int loadedVersion, Scene &loaded, Entity *&currentEntity)
 {
     std::istringstream iss(line);
     iss.imbue(std::locale::classic());
@@ -427,11 +460,9 @@ inline SceneIoResult parseSceneLine(const std::string &line,
     }
 
     if (currentEntity == nullptr) {
-        if (keyword == "pos" || keyword == "rot" || keyword == "scale"
-            || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
-            || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script"
-            || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
-            || keyword == "tilemap") {
+        if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
+            || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script"
+            || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -457,8 +488,12 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         return parseCamera2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "collider2d") {
         return parseCollider2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "staticbody2d") {
+        return parseStaticBody2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "animatablebody2d") {
+        return parseAnimatableBody2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "rigidbody2d") {
-        return parseRigidBody2DLine(iss, lineNumber, *currentEntity);
+        return parseRigidBody2DLine(iss, lineNumber, loadedVersion, *currentEntity);
     } else if (keyword == "audio_source") {
         return parseAudioSourceLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "script") {
@@ -478,71 +513,48 @@ inline SceneIoResult parseSceneLine(const std::string &line,
 
 inline void writeComponent(std::ostream &out, const SpriteComponent &sprite)
 {
-    out << "  sprite"
-        << ' ' << std::quoted(sprite.texturePath)
-        << ' ' << sprite.color.x << ' ' << sprite.color.y << ' ' << sprite.color.z << ' ' << sprite.color.w
-        << ' ' << sprite.size.x << ' ' << sprite.size.y
-        << ' ' << sprite.layer
-        << ' ' << boolToInt(sprite.flipX)
-        << ' ' << boolToInt(sprite.flipY)
-        << ' ' << boolToInt(sprite.visible)
-        << '\n';
+    out << "  sprite" << ' ' << std::quoted(sprite.texturePath) << ' ' << sprite.color.x << ' ' << sprite.color.y << ' ' << sprite.color.z << ' '
+        << sprite.color.w << ' ' << sprite.size.x << ' ' << sprite.size.y << ' ' << sprite.layer << ' ' << boolToInt(sprite.flipX) << ' '
+        << boolToInt(sprite.flipY) << ' ' << boolToInt(sprite.visible) << '\n';
 }
 
 inline void writeComponent(std::ostream &out, const Camera2DComponent &camera)
 {
-    out << "  camera2d"
-        << ' ' << camera.zoom
-        << ' ' << camera.nearPlane
-        << ' ' << camera.farPlane
-        << ' ' << boolToInt(camera.primary)
-        << ' ' << boolToInt(camera.ignoreRotation)
-        << '\n';
+    out << "  camera2d" << ' ' << camera.zoom << ' ' << camera.nearPlane << ' ' << camera.farPlane << ' ' << boolToInt(camera.primary) << ' '
+        << boolToInt(camera.ignoreRotation) << '\n';
 }
 
 inline void writeComponent(std::ostream &out, const Collider2DComponent &collider)
 {
     const char *shapeName = (collider.shape == Collider2DShape::Circle) ? "circle" : "box";
-    out << "  collider2d"
-        << ' ' << shapeName
-        << ' ' << collider.offset.x << ' ' << collider.offset.y
-        << ' ' << collider.size.x << ' ' << collider.size.y
-        << ' ' << collider.radius
-        << ' ' << boolToInt(collider.isTrigger)
-        << ' ' << boolToInt(collider.hasDebugColor)
-        << ' ' << collider.debugColor.r << ' ' << collider.debugColor.g
-        << ' ' << collider.debugColor.b << ' ' << collider.debugColor.a
-        << '\n';
+    out << "  collider2d" << ' ' << shapeName << ' ' << collider.offset.x << ' ' << collider.offset.y << ' ' << collider.size.x << ' ' << collider.size.y << ' '
+        << collider.radius << ' ' << boolToInt(collider.isTrigger) << ' ' << boolToInt(collider.hasDebugColor) << ' ' << collider.debugColor.r << ' '
+        << collider.debugColor.g << ' ' << collider.debugColor.b << ' ' << collider.debugColor.a << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const StaticBody2DComponent &body)
+{
+    out << "  staticbody2d" << ' ' << body.friction << ' ' << body.restitution << ' ' << body.constantLinearVelocity.x << ' ' << body.constantLinearVelocity.y
+        << ' ' << body.constantAngularVelocity << ' ' << body.collisionLayer << ' ' << body.collisionMask << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const AnimatableBody2DComponent &body)
+{
+    out << "  animatablebody2d" << ' ' << body.friction << ' ' << body.restitution << ' ' << boolToInt(body.syncToPhysics) << ' ' << body.collisionLayer << ' '
+        << body.collisionMask << '\n';
 }
 
 inline void writeComponent(std::ostream &out, const RigidBody2DComponent &body)
 {
-    const char *typeName = "dynamic";
-    if (body.bodyType == RigidBody2DType::Static) {
-        typeName = "static";
-    } else if (body.bodyType == RigidBody2DType::Kinematic) {
-        typeName = "kinematic";
-    }
-    out << "  rigidbody2d"
-        << ' ' << typeName
-        << ' ' << body.gravityScale
-        << ' ' << body.mass
-        << ' ' << body.linearDamping
-        << ' ' << body.friction
-        << ' ' << body.restitution
-        << ' ' << boolToInt(body.fixedRotation)
-        << '\n';
+    out << "  rigidbody2d" << ' ' << body.gravityScale << ' ' << body.mass << ' ' << body.linearDamping << ' ' << body.angularDamping << ' ' << body.friction
+        << ' ' << body.restitution << ' ' << boolToInt(body.fixedRotation) << ' ' << boolToInt(body.canSleep) << ' ' << boolToInt(body.continuousCollision)
+        << ' ' << body.inertia << ' ' << body.collisionLayer << ' ' << body.collisionMask << '\n';
 }
 
 inline void writeComponent(std::ostream &out, const AudioSourceComponent &source)
 {
-    out << "  audio_source"
-        << ' ' << std::quoted(source.audioPath)
-        << ' ' << source.volume
-        << ' ' << source.pitch
-        << ' ' << boolToInt(source.loop)
-        << ' ' << boolToInt(source.playOnStart)
-        << '\n';
+    out << "  audio_source" << ' ' << std::quoted(source.audioPath) << ' ' << source.volume << ' ' << source.pitch << ' ' << boolToInt(source.loop) << ' '
+        << boolToInt(source.playOnStart) << '\n';
 }
 
 inline void writeOverrideValue(std::ostream &out, const OverrideValue &value)
@@ -564,9 +576,7 @@ inline void writeOverrideValue(std::ostream &out, const OverrideValue &value)
 
 inline void writeComponent(std::ostream &out, const ScriptComponent &script)
 {
-    out << "  script"
-        << ' ' << std::quoted(script.scriptPath)
-        << '\n';
+    out << "  script" << ' ' << std::quoted(script.scriptPath) << '\n';
     for (const auto &prop : script.properties) {
         out << "  script_prop " << std::quoted(prop.name) << ' ';
         writeOverrideValue(out, prop.value);
@@ -601,15 +611,9 @@ inline void writeComponent(std::ostream &out, const TilemapComponent &tilemap)
     } else if (tilemap.textureFilter == TextureFilterOverride::Nearest) {
         filterName = "nearest";
     }
-    out << "  tilemap"
-        << ' ' << std::quoted(tilemap.mapPath)
-        << ' ' << tilemap.pixelsPerUnit
-        << ' ' << tilemap.baseLayer
-        << ' ' << boolToInt(tilemap.generateCollision)
-        << ' ' << boolToInt(tilemap.visible)
-        << ' ' << tilemap.tint.x << ' ' << tilemap.tint.y << ' ' << tilemap.tint.z << ' ' << tilemap.tint.w
-        << ' ' << filterName
-        << '\n';
+    out << "  tilemap" << ' ' << std::quoted(tilemap.mapPath) << ' ' << tilemap.pixelsPerUnit << ' ' << tilemap.baseLayer << ' '
+        << boolToInt(tilemap.generateCollision) << ' ' << boolToInt(tilemap.visible) << ' ' << tilemap.tint.x << ' ' << tilemap.tint.y << ' ' << tilemap.tint.z
+        << ' ' << tilemap.tint.w << ' ' << filterName << '\n';
 }
 
 inline void writeEntity(std::ostream &out, const Entity &entity)
@@ -620,7 +624,11 @@ inline void writeEntity(std::ostream &out, const Entity &entity)
     out << "  scale " << entity.transform.scale.x << ' ' << entity.transform.scale.y << '\n';
 
     for (const auto &comp : entity.components) {
-        std::visit([&out](const auto &c) { writeComponent(out, c); }, comp);
+        std::visit(
+            [&out](const auto &c) {
+                writeComponent(out, c);
+            },
+            comp);
     }
 }
 
@@ -674,7 +682,7 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
 
     while (std::getline(in, line)) {
         ++lineNumber;
-        const SceneIoResult lineResult = detail::parseSceneLine(line, lineNumber, loaded, currentEntity);
+        const SceneIoResult lineResult = detail::parseSceneLine(line, lineNumber, loadedVersion, loaded, currentEntity);
         if (!lineResult.ok) {
             return lineResult;
         }

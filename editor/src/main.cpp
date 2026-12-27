@@ -19,16 +19,9 @@ int main(int argc, char *argv[])
 
     KLocalizedString::setApplicationDomain(QByteArrayLiteral("kaira_editor"));
 
-    const QString version = QStringLiteral("%1.%2.%3")
-                                .arg(kaira::shared::kVersionMajor)
-                                .arg(kaira::shared::kVersionMinor)
-                                .arg(kaira::shared::kVersionPatch);
+    const QString version = QStringLiteral("%1.%2.%3").arg(kaira::shared::kVersionMajor).arg(kaira::shared::kVersionMinor).arg(kaira::shared::kVersionPatch);
 
-    KAboutData aboutData(QStringLiteral("kaira_editor"),
-                         i18n("Kaira"),
-                         version,
-                         i18n("KDE-integrated game engine editor"),
-                         KAboutLicense::GPL_V3);
+    KAboutData aboutData(QStringLiteral("kaira_editor"), i18n("Kaira"), version, i18n("KDE-integrated game engine editor"), KAboutLicense::GPL_V3);
     aboutData.setBugAddress(QByteArrayLiteral("https://github.com/terra2o/kaira/issues"));
     KAboutData::setApplicationData(aboutData);
 

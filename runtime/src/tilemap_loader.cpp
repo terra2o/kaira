@@ -41,8 +41,7 @@ std::string toLowerAscii(std::string s)
     return s;
 }
 
-std::string normalizeAssetPath(const std::string &rawPath,
-                               const std::filesystem::path &projectRoot)
+std::string normalizeAssetPath(const std::string &rawPath, const std::filesystem::path &projectRoot)
 {
     if (rawPath.empty()) {
         return {};
@@ -137,9 +136,7 @@ std::uint8_t convertFlipFlags(std::uint8_t tmxFlags)
     return flags;
 }
 
-std::int32_t findTilesetIndexForGid(const std::vector<tmx::Tileset> &tilesets,
-                                    std::uint32_t gid,
-                                    std::uint32_t &outLocalId)
+std::int32_t findTilesetIndexForGid(const std::vector<tmx::Tileset> &tilesets, std::uint32_t gid, std::uint32_t &outLocalId)
 {
     if (gid == 0) {
         outLocalId = 0;
@@ -222,8 +219,7 @@ shared::TilesetInfo convertTileset(const tmx::Tileset &ts, const std::filesystem
     return info;
 }
 
-bool isCollisionObjectLayer(const std::string &layerName,
-                            const std::vector<shared::MapProperty> &props)
+bool isCollisionObjectLayer(const std::string &layerName, const std::vector<shared::MapProperty> &props)
 {
     for (const auto &prop : props) {
         if (toLowerAscii(prop.name) == "collision") {
@@ -264,10 +260,7 @@ shared::MapObject convertMapObject(const tmx::Object &obj)
     return out;
 }
 
-void collectLayer(const tmx::Layer &layer,
-                  const std::vector<tmx::Tileset> &tilesets,
-                  int &nextSortOrder,
-                  shared::TilemapData &outData)
+void collectLayer(const tmx::Layer &layer, const std::vector<tmx::Tileset> &tilesets, int &nextSortOrder, shared::TilemapData &outData)
 {
     switch (layer.getType()) {
     case tmx::Layer::Type::Tile: {
@@ -276,8 +269,7 @@ void collectLayer(const tmx::Layer &layer,
         outLayer.name = tileLayer.getName();
         outLayer.width = tileLayer.getSize().x;
         outLayer.height = tileLayer.getSize().y;
-        outLayer.offset = {static_cast<float>(tileLayer.getOffset().x),
-                           static_cast<float>(tileLayer.getOffset().y)};
+        outLayer.offset = {static_cast<float>(tileLayer.getOffset().x), static_cast<float>(tileLayer.getOffset().y)};
         outLayer.opacity = tileLayer.getOpacity();
         outLayer.visible = tileLayer.getVisible();
         outLayer.sortOrder = nextSortOrder++;
@@ -327,10 +319,7 @@ void collectLayer(const tmx::Layer &layer,
 
 } // namespace
 
-bool loadTmxMap(const std::filesystem::path &tmxPath,
-                const std::filesystem::path &projectRoot,
-                shared::TilemapData &outData,
-                std::string *outError)
+bool loadTmxMap(const std::filesystem::path &tmxPath, const std::filesystem::path &projectRoot, shared::TilemapData &outData, std::string *outError)
 {
     if (tmxPath.empty()) {
         setError(outError, "tilemap path is empty");

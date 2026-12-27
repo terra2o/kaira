@@ -18,7 +18,11 @@ namespace
 class ThumbnailJob : public ThreadWeaver::Job
 {
 public:
-    ThumbnailJob(QString filePath, QDateTime lastModified, int iconSize, ThumbnailProvider *provider, std::function<void(const QString &, const QDateTime &, const QImage &)> callback)
+    ThumbnailJob(QString filePath,
+                 QDateTime lastModified,
+                 int iconSize,
+                 ThumbnailProvider *provider,
+                 std::function<void(const QString &, const QDateTime &, const QImage &)> callback)
         : m_filePath(std::move(filePath))
         , m_lastModified(std::move(lastModified))
         , m_iconSize(iconSize)

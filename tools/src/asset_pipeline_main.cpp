@@ -239,20 +239,12 @@ int main(int argc, char *argv[])
 
     parser.addPositionalArgument(QStringLiteral("stage"), i18n("Stage to run: compile-shaders, pack-textures, pack-audio, or all."));
 
-    const QCommandLineOption projectOption(
-        {QStringLiteral("p"), QStringLiteral("project")},
-        i18n("Path to the project directory."),
-        i18n("dir"));
-    const QCommandLineOption outputOption(
-        {QStringLiteral("o"), QStringLiteral("output")},
-        i18n("Output directory for processed assets (defaults to <project>/build/assets)."),
-        i18n("dir"));
-    const QCommandLineOption forceOption(
-        QStringLiteral("force"),
-        i18n("Rebuild all assets even if up to date."));
-    const QCommandLineOption progressOption(
-        QStringLiteral("progress"),
-        i18n("Print machine-readable [current/total] progress lines."));
+    const QCommandLineOption projectOption({QStringLiteral("p"), QStringLiteral("project")}, i18n("Path to the project directory."), i18n("dir"));
+    const QCommandLineOption outputOption({QStringLiteral("o"), QStringLiteral("output")},
+                                          i18n("Output directory for processed assets (defaults to <project>/build/assets)."),
+                                          i18n("dir"));
+    const QCommandLineOption forceOption(QStringLiteral("force"), i18n("Rebuild all assets even if up to date."));
+    const QCommandLineOption progressOption(QStringLiteral("progress"), i18n("Print machine-readable [current/total] progress lines."));
 
     parser.addOption(projectOption);
     parser.addOption(outputOption);
@@ -318,9 +310,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (stage != QStringLiteral("compile-shaders")
-        && stage != QStringLiteral("pack-textures")
-        && stage != QStringLiteral("pack-audio")
+    if (stage != QStringLiteral("compile-shaders") && stage != QStringLiteral("pack-textures") && stage != QStringLiteral("pack-audio")
         && stage != QStringLiteral("all")) {
         err << i18n("Unknown stage: %1. Use compile-shaders, pack-textures, pack-audio, or all.", stage) << '\n';
         return 2;

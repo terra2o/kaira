@@ -31,10 +31,7 @@ public:
     static constexpr uint32_t kMaxVertices = kMaxQuads * 4;
     static constexpr uint32_t kMaxIndices = kMaxQuads * 6;
 
-    bool init(VkPhysicalDevice physicalDevice,
-              VkDevice device,
-              VkCommandPool commandPool,
-              VkQueue queue);
+    bool init(VkPhysicalDevice physicalDevice, VkDevice device, VkCommandPool commandPool, VkQueue queue);
     void shutdown(VkDevice device);
 
     void begin(VkDescriptorSet defaultTextureSet);

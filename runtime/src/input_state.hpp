@@ -171,12 +171,9 @@ struct InputState {
         return value;
     }
 
-    template <std::size_t N>
-    static void updateButtonState(std::array<bool, N> &downState,
-                                  std::array<bool, N> &pressedState,
-                                  std::array<bool, N> &releasedState,
-                                  std::size_t index,
-                                  bool down)
+    template<std::size_t N>
+    static void
+    updateButtonState(std::array<bool, N> &downState, std::array<bool, N> &pressedState, std::array<bool, N> &releasedState, std::size_t index, bool down)
     {
         if (index >= N) {
             return;
@@ -264,20 +261,12 @@ struct InputState {
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
             if (auto *pad = findGamepad(event.gbutton.which)) {
-                updateButtonState(pad->buttonsDown,
-                                  pad->buttonsPressed,
-                                  pad->buttonsReleased,
-                                  static_cast<std::size_t>(event.gbutton.button),
-                                  true);
+                updateButtonState(pad->buttonsDown, pad->buttonsPressed, pad->buttonsReleased, static_cast<std::size_t>(event.gbutton.button), true);
             }
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
             if (auto *pad = findGamepad(event.gbutton.which)) {
-                updateButtonState(pad->buttonsDown,
-                                  pad->buttonsPressed,
-                                  pad->buttonsReleased,
-                                  static_cast<std::size_t>(event.gbutton.button),
-                                  false);
+                updateButtonState(pad->buttonsDown, pad->buttonsPressed, pad->buttonsReleased, static_cast<std::size_t>(event.gbutton.button), false);
             }
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {

@@ -50,9 +50,7 @@ kaira::shared::Vec2 normalizeOr(const kaira::shared::Vec2 &v, const kaira::share
     return {v.x / len, v.y / len};
 }
 
-float distanceToSegment(const kaira::shared::Vec2 &p,
-                        const kaira::shared::Vec2 &a,
-                        const kaira::shared::Vec2 &b)
+float distanceToSegment(const kaira::shared::Vec2 &p, const kaira::shared::Vec2 &a, const kaira::shared::Vec2 &b)
 {
     const kaira::shared::Vec2 ab = b - a;
     const float lenSq = ab.x * ab.x + ab.y * ab.y;
@@ -93,10 +91,7 @@ float wrapAngle(float radians)
     return radians;
 }
 
-kaira::shared::Vec4 handleColor(GizmoHandle handle,
-                                GizmoHandle hovered,
-                                GizmoHandle active,
-                                const kaira::shared::Vec4 &base)
+kaira::shared::Vec4 handleColor(GizmoHandle handle, GizmoHandle hovered, GizmoHandle active, const kaira::shared::Vec4 &base)
 {
     if (handle == active || handle == hovered) {
         return kColorHighlight;
@@ -142,11 +137,7 @@ void drawArrowHead(kaira::runtime::Engine &engine,
     engine.addOverlayLine(tip, right, thickness, color);
 }
 
-void drawMoveGizmo(kaira::runtime::Engine &engine,
-                   const kaira::shared::Vec2 &origin,
-                   float unit,
-                   GizmoHandle hovered,
-                   GizmoHandle active)
+void drawMoveGizmo(kaira::runtime::Engine &engine, const kaira::shared::Vec2 &origin, float unit, GizmoHandle hovered, GizmoHandle active)
 {
     const float axisLen = kAxisLengthPx * unit;
     const float centerSize = kCenterHalfSizePx * 2.0f * unit;
@@ -171,11 +162,7 @@ void drawMoveGizmo(kaira::runtime::Engine &engine,
     engine.addOverlayQuad(origin, {centerSize, centerSize}, 0.0f, colXY);
 }
 
-void drawRotateGizmo(kaira::runtime::Engine &engine,
-                     const kaira::shared::Vec2 &origin,
-                     float unit,
-                     GizmoHandle hovered,
-                     GizmoHandle active)
+void drawRotateGizmo(kaira::runtime::Engine &engine, const kaira::shared::Vec2 &origin, float unit, GizmoHandle hovered, GizmoHandle active)
 {
     const float radius = kRotateRadiusPx * unit;
     const auto col = handleColor(GizmoHandle::RotateRing, hovered, active, kColorRotate);
@@ -282,10 +269,7 @@ GizmoHandle hitTest(ViewportTool tool,
     return GizmoHandle::None;
 }
 
-GizmoDragState beginDrag(GizmoHandle handle,
-                         const kaira::shared::Scene &scene,
-                         kaira::shared::EntityId entityId,
-                         const kaira::shared::Vec2 &worldPos)
+GizmoDragState beginDrag(GizmoHandle handle, const kaira::shared::Scene &scene, kaira::shared::EntityId entityId, const kaira::shared::Vec2 &worldPos)
 {
     GizmoDragState state{};
     const auto *entity = scene.findEntity(entityId);
@@ -311,10 +295,7 @@ GizmoDragState beginDrag(GizmoHandle handle,
     return state;
 }
 
-kaira::shared::Transform applyDrag(const GizmoDragState &drag,
-                                   const kaira::shared::Vec2 &currentWorldPos,
-                                   bool snap,
-                                   bool uniformScale)
+kaira::shared::Transform applyDrag(const GizmoDragState &drag, const kaira::shared::Vec2 &currentWorldPos, bool snap, bool uniformScale)
 {
     kaira::shared::Transform result = drag.startTransform;
     const kaira::shared::Vec2 worldDelta = currentWorldPos - drag.startWorldPos;
@@ -379,10 +360,8 @@ kaira::shared::Transform applyDrag(const GizmoDragState &drag,
         break;
     }
     case GizmoHandle::ScaleUniform: {
-        const float startDist = std::hypot(drag.startWorldPos.x - drag.startEntityWorldPos.x,
-                                           drag.startWorldPos.y - drag.startEntityWorldPos.y);
-        const float curDist = std::hypot(currentWorldPos.x - drag.startEntityWorldPos.x,
-                                         currentWorldPos.y - drag.startEntityWorldPos.y);
+        const float startDist = std::hypot(drag.startWorldPos.x - drag.startEntityWorldPos.x, drag.startWorldPos.y - drag.startEntityWorldPos.y);
+        const float curDist = std::hypot(currentWorldPos.x - drag.startEntityWorldPos.x, currentWorldPos.y - drag.startEntityWorldPos.y);
         const float ratio = (startDist > 1e-3f) ? (curDist / startDist) : 1.0f;
         result.scale.x = finalizeScale(drag.startTransform.scale.x * ratio, snap);
         result.scale.y = finalizeScale(drag.startTransform.scale.y * ratio, snap);

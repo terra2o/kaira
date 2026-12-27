@@ -20,9 +20,9 @@ namespace kaira::runtime
 
 /// metadata for a loaded texture resource
 struct TextureResource {
-    std::string path;      ///< source path or cache key
-    uint32_t width = 0;    ///< image width in pixels
-    uint32_t height = 0;   ///< image height in pixels
+    std::string path; ///< source path or cache key
+    uint32_t width = 0; ///< image width in pixels
+    uint32_t height = 0; ///< image height in pixels
     void *backend = nullptr; ///< opaque renderer-owned handle (e.g. `VulkanTexture*`)
 };
 
@@ -43,19 +43,15 @@ struct ShaderResource {
 
 /// loaded 2D tilemap resource parsed into engine-owned `shared::TilemapData`
 struct TilemapResource {
-    std::string path;          ///< resolved source path or cache key
-    shared::TilemapData data;  ///< parsed tilesets, tile layers, objects, and properties
-    uint64_t version = 1;      ///< incremented on reload so physics/render caches can detect changes
+    std::string path; ///< resolved source path or cache key
+    shared::TilemapData data; ///< parsed tilesets, tile layers, objects, and properties
+    uint64_t version = 1; ///< incremented on reload so physics/render caches can detect changes
 };
 
 /// backend hooks used by `ResourceManager` to create and destroy GPU textures
 struct TextureBackend {
     /// loads a texture from `path` using `filter` and populates `outResource`; returns false on failure
-    std::function<bool(const std::string &path,
-                       shared::TextureFilter filter,
-                       TextureResource &outResource,
-                       std::string *outError)>
-        load;
+    std::function<bool(const std::string &path, shared::TextureFilter filter, TextureResource &outResource, std::string *outError)> load;
     /// releases renderer-owned data associated with `resource`
     std::function<void(TextureResource &resource)> destroy;
 };
