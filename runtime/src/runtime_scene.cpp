@@ -4,9 +4,11 @@
 #include "kaira/runtime/runtime_scene.hpp"
 
 #include "kaira/shared/scene.hpp"
+#include "kaira/shared/scene_resolver.hpp"
 #include "kaira/shared/scene_serializer.hpp"
 
 #include <cmath>
+#include <filesystem>
 #include <variant>
 
 namespace kaira::runtime
@@ -169,7 +171,25 @@ bool RuntimeScene::loadFromFile(const std::string &path, std::string *outError)
         }
         return false;
     }
-    return instantiate(loaded);
+
+    const std::filesystem::path baseDir = std::filesystem::path(path).parent_path();
+    const auto loader = [&baseDir](const std::string &scenePath, shared::Scene &outScene) -> shared::SceneIoResult {
+        std::filesystem::path resolvedPath(scenePath);
+        if (resolvedPath.is_relative()) {
+            resolvedPath = baseDir / resolvedPath;
+        }
+        return shared::loadScene(resolvedPath.string(), outScene);
+    };
+
+    const auto resolveResult = shared::resolveScene(loaded, loader, path);
+    if (!resolveResult.ok) {
+        if (outError != nullptr) {
+            *outError = resolveResult.error;
+        }
+        return false;
+    }
+
+    return instantiate(resolveResult.resolved.scene);
 }
 
 void RuntimeScene::clear()
