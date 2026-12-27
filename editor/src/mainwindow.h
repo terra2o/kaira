@@ -73,8 +73,10 @@ private:
     void setupActions();
     void setupDockToggleActions();
     void setupSceneActions();
+    void setupDebugActions();
     void setupRunnerProcess();
     void applySettings();
+    void applyCollisionDebugSettings();
     void updateWindowTitle();
     void updateActionStates();
     void resetSceneView();
@@ -110,6 +112,8 @@ private:
     QAction *m_saveSceneAsAction = nullptr;
     QAction *m_playAction = nullptr;
     QAction *m_stopAction = nullptr;
+    QAction *m_debugShowCollisionsAction = nullptr;
+    QAction *m_debugVisibleCollisionsOnRunAction = nullptr;
     QProcess *m_runnerProcess = nullptr;
     QTimer *m_autoSaveTimer = nullptr;
     KRecentFilesAction *m_recentProjectsAction = nullptr;

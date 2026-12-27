@@ -50,6 +50,8 @@ struct Collider2DComponent
     Vec2 size{1.0f, 1.0f};                        ///< width and height when `shape` is `Box`
     float radius = 0.5f;                          ///< radius when `shape` is `Circle`
     bool isTrigger = false;                       ///< true for non-solid overlap/trigger volumes
+    bool hasDebugColor = false;                   ///< when true, override global debug color with `debugColor`
+    Vec4 debugColor{0.25f, 0.85f, 0.55f, 1.0f};   ///< per-collider RGBA debug color override (0..1)
 };
 
 /// supported motion types for a 2D rigid body

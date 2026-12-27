@@ -416,6 +416,7 @@ void MainWindow::setupActions()
 
     setupDockToggleActions();
     setupSceneActions();
+    setupDebugActions();
     setupRunnerProcess();
 }
 
@@ -471,6 +472,36 @@ void MainWindow::setupSceneActions()
     m_stopAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), i18n("Stop"), this);
     connect(m_stopAction, &QAction::triggered, this, &MainWindow::onStopProject);
     actions->addAction(QStringLiteral("scene_stop"), m_stopAction);
+}
+
+void MainWindow::setupDebugActions()
+{
+    KActionCollection *actions = actionCollection();
+
+    m_debugShowCollisionsAction = new QAction(i18n("Show Collisions in Viewport"), this);
+    m_debugShowCollisionsAction->setCheckable(true);
+    m_debugShowCollisionsAction->setChecked(KairaEditorSettings::showCollisionsInViewport());
+    connect(m_debugShowCollisionsAction, &QAction::toggled, this, [this](bool checked) {
+        if (KairaEditorSettings::showCollisionsInViewport() == checked) {
+            return;
+        }
+        KairaEditorSettings::setShowCollisionsInViewport(checked);
+        KairaEditorSettings::self()->save();
+        applyCollisionDebugSettings();
+    });
+    actions->addAction(QStringLiteral("debug_show_collisions"), m_debugShowCollisionsAction);
+
+    m_debugVisibleCollisionsOnRunAction = new QAction(i18n("Visible Collisions on Run"), this);
+    m_debugVisibleCollisionsOnRunAction->setCheckable(true);
+    m_debugVisibleCollisionsOnRunAction->setChecked(KairaEditorSettings::runWithVisibleCollisions());
+    connect(m_debugVisibleCollisionsOnRunAction, &QAction::toggled, this, [](bool checked) {
+        if (KairaEditorSettings::runWithVisibleCollisions() == checked) {
+            return;
+        }
+        KairaEditorSettings::setRunWithVisibleCollisions(checked);
+        KairaEditorSettings::self()->save();
+    });
+    actions->addAction(QStringLiteral("debug_visible_collisions_on_run"), m_debugVisibleCollisionsOnRunAction);
 }
 
 void MainWindow::setupRunnerProcess()
@@ -1136,7 +1167,18 @@ void MainWindow::onPlayProject()
 
     m_runnerProcess->setWorkingDirectory(projectDir());
     m_runnerProcess->setProcessChannelMode(QProcess::SeparateChannels);
-    m_runnerProcess->start(runnerPath, {m_projectPath});
+    QStringList args{m_projectPath};
+    if (KairaEditorSettings::runWithVisibleCollisions()) {
+        args.append(QStringLiteral("--debug-collisions"));
+        args.append(QStringLiteral("--collision-fill=%1").arg(KairaEditorSettings::collisionDrawFill() ? 1 : 0));
+        args.append(QStringLiteral("--collision-fill-alpha=%1").arg(KairaEditorSettings::collisionFillAlpha(), 0, 'f', 3));
+        args.append(QStringLiteral("--collision-color-static=%1").arg(KairaEditorSettings::collisionColorStatic().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-dynamic=%1").arg(KairaEditorSettings::collisionColorDynamic().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-kinematic=%1").arg(KairaEditorSettings::collisionColorKinematic().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-trigger=%1").arg(KairaEditorSettings::collisionColorTrigger().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-tilemap=%1").arg(KairaEditorSettings::collisionColorTilemap().name(QColor::HexArgb)));
+    }
+    m_runnerProcess->start(runnerPath, args);
     updateActionStates();
 }
 
@@ -1305,6 +1347,40 @@ void MainWindow::applySettings()
             m_autoSaveTimer->stop();
         }
     }
+    applyCollisionDebugSettings();
+}
+
+void MainWindow::applyCollisionDebugSettings()
+{
+    if (m_debugShowCollisionsAction != nullptr) {
+        m_debugShowCollisionsAction->setChecked(KairaEditorSettings::showCollisionsInViewport());
+    }
+    if (m_debugVisibleCollisionsOnRunAction != nullptr) {
+        m_debugVisibleCollisionsOnRunAction->setChecked(KairaEditorSettings::runWithVisibleCollisions());
+    }
+    if (m_viewportWindow == nullptr) {
+        return;
+    }
+
+    auto toVec4 = [](const QColor &color) {
+        return kaira::shared::Vec4{
+            static_cast<float>(color.redF()),
+            static_cast<float>(color.greenF()),
+            static_cast<float>(color.blueF()),
+            static_cast<float>(color.alphaF()),
+        };
+    };
+
+    kaira::runtime::CollisionDebugOptions options;
+    options.enabled = KairaEditorSettings::showCollisionsInViewport();
+    options.drawFill = KairaEditorSettings::collisionDrawFill();
+    options.fillAlpha = static_cast<float>(KairaEditorSettings::collisionFillAlpha());
+    options.staticBodyColor = toVec4(KairaEditorSettings::collisionColorStatic());
+    options.dynamicBodyColor = toVec4(KairaEditorSettings::collisionColorDynamic());
+    options.kinematicBodyColor = toVec4(KairaEditorSettings::collisionColorKinematic());
+    options.triggerColor = toVec4(KairaEditorSettings::collisionColorTrigger());
+    options.tilemapColor = toVec4(KairaEditorSettings::collisionColorTilemap());
+    m_viewportWindow->setCollisionDebugOptions(options);
 }
 
 void MainWindow::updateActionStates()

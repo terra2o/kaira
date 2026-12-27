@@ -7,6 +7,7 @@
 
 #include <QWidget>
 
+class KColorButton;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -146,6 +147,8 @@ private:
     QDoubleSpinBox *m_colSizeY = nullptr;
     QDoubleSpinBox *m_colRadius = nullptr;
     QCheckBox *m_colIsTrigger = nullptr;
+    QCheckBox *m_colUseDebugColor = nullptr;
+    KColorButton *m_colDebugColor = nullptr;
 
     // rigid body 2d section
     QGroupBox *m_rigidBodyGroup = nullptr;

@@ -4,6 +4,7 @@
 #include "settingsdialog.h"
 #include "kairaeditorsettings.h"
 
+#include <KColorButton>
 #include <KLocalizedString>
 #include <KTextEditor/ConfigPage>
 #include <KTextEditor/Editor>
@@ -26,6 +27,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     addPage(createGeneralPage(), i18n("General"), QStringLiteral("preferences-system"), i18n("General editor preferences"));
     addPage(createPathsPage(), i18n("Paths"), QStringLiteral("folder"), i18n("External tool paths"));
     addPage(createViewportPage(), i18n("Viewport"), QStringLiteral("view-grid"), i18n("Viewport navigation settings"));
+    addPage(createDebugPage(), i18n("Debug"), QStringLiteral("debug-run"), i18n("Collision debug visualization settings"));
     addTextEditorPages();
 }
 
@@ -74,6 +76,46 @@ QWidget *SettingsDialog::createViewportPage()
     zoomStepSpin->setSingleStep(0.05);
     zoomStepSpin->setDecimals(2);
     layout->addRow(i18n("Zoom step:"), zoomStepSpin);
+
+    return page;
+}
+
+QWidget *SettingsDialog::createDebugPage()
+{
+    auto *page = new QWidget(this);
+    auto *layout = new QFormLayout(page);
+
+    auto *showInViewportCheck = new QCheckBox(i18n("Show collisions in viewport"), page);
+    showInViewportCheck->setObjectName(QStringLiteral("kcfg_ShowCollisionsInViewport"));
+    layout->addRow(QString(), showInViewportCheck);
+
+    auto *runVisibleCheck = new QCheckBox(i18n("Visible collisions on run"), page);
+    runVisibleCheck->setObjectName(QStringLiteral("kcfg_RunWithVisibleCollisions"));
+    layout->addRow(QString(), runVisibleCheck);
+
+    auto *drawFillCheck = new QCheckBox(i18n("Fill collision shapes"), page);
+    drawFillCheck->setObjectName(QStringLiteral("kcfg_CollisionDrawFill"));
+    layout->addRow(QString(), drawFillCheck);
+
+    auto *fillAlphaSpin = new QDoubleSpinBox(page);
+    fillAlphaSpin->setObjectName(QStringLiteral("kcfg_CollisionFillAlpha"));
+    fillAlphaSpin->setRange(0.0, 1.0);
+    fillAlphaSpin->setSingleStep(0.05);
+    fillAlphaSpin->setDecimals(2);
+    fillAlphaSpin->setEnabled(KairaEditorSettings::collisionDrawFill());
+    connect(drawFillCheck, &QCheckBox::toggled, fillAlphaSpin, &QDoubleSpinBox::setEnabled);
+    layout->addRow(i18n("Fill opacity:"), fillAlphaSpin);
+
+    auto addColorRow = [page, layout](const QString &label, const QString &objectName) {
+        auto *button = new KColorButton(page);
+        button->setObjectName(objectName);
+        layout->addRow(label, button);
+    };
+    addColorRow(i18n("Static bodies:"), QStringLiteral("kcfg_CollisionColorStatic"));
+    addColorRow(i18n("Dynamic bodies:"), QStringLiteral("kcfg_CollisionColorDynamic"));
+    addColorRow(i18n("Kinematic bodies:"), QStringLiteral("kcfg_CollisionColorKinematic"));
+    addColorRow(i18n("Triggers/sensors:"), QStringLiteral("kcfg_CollisionColorTrigger"));
+    addColorRow(i18n("Tilemap collisions:"), QStringLiteral("kcfg_CollisionColorTilemap"));
 
     return page;
 }

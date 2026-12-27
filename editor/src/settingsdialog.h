@@ -31,6 +31,7 @@ private:
     QWidget *createGeneralPage();
     QWidget *createPathsPage();
     QWidget *createViewportPage();
+    QWidget *createDebugPage();
     void addTextEditorPages();
 
     QList<KTextEditor::ConfigPage *> m_editorConfigPages;

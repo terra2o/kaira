@@ -596,10 +596,20 @@ bool ViewportWindow::initEngine()
     // design-time viewport previews the scene without executing gameplay scripts
     m_engine.setScriptsEnabled(false);
     m_engine.setUseSceneCamera(false);
+    m_engine.setCollisionDebugOptions(m_collisionDebugOptions);
     if (m_scriptLogCallback) {
         m_engine.scripts().setLogCallback(m_scriptLogCallback);
     }
     return true;
+}
+
+void ViewportWindow::setCollisionDebugOptions(const kaira::runtime::CollisionDebugOptions &options)
+{
+    m_collisionDebugOptions = options;
+    if (m_engine.isInitialized()) {
+        m_engine.setCollisionDebugOptions(options);
+    }
+    requestUpdate();
 }
 
 void ViewportWindow::setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback)
@@ -653,15 +663,18 @@ void ViewportWindow::renderNow()
     }
 
     instantiateCurrentScene();
+    m_engine.clearOverlays();
     if (m_scene != nullptr) {
+        if (m_collisionDebugOptions.enabled) {
+            m_engine.physics().syncFromScene(m_engine.runtimeScene(), &m_engine.resources());
+            m_engine.drawCollisionDebugOverlays();
+        }
         ViewportTools::drawSelectionAndGizmo(m_engine,
                                              m_activeTool,
                                              *m_scene,
                                              m_selectedEntityId,
                                              m_hoveredHandle,
                                              m_isDraggingGizmo ? m_dragState.handle : GizmoHandle::None);
-    } else {
-        m_engine.clearOverlays();
     }
     m_engine.renderFrame();
     m_engine.pollEvents();

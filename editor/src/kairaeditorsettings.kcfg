@@ -36,4 +36,44 @@
       <max>2.0</max>
     </entry>
   </group>
+  <group name="Debug">
+    <entry name="ShowCollisionsInViewport" type="Bool">
+      <label>Show collision shapes in the editor viewport</label>
+      <default>false</default>
+    </entry>
+    <entry name="RunWithVisibleCollisions" type="Bool">
+      <label>Run the game with visible collision shapes</label>
+      <default>false</default>
+    </entry>
+    <entry name="CollisionDrawFill" type="Bool">
+      <label>Draw translucent fills inside collision shapes</label>
+      <default>true</default>
+    </entry>
+    <entry name="CollisionFillAlpha" type="Double">
+      <label>Opacity for collision shape fills</label>
+      <default>0.2</default>
+      <min>0.0</min>
+      <max>1.0</max>
+    </entry>
+    <entry name="CollisionColorStatic" type="Color">
+      <label>Debug color for static collision bodies</label>
+      <default>#40d98c</default>
+    </entry>
+    <entry name="CollisionColorDynamic" type="Color">
+      <label>Debug color for dynamic collision bodies</label>
+      <default>#ff9e33</default>
+    </entry>
+    <entry name="CollisionColorKinematic" type="Color">
+      <label>Debug color for kinematic collision bodies</label>
+      <default>#59adff</default>
+    </entry>
+    <entry name="CollisionColorTrigger" type="Color">
+      <label>Debug color for trigger/sensor collision shapes</label>
+      <default>#f259d1</default>
+    </entry>
+    <entry name="CollisionColorTilemap" type="Color">
+      <label>Debug color for tilemap collision shapes</label>
+      <default>#33c7d1</default>
+    </entry>
+  </group>
 </kcfg>

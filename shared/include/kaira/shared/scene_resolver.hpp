@@ -167,6 +167,16 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 collider->isTrigger = *v;
                 return true;
             }
+        } else if (key == "collider2d.hasDebugColor") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                collider->hasDebugColor = *v;
+                return true;
+            }
+        } else if (key == "collider2d.debugColor") {
+            if (const auto *v = std::get_if<Vec4>(&prop.value)) {
+                collider->debugColor = *v;
+                return true;
+            }
         }
     }
 

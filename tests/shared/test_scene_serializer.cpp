@@ -83,6 +83,8 @@ void testRoundTripWithComponentsAndHierarchy()
     collider.size = {16.0f, 16.0f};
     collider.radius = 12.5f;
     collider.isTrigger = true;
+    collider.hasDebugColor = true;
+    collider.debugColor = {0.2f, 0.4f, 0.8f, 0.9f};
     root.setComponent(collider);
 
     kaira::shared::ScriptComponent script;
@@ -185,6 +187,11 @@ void testRoundTripWithComponentsAndHierarchy()
             CHECK(approxEqual(lc->offset.x, 1.0f));
             CHECK(approxEqual(lc->radius, 12.5f));
             CHECK(lc->isTrigger);
+            CHECK(lc->hasDebugColor);
+            CHECK(approxEqual(lc->debugColor.r, 0.2f));
+            CHECK(approxEqual(lc->debugColor.g, 0.4f));
+            CHECK(approxEqual(lc->debugColor.b, 0.8f));
+            CHECK(approxEqual(lc->debugColor.a, 0.9f));
         }
 
         const auto *lscript = loadedRoot->getComponent<kaira::shared::ScriptComponent>();

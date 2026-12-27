@@ -208,6 +208,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     colForm->addRow(i18n("Radius"), m_colRadius);
     m_colIsTrigger = new QCheckBox(i18n("Is Trigger"), m_colliderGroup);
     colForm->addRow(QString(), m_colIsTrigger);
+    m_colUseDebugColor = new QCheckBox(i18n("Custom Debug Color"), m_colliderGroup);
+    colForm->addRow(QString(), m_colUseDebugColor);
+    m_colDebugColor = new KColorButton(QColor(64, 217, 140), m_colliderGroup);
+    m_colDebugColor->setAlphaChannelEnabled(true);
+    m_colDebugColor->setEnabled(false);
+    colForm->addRow(i18n("Debug Color"), m_colDebugColor);
     componentsLayout->addWidget(m_colliderGroup);
 
     // rigid body 2d section
@@ -613,6 +619,11 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_colSizeY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
     connect(m_colRadius, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
     connect(m_colIsTrigger, &QCheckBox::toggled, this, &InspectorWidget::onColliderEdited);
+    connect(m_colUseDebugColor, &QCheckBox::toggled, this, [this](bool checked) {
+        m_colDebugColor->setEnabled(checked);
+        onColliderEdited();
+    });
+    connect(m_colDebugColor, &KColorButton::changed, this, [this]() { onColliderEdited(); });
 
     connect(m_nameEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onNameEdited);
     connect(m_scriptEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onScriptEdited);
@@ -770,6 +781,12 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_colSizeY->setValue(collider->size.y);
         m_colRadius->setValue(collider->radius);
         m_colIsTrigger->setChecked(collider->isTrigger);
+        m_colUseDebugColor->setChecked(collider->hasDebugColor);
+        m_colDebugColor->setEnabled(collider->hasDebugColor);
+        m_colDebugColor->setColor(QColor::fromRgbF(collider->debugColor.r,
+                                                   collider->debugColor.g,
+                                                   collider->debugColor.b,
+                                                   collider->debugColor.a));
 
         bool hasParentBody = false;
         if (entity->parent != kaira::shared::kInvalidEntityId) {
@@ -1446,6 +1463,14 @@ void InspectorWidget::onColliderEdited()
     };
     newVal.radius = static_cast<float>(m_colRadius->value());
     newVal.isTrigger = m_colIsTrigger->isChecked();
+    newVal.hasDebugColor = m_colUseDebugColor->isChecked();
+    const QColor dbgColor = m_colDebugColor->color();
+    newVal.debugColor = {
+        static_cast<float>(dbgColor.redF()),
+        static_cast<float>(dbgColor.greenF()),
+        static_cast<float>(dbgColor.blueF()),
+        static_cast<float>(dbgColor.alphaF()),
+    };
 
     if (m_undoStack != nullptr) {
         m_undoStack->push(new SetComponentCommand<kaira::shared::Collider2DComponent>(

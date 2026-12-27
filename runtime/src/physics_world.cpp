@@ -9,9 +9,11 @@
 #include <box2d/box2d.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace kaira::runtime
 {
@@ -85,11 +87,11 @@ shared::Transform resolveEntityWorldTransform(const entt::registry &registry,
     return fallbackLocal;
 }
 
-void attachColliderShape(b2BodyId bodyId,
-                         shared::EntityId entityId,
-                         const shared::Transform &transform,
-                         const shared::Collider2DComponent &collider,
-                         const PhysicsMaterial2D &material)
+b2ShapeId attachColliderShape(b2BodyId bodyId,
+                              shared::EntityId entityId,
+                              const shared::Transform &transform,
+                              const shared::Collider2DComponent &collider,
+                              const PhysicsMaterial2D &material)
 {
     b2ShapeDef shapeDef = b2DefaultShapeDef();
     shapeDef.density = material.density;
@@ -106,12 +108,12 @@ void attachColliderShape(b2BodyId bodyId,
     if (collider.shape == shared::Collider2DShape::Circle) {
         const float maxScale = scaleX > scaleY ? scaleX : scaleY;
         const b2Circle circle{toB2(collider.offset), collider.radius * maxScale};
-        b2CreateCircleShape(bodyId, &shapeDef, &circle);
+        return b2CreateCircleShape(bodyId, &shapeDef, &circle);
     } else {
         const float halfW = collider.size.x * 0.5f * scaleX;
         const float halfH = collider.size.y * 0.5f * scaleY;
         const b2Polygon box = b2MakeOffsetBox(halfW, halfH, toB2(collider.offset), b2Rot_identity);
-        b2CreatePolygonShape(bodyId, &shapeDef, &box);
+        return b2CreatePolygonShape(bodyId, &shapeDef, &box);
     }
 }
 
@@ -425,6 +427,15 @@ bool overlapCallback(b2ShapeId shapeId, void *context)
 struct PhysicsWorld2D::Impl {
     b2WorldId worldId = b2_nullWorldId;
     std::unordered_map<shared::EntityId, b2BodyId> entityBodies;
+    std::unordered_set<shared::EntityId> tilemapBodies;
+    std::unordered_map<std::uint64_t, shared::Vec4> shapeDebugColors;
+
+    void recordShapeDebugColor(b2ShapeId shapeId, const shared::Collider2DComponent &collider)
+    {
+        if (collider.hasDebugColor && b2Shape_IsValid(shapeId)) {
+            shapeDebugColors[b2StoreShapeId(shapeId)] = collider.debugColor;
+        }
+    }
 
     ContactCallback contactBegin;
     ContactCallback contactEnd;
@@ -591,7 +602,8 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
         return false;
     }
 
-    attachColliderShape(bodyId, entityId, transform, collider, material);
+    const b2ShapeId shapeId = attachColliderShape(bodyId, entityId, transform, collider, material);
+    m_impl->recordShapeDebugColor(shapeId, collider);
 
     m_impl->entityBodies.emplace(entityId, bodyId);
     return true;
@@ -627,7 +639,8 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
         material.density = rigidBody.mass > 0.0f ? rigidBody.mass : 1.0f;
         material.friction = rigidBody.friction;
         material.restitution = rigidBody.restitution;
-        attachColliderShape(bodyId, entityId, transform, *collider, material);
+        const b2ShapeId shapeId = attachColliderShape(bodyId, entityId, transform, *collider, material);
+        m_impl->recordShapeDebugColor(shapeId, *collider);
     }
 
     m_impl->entityBodies.emplace(entityId, bodyId);
@@ -644,9 +657,18 @@ void PhysicsWorld2D::destroyBodyForEntity(shared::EntityId entityId)
         return;
     }
     if (b2Body_IsValid(it->second)) {
+        const int shapeCount = b2Body_GetShapeCount(it->second);
+        if (shapeCount > 0) {
+            std::vector<b2ShapeId> shapes(static_cast<std::size_t>(shapeCount));
+            const int copied = b2Body_GetShapes(it->second, shapes.data(), shapeCount);
+            for (int i = 0; i < copied; ++i) {
+                m_impl->shapeDebugColors.erase(b2StoreShapeId(shapes[static_cast<std::size_t>(i)]));
+            }
+        }
         b2DestroyBody(it->second);
     }
     m_impl->entityBodies.erase(it);
+    m_impl->tilemapBodies.erase(entityId);
 }
 
 bool PhysicsWorld2D::hasBody(shared::EntityId entityId) const
@@ -665,6 +687,8 @@ void PhysicsWorld2D::clearBodies()
         }
     }
     m_impl->entityBodies.clear();
+    m_impl->tilemapBodies.clear();
+    m_impl->shapeDebugColors.clear();
 }
 
 bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
@@ -821,6 +845,7 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
     }
 
     m_impl->entityBodies.emplace(entityId, bodyId);
+    m_impl->tilemapBodies.insert(entityId);
     return true;
 }
 
@@ -857,6 +882,8 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
                 .size = colliderComp->size,
                 .radius = colliderComp->radius,
                 .isTrigger = colliderComp->isTrigger,
+                .hasDebugColor = colliderComp->hasDebugColor,
+                .debugColor = colliderComp->debugColor,
             };
             createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
         } else {
@@ -877,6 +904,8 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
             .size = colliderComp.size,
             .radius = colliderComp.radius,
             .isTrigger = colliderComp.isTrigger,
+            .hasDebugColor = colliderComp.hasDebugColor,
+            .debugColor = colliderComp.debugColor,
         };
 
         // colliders only attach to a direct parent rigid body and do nothing on their own
@@ -893,7 +922,9 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
                         material.restitution = parentBodyComp->restitution;
                         shared::Collider2DComponent offsetCollider = sharedCollider;
                         offsetCollider.offset = offsetCollider.offset + transformComp.local.position;
-                        attachColliderShape(bodyIt->second, idComp.id, transformComp.local, offsetCollider, material);
+                        const b2ShapeId shapeId =
+                            attachColliderShape(bodyIt->second, idComp.id, transformComp.local, offsetCollider, material);
+                        m_impl->recordShapeDebugColor(shapeId, offsetCollider);
                     }
                 }
             }
@@ -1057,6 +1088,169 @@ std::vector<shared::EntityId> PhysicsWorld2D::overlapAabb(shared::Vec2 minCorner
     OverlapContext ctx{&results};
     b2World_OverlapAABB(m_impl->worldId, aabb, filter, overlapCallback, &ctx);
     return results;
+}
+
+namespace
+{
+
+shared::Vec4 resolveShapeDebugColor(b2BodyId bodyId,
+                                    b2ShapeId shapeId,
+                                    bool isTilemap,
+                                    const CollisionDebugOptions &options)
+{
+    if (b2Shape_IsSensor(shapeId)) {
+        return options.triggerColor;
+    }
+    if (isTilemap) {
+        return options.tilemapColor;
+    }
+    switch (b2Body_GetType(bodyId)) {
+    case b2_dynamicBody:
+        return options.dynamicBodyColor;
+    case b2_kinematicBody:
+        return options.kinematicBodyColor;
+    case b2_staticBody:
+    default:
+        return options.staticBodyColor;
+    }
+}
+
+shared::Vec4 withFillAlpha(shared::Vec4 color, float fillAlpha)
+{
+    color.a *= std::clamp(fillAlpha, 0.0f, 1.0f);
+    return color;
+}
+
+void emitDebugPolygon(const CollisionDebugDrawSink &sink,
+                      const CollisionDebugOptions &options,
+                      const b2Transform &transform,
+                      const b2Polygon &polygon,
+                      const shared::Vec4 &outlineColor)
+{
+    if (polygon.count < 3) {
+        return;
+    }
+    std::array<shared::Vec2, B2_MAX_POLYGON_VERTICES> worldVerts{};
+    for (int i = 0; i < polygon.count; ++i) {
+        worldVerts[static_cast<std::size_t>(i)] = fromB2(b2TransformPoint(transform, polygon.vertices[i]));
+    }
+    const std::span<const shared::Vec2> verts(worldVerts.data(), static_cast<std::size_t>(polygon.count));
+
+    if (options.drawFill && sink.drawFilledPolygon) {
+        sink.drawFilledPolygon(verts, withFillAlpha(outlineColor, options.fillAlpha));
+    }
+    if (options.drawOutlines && sink.drawLine) {
+        for (std::size_t i = 0; i < verts.size(); ++i) {
+            sink.drawLine(verts[i], verts[(i + 1) % verts.size()], outlineColor);
+        }
+    }
+}
+
+void emitDebugShape(const CollisionDebugDrawSink &sink,
+                    const CollisionDebugOptions &options,
+                    const b2Transform &transform,
+                    b2ShapeId shapeId,
+                    const shared::Vec4 &outlineColor)
+{
+    switch (b2Shape_GetType(shapeId)) {
+    case b2_polygonShape: {
+        const b2Polygon polygon = b2Shape_GetPolygon(shapeId);
+        emitDebugPolygon(sink, options, transform, polygon, outlineColor);
+        break;
+    }
+    case b2_circleShape: {
+        const b2Circle circle = b2Shape_GetCircle(shapeId);
+        const shared::Vec2 center = fromB2(b2TransformPoint(transform, circle.center));
+        if (options.drawFill && sink.drawFilledCircle) {
+            sink.drawFilledCircle(center, circle.radius, withFillAlpha(outlineColor, options.fillAlpha));
+        }
+        if (options.drawOutlines && sink.drawCircleOutline) {
+            sink.drawCircleOutline(center, circle.radius, outlineColor);
+            // draw an orientation radius line so rotation is readable
+            if (sink.drawLine) {
+                const b2Vec2 axisEnd = b2TransformPoint(transform, {circle.center.x + circle.radius, circle.center.y});
+                sink.drawLine(center, fromB2(axisEnd), outlineColor);
+            }
+        }
+        break;
+    }
+    case b2_segmentShape: {
+        if (options.drawOutlines && sink.drawLine) {
+            const b2Segment seg = b2Shape_GetSegment(shapeId);
+            sink.drawLine(fromB2(b2TransformPoint(transform, seg.point1)),
+                          fromB2(b2TransformPoint(transform, seg.point2)),
+                          outlineColor);
+        }
+        break;
+    }
+    case b2_chainSegmentShape: {
+        if (options.drawOutlines && sink.drawLine) {
+            const b2ChainSegment chain = b2Shape_GetChainSegment(shapeId);
+            sink.drawLine(fromB2(b2TransformPoint(transform, chain.segment.point1)),
+                          fromB2(b2TransformPoint(transform, chain.segment.point2)),
+                          outlineColor);
+        }
+        break;
+    }
+    case b2_capsuleShape: {
+        const b2Capsule capsule = b2Shape_GetCapsule(shapeId);
+        const shared::Vec2 p1 = fromB2(b2TransformPoint(transform, capsule.center1));
+        const shared::Vec2 p2 = fromB2(b2TransformPoint(transform, capsule.center2));
+        if (options.drawFill && sink.drawFilledCircle) {
+            const shared::Vec4 fillColor = withFillAlpha(outlineColor, options.fillAlpha);
+            sink.drawFilledCircle(p1, capsule.radius, fillColor);
+            sink.drawFilledCircle(p2, capsule.radius, fillColor);
+        }
+        if (options.drawOutlines && sink.drawCircleOutline) {
+            sink.drawCircleOutline(p1, capsule.radius, outlineColor);
+            sink.drawCircleOutline(p2, capsule.radius, outlineColor);
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+} // namespace
+
+void PhysicsWorld2D::debugDraw(const CollisionDebugDrawSink &sink, const CollisionDebugOptions &options) const
+{
+    if (!isInitialized() || !options.enabled) {
+        return;
+    }
+    if (!options.drawFill && !options.drawOutlines) {
+        return;
+    }
+
+    std::vector<b2ShapeId> shapes;
+    for (const auto &[entityId, bodyId] : m_impl->entityBodies) {
+        if (!b2Body_IsValid(bodyId)) {
+            continue;
+        }
+        const bool isTilemap = m_impl->tilemapBodies.contains(entityId);
+        if (isTilemap && !options.drawTilemapCollisions) {
+            continue;
+        }
+        const int shapeCount = b2Body_GetShapeCount(bodyId);
+        if (shapeCount <= 0) {
+            continue;
+        }
+        shapes.resize(static_cast<std::size_t>(shapeCount));
+        const int copied = b2Body_GetShapes(bodyId, shapes.data(), shapeCount);
+        const b2Transform transform = b2Body_GetTransform(bodyId);
+        for (int i = 0; i < copied; ++i) {
+            const b2ShapeId shapeId = shapes[static_cast<std::size_t>(i)];
+            if (!b2Shape_IsValid(shapeId)) {
+                continue;
+            }
+            const auto customColorIt = m_impl->shapeDebugColors.find(b2StoreShapeId(shapeId));
+            const shared::Vec4 color = (customColorIt != m_impl->shapeDebugColors.end())
+                ? customColorIt->second
+                : resolveShapeDebugColor(bodyId, shapeId, isTilemap, options);
+            emitDebugShape(sink, options, transform, shapeId, color);
+        }
+    }
 }
 
 void PhysicsWorld2D::setContactBeginCallback(ContactCallback callback)

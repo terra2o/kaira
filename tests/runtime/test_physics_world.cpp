@@ -354,6 +354,76 @@ void testTilemapMergePreservesMismatchedShapes()
     CHECK(hitRight.hit && approxEqual(hitRight.point.y, 0.0f, 0.05f));
 }
 
+void testCollisionDebugDraw()
+{
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, 0.0f}));
+
+    kaira::shared::Collider2DComponent box;
+    box.shape = kaira::shared::Collider2DShape::Box;
+    box.size = {2.0f, 2.0f};
+    box.hasDebugColor = true;
+    box.debugColor = {0.1f, 0.9f, 0.2f, 1.0f};
+    CHECK(world.createBodyForEntity(1, {}, box, kaira::runtime::BodyType2D::Static));
+
+    kaira::shared::Collider2DComponent circle;
+    circle.shape = kaira::shared::Collider2DShape::Circle;
+    circle.radius = 0.5f;
+    circle.isTrigger = true;
+    CHECK(world.createBodyForEntity(2, {}, circle, kaira::runtime::BodyType2D::Dynamic));
+
+    int lineCount = 0;
+    int filledPolyCount = 0;
+    int circleOutlineCount = 0;
+    int filledCircleCount = 0;
+    bool sawTriggerColor = false;
+    bool sawCustomBoxColor = false;
+
+    kaira::runtime::CollisionDebugOptions options;
+    options.enabled = false;
+    options.triggerColor = {1.0f, 0.0f, 1.0f, 1.0f};
+
+    const kaira::runtime::CollisionDebugDrawSink sink{
+        .drawLine = [&](kaira::shared::Vec2, kaira::shared::Vec2, kaira::shared::Vec4 color) {
+            ++lineCount;
+            if (approxEqual(color.r, 0.1f) && approxEqual(color.g, 0.9f) && approxEqual(color.b, 0.2f)) {
+                sawCustomBoxColor = true;
+            }
+        },
+        .drawFilledPolygon = [&](std::span<const kaira::shared::Vec2>, kaira::shared::Vec4) { ++filledPolyCount; },
+        .drawCircleOutline = [&](kaira::shared::Vec2, float, kaira::shared::Vec4 color) {
+            ++circleOutlineCount;
+            if (approxEqual(color.r, 1.0f) && approxEqual(color.g, 0.0f) && approxEqual(color.b, 1.0f)) {
+                sawTriggerColor = true;
+            }
+        },
+        .drawFilledCircle = [&](kaira::shared::Vec2, float, kaira::shared::Vec4) { ++filledCircleCount; },
+    };
+
+    // disabled options must emit nothing
+    world.debugDraw(sink, options);
+    CHECK(lineCount == 0 && filledPolyCount == 0 && circleOutlineCount == 0 && filledCircleCount == 0);
+
+    options.enabled = true;
+    world.debugDraw(sink, options);
+    CHECK(filledPolyCount == 1);
+    CHECK(filledCircleCount == 1);
+    CHECK(circleOutlineCount == 1);
+    CHECK(lineCount >= 5); // 4 box edges + 1 circle orientation radius
+    CHECK(sawTriggerColor);
+    CHECK(sawCustomBoxColor);
+
+    // disabling fill must suppress filled callbacks while keeping outlines
+    lineCount = 0;
+    filledPolyCount = 0;
+    circleOutlineCount = 0;
+    filledCircleCount = 0;
+    options.drawFill = false;
+    world.debugDraw(sink, options);
+    CHECK(filledPolyCount == 0 && filledCircleCount == 0);
+    CHECK(circleOutlineCount == 1 && lineCount >= 5);
+}
+
 } // namespace
 
 int main()
@@ -366,5 +436,6 @@ int main()
     testIsGrounded();
     testTilemapLandingSlideAcrossSeams();
     testTilemapMergePreservesMismatchedShapes();
+    testCollisionDebugDraw();
     return g_failures == 0 ? 0 : 1;
 }

@@ -1369,6 +1369,7 @@ void VulkanRenderer::clearOverlays()
 {
     m_overlayLines.clear();
     m_overlayQuads.clear();
+    m_overlayTriangles.clear();
 }
 
 void VulkanRenderer::addOverlayLine(shared::Vec2 start, shared::Vec2 end, float thickness, shared::Vec4 color)
@@ -1381,10 +1382,43 @@ void VulkanRenderer::addOverlayQuad(shared::Vec2 center, shared::Vec2 size, floa
     m_overlayQuads.push_back(OverlayQuad{center, size, rotation, color});
 }
 
+void VulkanRenderer::addOverlayTriangle(shared::Vec2 p0, shared::Vec2 p1, shared::Vec2 p2, shared::Vec4 color)
+{
+    m_overlayTriangles.push_back(OverlayTriangle{p0, p1, p2, color});
+}
+
+shared::Camera2D VulkanRenderer::resolveActiveCamera() const
+{
+    shared::Camera2D activeCamera = m_camera;
+    if (m_useSceneCamera && m_scene != nullptr) {
+        const float w = static_cast<float>(m_swapchainExtent.width > 0 ? m_swapchainExtent.width : m_width);
+        const float h = static_cast<float>(m_swapchainExtent.height > 0 ? m_swapchainExtent.height : m_height);
+        if (w > 0.0f && h > 0.0f) {
+            if (const auto primaryCamera = m_scene->buildPrimaryCamera(w, h)) {
+                activeCamera = *primaryCamera;
+            }
+        }
+    }
+    return activeCamera;
+}
+
 void VulkanRenderer::submitOverlays()
 {
     if (m_whiteTexture.descriptorSet == VK_NULL_HANDLE) {
         return;
+    }
+
+    // draw filled triangles first so outlines always sit crisply on top
+    for (const auto &tri : m_overlayTriangles) {
+        const SpriteVertex vertices[4] = {
+            {tri.p0, {0.0f, 0.0f}, tri.color},
+            {tri.p1, {1.0f, 0.0f}, tri.color},
+            {tri.p2, {1.0f, 1.0f}, tri.color},
+            {tri.p2, {1.0f, 1.0f}, tri.color},
+        };
+        if (!m_spriteBatch.drawQuadVertices(vertices, m_whiteTexture.descriptorSet)) {
+            return;
+        }
     }
 
     for (const auto &line : m_overlayLines) {

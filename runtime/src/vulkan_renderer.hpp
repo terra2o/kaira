@@ -37,6 +37,8 @@ public:
     void clearOverlays();
     void addOverlayLine(shared::Vec2 start, shared::Vec2 end, float thickness, shared::Vec4 color);
     void addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color);
+    void addOverlayTriangle(shared::Vec2 p0, shared::Vec2 p1, shared::Vec2 p2, shared::Vec4 color);
+    [[nodiscard]] shared::Camera2D resolveActiveCamera() const;
     VulkanTexture *loadTexture(const std::string &path,
                                shared::TextureFilter filter = shared::TextureFilter::Linear);
     void destroyLoadedTexture(VulkanTexture *texture);
@@ -136,8 +138,16 @@ private:
         shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
     };
 
+    struct OverlayTriangle {
+        shared::Vec2 p0{0.0f, 0.0f};
+        shared::Vec2 p1{0.0f, 0.0f};
+        shared::Vec2 p2{0.0f, 0.0f};
+        shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    };
+
     std::vector<OverlayLine> m_overlayLines;
     std::vector<OverlayQuad> m_overlayQuads;
+    std::vector<OverlayTriangle> m_overlayTriangles;
 };
 
 } // namespace kaira::runtime

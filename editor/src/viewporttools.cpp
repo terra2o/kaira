@@ -402,8 +402,6 @@ void drawSelectionAndGizmo(kaira::runtime::Engine &engine,
                            GizmoHandle hoveredHandle,
                            GizmoHandle activeHandle)
 {
-    engine.clearOverlays();
-
     if (entityId == kaira::shared::kInvalidEntityId) {
         return;
     }

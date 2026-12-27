@@ -52,6 +52,8 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                               collider.size,
                                               collider.radius,
                                               collider.isTrigger,
+                                              collider.hasDebugColor,
+                                              collider.debugColor,
                                           });
 }
 

@@ -6,25 +6,136 @@
 #include "kaira/shared/scene.hpp"
 #include "kaira/shared/scene_serializer.hpp"
 
+#include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <string_view>
+
+namespace
+{
+
+bool parseHexColor(std::string_view hex, kaira::shared::Vec4 &outColor)
+{
+    if (!hex.empty() && hex.front() == '#') {
+        hex.remove_prefix(1);
+    }
+    if (hex.size() != 6 && hex.size() != 8) {
+        return false;
+    }
+
+    auto parseByte = [](std::string_view part, unsigned int &value) {
+        char *end = nullptr;
+        const std::string text(part);
+        const unsigned long parsed = std::strtoul(text.c_str(), &end, 16);
+        if (end != text.c_str() + text.size() || parsed > 255) {
+            return false;
+        }
+        value = static_cast<unsigned int>(parsed);
+        return true;
+    };
+
+    unsigned int a = 255;
+    unsigned int r = 0;
+    unsigned int g = 0;
+    unsigned int b = 0;
+    std::size_t offset = 0;
+    // matches Qt's QColor::HexArgb format (#AARRGGBB)
+    if (hex.size() == 8) {
+        if (!parseByte(hex.substr(0, 2), a)) {
+            return false;
+        }
+        offset = 2;
+    }
+    if (!parseByte(hex.substr(offset, 2), r)
+        || !parseByte(hex.substr(offset + 2, 2), g)
+        || !parseByte(hex.substr(offset + 4, 2), b)) {
+        return false;
+    }
+
+    outColor = {
+        static_cast<float>(r) / 255.0f,
+        static_cast<float>(g) / 255.0f,
+        static_cast<float>(b) / 255.0f,
+        static_cast<float>(a) / 255.0f,
+    };
+    return true;
+}
+
+void parseCollisionArg(std::string_view arg, kaira::runtime::CollisionDebugOptions &options)
+{
+    if (arg == "--debug-collisions") {
+        options.enabled = true;
+        return;
+    }
+    if (arg.starts_with("--collision-fill=")) {
+        const std::string_view val = arg.substr(std::string_view("--collision-fill=").size());
+        options.drawFill = (val != "0" && val != "false");
+        return;
+    }
+    if (arg.starts_with("--collision-fill-alpha=")) {
+        const std::string val(arg.substr(std::string_view("--collision-fill-alpha=").size()));
+        char *end = nullptr;
+        const float parsed = std::strtof(val.c_str(), &end);
+        if (end == val.c_str() + val.size()) {
+            options.fillAlpha = std::clamp(parsed, 0.0f, 1.0f);
+        }
+        return;
+    }
+
+    auto tryColor = [arg](std::string_view prefix, kaira::shared::Vec4 &target) {
+        if (!arg.starts_with(prefix)) {
+            return false;
+        }
+        parseHexColor(arg.substr(prefix.size()), target);
+        return true;
+    };
+
+    if (tryColor("--collision-color-static=", options.staticBodyColor)) {
+        return;
+    }
+    if (tryColor("--collision-color-dynamic=", options.dynamicBodyColor)) {
+        return;
+    }
+    if (tryColor("--collision-color-kinematic=", options.kinematicBodyColor)) {
+        return;
+    }
+    if (tryColor("--collision-color-trigger=", options.triggerColor)) {
+        return;
+    }
+    tryColor("--collision-color-tilemap=", options.tilemapColor);
+}
+
+} // namespace
 
 int main(int argc, char *argv[])
 {
     std::string windowTitle = "Kaira Runtime";
     std::filesystem::path projectDir;
     std::filesystem::path scenePath;
+    std::filesystem::path projectArgPath;
     kaira::shared::TextureFilter defaultTextureFilter = kaira::shared::TextureFilter::Linear;
     kaira::shared::Scene fallbackScene;
+    kaira::runtime::CollisionDebugOptions collisionDebugOptions;
 
-    if (argc > 1) {
-        const std::filesystem::path projectPath(argv[1]);
-        projectDir = projectPath.parent_path();
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (arg.starts_with("--")) {
+            parseCollisionArg(arg, collisionDebugOptions);
+            continue;
+        }
+        if (projectArgPath.empty()) {
+            projectArgPath = std::filesystem::path(argv[i]);
+        }
+    }
+
+    if (!projectArgPath.empty()) {
+        projectDir = projectArgPath.parent_path();
         kaira::shared::Project project;
-        const auto projectResult = kaira::shared::loadProject(projectPath.string(), project);
+        const auto projectResult = kaira::shared::loadProject(projectArgPath.string(), project);
         if (!projectResult.ok) {
-            std::cerr << "failed to load project '" << projectPath.string() << "': " << projectResult.error << '\n';
+            std::cerr << "failed to load project '" << projectArgPath.string() << "': " << projectResult.error << '\n';
             return 1;
         }
 
@@ -36,7 +147,7 @@ int main(int argc, char *argv[])
         if (!project.entryScene.empty()) {
             scenePath = project.entryScene;
             if (scenePath.is_relative()) {
-                scenePath = projectPath.parent_path() / scenePath;
+                scenePath = projectArgPath.parent_path() / scenePath;
             }
         }
     } else {
@@ -53,6 +164,7 @@ int main(int argc, char *argv[])
     if (!engine.init(windowTitle.c_str(), 1280, 720)) {
         return 1;
     }
+    engine.setCollisionDebugOptions(collisionDebugOptions);
 
     engine.scripts().setLogCallback([](kaira::runtime::ScriptLogLevel level, const std::string &message) {
         if (level == kaira::runtime::ScriptLogLevel::Error) {

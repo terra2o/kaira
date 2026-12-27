@@ -33,6 +33,8 @@ public:
     void setDefaultTextureFilter(kaira::shared::TextureFilter filter);
     /// registers a callback receiving Lua script log and error messages
     void setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback);
+    /// updates collision debug visualization options for the viewport
+    void setCollisionDebugOptions(const kaira::runtime::CollisionDebugOptions &options);
     /// returns the currently active viewport manipulation tool
     [[nodiscard]] ViewportTool activeTool() const;
 
@@ -82,6 +84,7 @@ private:
     KDirWatch *m_mapWatch = nullptr;
     QString m_projectRoot;
     kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
+    kaira::runtime::CollisionDebugOptions m_collisionDebugOptions{};
     kaira::shared::EntityId m_selectedEntityId = kaira::shared::kInvalidEntityId;
     ViewportTool m_activeTool = ViewportTool::Select;
     GizmoHandle m_hoveredHandle = GizmoHandle::None;

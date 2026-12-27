@@ -138,6 +138,14 @@ inline SceneIoResult parseCollider2DLine(std::istringstream &iss, std::size_t li
         return {false, "invalid collider2d shape on line " + std::to_string(lineNumber)};
     }
     collider.isTrigger = intToBool(isTrigger);
+    int hasDebugColor = 0;
+    if (iss >> hasDebugColor
+        >> collider.debugColor.r
+        >> collider.debugColor.g
+        >> collider.debugColor.b
+        >> collider.debugColor.a) {
+        collider.hasDebugColor = intToBool(hasDebugColor);
+    }
     entity.setComponent(collider);
     return {true, {}};
 }
@@ -501,6 +509,9 @@ inline void writeComponent(std::ostream &out, const Collider2DComponent &collide
         << ' ' << collider.size.x << ' ' << collider.size.y
         << ' ' << collider.radius
         << ' ' << boolToInt(collider.isTrigger)
+        << ' ' << boolToInt(collider.hasDebugColor)
+        << ' ' << collider.debugColor.r << ' ' << collider.debugColor.g
+        << ' ' << collider.debugColor.b << ' ' << collider.debugColor.a
         << '\n';
 }
 

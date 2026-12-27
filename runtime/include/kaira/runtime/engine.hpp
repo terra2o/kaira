@@ -154,6 +154,20 @@ public:
                                  float thickness,
                                  shared::Vec4 color,
                                  int segments = 48);
+    /// queues a filled convex world-space 2D polygon drawn on top of the scene
+    void addOverlayFilledPolygon(std::span<const shared::Vec2> vertices, shared::Vec4 color);
+    /// queues a filled world-space 2D circle drawn on top of the scene
+    void addOverlayFilledCircle(shared::Vec2 center, float radius, shared::Vec4 color, int segments = 24);
+    /// updates appearance and toggle options for physics collision debug overlays
+    void setCollisionDebugOptions(const CollisionDebugOptions &options);
+    /// returns current physics collision debug overlay options
+    [[nodiscard]] const CollisionDebugOptions &collisionDebugOptions() const;
+    /// enables or disables physics collision debug overlays
+    void setCollisionDebugEnabled(bool enabled);
+    /// returns true when physics collision debug overlays are enabled
+    [[nodiscard]] bool collisionDebugEnabled() const;
+    /// queues overlay primitives for all active physics shapes using current collision debug options
+    void drawCollisionDebugOverlays();
     /// releases renderer and window resources
     void shutdown();
 

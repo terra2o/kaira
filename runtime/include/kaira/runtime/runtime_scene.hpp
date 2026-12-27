@@ -70,6 +70,8 @@ struct Collider2DComponent {
     shared::Vec2 size{1.0f, 1.0f};                                ///< width and height when `shape` is `Box`
     float radius = 0.5f;                                          ///< radius when `shape` is `Circle`
     bool isTrigger = false;                                       ///< true for non-solid overlap/trigger volumes
+    bool hasDebugColor = false;                                   ///< when true, override global debug color with `debugColor`
+    shared::Vec4 debugColor{0.25f, 0.85f, 0.55f, 1.0f};           ///< per-collider RGBA debug color override (0..1)
 };
 
 /// runtime 2D rigid body component describing physics simulation properties

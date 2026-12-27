@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace kaira::runtime
@@ -50,6 +51,33 @@ struct RaycastHit2D {
     shared::Vec2 point{0.0f, 0.0f};                     ///< world-space hit point
     shared::Vec2 normal{0.0f, 0.0f};                    ///< world-space surface normal at the hit point
     float fraction = 1.0f;                              ///< normalized distance along the ray in [0, 1]
+};
+
+/// appearance and filtering options for collision debug visualization
+struct CollisionDebugOptions {
+    bool enabled = false;                                        ///< master toggle for debug collision drawing
+    bool drawFill = true;                                        ///< draw translucent fills inside shapes
+    bool drawOutlines = true;                                    ///< draw shape outlines
+    bool drawTilemapCollisions = true;                           ///< include static tilemap collision bodies
+    float lineThicknessPx = 1.5f;                                ///< outline thickness in screen pixels
+    float fillAlpha = 0.2f;                                      ///< opacity multiplier applied to shape fills (0..1)
+    shared::Vec4 staticBodyColor{0.25f, 0.85f, 0.55f, 1.0f};     ///< color for static bodies
+    shared::Vec4 dynamicBodyColor{1.0f, 0.62f, 0.2f, 1.0f};      ///< color for dynamic bodies
+    shared::Vec4 kinematicBodyColor{0.35f, 0.68f, 1.0f, 1.0f};   ///< color for kinematic bodies
+    shared::Vec4 triggerColor{0.95f, 0.35f, 0.82f, 1.0f};        ///< color for trigger/sensor shapes
+    shared::Vec4 tilemapColor{0.2f, 0.78f, 0.82f, 1.0f};         ///< color for tilemap collision shapes
+};
+
+/// renderer-agnostic callback sink receiving world-space collision debug primitives
+struct CollisionDebugDrawSink {
+    /// draws a line segment between `start` and `end`
+    std::function<void(shared::Vec2 start, shared::Vec2 end, shared::Vec4 color)> drawLine;
+    /// draws a filled convex polygon in world space
+    std::function<void(std::span<const shared::Vec2> vertices, shared::Vec4 color)> drawFilledPolygon;
+    /// draws a circle outline in world space
+    std::function<void(shared::Vec2 center, float radius, shared::Vec4 color)> drawCircleOutline;
+    /// draws a filled circle in world space
+    std::function<void(shared::Vec2 center, float radius, shared::Vec4 color)> drawFilledCircle;
 };
 
 /// 2D physics world backed by Box2D v3 (no Box2D types exposed in this header)
@@ -121,6 +149,9 @@ public:
                                   float maxSlopeDegrees = 60.0f) const;
     /// returns all entity ids whose shapes overlap the given world-space AABB
     [[nodiscard]] std::vector<shared::EntityId> overlapAabb(shared::Vec2 minCorner, shared::Vec2 maxCorner) const;
+
+    /// emits world-space debug primitives for all active physics shapes into `sink`
+    void debugDraw(const CollisionDebugDrawSink &sink, const CollisionDebugOptions &options) const;
 
     /// registers the callback invoked when two solid shapes begin touching
     void setContactBeginCallback(ContactCallback callback);

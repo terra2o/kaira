@@ -21,6 +21,7 @@ struct Engine::Impl {
     ResourceManager resources;
     AudioEngine audio;
     PhysicsWorld2D physics;
+    CollisionDebugOptions collisionDebugOptions;
     ScriptEngine scripts;
     bool scriptsEnabled = true;
     FrameTimer frameTimer;
@@ -383,6 +384,10 @@ void Engine::renderFrame()
         if (m_impl->renderCallback) {
             m_impl->renderCallback(m_impl->fixedTimestep.interpolationAlpha());
         }
+        if (m_impl->scriptsEnabled && m_impl->collisionDebugOptions.enabled) {
+            clearOverlays();
+            drawCollisionDebugOverlays();
+        }
         m_impl->renderer.drawFrame();
     }
 }
@@ -507,6 +512,79 @@ void Engine::addOverlayCircleOutline(shared::Vec2 center,
         const shared::Vec2 p1{center.x + std::cos(a1) * radius, center.y + std::sin(a1) * radius};
         m_impl->renderer.addOverlayLine(p0, p1, thickness, color);
     }
+}
+
+void Engine::addOverlayFilledPolygon(std::span<const shared::Vec2> vertices, shared::Vec4 color)
+{
+    if (vertices.size() < 3) {
+        return;
+    }
+    const shared::Vec2 origin = vertices[0];
+    for (std::size_t i = 1; i + 1 < vertices.size(); ++i) {
+        m_impl->renderer.addOverlayTriangle(origin, vertices[i], vertices[i + 1], color);
+    }
+}
+
+void Engine::addOverlayFilledCircle(shared::Vec2 center, float radius, shared::Vec4 color, int segments)
+{
+    if (radius <= 0.0f) {
+        return;
+    }
+    const int safeSegments = std::max(8, segments);
+    constexpr float kTwoPi = 6.28318530717958647692f;
+    for (int i = 0; i < safeSegments; ++i) {
+        const float a0 = (static_cast<float>(i) / static_cast<float>(safeSegments)) * kTwoPi;
+        const float a1 = (static_cast<float>(i + 1) / static_cast<float>(safeSegments)) * kTwoPi;
+        const shared::Vec2 p0{center.x + std::cos(a0) * radius, center.y + std::sin(a0) * radius};
+        const shared::Vec2 p1{center.x + std::cos(a1) * radius, center.y + std::sin(a1) * radius};
+        m_impl->renderer.addOverlayTriangle(center, p0, p1, color);
+    }
+}
+
+void Engine::setCollisionDebugOptions(const CollisionDebugOptions &options)
+{
+    m_impl->collisionDebugOptions = options;
+}
+
+const CollisionDebugOptions &Engine::collisionDebugOptions() const
+{
+    return m_impl->collisionDebugOptions;
+}
+
+void Engine::setCollisionDebugEnabled(bool enabled)
+{
+    m_impl->collisionDebugOptions.enabled = enabled;
+}
+
+bool Engine::collisionDebugEnabled() const
+{
+    return m_impl->collisionDebugOptions.enabled;
+}
+
+void Engine::drawCollisionDebugOverlays()
+{
+    if (!m_impl->collisionDebugOptions.enabled) {
+        return;
+    }
+    const shared::Camera2D activeCam = m_impl->renderer.resolveActiveCamera();
+    const float safeZoom = std::max(activeCam.zoom, 0.0001f);
+    const float thickness = std::max(0.5f, m_impl->collisionDebugOptions.lineThicknessPx) / safeZoom;
+
+    const CollisionDebugDrawSink sink{
+        .drawLine = [this, thickness](shared::Vec2 start, shared::Vec2 end, shared::Vec4 color) {
+            addOverlayLine(start, end, thickness, color);
+        },
+        .drawFilledPolygon = [this](std::span<const shared::Vec2> vertices, shared::Vec4 color) {
+            addOverlayFilledPolygon(vertices, color);
+        },
+        .drawCircleOutline = [this, thickness](shared::Vec2 center, float radius, shared::Vec4 color) {
+            addOverlayCircleOutline(center, radius, thickness, color, 24);
+        },
+        .drawFilledCircle = [this](shared::Vec2 center, float radius, shared::Vec4 color) {
+            addOverlayFilledCircle(center, radius, color, 24);
+        },
+    };
+    m_impl->physics.debugDraw(sink, m_impl->collisionDebugOptions);
 }
 
 void Engine::shutdown()

@@ -29,6 +29,11 @@
       <Action name="scene_save"/>
       <Action name="scene_save_as"/>
     </Menu>
+    <Menu name="debug">
+      <text>&amp;Debug</text>
+      <Action name="debug_show_collisions"/>
+      <Action name="debug_visible_collisions_on_run"/>
+    </Menu>
     <Menu name="view">
       <text>&amp;View</text>
       <Action name="view_mode_2d"/>
