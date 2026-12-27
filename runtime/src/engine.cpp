@@ -111,6 +111,7 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->physics.init();
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
+    m_impl->scripts.setPhysics(&m_impl->physics);
     return true;
 }
 
@@ -168,6 +169,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->physics.init();
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
+    m_impl->scripts.setPhysics(&m_impl->physics);
     return true;
 }
 

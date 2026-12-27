@@ -20,6 +20,7 @@ Each entity script environment provides:
 | `print(...)` | Alias for `log(...)`. |
 | `scene` | Global module for querying the active scene. |
 | `input` | Global module for querying keyboard state. |
+| `physics` | Global module for 2D physics queries and gravity control. |
 | `Key` | Table of integer key codes for `input.*`. |
 
 ## Node Handle
@@ -38,6 +39,8 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:setScale(x, y)` | none | Sets local `x, y` scale. |
 | `node:setColor(r, g, b, [a=1.0])` | none | Sets the entity's `Sprite` RGBA tint color (no-op if no sprite). |
 | `node:setVisible(visible)` | none | Sets the entity's `Sprite` visibility boolean (no-op if no sprite). |
+| `node:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
+| `node:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
 
 ## `scene` Module
 
@@ -59,6 +62,14 @@ Currently bound keys:
 - Letters: `Key.A`, `Key.D`, `Key.E`, `Key.Q`, `Key.R`, `Key.S`, `Key.W`
 - Arrows: `Key.Up`, `Key.Down`, `Key.Left`, `Key.Right`
 - Actions / Modifiers: `Key.Space`, `Key.Enter`, `Key.Escape`, `Key.LShift`, `Key.RShift`
+
+## `physics` Module
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `physics.raycast(originX, originY, deltaX, deltaY)` | `table` or `nil` | Casts a closest-hit ray along `(deltaX, deltaY)`. Returns `{ entity, x, y, normalX, normalY, fraction }` on hit, or `nil` on miss. |
+| `physics.getGravity()` | `number, number` | Returns world gravity `gx, gy` in m/s^2 (`0, 0` if no physics world). |
+| `physics.setGravity(gx, gy)` | none | Sets world gravity `gx, gy` in m/s^2. |
 
 ## Export Property Types and Fields
 

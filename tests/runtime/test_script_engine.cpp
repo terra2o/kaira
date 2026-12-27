@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
+#include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/script_engine.hpp"
 
@@ -187,6 +188,85 @@ exports {
     check(sawFound, "logged found:Player");
     check(sawDestroy, "logged destroy:Player");
     check(sawModeOverride, "logged mode:fast:enabled:true");
+
+    // physics bindings: velocity, gravity, and raycast
+    kaira::shared::Scene physSharedScene;
+    auto &ground = physSharedScene.createEntity("Ground");
+    ground.transform.position = {0.0f, 0.0f};
+    kaira::shared::RigidBody2DComponent groundBody;
+    groundBody.bodyType = kaira::shared::RigidBody2DType::Static;
+    ground.setComponent(groundBody);
+    const auto groundId = ground.id;
+    auto &groundCol = physSharedScene.createEntity("GroundCollider", groundId);
+    kaira::shared::Collider2DComponent groundCollider;
+    groundCollider.shape = kaira::shared::Collider2DShape::Box;
+    groundCollider.size = {10.0f, 1.0f};
+    groundCol.setComponent(groundCollider);
+    const auto groundColId = groundCol.id;
+
+    auto &jumper = physSharedScene.createEntity("Jumper");
+    jumper.transform.position = {0.0f, 2.0f};
+    kaira::shared::RigidBody2DComponent jumperBody;
+    jumperBody.bodyType = kaira::shared::RigidBody2DType::Dynamic;
+    jumper.setComponent(jumperBody);
+    const auto jumperId = jumper.id;
+    auto &jumperCol = physSharedScene.createEntity("JumperCollider", jumperId);
+    kaira::shared::Collider2DComponent jumperCollider;
+    jumperCollider.shape = kaira::shared::Collider2DShape::Box;
+    jumperCollider.size = {1.0f, 1.0f};
+    jumperCol.setComponent(jumperCollider);
+
+    kaira::runtime::RuntimeScene physScene;
+    check(physScene.instantiate(physSharedScene), "instantiate physics scene");
+    kaira::runtime::PhysicsWorld2D physics;
+    check(physics.init({0.0f, -9.81f}), "init physics world");
+    physics.syncFromScene(physScene);
+    scripts.setPhysics(&physics);
+
+    const entt::entity jumperHandle = physScene.findEntity(jumperId);
+    const std::string physicsScript = R"lua(
+function onReady()
+    local gx, gy = physics.getGravity()
+    log("gravity:" .. tostring(gx) .. "," .. tostring(gy))
+    physics.setGravity(0.0, -12.0)
+
+    local hit = physics.raycast(0.0, 1.4, 0.0, -2.0)
+    if hit then
+        log("hit:" .. tostring(hit.entity))
+        node:setVelocity(3.0, 8.0)
+    end
+
+    local miss = physics.raycast(50.0, 50.0, 0.0, -1.0)
+    if miss == nil then
+        log("miss:nil")
+    end
+
+    local vx, vy = node:getVelocity()
+    log("vel:" .. tostring(vx) .. "," .. tostring(vy))
+end
+)lua";
+
+    check(scripts.loadScriptString(physScene, jumperHandle, physicsScript, "physics.lua"), "load physics script");
+    check(approxEqual(physics.gravity().y, -12.0f), "physics.setGravity updated world gravity");
+    const auto vel = physics.linearVelocity(jumperId);
+    check(approxEqual(vel.x, 3.0f) && approxEqual(vel.y, 8.0f), "node:setVelocity updated body velocity");
+
+    bool sawHit = false;
+    bool sawMiss = false;
+    for (const auto &entry : logs) {
+        if (entry == "hit:" + std::to_string(groundColId)) {
+            sawHit = true;
+        }
+        if (entry == "miss:nil") {
+            sawMiss = true;
+        }
+    }
+    check(sawHit, "physics.raycast hit ground entity");
+    check(sawMiss, "physics.raycast returned nil on miss");
+
+    scripts.clearScene();
+    scripts.setPhysics(nullptr);
+    physics.shutdown();
 
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

@@ -15,7 +15,7 @@ When a scene starts, `ScriptEngine` scans all entities with a `Script` component
 - `props`: a table containing exported property values (merged with any per-entity overrides saved in the `.kscene` file).
 - `exports`: a helper function used to declare Inspector-editable properties.
 
-Globals such as `scene`, `input`, `Key`, `log`, `print`, and standard Lua libraries are shared across scripts via the environment's `__index` metatable.
+Globals such as `scene`, `input`, `physics`, `Key`, `log`, `print`, and standard Lua libraries are shared across scripts via the environment's `__index` metatable.
 
 ## Creating and Attaching a Script
 
@@ -93,6 +93,26 @@ function onUpdate(dt)
     if input.isKeyPressed(Key.Space) then
         node:setColor(1.0, 0.4, 0.4, 1.0)
         log("Flashed:", node:getName())
+    end
+end
+```
+
+### Jumping with a Dynamic Rigid Body 2D
+
+```lua
+exports {
+    jumpSpeed = { type = "float", default = 8.0, min = 0, max = 50 },
+    groundCheckDistance = { type = "float", default = 0.6, min = 0.1, max = 5.0 },
+}
+
+function onUpdate(dt)
+    if input.isKeyPressed(Key.Space) then
+        local x, y = node:getPosition()
+        local hit = physics.raycast(x, y, 0, -props.groundCheckDistance)
+        if hit then
+            local vx, _ = node:getVelocity()
+            node:setVelocity(vx, props.jumpSpeed)
+        end
     end
 end
 ```

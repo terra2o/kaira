@@ -4,6 +4,7 @@
 #include "kaira/runtime/script_engine.hpp"
 
 #include "kaira/runtime/input.hpp"
+#include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 
 extern "C" {
@@ -427,6 +428,7 @@ struct NodeUserdata {
 struct EngineBridge {
     RuntimeScene **scene = nullptr;
     const Input **input = nullptr;
+    PhysicsWorld2D **physics = nullptr;
     ScriptEngine::LogCallback *log = nullptr;
 };
 
@@ -593,6 +595,101 @@ int nodeSetVisible(lua_State *L)
     return 0;
 }
 
+int nodeGetVelocity(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene ||
+        !node->scene->registry().valid(node->entity)) {
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        return 2;
+    }
+    const auto *id = node->scene->registry().try_get<IdComponent>(node->entity);
+    if (!id) {
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        return 2;
+    }
+    const shared::Vec2 vel = (*bridge->physics)->linearVelocity(id->id);
+    lua_pushnumber(L, vel.x);
+    lua_pushnumber(L, vel.y);
+    return 2;
+}
+
+int nodeSetVelocity(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto vx = static_cast<float>(luaL_checknumber(L, 2));
+    const auto vy = static_cast<float>(luaL_checknumber(L, 3));
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene ||
+        !node->scene->registry().valid(node->entity)) {
+        return 0;
+    }
+    if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
+        (*bridge->physics)->setLinearVelocity(id->id, {vx, vy});
+    }
+    return 0;
+}
+
+int physicsRaycast(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const auto originX = static_cast<float>(luaL_checknumber(L, 1));
+    const auto originY = static_cast<float>(luaL_checknumber(L, 2));
+    const auto deltaX = static_cast<float>(luaL_checknumber(L, 3));
+    const auto deltaY = static_cast<float>(luaL_checknumber(L, 4));
+    if (!bridge || !bridge->physics || !*bridge->physics) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const RaycastHit2D hit = (*bridge->physics)->raycastClosest({originX, originY}, {deltaX, deltaY});
+    if (!hit.hit) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 6);
+    lua_pushinteger(L, static_cast<lua_Integer>(hit.entity));
+    lua_setfield(L, -2, "entity");
+    lua_pushnumber(L, hit.point.x);
+    lua_setfield(L, -2, "x");
+    lua_pushnumber(L, hit.point.y);
+    lua_setfield(L, -2, "y");
+    lua_pushnumber(L, hit.normal.x);
+    lua_setfield(L, -2, "normalX");
+    lua_pushnumber(L, hit.normal.y);
+    lua_setfield(L, -2, "normalY");
+    lua_pushnumber(L, hit.fraction);
+    lua_setfield(L, -2, "fraction");
+    return 1;
+}
+
+int physicsGetGravity(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics) {
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        return 2;
+    }
+    const shared::Vec2 g = (*bridge->physics)->gravity();
+    lua_pushnumber(L, g.x);
+    lua_pushnumber(L, g.y);
+    return 2;
+}
+
+int physicsSetGravity(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const auto gx = static_cast<float>(luaL_checknumber(L, 1));
+    const auto gy = static_cast<float>(luaL_checknumber(L, 2));
+    if (bridge && bridge->physics && *bridge->physics) {
+        (*bridge->physics)->setGravity({gx, gy});
+    }
+    return 0;
+}
+
 int luaLog(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
@@ -661,6 +758,8 @@ const luaL_Reg kNodeMethods[] = {
     {"setScale", nodeSetScale},
     {"setColor", nodeSetColor},
     {"setVisible", nodeSetVisible},
+    {"getVelocity", nodeGetVelocity},
+    {"setVelocity", nodeSetVelocity},
     {nullptr, nullptr},
 };
 
@@ -672,6 +771,13 @@ const luaL_Reg kSceneFunctions[] = {
 const luaL_Reg kInputFunctions[] = {
     {"isKeyDown", inputIsKeyDown},
     {"isKeyPressed", inputIsKeyPressed},
+    {nullptr, nullptr},
+};
+
+const luaL_Reg kPhysicsFunctions[] = {
+    {"raycast", physicsRaycast},
+    {"getGravity", physicsGetGravity},
+    {"setGravity", physicsSetGravity},
     {nullptr, nullptr},
 };
 
@@ -700,6 +806,7 @@ bool ScriptEngine::init()
     auto *bridge = static_cast<EngineBridge *>(lua_newuserdata(m_lua, sizeof(EngineBridge)));
     bridge->scene = &m_scene;
     bridge->input = &m_input;
+    bridge->physics = &m_physics;
     bridge->log = &m_logCallback;
     lua_setfield(m_lua, LUA_REGISTRYINDEX, kEngineRegistryKey);
 
@@ -719,6 +826,10 @@ bool ScriptEngine::init()
     lua_newtable(m_lua);
     luaL_setfuncs(m_lua, kInputFunctions, 0);
     lua_setglobal(m_lua, "input");
+
+    lua_newtable(m_lua);
+    luaL_setfuncs(m_lua, kPhysicsFunctions, 0);
+    lua_setglobal(m_lua, "physics");
 
     lua_newtable(m_lua);
     const auto bindKey = [this](const char *name, KeyCode code) {
@@ -765,6 +876,11 @@ void ScriptEngine::setLogCallback(LogCallback callback)
 void ScriptEngine::setInput(const Input *input)
 {
     m_input = input;
+}
+
+void ScriptEngine::setPhysics(PhysicsWorld2D *physics)
+{
+    m_physics = physics;
 }
 
 void ScriptEngine::setBasePath(std::string basePath)

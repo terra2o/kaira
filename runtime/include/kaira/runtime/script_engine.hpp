@@ -19,6 +19,7 @@ namespace kaira::runtime
 {
 
 class Input;
+class PhysicsWorld2D;
 class RuntimeScene;
 
 /// severity level for messages emitted by `ScriptEngine`
@@ -83,7 +84,7 @@ public:
     ScriptEngine(const ScriptEngine &) = delete;
     ScriptEngine &operator=(const ScriptEngine &) = delete;
 
-    /// initializes the Lua VM and registers core `scene`, `input`, and `log` modules
+    /// initializes the Lua VM and registers core `scene`, `input`, `physics`, and `log` modules
     bool init();
     /// tears down all script instances and closes the Lua VM
     void shutdown();
@@ -98,6 +99,8 @@ public:
     void setLogCallback(LogCallback callback);
     /// binds the optional read-only input view exposed to Lua scripts
     void setInput(const Input *input);
+    /// binds the optional physics world exposed to Lua scripts and node velocity methods
+    void setPhysics(PhysicsWorld2D *physics);
     /// sets the project root directory used to resolve relative `ScriptComponent::scriptPath` values
     void setBasePath(std::string basePath);
     /// returns the current project root directory for relative script paths
@@ -145,6 +148,7 @@ private:
     lua_State *m_lua = nullptr;
     RuntimeScene *m_scene = nullptr;
     const Input *m_input = nullptr;
+    PhysicsWorld2D *m_physics = nullptr;
     std::string m_basePath;
     LogCallback m_logCallback;
     std::unordered_map<entt::entity, ScriptInstance> m_instances;
