@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace kaira::runtime
 {
@@ -93,7 +94,8 @@ struct AudioSourceComponent {
 
 /// runtime Lua script component referencing a project-relative `.lua` file
 struct ScriptComponent {
-    std::string scriptPath; ///< project-relative path to a `.lua` script file
+    std::string scriptPath;                         ///< project-relative path to a `.lua` script file
+    std::vector<shared::ScriptProperty> properties; ///< per-entity overrides for exported script properties
 };
 
 /// EnTT-backed runtime scene used for both simulation and rendering

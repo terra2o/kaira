@@ -48,6 +48,7 @@ entity 1 0 "Player"
   rigidbody2d dynamic 1 1 0 0.3 0 0
   audio_source "audio/jump.wav" 1 1 0 0
   script "scripts/player.lua"
+  script_prop "moveSpeed" float 280
 entity 2 0 "Main Camera"
   pos 0 0
   rot 0
@@ -73,6 +74,7 @@ Lines:
 - `rigidbody2d <static|kinematic|dynamic> <gravityScale> <mass> <linearDamping> <friction> <restitution> <fixedRotation>`: optional 2D rigid body component
 - `audio_source "<audio_path>" <volume> <pitch> <loop> <playOnStart>`: optional audio source component
 - `script "<script_path>"`: optional Lua script component referencing a project-relative `.lua` file
+- `script_prop "<name>" <bool|int|float|vec2|vec4|string> <value...>`: optional per-entity override for an exported property declared in the script's `exports` table
 - `scene_instance "<scene_path>"`: optional reference to another `.kscene` file to instantiate under this entity
 - `override <id[/id...]> "<property>" <bool|int|float|vec2|vec4|string> <value...>`: property override applied to a target entity inside the preceding `scene_instance`
 

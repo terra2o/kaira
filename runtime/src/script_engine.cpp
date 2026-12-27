@@ -12,9 +12,12 @@ extern "C" {
 #include <lualib.h>
 }
 
+#include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
+#include <variant>
 
 namespace kaira::runtime
 {
@@ -24,6 +27,397 @@ namespace
 
 constexpr const char *kNodeMetatable = "kaira.Node";
 constexpr const char *kEngineRegistryKey = "kaira.ScriptEngine";
+constexpr int kMaxExportInspectInstructions = 100000;
+
+int luaExportsHelper(lua_State *L)
+{
+    luaL_checktype(L, 1, LUA_TTABLE);
+    lua_pushvalue(L, 1);
+    lua_setfield(L, lua_upvalueindex(1), "exports");
+    return 0;
+}
+
+void installExportsHelper(lua_State *L, int envIndex)
+{
+    lua_pushvalue(L, envIndex);
+    lua_pushcclosure(L, luaExportsHelper, 1);
+    lua_setfield(L, envIndex, "exports");
+}
+
+void exportInspectHook(lua_State *L, lua_Debug *)
+{
+    luaL_error(L, "script export inspection exceeded instruction limit");
+}
+
+void pushOverrideValue(lua_State *L, const shared::OverrideValue &value)
+{
+    std::visit(
+        [L](const auto &v) {
+            using T = std::decay_t<decltype(v)>;
+            if constexpr (std::is_same_v<T, bool>) {
+                lua_pushboolean(L, v ? 1 : 0);
+            } else if constexpr (std::is_same_v<T, int>) {
+                lua_pushinteger(L, v);
+            } else if constexpr (std::is_same_v<T, float>) {
+                lua_pushnumber(L, static_cast<lua_Number>(v));
+            } else if constexpr (std::is_same_v<T, shared::Vec2>) {
+                lua_createtable(L, 2, 0);
+                lua_pushnumber(L, static_cast<lua_Number>(v.x));
+                lua_rawseti(L, -2, 1);
+                lua_pushnumber(L, static_cast<lua_Number>(v.y));
+                lua_rawseti(L, -2, 2);
+            } else if constexpr (std::is_same_v<T, shared::Vec4>) {
+                lua_createtable(L, 4, 0);
+                lua_pushnumber(L, static_cast<lua_Number>(v.x));
+                lua_rawseti(L, -2, 1);
+                lua_pushnumber(L, static_cast<lua_Number>(v.y));
+                lua_rawseti(L, -2, 2);
+                lua_pushnumber(L, static_cast<lua_Number>(v.z));
+                lua_rawseti(L, -2, 3);
+                lua_pushnumber(L, static_cast<lua_Number>(v.w));
+                lua_rawseti(L, -2, 4);
+            } else if constexpr (std::is_same_v<T, std::string>) {
+                lua_pushlstring(L, v.data(), v.size());
+            }
+        },
+        value);
+}
+
+bool readVecFromTable(lua_State *L, int index, int count, float *outValues)
+{
+    const int absIndex = lua_absindex(L, index);
+    if (!lua_istable(L, absIndex)) {
+        return false;
+    }
+    const lua_Unsigned len = lua_rawlen(L, absIndex);
+    if (len != static_cast<lua_Unsigned>(count)) {
+        return false;
+    }
+    for (int i = 0; i < count; ++i) {
+        lua_rawgeti(L, absIndex, i + 1);
+        if (!lua_isnumber(L, -1)) {
+            lua_pop(L, 1);
+            return false;
+        }
+        outValues[i] = static_cast<float>(lua_tonumber(L, -1));
+        lua_pop(L, 1);
+    }
+    return true;
+}
+
+bool readPropertyType(const std::string &name, ScriptPropertyType &outType)
+{
+    if (name == "bool" || name == "boolean") {
+        outType = ScriptPropertyType::Bool;
+        return true;
+    }
+    if (name == "int" || name == "integer") {
+        outType = ScriptPropertyType::Int;
+        return true;
+    }
+    if (name == "float" || name == "number") {
+        outType = ScriptPropertyType::Float;
+        return true;
+    }
+    if (name == "vec2") {
+        outType = ScriptPropertyType::Vec2;
+        return true;
+    }
+    if (name == "vec4") {
+        outType = ScriptPropertyType::Vec4;
+        return true;
+    }
+    if (name == "color") {
+        outType = ScriptPropertyType::Color;
+        return true;
+    }
+    if (name == "string") {
+        outType = ScriptPropertyType::String;
+        return true;
+    }
+    return false;
+}
+
+bool readDefaultValue(lua_State *L,
+                      int index,
+                      ScriptPropertyType type,
+                      shared::OverrideValue &outValue)
+{
+    const int absIndex = lua_absindex(L, index);
+    switch (type) {
+    case ScriptPropertyType::Bool:
+        if (!lua_isboolean(L, absIndex)) {
+            return false;
+        }
+        outValue = lua_toboolean(L, absIndex) != 0;
+        return true;
+    case ScriptPropertyType::Int:
+        if (!lua_isnumber(L, absIndex)) {
+            return false;
+        }
+        outValue = static_cast<int>(lua_tointeger(L, absIndex));
+        return true;
+    case ScriptPropertyType::Float:
+        if (!lua_isnumber(L, absIndex)) {
+            return false;
+        }
+        outValue = static_cast<float>(lua_tonumber(L, absIndex));
+        return true;
+    case ScriptPropertyType::Vec2: {
+        float v[2]{0.0f, 0.0f};
+        if (!readVecFromTable(L, absIndex, 2, v)) {
+            return false;
+        }
+        outValue = shared::Vec2{v[0], v[1]};
+        return true;
+    }
+    case ScriptPropertyType::Vec4:
+    case ScriptPropertyType::Color: {
+        float v[4]{1.0f, 1.0f, 1.0f, 1.0f};
+        if (!readVecFromTable(L, absIndex, 4, v)) {
+            return false;
+        }
+        outValue = shared::Vec4{v[0], v[1], v[2], v[3]};
+        return true;
+    }
+    case ScriptPropertyType::String:
+        if (!lua_isstring(L, absIndex)) {
+            return false;
+        }
+        outValue = std::string(lua_tostring(L, absIndex));
+        return true;
+    }
+    return false;
+}
+
+bool isDescriptorTable(lua_State *L, int index)
+{
+    const int absIndex = lua_absindex(L, index);
+    if (!lua_istable(L, absIndex)) {
+        return false;
+    }
+    lua_getfield(L, absIndex, "type");
+    const bool hasType = !lua_isnil(L, -1);
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "default");
+    const bool hasDefault = !lua_isnil(L, -1);
+    lua_pop(L, 1);
+
+    return hasType || hasDefault;
+}
+
+bool inferTypeAndValue(lua_State *L,
+                       int index,
+                       ScriptPropertyType &outType,
+                       shared::OverrideValue &outValue)
+{
+    const int absIndex = lua_absindex(L, index);
+    const int luaType = lua_type(L, absIndex);
+    if (luaType == LUA_TBOOLEAN) {
+        outType = ScriptPropertyType::Bool;
+        outValue = lua_toboolean(L, absIndex) != 0;
+        return true;
+    }
+    if (luaType == LUA_TNUMBER) {
+        if (lua_isinteger(L, absIndex)) {
+            outType = ScriptPropertyType::Int;
+            outValue = static_cast<int>(lua_tointeger(L, absIndex));
+        } else {
+            outType = ScriptPropertyType::Float;
+            outValue = static_cast<float>(lua_tonumber(L, absIndex));
+        }
+        return true;
+    }
+    if (luaType == LUA_TSTRING) {
+        outType = ScriptPropertyType::String;
+        outValue = std::string(lua_tostring(L, absIndex));
+        return true;
+    }
+    if (luaType == LUA_TTABLE) {
+        float v4[4]{};
+        if (readVecFromTable(L, absIndex, 4, v4)) {
+            outType = ScriptPropertyType::Vec4;
+            outValue = shared::Vec4{v4[0], v4[1], v4[2], v4[3]};
+            return true;
+        }
+        float v2[2]{};
+        if (readVecFromTable(L, absIndex, 2, v2)) {
+            outType = ScriptPropertyType::Vec2;
+            outValue = shared::Vec2{v2[0], v2[1]};
+            return true;
+        }
+    }
+    return false;
+}
+
+bool parseDescriptorTable(lua_State *L,
+                          int index,
+                          const std::string &name,
+                          ScriptExportDescriptor &outDesc,
+                          std::string &outError)
+{
+    const int absIndex = lua_absindex(L, index);
+    outDesc.name = name;
+
+    bool hasExplicitType = false;
+    lua_getfield(L, absIndex, "type");
+    if (lua_isstring(L, -1)) {
+        const std::string typeName = lua_tostring(L, -1);
+        if (!readPropertyType(typeName, outDesc.type)) {
+            lua_pop(L, 1);
+            outError = "unknown export type '" + typeName + "' for '" + name + "'";
+            return false;
+        }
+        hasExplicitType = true;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "default");
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        outError = "missing default value for export '" + name + "'";
+        return false;
+    }
+    if (hasExplicitType) {
+        if (!readDefaultValue(L, -1, outDesc.type, outDesc.defaultValue)) {
+            lua_pop(L, 1);
+            outError = "default value does not match declared type for export '" + name + "'";
+            return false;
+        }
+    } else if (!inferTypeAndValue(L, -1, outDesc.type, outDesc.defaultValue)) {
+        lua_pop(L, 1);
+        outError = "unsupported default value type for export '" + name + "'";
+        return false;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "label");
+    if (lua_isstring(L, -1)) {
+        outDesc.label = lua_tostring(L, -1);
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "min");
+    if (lua_isnumber(L, -1)) {
+        outDesc.hasMin = true;
+        outDesc.minValue = static_cast<double>(lua_tonumber(L, -1));
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "max");
+    if (lua_isnumber(L, -1)) {
+        outDesc.hasMax = true;
+        outDesc.maxValue = static_cast<double>(lua_tonumber(L, -1));
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "step");
+    if (lua_isnumber(L, -1)) {
+        outDesc.hasStep = true;
+        outDesc.step = static_cast<double>(lua_tonumber(L, -1));
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "order");
+    if (lua_isinteger(L, -1)) {
+        outDesc.hasOrder = true;
+        outDesc.order = static_cast<int>(lua_tointeger(L, -1));
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "asset");
+    if (lua_isstring(L, -1)) {
+        outDesc.assetHint = lua_tostring(L, -1);
+    } else if (lua_isboolean(L, -1) && lua_toboolean(L, -1) != 0) {
+        outDesc.assetHint = "file";
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIndex, "enum");
+    if (lua_istable(L, -1)) {
+        const lua_Unsigned len = lua_rawlen(L, -1);
+        for (lua_Unsigned i = 1; i <= len; ++i) {
+            lua_rawgeti(L, -1, static_cast<lua_Integer>(i));
+            if (lua_isstring(L, -1)) {
+                outDesc.enumOptions.emplace_back(lua_tostring(L, -1));
+            }
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+
+    return true;
+}
+
+void mergeExportDefaultsIntoProps(lua_State *L, int envIndex)
+{
+    const int absEnv = lua_absindex(L, envIndex);
+    lua_getfield(L, absEnv, "exports");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+
+    lua_getfield(L, absEnv, "props");
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setfield(L, absEnv, "props");
+    }
+
+    const int exportsIdx = lua_absindex(L, -2);
+    const int propsIdx = lua_absindex(L, -1);
+
+    lua_pushnil(L);
+    while (lua_next(L, exportsIdx) != 0) {
+        if (lua_type(L, -2) != LUA_TSTRING) {
+            lua_pop(L, 1);
+            continue;
+        }
+        const char *key = lua_tostring(L, -2);
+        lua_getfield(L, propsIdx, key);
+        const bool alreadySet = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+
+        if (!alreadySet) {
+            if (isDescriptorTable(L, -1)) {
+                lua_getfield(L, -1, "default");
+                if (!lua_isnil(L, -1)) {
+                    lua_setfield(L, propsIdx, key);
+                } else {
+                    lua_pop(L, 1);
+                }
+            } else {
+                lua_pushvalue(L, -1);
+                lua_setfield(L, propsIdx, key);
+            }
+        }
+        lua_pop(L, 1);
+    }
+
+    lua_pop(L, 2);
+}
+
+void openRestrictedLibs(lua_State *L)
+{
+    luaL_requiref(L, "_G", luaopen_base, 1);
+    lua_pop(L, 1);
+    luaL_requiref(L, LUA_TABLIBNAME, luaopen_table, 1);
+    lua_pop(L, 1);
+    luaL_requiref(L, LUA_STRLIBNAME, luaopen_string, 1);
+    lua_pop(L, 1);
+    luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math, 1);
+    lua_pop(L, 1);
+
+    // strip file/code loading helpers during static export inspection
+    const char *blocked[] = {"dofile", "loadfile", "load", "require", "collectgarbage"};
+    for (const char *name : blocked) {
+        lua_pushnil(L);
+        lua_setglobal(L, name);
+    }
+}
 
 struct NodeUserdata {
     RuntimeScene *scene = nullptr;
@@ -399,7 +793,7 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
             resolvedPath = std::filesystem::path(m_basePath) / resolvedPath;
         }
 
-        const int envRef = createEntityEnvironment(scene, entity);
+        const int envRef = createEntityEnvironment(scene, entity, &script.properties);
 
         if (luaL_loadfile(m_lua, resolvedPath.string().c_str()) != LUA_OK) {
             logMessage(ScriptLogLevel::Error,
@@ -444,7 +838,8 @@ bool ScriptEngine::loadScriptString(RuntimeScene &scene,
         m_instances.erase(it);
     }
 
-    const int envRef = createEntityEnvironment(scene, entity);
+    const auto *existingScript = scene.registry().try_get<ScriptComponent>(entity);
+    const int envRef = createEntityEnvironment(scene, entity, existingScript ? &existingScript->properties : nullptr);
 
     if (luaL_loadbuffer(m_lua, source.data(), source.size(), chunkName.c_str()) != LUA_OK) {
         logMessage(ScriptLogLevel::Error, "lua compile error (" + chunkName + "): " + lua_tostring(m_lua, -1));
@@ -489,7 +884,9 @@ void ScriptEngine::logMessage(ScriptLogLevel level, const std::string &message) 
     }
 }
 
-int ScriptEngine::createEntityEnvironment(RuntimeScene &scene, entt::entity entity)
+int ScriptEngine::createEntityEnvironment(RuntimeScene &scene,
+                                          entt::entity entity,
+                                          const std::vector<shared::ScriptProperty> *overrides)
 {
     lua_newtable(m_lua);
     lua_newtable(m_lua);
@@ -499,6 +896,17 @@ int ScriptEngine::createEntityEnvironment(RuntimeScene &scene, entt::entity enti
 
     pushNode(m_lua, &scene, entity);
     lua_setfield(m_lua, -2, "node");
+
+    installExportsHelper(m_lua, lua_absindex(m_lua, -1));
+
+    lua_newtable(m_lua);
+    if (overrides != nullptr) {
+        for (const auto &prop : *overrides) {
+            pushOverrideValue(m_lua, prop.value);
+            lua_setfield(m_lua, -2, prop.name.c_str());
+        }
+    }
+    lua_setfield(m_lua, -2, "props");
 
     return luaL_ref(m_lua, LUA_REGISTRYINDEX);
 }
@@ -541,12 +949,123 @@ bool ScriptEngine::createInstanceFromResult(RuntimeScene &scene, entt::entity en
         return false;
     }
 
+    lua_rawgeti(m_lua, LUA_REGISTRYINDEX, envRef);
+    mergeExportDefaultsIntoProps(m_lua, -1);
+    lua_pop(m_lua, 1);
+
     ScriptInstance instance;
     instance.entity = entity;
     instance.envRef = envRef;
     instance.readyCalled = callLifecycle(instance, "onReady", 0);
     m_instances.emplace(entity, instance);
     return true;
+}
+
+ScriptExportsResult extractScriptExports(const std::string &source, const std::string &chunkName)
+{
+    ScriptExportsResult result;
+    lua_State *L = luaL_newstate();
+    if (!L) {
+        result.error = "failed to create Lua inspection state";
+        return result;
+    }
+
+    openRestrictedLibs(L);
+    lua_sethook(L, exportInspectHook, LUA_MASKCOUNT, kMaxExportInspectInstructions);
+
+    // provide an empty sandboxed environment so top-level declarations stay isolated
+    lua_newtable(L);
+    lua_newtable(L);
+    lua_pushglobaltable(L);
+    lua_setfield(L, -2, "__index");
+    lua_setmetatable(L, -2);
+    const int envIdx = lua_absindex(L, -1);
+    installExportsHelper(L, envIdx);
+
+    if (luaL_loadbuffer(L, source.data(), source.size(), chunkName.c_str()) != LUA_OK) {
+        result.error = lua_tostring(L, -1);
+        lua_close(L);
+        return result;
+    }
+
+    lua_pushvalue(L, envIdx);
+    lua_setupvalue(L, -2, 1);
+
+    if (lua_pcall(L, 0, 0, 0) != LUA_OK) {
+        result.error = lua_tostring(L, -1);
+        lua_close(L);
+        return result;
+    }
+
+    lua_getfield(L, envIdx, "exports");
+    if (lua_isnil(L, -1) || lua_iscfunction(L, -1)) {
+        lua_close(L);
+        result.ok = true;
+        return result;
+    }
+    if (!lua_istable(L, -1)) {
+        result.error = "'exports' must be a table";
+        lua_close(L);
+        return result;
+    }
+
+    const int exportsIdx = lua_absindex(L, -1);
+    lua_pushnil(L);
+    while (lua_next(L, exportsIdx) != 0) {
+        if (lua_type(L, -2) != LUA_TSTRING) {
+            lua_pop(L, 1);
+            continue;
+        }
+        const std::string key = lua_tostring(L, -2);
+        ScriptExportDescriptor desc;
+        if (isDescriptorTable(L, -1)) {
+            std::string parseError;
+            if (!parseDescriptorTable(L, -1, key, desc, parseError)) {
+                result.error = std::move(parseError);
+                lua_close(L);
+                return result;
+            }
+        } else {
+            desc.name = key;
+            if (!inferTypeAndValue(L, -1, desc.type, desc.defaultValue)) {
+                result.error = "unsupported export value type for '" + key + "'";
+                lua_close(L);
+                return result;
+            }
+        }
+        result.exports.push_back(std::move(desc));
+        lua_pop(L, 1);
+    }
+
+    lua_close(L);
+
+    std::sort(result.exports.begin(),
+              result.exports.end(),
+              [](const ScriptExportDescriptor &a, const ScriptExportDescriptor &b) {
+                  if (a.hasOrder != b.hasOrder) {
+                      return a.hasOrder;
+                  }
+                  if (a.hasOrder && a.order != b.order) {
+                      return a.order < b.order;
+                  }
+                  return a.name < b.name;
+              });
+
+    result.ok = true;
+    return result;
+}
+
+ScriptExportsResult extractScriptExportsFromFile(const std::string &path)
+{
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        ScriptExportsResult result;
+        result.error = "failed to open script file: " + path;
+        return result;
+    }
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    return extractScriptExports(buffer.str(), path);
 }
 
 } // namespace kaira::runtime

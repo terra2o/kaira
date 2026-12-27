@@ -83,7 +83,7 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ScriptComponent &script)
 {
-    registry.emplace<ScriptComponent>(handle, ScriptComponent{script.scriptPath});
+    registry.emplace<ScriptComponent>(handle, ScriptComponent{script.scriptPath, script.properties});
 }
 
 void emplaceComponent(entt::registry &, entt::entity, const shared::SceneInstanceComponent &)

@@ -10,6 +10,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QFileSystemWatcher;
 class QFormLayout;
 class QGroupBox;
 class QLabel;
@@ -66,6 +67,17 @@ private:
     QDoubleSpinBox *createSpinBox(double value, double step = 0.1);
     void applyMode(Mode mode);
     void updateComponentSections(const kaira::shared::Entity *entity);
+    void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
+    void updateSceneInstanceScriptOverrides(const kaira::shared::SceneInstanceComponent &sceneInstance,
+                                            QStringList &outWatchPaths);
+    void setScriptPropertyOverride(const std::string &propName, const kaira::shared::OverrideValue &value);
+    void resetScriptPropertyOverride(const std::string &propName);
+    void setSceneInstanceOverride(const std::vector<std::uint64_t> &targetPath,
+                                  const std::string &propertyKey,
+                                  const kaira::shared::OverrideValue &value);
+    void revertSceneInstanceOverrideByKey(const std::vector<std::uint64_t> &targetPath,
+                                          const std::string &propertyKey);
+    void setWatchedFiles(const QStringList &paths);
     void rebuildSceneInstanceOverridesList(const kaira::shared::SceneInstanceComponent &sceneInstance);
     void revertSceneInstanceOverride(std::size_t overrideIndex, std::size_t propertyIndex);
 
@@ -156,6 +168,18 @@ private:
     QLineEdit *m_sceneInstancePathEdit = nullptr;
     QLabel *m_sceneInstanceOverrideCount = nullptr;
     QWidget *m_sceneInstanceOverridesList = nullptr;
+    QWidget *m_sceneInstanceScriptWarning = nullptr;
+    QLabel *m_sceneInstanceScriptWarningLabel = nullptr;
+    QWidget *m_sceneInstanceScriptOverridesContainer = nullptr;
+
+    // script properties section
+    QGroupBox *m_scriptPropsGroup = nullptr;
+    QWidget *m_scriptPropsWarning = nullptr;
+    QLabel *m_scriptPropsWarningLabel = nullptr;
+    QFormLayout *m_scriptPropsForm = nullptr;
+    QWidget *m_scriptPropsUnusedContainer = nullptr;
+    QFileSystemWatcher *m_scriptWatcher = nullptr;
+    QStringList m_watchedPaths;
 
     bool m_updating = false;
 };

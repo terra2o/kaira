@@ -111,12 +111,64 @@ end
           "invalid lua fails cleanly");
     check(!errors.empty(), "syntax error routed as ScriptLogLevel::Error");
 
+    // exported property extraction and per-entity override injection
+    const std::string exportedScript = R"lua(
+exports = {
+    speed = { type = "float", default = 10.0, min = 0.0, max = 100.0, step = 1.0 },
+    lives = 3,
+    tint = { type = "color", default = { 1.0, 0.5, 0.25, 1.0 } },
+    mode = { type = "string", default = "normal", enum = { "normal", "fast" } },
+    enabled = true,
+}
+
+function onReady()
+    local x, y = node:getPosition()
+    node:setPosition(x + props.speed, y + props.lives)
+    log("mode:" .. props.mode .. ":enabled:" .. tostring(props.enabled))
+end
+)lua";
+
+    const auto extracted = kaira::runtime::extractScriptExports(exportedScript, "exported.lua");
+    check(extracted.ok, "extractScriptExports succeeds");
+    check(extracted.exports.size() == 5, "extracted 5 exported properties");
+
+    // call syntax `exports { ... }` should work as well as assignment syntax
+    const auto callSyntax = kaira::runtime::extractScriptExports(
+        R"lua(
+exports {
+    moveSpeed = { type = "float", default = 280.0, min = 0.0, max = 1000.0, step = 10.0 }
+}
+)lua",
+        "call_syntax.lua");
+    check(callSyntax.ok, "extractScriptExports supports exports { ... } syntax");
+    check(callSyntax.exports.size() == 1 && callSyntax.exports[0].name == "moveSpeed",
+          "extracted moveSpeed from call syntax");
+
+    // verify sandbox catches runaway top-level loops
+    const auto runaway = kaira::runtime::extractScriptExports("while true do end", "loop.lua");
+    check(!runaway.ok, "instruction hook aborts infinite loop during inspection");
+
+    const entt::entity overrideEntity = runtimeScene.registry().create();
+    runtimeScene.registry().emplace<kaira::runtime::TransformComponent>(overrideEntity);
+    kaira::runtime::ScriptComponent overrideScript;
+    overrideScript.scriptPath = "exported.lua";
+    overrideScript.properties.push_back({"speed", 25.0f});
+    overrideScript.properties.push_back({"mode", std::string{"fast"}});
+    runtimeScene.registry().emplace<kaira::runtime::ScriptComponent>(overrideEntity, overrideScript);
+
+    check(scripts.loadScriptString(runtimeScene, overrideEntity, exportedScript, "exported.lua"),
+          "load exported script with overrides");
+    const auto &overrideTr = runtimeScene.registry().get<kaira::runtime::TransformComponent>(overrideEntity);
+    check(approxEqual(overrideTr.local.position.x, 25.0f), "override speed injected into props");
+    check(approxEqual(overrideTr.local.position.y, 3.0f), "default lives merged into props");
+
     scripts.clearScene();
     check(scripts.activeScriptCount() == 0, "clearScene removes all instances");
 
     bool sawReady = false;
     bool sawFound = false;
     bool sawDestroy = false;
+    bool sawModeOverride = false;
     for (const auto &entry : logs) {
         if (entry == "ready:Player") {
             sawReady = true;
@@ -127,10 +179,14 @@ end
         if (entry == "destroy:Player") {
             sawDestroy = true;
         }
+        if (entry == "mode:fast:enabled:true") {
+            sawModeOverride = true;
+        }
     }
     check(sawReady, "logged ready:Player");
     check(sawFound, "logged found:Player");
     check(sawDestroy, "logged destroy:Player");
+    check(sawModeOverride, "logged mode:fast:enabled:true");
 
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

@@ -239,6 +239,18 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 script->scriptPath = *v;
                 return true;
             }
+        } else if (key.starts_with("script.")) {
+            const std::string propName = key.substr(7);
+            if (!propName.empty()) {
+                for (auto &existing : script->properties) {
+                    if (existing.name == propName) {
+                        existing.value = prop.value;
+                        return true;
+                    }
+                }
+                script->properties.push_back(ScriptProperty{propName, prop.value});
+                return true;
+            }
         }
     }
 

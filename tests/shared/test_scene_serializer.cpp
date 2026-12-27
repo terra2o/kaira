@@ -87,6 +87,9 @@ void testRoundTripWithComponentsAndHierarchy()
 
     kaira::shared::ScriptComponent script;
     script.scriptPath = "scripts/player.lua";
+    script.properties.push_back({"moveSpeed", 320.5f});
+    script.properties.push_back({"canDash", true});
+    script.properties.push_back({"tag", std::string{"hero"}});
     root.setComponent(script);
 
     kaira::shared::RigidBody2DComponent rb;
@@ -178,6 +181,15 @@ void testRoundTripWithComponentsAndHierarchy()
         CHECK(lscript != nullptr);
         if (lscript != nullptr) {
             CHECK(lscript->scriptPath == "scripts/player.lua");
+            CHECK(lscript->properties.size() == 3);
+            if (lscript->properties.size() == 3) {
+                CHECK(lscript->properties[0].name == "moveSpeed");
+                CHECK(approxEqual(std::get<float>(lscript->properties[0].value), 320.5f));
+                CHECK(lscript->properties[1].name == "canDash");
+                CHECK(std::get<bool>(lscript->properties[1].value));
+                CHECK(lscript->properties[2].name == "tag");
+                CHECK(std::get<std::string>(lscript->properties[2].value) == "hero");
+            }
         }
 
         const auto *lrb = loadedRoot->getComponent<kaira::shared::RigidBody2DComponent>();

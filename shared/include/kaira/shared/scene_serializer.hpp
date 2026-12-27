@@ -188,6 +188,65 @@ inline SceneIoResult parseAudioSourceLine(std::istringstream &iss, std::size_t l
     return {true, {}};
 }
 
+inline SceneIoResult parseOverrideValue(std::istringstream &iss,
+                                        const std::string &typeTag,
+                                        std::size_t lineNumber,
+                                        const char *contextLabel,
+                                        OverrideValue &outValue)
+{
+    if (typeTag == "bool") {
+        int raw = 0;
+        if (!(iss >> raw)) {
+            return {false, std::string("invalid bool ") + contextLabel + " on line " + std::to_string(lineNumber)};
+        }
+        outValue = intToBool(raw);
+        return {true, {}};
+    }
+    if (typeTag == "int") {
+        int raw = 0;
+        if (!(iss >> raw)) {
+            return {false, std::string("invalid int ") + contextLabel + " on line " + std::to_string(lineNumber)};
+        }
+        outValue = raw;
+        return {true, {}};
+    }
+    if (typeTag == "float") {
+        float raw = 0.0f;
+        if (!(iss >> raw)) {
+            return {false, std::string("invalid float ") + contextLabel + " on line " + std::to_string(lineNumber)};
+        }
+        outValue = raw;
+        return {true, {}};
+    }
+    if (typeTag == "vec2") {
+        Vec2 raw{0.0f, 0.0f};
+        if (!(iss >> raw.x >> raw.y)) {
+            return {false, std::string("invalid vec2 ") + contextLabel + " on line " + std::to_string(lineNumber)};
+        }
+        outValue = raw;
+        return {true, {}};
+    }
+    if (typeTag == "vec4") {
+        Vec4 raw{0.0f, 0.0f, 0.0f, 0.0f};
+        if (!(iss >> raw.x >> raw.y >> raw.z >> raw.w)) {
+            return {false, std::string("invalid vec4 ") + contextLabel + " on line " + std::to_string(lineNumber)};
+        }
+        outValue = raw;
+        return {true, {}};
+    }
+    if (typeTag == "string") {
+        std::string raw;
+        if (!(iss >> std::quoted(raw))) {
+            return {false, std::string("invalid string ") + contextLabel + " on line " + std::to_string(lineNumber)};
+        }
+        outValue = std::move(raw);
+        return {true, {}};
+    }
+    return {false,
+            std::string("unknown ") + contextLabel + " value type '" + typeTag + "' on line "
+                + std::to_string(lineNumber)};
+}
+
 inline SceneIoResult parseScriptLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     ScriptComponent script;
@@ -195,6 +254,38 @@ inline SceneIoResult parseScriptLine(std::istringstream &iss, std::size_t lineNu
         return {false, "invalid script on line " + std::to_string(lineNumber)};
     }
     entity.setComponent(std::move(script));
+    return {true, {}};
+}
+
+inline SceneIoResult parseScriptPropLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *script = entity.getComponent<ScriptComponent>();
+    if (script == nullptr) {
+        return {false, "script_prop without script on line " + std::to_string(lineNumber)};
+    }
+
+    std::string propName;
+    std::string typeTag;
+    if (!(iss >> std::quoted(propName) >> typeTag)) {
+        return {false, "invalid script_prop header on line " + std::to_string(lineNumber)};
+    }
+    if (propName.empty()) {
+        return {false, "empty script_prop name on line " + std::to_string(lineNumber)};
+    }
+
+    OverrideValue value;
+    const SceneIoResult valueResult = parseOverrideValue(iss, typeTag, lineNumber, "script_prop", value);
+    if (!valueResult.ok) {
+        return valueResult;
+    }
+
+    for (auto &existing : script->properties) {
+        if (existing.name == propName) {
+            existing.value = std::move(value);
+            return {true, {}};
+        }
+    }
+    script->properties.push_back(ScriptProperty{std::move(propName), std::move(value)});
     return {true, {}};
 }
 
@@ -253,44 +344,9 @@ inline SceneIoResult parseOverrideLine(std::istringstream &iss, std::size_t line
     }
 
     OverrideValue value;
-    if (typeTag == "bool") {
-        int raw = 0;
-        if (!(iss >> raw)) {
-            return {false, "invalid bool override on line " + std::to_string(lineNumber)};
-        }
-        value = intToBool(raw);
-    } else if (typeTag == "int") {
-        int raw = 0;
-        if (!(iss >> raw)) {
-            return {false, "invalid int override on line " + std::to_string(lineNumber)};
-        }
-        value = raw;
-    } else if (typeTag == "float") {
-        float raw = 0.0f;
-        if (!(iss >> raw)) {
-            return {false, "invalid float override on line " + std::to_string(lineNumber)};
-        }
-        value = raw;
-    } else if (typeTag == "vec2") {
-        Vec2 raw{0.0f, 0.0f};
-        if (!(iss >> raw.x >> raw.y)) {
-            return {false, "invalid vec2 override on line " + std::to_string(lineNumber)};
-        }
-        value = raw;
-    } else if (typeTag == "vec4") {
-        Vec4 raw{0.0f, 0.0f, 0.0f, 0.0f};
-        if (!(iss >> raw.x >> raw.y >> raw.z >> raw.w)) {
-            return {false, "invalid vec4 override on line " + std::to_string(lineNumber)};
-        }
-        value = raw;
-    } else if (typeTag == "string") {
-        std::string raw;
-        if (!(iss >> std::quoted(raw))) {
-            return {false, "invalid string override on line " + std::to_string(lineNumber)};
-        }
-        value = std::move(raw);
-    } else {
-        return {false, "unknown override value type '" + typeTag + "' on line " + std::to_string(lineNumber)};
+    const SceneIoResult valueResult = parseOverrideValue(iss, typeTag, lineNumber, "override", value);
+    if (!valueResult.ok) {
+        return valueResult;
     }
 
     for (auto &existing : instance->overrides) {
@@ -335,7 +391,7 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         if (keyword == "pos" || keyword == "rot" || keyword == "scale"
             || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
             || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script"
-            || keyword == "scene_instance" || keyword == "override") {
+            || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -367,6 +423,8 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         return parseAudioSourceLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "script") {
         return parseScriptLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "script_prop") {
+        return parseScriptPropLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "scene_instance") {
         return parseSceneInstanceLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "override") {
@@ -442,13 +500,6 @@ inline void writeComponent(std::ostream &out, const AudioSourceComponent &source
         << '\n';
 }
 
-inline void writeComponent(std::ostream &out, const ScriptComponent &script)
-{
-    out << "  script"
-        << ' ' << std::quoted(script.scriptPath)
-        << '\n';
-}
-
 inline void writeOverrideValue(std::ostream &out, const OverrideValue &value)
 {
     if (const auto *b = std::get_if<bool>(&value)) {
@@ -463,6 +514,18 @@ inline void writeOverrideValue(std::ostream &out, const OverrideValue &value)
         out << "vec4 " << v4->x << ' ' << v4->y << ' ' << v4->z << ' ' << v4->w;
     } else if (const auto *s = std::get_if<std::string>(&value)) {
         out << "string " << std::quoted(*s);
+    }
+}
+
+inline void writeComponent(std::ostream &out, const ScriptComponent &script)
+{
+    out << "  script"
+        << ' ' << std::quoted(script.scriptPath)
+        << '\n';
+    for (const auto &prop : script.properties) {
+        out << "  script_prop " << std::quoted(prop.name) << ' ';
+        writeOverrideValue(out, prop.value);
+        out << '\n';
     }
 }
 

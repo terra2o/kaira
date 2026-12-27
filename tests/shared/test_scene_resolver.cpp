@@ -49,6 +49,11 @@ void testNestedResolutionAndOverrideLayering()
     leafSprite.color = {0.1f, 0.2f, 0.3f, 1.0f};
     leafSprite.layer = 1;
     leafSpriteEntity.setComponent(leafSprite);
+    kaira::shared::ScriptComponent leafScript;
+    leafScript.scriptPath = "scripts/leaf.lua";
+    leafScript.properties.push_back({"moveSpeed", 100.0f});
+    leafScript.properties.push_back({"label", std::string{"LeafLabel"}});
+    leafSpriteEntity.setComponent(leafScript);
     const auto leafId = leafSpriteEntity.id;
 
     kaira::shared::Scene mid;
@@ -60,6 +65,7 @@ void testNestedResolutionAndOverrideLayering()
     midOv.targetPath = {leafId};
     midOv.properties.push_back({"sprite.layer", 5});
     midOv.properties.push_back({"name", std::string{"MidName"}});
+    midOv.properties.push_back({"script.moveSpeed", 200.0f});
     midRef.overrides.push_back(midOv);
     midInst.setComponent(midRef);
     const auto midInstId = midInst.id;
@@ -72,6 +78,7 @@ void testNestedResolutionAndOverrideLayering()
     kaira::shared::EntityOverride rootOv;
     rootOv.targetPath = {midInstId, leafId};
     rootOv.properties.push_back({"sprite.layer", 9});
+    rootOv.properties.push_back({"script.moveSpeed", 350.0f});
     rootRef.overrides.push_back(rootOv);
     rootInst.setComponent(rootRef);
 
@@ -93,6 +100,23 @@ void testNestedResolutionAndOverrideLayering()
             CHECK(sprite->layer == 9);
             CHECK(entity.name == "MidName");
             CHECK(approxEqual(sprite->color.x, 0.1f));
+
+            const auto *script = entity.getComponent<kaira::shared::ScriptComponent>();
+            CHECK(script != nullptr);
+            if (script != nullptr) {
+                CHECK(script->properties.size() == 2);
+                float resolvedSpeed = 0.0f;
+                std::string resolvedLabel;
+                for (const auto &prop : script->properties) {
+                    if (prop.name == "moveSpeed") {
+                        resolvedSpeed = std::get<float>(prop.value);
+                    } else if (prop.name == "label") {
+                        resolvedLabel = std::get<std::string>(prop.value);
+                    }
+                }
+                CHECK(approxEqual(resolvedSpeed, 350.0f));
+                CHECK(resolvedLabel == "LeafLabel");
+            }
         }
     }
     CHECK(foundLeaf);

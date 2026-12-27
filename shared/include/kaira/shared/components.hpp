@@ -82,14 +82,22 @@ struct AudioSourceComponent
     bool playOnStart = false; ///< start playback automatically when the scene starts
 };
 
+/// supported value types for per-instance property overrides and exported script properties
+using OverrideValue = std::variant<bool, int, float, Vec2, Vec4, std::string>;
+
+/// single overridden exported property stored on a `ScriptComponent`
+struct ScriptProperty
+{
+    std::string name;    ///< exported property name matching a key in the script's `exports` table
+    OverrideValue value; ///< overridden value applied at runtime instead of the script default
+};
+
 /// authored Lua script component referencing a project-relative script file
 struct ScriptComponent
 {
-    std::string scriptPath; ///< project-relative path to a `.lua` script file
+    std::string scriptPath;                 ///< project-relative path to a `.lua` script file
+    std::vector<ScriptProperty> properties; ///< per-entity overrides for exported script properties
 };
-
-/// supported value types for per-instance property overrides
-using OverrideValue = std::variant<bool, int, float, Vec2, Vec4, std::string>;
 
 /// single overridden property on an entity inside an instanced scene
 struct PropertyOverride

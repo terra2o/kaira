@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "kaira/shared/components.hpp"
 #include "kaira/shared/scene.hpp"
 
 #include <entt.hpp>
@@ -10,6 +11,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 struct lua_State;
 
@@ -24,6 +26,49 @@ enum class ScriptLogLevel {
     Info,
     Error,
 };
+
+/// supported editor/inspector types for exported Lua script properties
+enum class ScriptPropertyType {
+    Bool,
+    Int,
+    Float,
+    Vec2,
+    Vec4,
+    Color,
+    String,
+};
+
+/// metadata describing a single property declared in a Lua script's `exports` table
+struct ScriptExportDescriptor {
+    std::string name;                     ///< Lua key name inside `exports` and `props`
+    std::string label;                    ///< optional display label override
+    ScriptPropertyType type = ScriptPropertyType::Float; ///< inspector widget type
+    shared::OverrideValue defaultValue;   ///< default value used when no entity override exists
+    bool hasMin = false;                  ///< true when `minValue` was specified
+    bool hasMax = false;                  ///< true when `maxValue` was specified
+    double minValue = 0.0;                ///< minimum allowed numeric value
+    double maxValue = 0.0;                ///< maximum allowed numeric value
+    bool hasStep = false;                 ///< true when `step` was specified
+    double step = 0.1;                    ///< numeric step size for spinboxes
+    std::vector<std::string> enumOptions; ///< optional allowed string values for combo boxes
+    std::string assetHint;                ///< optional asset filter hint (e.g. `"texture"`, `"audio"`, `"scene"`)
+    bool hasOrder = false;                ///< true when `order` was specified
+    int order = 0;                        ///< optional explicit sort order in the inspector
+};
+
+/// result of inspecting a Lua script's `exports` table in a sandboxed VM
+struct ScriptExportsResult {
+    bool ok = false;                         ///< true when the script loaded and `exports` parsed cleanly
+    std::string error;                       ///< human-readable error message when `ok` is false
+    std::vector<ScriptExportDescriptor> exports; ///< deterministically sorted exported descriptors
+};
+
+/// inspects a Lua source string in a restricted VM and returns its `exports` descriptors without calling lifecycle hooks
+[[nodiscard]] ScriptExportsResult extractScriptExports(const std::string &source,
+                                                       const std::string &chunkName = "<script>");
+
+/// reads a Lua file from disk and inspects its `exports` descriptors
+[[nodiscard]] ScriptExportsResult extractScriptExportsFromFile(const std::string &path);
 
 /// Lua 5.4 scripting runtime that attaches isolated script environments to scene entities
 class ScriptEngine
@@ -91,7 +136,9 @@ private:
     };
 
     void logMessage(ScriptLogLevel level, const std::string &message) const;
-    int createEntityEnvironment(RuntimeScene &scene, entt::entity entity);
+    int createEntityEnvironment(RuntimeScene &scene,
+                                entt::entity entity,
+                                const std::vector<shared::ScriptProperty> *overrides = nullptr);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
     bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef);
 
