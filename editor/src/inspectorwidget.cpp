@@ -26,12 +26,14 @@
 #include <QFileSystemWatcher>
 #include <QFont>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QUndoStack>
@@ -49,13 +51,23 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     , m_undoStack(undoStack)
 {
     auto *rootLayout = new QVBoxLayout(this);
+    rootLayout->setContentsMargins(0, 0, 0, 0);
 
-    m_emptyLabel = new QLabel(i18n("No object selected"), this);
+    auto *scrollArea = new QScrollArea(this);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+
+    auto *scrollContent = new QWidget(scrollArea);
+    auto *contentLayout = new QVBoxLayout(scrollContent);
+
+    m_emptyLabel = new QLabel(i18n("No object selected"), scrollContent);
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     m_emptyLabel->setEnabled(false);
-    rootLayout->addWidget(m_emptyLabel);
+    contentLayout->addWidget(m_emptyLabel);
 
-    m_editorContainer = new QWidget(this);
+    m_editorContainer = new QWidget(scrollContent);
     m_form = new QFormLayout(m_editorContainer);
     m_form->setContentsMargins(4, 4, 4, 4);
 
@@ -111,9 +123,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     scriptLayout->addWidget(clearButton);
     m_form->addRow(i18n("Script"), m_scriptRow);
 
-    rootLayout->addWidget(m_editorContainer);
+    contentLayout->addWidget(m_editorContainer);
 
-    m_componentsContainer = new QWidget(this);
+    m_componentsContainer = new QWidget(scrollContent);
     auto *componentsLayout = new QVBoxLayout(m_componentsContainer);
     componentsLayout->setContentsMargins(4, 4, 4, 4);
 
@@ -886,8 +898,11 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         }
     });
 
-    rootLayout->addWidget(m_componentsContainer);
-    rootLayout->addStretch();
+    contentLayout->addWidget(m_componentsContainer);
+    contentLayout->addStretch();
+
+    scrollArea->setWidget(scrollContent);
+    rootLayout->addWidget(scrollArea);
 
     connect(m_areaMonitoring, &QCheckBox::toggled, this, &InspectorWidget::onAreaEdited);
     connect(m_areaMonitorable, &QCheckBox::toggled, this, &InspectorWidget::onAreaEdited);

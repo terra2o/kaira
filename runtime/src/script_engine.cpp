@@ -1395,8 +1395,7 @@ void ScriptEngine::bindSignalConnections(RuntimeScene &scene)
                         pushSignalArg(m_lua, m_scene, arg);
                     }
                     if (lua_pcall(m_lua, static_cast<int>(args.size()), 0, 0) != LUA_OK) {
-                        logMessage(ScriptLogLevel::Error,
-                                   "lua error in signal '" + signalName + "' -> " + method + ": " + lua_tostring(m_lua, -1));
+                        logMessage(ScriptLogLevel::Error, "lua error in signal '" + signalName + "' -> " + method + ": " + lua_tostring(m_lua, -1));
                         lua_pop(m_lua, 2);
                         return;
                     }
