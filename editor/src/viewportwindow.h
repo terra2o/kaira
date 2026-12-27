@@ -7,6 +7,7 @@
 #include <kaira/shared/scene.hpp>
 
 #include <QPointF>
+#include <QString>
 #include <QWindow>
 
 class ViewportWindow : public QWindow
@@ -42,6 +43,7 @@ protected:
 
 private:
     bool initEngine();
+    void instantiateCurrentScene();
     kaira::runtime::NativeWindowHandle nativeHandle() const;
     void renderNow();
     void panByPixels(const QPointF &pixelDelta);
@@ -50,6 +52,7 @@ private:
 
     kaira::runtime::Engine m_engine;
     const kaira::shared::Scene *m_scene = nullptr;
+    QString m_projectRoot;
     kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
     QPointF m_lastMousePos;
     bool m_hasLastMousePos = false;

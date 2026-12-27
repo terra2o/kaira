@@ -1104,43 +1104,28 @@ void VulkanRenderer::submitSceneSprites()
     const auto view = registry.view<WorldTransformComponent>();
     for (const entt::entity entity : view) {
         const shared::Mat3 &world = view.get<WorldTransformComponent>(entity).world;
-        if (const auto *sprite = registry.try_get<SpriteComponent>(entity)) {
-            if (!sprite->visible) {
-                continue;
-            }
-            VkDescriptorSet textureSet = m_whiteTexture.descriptorSet;
-            if (!sprite->texturePath.empty() && m_resources != nullptr) {
-                const TextureHandle handle = m_resources->loadTexture(sprite->texturePath);
-                if (const TextureResource *res = m_resources->getTexture(handle); res && res->backend) {
-                    const auto *tex = static_cast<const VulkanTexture *>(res->backend);
-                    if (tex->descriptorSet != VK_NULL_HANDLE) {
-                        textureSet = tex->descriptorSet;
-                    }
-                }
-            }
-            items.push_back(DrawItem{
-                world,
-                sprite->size,
-                sprite->color,
-                sprite->layer,
-                sprite->flipX,
-                sprite->flipY,
-                textureSet,
-            });
+        const auto *sprite = registry.try_get<SpriteComponent>(entity);
+        if (sprite == nullptr || !sprite->visible) {
             continue;
         }
-        // skip camera-only nodes, keep fallback quad for legacy scenes without SpriteComponent
-        if (registry.any_of<Camera2DComponent>(entity)) {
-            continue;
+        VkDescriptorSet textureSet = m_whiteTexture.descriptorSet;
+        if (!sprite->texturePath.empty() && m_resources != nullptr) {
+            const TextureHandle handle = m_resources->loadTexture(sprite->texturePath);
+            if (const TextureResource *res = m_resources->getTexture(handle); res && res->backend) {
+                const auto *tex = static_cast<const VulkanTexture *>(res->backend);
+                if (tex->descriptorSet != VK_NULL_HANDLE) {
+                    textureSet = tex->descriptorSet;
+                }
+            }
         }
         items.push_back(DrawItem{
             world,
-            shared::Vec2{64.0f, 64.0f},
-            shared::Vec4{0.25f, 0.72f, 0.96f, 1.0f},
-            0,
-            false,
-            false,
-            m_whiteTexture.descriptorSet,
+            sprite->size,
+            sprite->color,
+            sprite->layer,
+            sprite->flipX,
+            sprite->flipY,
+            textureSet,
         });
     }
 

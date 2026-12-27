@@ -4,8 +4,13 @@
 #include "viewportwindow.h"
 #include "kairaeditorsettings.h"
 
+#include <kaira/shared/scene_resolver.hpp>
+#include <kaira/shared/scene_serializer.hpp>
+
+#include <QDir>
 #include <QEvent>
 #include <QExposeEvent>
+#include <QFileInfo>
 #include <QFocusEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -192,18 +197,38 @@ ViewportWindow::~ViewportWindow()
     m_engine.shutdown();
 }
 
+void ViewportWindow::instantiateCurrentScene()
+{
+    if (m_scene == nullptr) {
+        m_engine.runtimeScene().clear();
+        return;
+    }
+
+    if (!m_projectRoot.isEmpty()) {
+        const auto loader = [this](const std::string &scenePath, kaira::shared::Scene &outScene) {
+            const QString qPath = QString::fromStdString(scenePath);
+            const QString fullPath = QFileInfo(qPath).isAbsolute() ? qPath : QDir(m_projectRoot).filePath(qPath);
+            return kaira::shared::loadScene(fullPath.toStdString(), outScene);
+        };
+        const auto resolveResult = kaira::shared::resolveScene(*m_scene, loader);
+        if (resolveResult.ok) {
+            m_engine.instantiateScene(resolveResult.resolved.scene);
+            return;
+        }
+    }
+
+    m_engine.instantiateScene(*m_scene);
+}
+
 void ViewportWindow::setScene(const kaira::shared::Scene *scene)
 {
     m_scene = scene;
-    if (m_scene != nullptr) {
-        m_engine.instantiateScene(*m_scene);
-    } else {
-        m_engine.runtimeScene().clear();
-    }
+    instantiateCurrentScene();
 }
 
 void ViewportWindow::setProjectRoot(const QString &path)
 {
+    m_projectRoot = path;
     m_engine.resources().setProjectRoot(path.toStdString());
     if (isExposed() && m_engine.isInitialized()) {
         renderNow();
@@ -478,9 +503,7 @@ void ViewportWindow::renderNow()
         return;
     }
 
-    if (m_scene != nullptr) {
-        m_engine.instantiateScene(*m_scene);
-    }
+    instantiateCurrentScene();
     m_engine.renderFrame();
     m_engine.pollEvents();
     requestUpdate();

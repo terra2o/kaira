@@ -11,6 +11,8 @@
 #include <KMessageBox>
 
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -39,6 +41,19 @@ kaira::shared::EntityId entityIdFromItem(const QTreeWidgetItem *item)
     return static_cast<kaira::shared::EntityId>(item->data(0, kEntityIdRole).toULongLong());
 }
 
+bool hasSceneFileUrl(const QMimeData *mimeData)
+{
+    if (mimeData == nullptr || !mimeData->hasUrls()) {
+        return false;
+    }
+    for (const QUrl &url : mimeData->urls()) {
+        if (url.toLocalFile().endsWith(QStringLiteral(".kscene"), Qt::CaseInsensitive)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 class SceneTreeWidget : public QTreeWidget
 {
 public:
@@ -54,6 +69,31 @@ public:
     }
 
 protected:
+    QStringList mimeTypes() const override
+    {
+        QStringList types = QTreeWidget::mimeTypes();
+        types.append(QStringLiteral("text/uri-list"));
+        return types;
+    }
+
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (hasSceneFileUrl(event->mimeData())) {
+            event->acceptProposedAction();
+            return;
+        }
+        QTreeWidget::dragEnterEvent(event);
+    }
+
+    void dragMoveEvent(QDragMoveEvent *event) override
+    {
+        if (hasSceneFileUrl(event->mimeData())) {
+            event->acceptProposedAction();
+            return;
+        }
+        QTreeWidget::dragMoveEvent(event);
+    }
+
     void dropEvent(QDropEvent *event) override
     {
         if (event->mimeData()->hasUrls()) {
