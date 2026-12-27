@@ -119,7 +119,8 @@ public:
                              const shared::RigidBody2DComponent &rigidBody,
                              const shared::Collider2DComponent *collider = nullptr);
     /// creates or replaces a static body for `entityId` from collision layers and tile collision shapes in `tilemap`,
-    /// merging adjacent axis-aligned boxes to avoid internal seams
+    /// merging adjacent axis-aligned boxes to avoid internal seams; vertical wall segments on generated boundary loops
+    /// use zero friction to prevent dynamic bodies from sticking while pressing into walls
     bool createTilemapBody(shared::EntityId entityId,
                            const shared::Transform &transform,
                            const shared::TilemapData &tilemap,

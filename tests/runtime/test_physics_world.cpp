@@ -429,6 +429,84 @@ void testTilemapVerticalWallSlideAcrossTileRows()
     CHECK(std::find(stuckAtSeam.begin(), stuckAtSeam.end(), playerId) == stuckAtSeam.end());
 }
 
+void testTilemapVerticalWallSlideWithDefaultFriction()
+{
+    kaira::shared::TilemapData tilemap;
+    tilemap.width = 4;
+    tilemap.height = 3;
+    tilemap.tileWidth = 16;
+    tilemap.tileHeight = 16;
+
+    kaira::shared::TilesetInfo tileset;
+    tileset.tileWidth = 16;
+    tileset.tileHeight = 16;
+
+    kaira::shared::TileCollisionShape fullTile;
+    fullTile.position = {0.0f, 0.0f};
+    fullTile.size = {16.0f, 16.0f};
+    tileset.collisions.emplace_back(0, std::vector<kaira::shared::TileCollisionShape>{fullTile});
+    tilemap.tilesets.push_back(std::move(tileset));
+
+    kaira::shared::TileLayer layer;
+    layer.width = 4;
+    layer.height = 3;
+    layer.cells = {
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+        {.localId = 0, .tilesetIndex = 0, .flipFlags = 0},
+    };
+    tilemap.tileLayers.push_back(std::move(layer));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, -20.0f}));
+    CHECK(world.createTilemapBody(400, {}, tilemap, 16.0f));
+
+    kaira::shared::RigidBody2DComponent rb;
+    rb.bodyType = kaira::shared::RigidBody2DType::Dynamic;
+    rb.friction = 0.3f;
+    rb.fixedRotation = true;
+    kaira::shared::Collider2DComponent box;
+    box.shape = kaira::shared::Collider2DShape::Box;
+    box.size = {1.0f, 1.0f};
+
+    // pressing continuously into the vertical wall with default friction must still fall freely
+    kaira::shared::Transform wallPlayerTr;
+    wallPlayerTr.position = {-0.55f, -0.5f};
+    const kaira::shared::EntityId wallPlayerId = 401;
+    CHECK(world.createBodyForEntity(wallPlayerId, wallPlayerTr, rb, &box));
+
+    for (int i = 0; i < 24; ++i) {
+        const auto vel = world.linearVelocity(wallPlayerId);
+        world.setLinearVelocity(wallPlayerId, {5.0f, vel.y});
+        world.step(1.0f / 60.0f, 4);
+    }
+
+    const auto fallen = world.overlapAabb({-1.5f, -5.0f}, {-0.05f, -1.6f});
+    CHECK(std::find(fallen.begin(), fallen.end(), wallPlayerId) != fallen.end());
+    const auto stuck = world.overlapAabb({-1.5f, -1.2f}, {-0.05f, 0.5f});
+    CHECK(std::find(stuck.begin(), stuck.end(), wallPlayerId) == stuck.end());
+
+    // horizontal floor segments must keep friction so a sliding body slows down
+    kaira::shared::Transform floorPlayerTr;
+    floorPlayerTr.position = {1.0f, 0.5f};
+    const kaira::shared::EntityId floorPlayerId = 402;
+    CHECK(world.createBodyForEntity(floorPlayerId, floorPlayerTr, rb, &box));
+    world.setLinearVelocity(floorPlayerId, {4.0f, 0.0f});
+    for (int i = 0; i < 24; ++i) {
+        world.step(1.0f / 60.0f, 4);
+    }
+    CHECK(world.linearVelocity(floorPlayerId).x < 3.0f);
+}
+
 void testCollisionDebugDraw()
 {
     kaira::runtime::PhysicsWorld2D world;
@@ -512,6 +590,7 @@ int main()
     testTilemapLandingSlideAcrossSeams();
     testTilemapMergePreservesMismatchedShapes();
     testTilemapVerticalWallSlideAcrossTileRows();
+    testTilemapVerticalWallSlideWithDefaultFriction();
     testCollisionDebugDraw();
     return g_failures == 0 ? 0 : 1;
 }

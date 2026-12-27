@@ -459,6 +459,38 @@ std::vector<std::vector<b2Vec2>> extractOuterBoundaryLoops(const std::vector<Axi
     return loops;
 }
 
+bool isVerticalWallSegment(b2Vec2 start, b2Vec2 end, float bodyRotationRadians)
+{
+    const b2Vec2 delta = rotateOffset({end.x - start.x, end.y - start.y}, bodyRotationRadians);
+    const float length = std::hypot(delta.x, delta.y);
+    if (length <= kBoxMergeEpsilon) {
+        return false;
+    }
+    // match isGrounded()'s 60-degree slope cutoff (cos 60 deg = 0.5)
+    constexpr float kMaxFloorNormalCos = 0.5f;
+    const float absNormalY = std::fabs(delta.x) / length;
+    return absNormalY < kMaxFloorNormalCos;
+}
+
+std::vector<b2SurfaceMaterial> buildChainSegmentMaterials(const std::vector<b2Vec2> &loop,
+                                                          const b2SurfaceMaterial &baseMaterial,
+                                                          float bodyRotationRadians)
+{
+    std::vector<b2SurfaceMaterial> materials;
+    materials.reserve(loop.size());
+
+    b2SurfaceMaterial wallMaterial = baseMaterial;
+    wallMaterial.friction = 0.0f;
+
+    const std::size_t count = loop.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        const b2Vec2 start = loop[i];
+        const b2Vec2 end = loop[(i + 1) % count];
+        materials.push_back(isVerticalWallSegment(start, end, bodyRotationRadians) ? wallMaterial : baseMaterial);
+    }
+    return materials;
+}
+
 void collectAxisAlignedBox(std::vector<AxisAlignedBox2D> &boxes,
                            float xLeft,
                            float yTop,
@@ -1034,11 +1066,13 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
     const std::vector<std::vector<b2Vec2>> boundaryLoops = extractOuterBoundaryLoops(mergedBoxes);
     if (!boundaryLoops.empty()) {
         for (const auto &loop : boundaryLoops) {
+            const std::vector<b2SurfaceMaterial> segmentMaterials =
+                buildChainSegmentMaterials(loop, shapeDef.material, transform.rotation);
             b2ChainDef chainDef = b2DefaultChainDef();
             chainDef.points = loop.data();
             chainDef.count = static_cast<int>(loop.size());
-            chainDef.materials = &shapeDef.material;
-            chainDef.materialCount = 1;
+            chainDef.materials = segmentMaterials.data();
+            chainDef.materialCount = static_cast<int>(segmentMaterials.size());
             chainDef.filter = shapeDef.filter;
             chainDef.isLoop = true;
             chainDef.enableSensorEvents = shapeDef.enableSensorEvents;
