@@ -570,8 +570,10 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
     addPreset(i18n("Sprite"), {kaira::shared::SpriteComponent{}});
     addPreset(i18n("Camera 2D"), {kaira::shared::Camera2DComponent{}});
     addPreset(i18n("Collider 2D"), {kaira::shared::Collider2DComponent{}});
+    addPreset(i18n("Area 2D"), {kaira::shared::Area2DComponent{}});
     addPreset(i18n("Static Body 2D"), {kaira::shared::StaticBody2DComponent{}});
     addPreset(i18n("Animatable Body 2D"), {kaira::shared::AnimatableBody2DComponent{}});
+    addPreset(i18n("Character Body 2D"), {kaira::shared::CharacterBody2DComponent{}});
     addPreset(i18n("Rigid Body 2D"), {kaira::shared::RigidBody2DComponent{}});
     addPreset(i18n("Audio Source"), {kaira::shared::AudioSourceComponent{}});
     addPreset(i18n("Scene Instance"), {kaira::shared::SceneInstanceComponent{}});

@@ -815,6 +815,83 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
                                          const shared::Transform &transform,
+                                         const shared::Area2DComponent &area,
+                                         const shared::Collider2DComponent *collider)
+{
+    if (!isInitialized() || entityId == shared::kInvalidEntityId) {
+        return false;
+    }
+
+    destroyBodyForEntity(entityId);
+
+    b2BodyDef bodyDef = b2DefaultBodyDef();
+    bodyDef.type = b2_staticBody;
+    bodyDef.position = toB2(transform.position);
+    bodyDef.rotation = b2MakeRot(transform.rotation);
+    bodyDef.userData = encodeEntityId(entityId);
+
+    const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
+    if (!b2Body_IsValid(bodyId)) {
+        return false;
+    }
+
+    if (collider != nullptr) {
+        PhysicsMaterial2D material;
+        material.density = 0.0f;
+        material.friction = 0.0f;
+        material.restitution = 0.0f;
+        material.collisionLayer = area.collisionLayer;
+        material.collisionMask = area.monitoring ? area.collisionMask : 0u;
+        shared::Collider2DComponent sensorCollider = *collider;
+        sensorCollider.isTrigger = true;
+        const b2ShapeId shapeId = attachColliderShape(bodyId, entityId, transform, sensorCollider, material);
+        m_impl->recordShapeDebugColor(shapeId, sensorCollider);
+    }
+
+    m_impl->entityBodies.emplace(entityId, bodyId);
+    return true;
+}
+
+bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
+                                         const shared::Transform &transform,
+                                         const shared::CharacterBody2DComponent &characterBody,
+                                         const shared::Collider2DComponent *collider)
+{
+    if (!isInitialized() || entityId == shared::kInvalidEntityId) {
+        return false;
+    }
+
+    destroyBodyForEntity(entityId);
+
+    b2BodyDef bodyDef = b2DefaultBodyDef();
+    bodyDef.type = b2_kinematicBody;
+    bodyDef.position = toB2(transform.position);
+    bodyDef.rotation = b2MakeRot(transform.rotation);
+    bodyDef.fixedRotation = true;
+    bodyDef.userData = encodeEntityId(entityId);
+
+    const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
+    if (!b2Body_IsValid(bodyId)) {
+        return false;
+    }
+
+    if (collider != nullptr) {
+        PhysicsMaterial2D material;
+        material.density = 0.0f;
+        material.friction = 0.0f;
+        material.restitution = 0.0f;
+        material.collisionLayer = characterBody.collisionLayer;
+        material.collisionMask = characterBody.collisionMask;
+        const b2ShapeId shapeId = attachColliderShape(bodyId, entityId, transform, *collider, material);
+        m_impl->recordShapeDebugColor(shapeId, *collider);
+    }
+
+    m_impl->entityBodies.emplace(entityId, bodyId);
+    return true;
+}
+
+bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
+                                         const shared::Transform &transform,
                                          const shared::StaticBody2DComponent &staticBody,
                                          const shared::Collider2DComponent *collider)
 {
@@ -1144,7 +1221,73 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
 
     const auto &registry = scene.registry();
 
-    const auto staticBodyView = registry.view<IdComponent, TransformComponent, StaticBody2DComponent>();
+    const auto areaView = registry.view<IdComponent, TransformComponent, Area2DComponent>();
+    for (const entt::entity entity : areaView) {
+        const auto &idComp = areaView.get<IdComponent>(entity);
+        const auto &transformComp = areaView.get<TransformComponent>(entity);
+        const auto &areaComp = areaView.get<Area2DComponent>(entity);
+
+        const shared::Area2DComponent sharedArea{
+            .monitoring = areaComp.monitoring,
+            .monitorable = areaComp.monitorable,
+            .collisionLayer = areaComp.collisionLayer,
+            .collisionMask = areaComp.collisionMask,
+        };
+
+        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
+            const shared::Collider2DComponent sharedCollider{
+                .shape = colliderComp->shape,
+                .offset = colliderComp->offset,
+                .size = colliderComp->size,
+                .radius = colliderComp->radius,
+                .isTrigger = true,
+                .hasDebugColor = colliderComp->hasDebugColor,
+                .debugColor = colliderComp->debugColor,
+            };
+            createBodyForEntity(idComp.id, worldTransform, sharedArea, &sharedCollider);
+        } else {
+            createBodyForEntity(idComp.id, worldTransform, sharedArea, nullptr);
+        }
+    }
+
+    const auto characterBodyView = registry.view<IdComponent, TransformComponent, CharacterBody2DComponent>(entt::exclude<Area2DComponent>);
+    for (const entt::entity entity : characterBodyView) {
+        const auto &idComp = characterBodyView.get<IdComponent>(entity);
+        const auto &transformComp = characterBodyView.get<TransformComponent>(entity);
+        const auto &bodyComp = characterBodyView.get<CharacterBody2DComponent>(entity);
+
+        const shared::CharacterBody2DComponent sharedBody{
+            .motionMode = bodyComp.motionMode,
+            .upDirection = bodyComp.upDirection,
+            .floorMaxAngle = bodyComp.floorMaxAngle,
+            .floorSnapLength = bodyComp.floorSnapLength,
+            .floorStopOnSlope = bodyComp.floorStopOnSlope,
+            .slideOnCeiling = bodyComp.slideOnCeiling,
+            .wallMinSlideAngle = bodyComp.wallMinSlideAngle,
+            .safeMargin = bodyComp.safeMargin,
+            .collisionLayer = bodyComp.collisionLayer,
+            .collisionMask = bodyComp.collisionMask,
+        };
+
+        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
+            const shared::Collider2DComponent sharedCollider{
+                .shape = colliderComp->shape,
+                .offset = colliderComp->offset,
+                .size = colliderComp->size,
+                .radius = colliderComp->radius,
+                .isTrigger = colliderComp->isTrigger,
+                .hasDebugColor = colliderComp->hasDebugColor,
+                .debugColor = colliderComp->debugColor,
+            };
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
+        } else {
+            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
+        }
+    }
+
+    const auto staticBodyView = registry.view<IdComponent, TransformComponent, StaticBody2DComponent>(entt::exclude<Area2DComponent, CharacterBody2DComponent>);
     for (const entt::entity entity : staticBodyView) {
         const auto &idComp = staticBodyView.get<IdComponent>(entity);
         const auto &transformComp = staticBodyView.get<TransformComponent>(entity);
@@ -1247,7 +1390,7 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
     }
 
     const auto colliderView = registry.view<IdComponent, TransformComponent, Collider2DComponent>(
-        entt::exclude<StaticBody2DComponent, AnimatableBody2DComponent, RigidBody2DComponent>);
+        entt::exclude<Area2DComponent, CharacterBody2DComponent, StaticBody2DComponent, AnimatableBody2DComponent, RigidBody2DComponent>);
     for (const entt::entity entity : colliderView) {
         const auto &idComp = colliderView.get<IdComponent>(entity);
         const auto &transformComp = colliderView.get<TransformComponent>(entity);
@@ -1276,7 +1419,23 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
 
             PhysicsMaterial2D material;
             bool hasParentBody = false;
-            if (const auto *parentBody = registry.try_get<RigidBody2DComponent>(parentEntity)) {
+            bool forceSensor = false;
+            if (const auto *parentArea = registry.try_get<Area2DComponent>(parentEntity)) {
+                material.density = 0.0f;
+                material.friction = 0.0f;
+                material.restitution = 0.0f;
+                material.collisionLayer = parentArea->collisionLayer;
+                material.collisionMask = parentArea->monitoring ? parentArea->collisionMask : 0u;
+                forceSensor = true;
+                hasParentBody = true;
+            } else if (const auto *parentChar = registry.try_get<CharacterBody2DComponent>(parentEntity)) {
+                material.density = 0.0f;
+                material.friction = 0.0f;
+                material.restitution = 0.0f;
+                material.collisionLayer = parentChar->collisionLayer;
+                material.collisionMask = parentChar->collisionMask;
+                hasParentBody = true;
+            } else if (const auto *parentBody = registry.try_get<RigidBody2DComponent>(parentEntity)) {
                 material.density = parentBody->mass > 0.0f ? parentBody->mass : 1.0f;
                 material.friction = parentBody->friction;
                 material.restitution = parentBody->restitution;
@@ -1302,6 +1461,9 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
             if (hasParentBody) {
                 shared::Collider2DComponent offsetCollider = sharedCollider;
                 offsetCollider.offset = offsetCollider.offset + transformComp.local.position;
+                if (forceSensor) {
+                    offsetCollider.isTrigger = true;
+                }
                 const b2ShapeId shapeId = attachColliderShape(bodyIt->second, idComp.id, transformComp.local, offsetCollider, material);
                 m_impl->recordShapeDebugColor(shapeId, offsetCollider);
             }
@@ -1342,8 +1504,8 @@ void PhysicsWorld2D::syncToScene(RuntimeScene &scene) const
         if (entity == entt::null) {
             continue;
         }
-        // animatable bodies are driven by scripts/animation, not written back by the solver
-        if (registry.all_of<AnimatableBody2DComponent>(entity)) {
+        // animatable, character, and area bodies are driven by scripts/animation, not written back by the solver
+        if (registry.any_of<AnimatableBody2DComponent, CharacterBody2DComponent, Area2DComponent>(entity)) {
             continue;
         }
         auto *transform = registry.try_get<TransformComponent>(entity);
@@ -1427,6 +1589,259 @@ void PhysicsWorld2D::applyTorque(shared::EntityId entityId, float torque, bool w
     if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
         b2Body_ApplyTorque(it->second, torque, wake);
     }
+}
+
+CharacterMoveResult2D
+PhysicsWorld2D::moveAndSlide(shared::EntityId entityId, shared::Vec2 velocity, float deltaTime, const shared::CharacterBody2DComponent &config, int maxSlides)
+{
+    CharacterMoveResult2D result;
+    result.velocity = velocity;
+
+    if (!isInitialized() || deltaTime <= 0.0f) {
+        return result;
+    }
+
+    const auto bodyIt = m_impl->entityBodies.find(entityId);
+    if (bodyIt == m_impl->entityBodies.end() || !b2Body_IsValid(bodyIt->second)) {
+        return result;
+    }
+
+    const b2BodyId bodyId = bodyIt->second;
+    const b2Transform startXf = b2Body_GetTransform(bodyId);
+    result.position = fromB2(startXf.p);
+
+    const int shapeCount = b2Body_GetShapeCount(bodyId);
+    if (shapeCount <= 0) {
+        result.position = result.position + velocity * deltaTime;
+        b2Body_SetTransform(bodyId, toB2(result.position), startXf.q);
+        b2Body_SetLinearVelocity(bodyId, toB2(velocity));
+        return result;
+    }
+
+    b2ShapeId selfShape = b2_nullShapeId;
+    b2Body_GetShapes(bodyId, &selfShape, 1);
+    if (!b2Shape_IsValid(selfShape)) {
+        result.position = result.position + velocity * deltaTime;
+        b2Body_SetTransform(bodyId, toB2(result.position), startXf.q);
+        b2Body_SetLinearVelocity(bodyId, toB2(velocity));
+        return result;
+    }
+
+    const b2ShapeType shapeType = b2Shape_GetType(selfShape);
+    if (shapeType != b2_circleShape && shapeType != b2_polygonShape) {
+        result.position = result.position + velocity * deltaTime;
+        b2Body_SetTransform(bodyId, toB2(result.position), startXf.q);
+        b2Body_SetLinearVelocity(bodyId, toB2(velocity));
+        return result;
+    }
+
+    const b2Filter selfFilter = b2Shape_GetFilter(selfShape);
+    b2QueryFilter queryFilter = b2DefaultQueryFilter();
+    queryFilter.categoryBits = selfFilter.categoryBits;
+    queryFilter.maskBits = selfFilter.maskBits;
+
+    struct CastContext {
+        b2BodyId selfBody;
+        b2ShapeId selfShape;
+        b2Transform selfXf;
+        bool hit = false;
+        float fraction = 1.0f;
+        b2Vec2 normal{0.0f, 0.0f};
+    };
+
+    const auto castCallback = [](b2ShapeId shapeId, b2Vec2, b2Vec2 normal, float fraction, void *context) -> float {
+        auto *ctx = static_cast<CastContext *>(context);
+        if (!b2Shape_IsValid(shapeId) || b2Shape_IsSensor(shapeId)) {
+            return -1.0f;
+        }
+        const b2BodyId hitBody = b2Shape_GetBody(shapeId);
+        if (B2_ID_EQUALS(hitBody, ctx->selfBody)) {
+            return -1.0f;
+        }
+        // when starting in contact, Box2D reports fraction=0 and a zero normal; compute the real normal from a manifold
+        if (b2LengthSquared(normal) < 1e-6f) {
+            const b2Transform otherXf = b2Body_GetTransform(hitBody);
+            const b2ShapeType selfType = b2Shape_GetType(ctx->selfShape);
+            const b2ShapeType otherType = b2Shape_GetType(shapeId);
+            b2Manifold manifold{};
+            if (selfType == b2_polygonShape && otherType == b2_polygonShape) {
+                const b2Polygon otherPoly = b2Shape_GetPolygon(shapeId);
+                const b2Polygon selfPoly = b2Shape_GetPolygon(ctx->selfShape);
+                manifold = b2CollidePolygons(&otherPoly, otherXf, &selfPoly, ctx->selfXf);
+            } else if (selfType == b2_polygonShape && otherType == b2_chainSegmentShape) {
+                const b2ChainSegment otherSeg = b2Shape_GetChainSegment(shapeId);
+                const b2Polygon selfPoly = b2Shape_GetPolygon(ctx->selfShape);
+                b2SimplexCache cache = b2_emptySimplexCache;
+                manifold = b2CollideChainSegmentAndPolygon(&otherSeg, otherXf, &selfPoly, ctx->selfXf, &cache);
+            } else if (selfType == b2_circleShape && otherType == b2_polygonShape) {
+                const b2Polygon otherPoly = b2Shape_GetPolygon(shapeId);
+                const b2Circle selfCircle = b2Shape_GetCircle(ctx->selfShape);
+                manifold = b2CollidePolygonAndCircle(&otherPoly, otherXf, &selfCircle, ctx->selfXf);
+            } else if (selfType == b2_circleShape && otherType == b2_chainSegmentShape) {
+                const b2ChainSegment otherSeg = b2Shape_GetChainSegment(shapeId);
+                const b2Circle selfCircle = b2Shape_GetCircle(ctx->selfShape);
+                manifold = b2CollideChainSegmentAndCircle(&otherSeg, otherXf, &selfCircle, ctx->selfXf);
+            }
+            if (manifold.pointCount == 0 || b2LengthSquared(manifold.normal) < 1e-6f) {
+                return -1.0f;
+            }
+            normal = manifold.normal;
+        }
+        if (fraction < ctx->fraction) {
+            ctx->hit = true;
+            ctx->fraction = fraction;
+            ctx->normal = normal;
+        }
+        return fraction;
+    };
+
+    shared::Vec2 up = config.upDirection;
+    const float upLen = std::hypot(up.x, up.y);
+    if (upLen > 1e-6f) {
+        up = up / upLen;
+    } else {
+        up = {0.0f, 1.0f};
+    }
+    const float kDegToRad = 3.14159265358979323846f / 180.0f;
+    const float floorCos = std::cos(config.floorMaxAngle * kDegToRad);
+    const float margin = std::max(0.0f, config.safeMargin);
+
+    shared::Vec2 currentPos = result.position;
+    shared::Vec2 remainingMotion = velocity * deltaTime;
+    shared::Vec2 currentVel = velocity;
+
+    const int iterations = std::max(1, maxSlides);
+    for (int i = 0; i < iterations; ++i) {
+        const float motionLen = std::hypot(remainingMotion.x, remainingMotion.y);
+        if (motionLen < 1e-6f) {
+            break;
+        }
+
+        const b2Transform stepXf{toB2(currentPos), startXf.q};
+        b2ShapeProxy proxy{};
+        if (shapeType == b2_circleShape) {
+            const b2Circle localCircle = b2Shape_GetCircle(selfShape);
+            const b2Vec2 worldCenter = b2TransformPoint(stepXf, localCircle.center);
+            proxy = b2MakeProxy(&worldCenter, 1, localCircle.radius);
+        } else {
+            const b2Polygon localPoly = b2Shape_GetPolygon(selfShape);
+            std::array<b2Vec2, B2_MAX_POLYGON_VERTICES> worldVerts{};
+            for (int v = 0; v < localPoly.count; ++v) {
+                worldVerts[static_cast<std::size_t>(v)] = b2TransformPoint(stepXf, localPoly.vertices[v]);
+            }
+            proxy = b2MakeProxy(worldVerts.data(), localPoly.count, localPoly.radius);
+        }
+
+        CastContext ctx;
+        ctx.selfBody = bodyId;
+        ctx.selfShape = selfShape;
+        ctx.selfXf = stepXf;
+        b2World_CastShape(m_impl->worldId, &proxy, toB2(remainingMotion), queryFilter, castCallback, &ctx);
+
+        if (!ctx.hit) {
+            currentPos = currentPos + remainingMotion;
+            break;
+        }
+
+        const shared::Vec2 normal = fromB2(ctx.normal);
+        // advance to the contact point and separate along the surface normal so glancing hits still slide horizontally
+        currentPos = currentPos + remainingMotion * ctx.fraction + normal * margin;
+
+        if (config.motionMode == shared::CharacterBody2DMotionMode::Floating) {
+            result.onWall = true;
+            result.wallNormal = normal;
+        } else {
+            const float upDot = normal.x * up.x + normal.y * up.y;
+            if (upDot >= floorCos) {
+                result.onFloor = true;
+                result.floorNormal = normal;
+            } else if (-upDot >= floorCos) {
+                result.onCeiling = true;
+                result.ceilingNormal = normal;
+            } else {
+                result.onWall = true;
+                result.wallNormal = normal;
+            }
+        }
+
+        const float leftover = 1.0f - ctx.fraction;
+        shared::Vec2 leftoverMotion = remainingMotion * leftover;
+
+        const bool blockCeilingSlide =
+            !config.slideOnCeiling && config.motionMode == shared::CharacterBody2DMotionMode::Grounded && (-(normal.x * up.x + normal.y * up.y) >= floorCos);
+        if (blockCeilingSlide) {
+            const float upVel = currentVel.x * up.x + currentVel.y * up.y;
+            if (upVel > 0.0f) {
+                currentVel = currentVel - up * upVel;
+            }
+            break;
+        }
+
+        const float mDot = leftoverMotion.x * normal.x + leftoverMotion.y * normal.y;
+        if (mDot < 0.0f) {
+            leftoverMotion = leftoverMotion - normal * mDot;
+        }
+        const float upVelBefore = currentVel.x * up.x + currentVel.y * up.y;
+        const float vDot = currentVel.x * normal.x + currentVel.y * normal.y;
+        if (vDot < 0.0f) {
+            currentVel = currentVel - normal * vDot;
+        }
+        // prevent horizontal movement against a rounded tile corner at a cliff edge from launching the player upward
+        if (config.motionMode == shared::CharacterBody2DMotionMode::Grounded && upVelBefore <= 0.0f) {
+            const float upDot = normal.x * up.x + normal.y * up.y;
+            const float upVelAfter = currentVel.x * up.x + currentVel.y * up.y;
+            if (upDot >= floorCos && upVelAfter > 0.0f) {
+                currentVel = currentVel - up * upVelAfter;
+            }
+        }
+
+        remainingMotion = leftoverMotion;
+    }
+
+    result.position = currentPos;
+    result.velocity = currentVel;
+
+    // probe just below the character so safeMargin separation does not cause onFloor to flicker
+    if (config.motionMode == shared::CharacterBody2DMotionMode::Grounded && !result.onFloor) {
+        const float upVel = currentVel.x * up.x + currentVel.y * up.y;
+        if (upVel <= 1e-4f) {
+            const float probeDist = std::max(margin * 2.0f, 0.02f);
+            const shared::Vec2 probeMotion = up * (-probeDist);
+            const b2Transform probeXf{toB2(currentPos), startXf.q};
+            b2ShapeProxy probeProxy{};
+            if (shapeType == b2_circleShape) {
+                const b2Circle localCircle = b2Shape_GetCircle(selfShape);
+                const b2Vec2 worldCenter = b2TransformPoint(probeXf, localCircle.center);
+                probeProxy = b2MakeProxy(&worldCenter, 1, localCircle.radius);
+            } else {
+                const b2Polygon localPoly = b2Shape_GetPolygon(selfShape);
+                std::array<b2Vec2, B2_MAX_POLYGON_VERTICES> worldVerts{};
+                for (int v = 0; v < localPoly.count; ++v) {
+                    worldVerts[static_cast<std::size_t>(v)] = b2TransformPoint(probeXf, localPoly.vertices[v]);
+                }
+                probeProxy = b2MakeProxy(worldVerts.data(), localPoly.count, localPoly.radius);
+            }
+
+            CastContext probeCtx;
+            probeCtx.selfBody = bodyId;
+            probeCtx.selfShape = selfShape;
+            probeCtx.selfXf = probeXf;
+            b2World_CastShape(m_impl->worldId, &probeProxy, toB2(probeMotion), queryFilter, castCallback, &probeCtx);
+            if (probeCtx.hit) {
+                const shared::Vec2 normal = fromB2(probeCtx.normal);
+                const float upDot = normal.x * up.x + normal.y * up.y;
+                if (upDot >= floorCos) {
+                    result.onFloor = true;
+                    result.floorNormal = normal;
+                }
+            }
+        }
+    }
+
+    b2Body_SetTransform(bodyId, toB2(currentPos), startXf.q);
+    // keep the kinematic body velocity zeroed so b2World_Step does not double-move it
+    b2Body_SetLinearVelocity(bodyId, b2Vec2_zero);
+    return result;
 }
 
 RaycastHit2D PhysicsWorld2D::raycastClosest(shared::Vec2 origin, shared::Vec2 translation) const

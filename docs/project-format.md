@@ -73,6 +73,8 @@ Lines:
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
 - `camera2d <zoom> <near> <far> <primary> [ignoreRotation]`: optional 2D orthographic camera component
 - `collider2d <box|circle> <ox> <oy> <w> <h> <radius> <isTrigger>`: optional 2D collider component
+- `area2d <monitoring> <monitorable> [collisionLayer collisionMask]`: optional 2D sensor/trigger area component
+- `characterbody2d <grounded|floating> <upX> <upY> <floorMaxAngle> <floorSnapLength> <floorStopOnSlope> <slideOnCeiling> <wallMinSlideAngle> <safeMargin> [collisionLayer collisionMask]`: optional 2D script-driven character body component
 - `staticbody2d <friction> <restitution> <constLinX> <constLinY> <constAng> [collisionLayer collisionMask]`: optional 2D static body component for immovable geometry
 - `animatablebody2d <friction> <restitution> <syncToPhysics> [collisionLayer collisionMask]`: optional 2D kinematic body component driven by scripts or animation
 - `rigidbody2d <gravityScale> <mass> <linearDamping> <angularDamping> <friction> <restitution> <fixedRotation> <canSleep> <continuousCollision> <inertia> [collisionLayer collisionMask]`: optional 2D dynamic rigid body component

@@ -55,6 +55,18 @@ struct RaycastHit2D {
     float fraction = 1.0f; ///< normalized distance along the ray in [0, 1]
 };
 
+/// result returned by `PhysicsWorld2D::moveAndSlide`
+struct CharacterMoveResult2D {
+    shared::Vec2 position{0.0f, 0.0f}; ///< resulting world-space position
+    shared::Vec2 velocity{0.0f, 0.0f}; ///< remaining velocity after sliding along contacts
+    bool onFloor = false; ///< true when a walkable floor contact occurred
+    bool onWall = false; ///< true when a wall contact occurred
+    bool onCeiling = false; ///< true when a ceiling contact occurred
+    shared::Vec2 floorNormal{0.0f, 0.0f}; ///< world-space normal of the last floor contact
+    shared::Vec2 wallNormal{0.0f, 0.0f}; ///< world-space normal of the last wall contact
+    shared::Vec2 ceilingNormal{0.0f, 0.0f}; ///< world-space normal of the last ceiling contact
+};
+
 /// appearance and filtering options for collision debug visualization
 struct CollisionDebugOptions {
     bool enabled = false; ///< master toggle for debug collision drawing
@@ -115,6 +127,16 @@ public:
                              const shared::Collider2DComponent &collider,
                              BodyType2D bodyType = BodyType2D::Static,
                              const PhysicsMaterial2D &material = {});
+    /// creates or replaces a sensor-only body for `entityId` using the given transform, area, and optional collider
+    bool createBodyForEntity(shared::EntityId entityId,
+                             const shared::Transform &transform,
+                             const shared::Area2DComponent &area,
+                             const shared::Collider2DComponent *collider = nullptr);
+    /// creates or replaces a kinematic query-backed body for `entityId` using the given transform, character body, and optional collider
+    bool createBodyForEntity(shared::EntityId entityId,
+                             const shared::Transform &transform,
+                             const shared::CharacterBody2DComponent &characterBody,
+                             const shared::Collider2DComponent *collider = nullptr);
     /// creates or replaces a static body for `entityId` using the given transform, static body, and optional collider
     bool createBodyForEntity(shared::EntityId entityId,
                              const shared::Transform &transform,
@@ -160,6 +182,9 @@ public:
     void applyImpulse(shared::EntityId entityId, shared::Vec2 impulse, bool wake = true);
     /// applies a rotational torque in N*m
     void applyTorque(shared::EntityId entityId, float torque, bool wake = true);
+    /// sweeps a character body along `velocity * deltaTime` with iterative sliding and floor/wall/ceiling classification
+    [[nodiscard]] CharacterMoveResult2D
+    moveAndSlide(shared::EntityId entityId, shared::Vec2 velocity, float deltaTime, const shared::CharacterBody2DComponent &config, int maxSlides = 4);
 
     /// casts a ray from `origin` along `translation` and returns the closest hit
     [[nodiscard]] RaycastHit2D raycastClosest(shared::Vec2 origin, shared::Vec2 translation) const;

@@ -580,6 +580,88 @@ void testCollisionDebugDraw()
     CHECK(circleOutlineCount == 1 && lineCount >= 5);
 }
 
+void testArea2DSensorOverlap()
+{
+    kaira::shared::Scene scene;
+    auto &area = scene.createEntity("TriggerZone");
+    area.transform.position = {0.0f, 0.0f};
+    kaira::shared::Area2DComponent areaComp;
+    areaComp.monitoring = true;
+    area.setComponent(areaComp);
+    const auto areaId = area.id;
+
+    auto &areaCol = scene.createEntity("AreaShape", areaId);
+    kaira::shared::Collider2DComponent shape;
+    shape.shape = kaira::shared::Collider2DShape::Box;
+    shape.size = {4.0f, 4.0f};
+    shape.isTrigger = false; // Area2D must force sensor mode
+    areaCol.setComponent(shape);
+
+    auto &mover = scene.createEntity("Mover");
+    mover.transform.position = {0.0f, 1.0f};
+    kaira::shared::RigidBody2DComponent rb;
+    mover.setComponent(rb);
+    const auto moverId = mover.id;
+
+    auto &moverCol = scene.createEntity("MoverShape", moverId);
+    kaira::shared::Collider2DComponent moverShape;
+    moverShape.shape = kaira::shared::Collider2DShape::Box;
+    moverShape.size = {1.0f, 1.0f};
+    moverCol.setComponent(moverShape);
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(scene));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, -10.0f}));
+    bool sensorBegan = false;
+    world.setSensorBeginCallback([&](const kaira::runtime::CollisionEvent2D &ev) {
+        if (ev.isSensor) {
+            sensorBegan = true;
+        }
+    });
+    world.syncFromScene(runtimeScene);
+    world.step(1.0f / 60.0f);
+    CHECK(sensorBegan);
+}
+
+void testCharacterBody2DMoveAndSlide()
+{
+    kaira::shared::Scene scene;
+    auto &floor = scene.createEntity("Floor");
+    floor.transform.position = {0.0f, -1.0f};
+    floor.setComponent(kaira::shared::StaticBody2DComponent{});
+    auto &floorCol = scene.createEntity("FloorShape", floor.id);
+    kaira::shared::Collider2DComponent floorShape;
+    floorShape.shape = kaira::shared::Collider2DShape::Box;
+    floorShape.size = {20.0f, 1.0f};
+    floorCol.setComponent(floorShape);
+
+    auto &player = scene.createEntity("Player");
+    player.transform.position = {0.0f, 0.5f};
+    kaira::shared::CharacterBody2DComponent cb;
+    player.setComponent(cb);
+    const auto playerId = player.id;
+    auto &playerCol = scene.createEntity("PlayerShape", playerId);
+    kaira::shared::Collider2DComponent playerShape;
+    playerShape.shape = kaira::shared::Collider2DShape::Box;
+    playerShape.size = {1.0f, 1.0f};
+    playerCol.setComponent(playerShape);
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(scene));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, 0.0f}));
+    world.syncFromScene(runtimeScene);
+
+    const auto result = world.moveAndSlide(playerId, {6.0f, -10.0f}, 0.2f, cb);
+    CHECK(result.onFloor);
+    CHECK(result.position.x > 0.5f);
+    CHECK(result.position.y >= 0.0f - 0.05f);
+    CHECK(approxEqual(result.velocity.y, 0.0f, 0.05f));
+}
+
 } // namespace
 
 int main()
@@ -595,5 +677,7 @@ int main()
     testTilemapVerticalWallSlideAcrossTileRows();
     testTilemapVerticalWallSlideWithDefaultFriction();
     testCollisionDebugDraw();
+    testArea2DSensorOverlap();
+    testCharacterBody2DMoveAndSlide();
     return g_failures == 0 ? 0 : 1;
 }

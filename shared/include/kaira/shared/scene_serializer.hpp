@@ -133,6 +133,55 @@ inline SceneIoResult parseCollider2DLine(std::istringstream &iss, std::size_t li
     return {true, {}};
 }
 
+inline SceneIoResult parseArea2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    Area2DComponent area;
+    int monitoring = 1;
+    int monitorable = 1;
+    if (!(iss >> monitoring >> monitorable)) {
+        return {false, "invalid area2d on line " + std::to_string(lineNumber)};
+    }
+    area.monitoring = intToBool(monitoring);
+    area.monitorable = intToBool(monitorable);
+    std::uint32_t layer = 1u;
+    std::uint32_t mask = 1u;
+    if (iss >> layer >> mask) {
+        area.collisionLayer = layer;
+        area.collisionMask = mask;
+    }
+    entity.setComponent(area);
+    return {true, {}};
+}
+
+inline SceneIoResult parseCharacterBody2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    CharacterBody2DComponent body;
+    std::string modeName;
+    int floorStopOnSlope = 1;
+    int slideOnCeiling = 1;
+    if (!(iss >> modeName >> body.upDirection.x >> body.upDirection.y >> body.floorMaxAngle >> body.floorSnapLength >> floorStopOnSlope >> slideOnCeiling
+          >> body.wallMinSlideAngle >> body.safeMargin)) {
+        return {false, "invalid characterbody2d on line " + std::to_string(lineNumber)};
+    }
+    if (modeName == "floating") {
+        body.motionMode = CharacterBody2DMotionMode::Floating;
+    } else if (modeName == "grounded") {
+        body.motionMode = CharacterBody2DMotionMode::Grounded;
+    } else {
+        return {false, "invalid characterbody2d motion mode on line " + std::to_string(lineNumber)};
+    }
+    body.floorStopOnSlope = intToBool(floorStopOnSlope);
+    body.slideOnCeiling = intToBool(slideOnCeiling);
+    std::uint32_t layer = 1u;
+    std::uint32_t mask = 1u;
+    if (iss >> layer >> mask) {
+        body.collisionLayer = layer;
+        body.collisionMask = mask;
+    }
+    entity.setComponent(body);
+    return {true, {}};
+}
+
 inline SceneIoResult parseStaticBody2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     StaticBody2DComponent body;
@@ -461,8 +510,9 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
 
     if (currentEntity == nullptr) {
         if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
-            || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script"
-            || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap") {
+            || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "characterbody2d" || keyword == "rigidbody2d"
+            || keyword == "audio_source" || keyword == "script" || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
+            || keyword == "tilemap") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -488,10 +538,14 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return parseCamera2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "collider2d") {
         return parseCollider2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "area2d") {
+        return parseArea2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "staticbody2d") {
         return parseStaticBody2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "animatablebody2d") {
         return parseAnimatableBody2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "characterbody2d") {
+        return parseCharacterBody2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "rigidbody2d") {
         return parseRigidBody2DLine(iss, lineNumber, loadedVersion, *currentEntity);
     } else if (keyword == "audio_source") {
@@ -530,6 +584,20 @@ inline void writeComponent(std::ostream &out, const Collider2DComponent &collide
     out << "  collider2d" << ' ' << shapeName << ' ' << collider.offset.x << ' ' << collider.offset.y << ' ' << collider.size.x << ' ' << collider.size.y << ' '
         << collider.radius << ' ' << boolToInt(collider.isTrigger) << ' ' << boolToInt(collider.hasDebugColor) << ' ' << collider.debugColor.r << ' '
         << collider.debugColor.g << ' ' << collider.debugColor.b << ' ' << collider.debugColor.a << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const Area2DComponent &area)
+{
+    out << "  area2d" << ' ' << boolToInt(area.monitoring) << ' ' << boolToInt(area.monitorable) << ' ' << area.collisionLayer << ' ' << area.collisionMask
+        << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const CharacterBody2DComponent &body)
+{
+    const char *modeName = (body.motionMode == CharacterBody2DMotionMode::Floating) ? "floating" : "grounded";
+    out << "  characterbody2d" << ' ' << modeName << ' ' << body.upDirection.x << ' ' << body.upDirection.y << ' ' << body.floorMaxAngle << ' '
+        << body.floorSnapLength << ' ' << boolToInt(body.floorStopOnSlope) << ' ' << boolToInt(body.slideOnCeiling) << ' ' << body.wallMinSlideAngle << ' '
+        << body.safeMargin << ' ' << body.collisionLayer << ' ' << body.collisionMask << '\n';
 }
 
 inline void writeComponent(std::ostream &out, const StaticBody2DComponent &body)

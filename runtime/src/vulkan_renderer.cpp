@@ -12,9 +12,10 @@
 #if defined(__linux__)
 #define VK_USE_PLATFORM_WAYLAND_KHR
 #define VK_USE_PLATFORM_XCB_KHR
+#include <xcb/xcb.h>
+
 #include <vulkan/vulkan_wayland.h>
 #include <vulkan/vulkan_xcb.h>
-#include <xcb/xcb.h>
 #elif defined(_WIN32)
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan_win32.h>

@@ -69,6 +69,34 @@ struct AnimatableBody2DComponent {
     std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
 };
 
+/// authored 2D area component for non-solid overlap and trigger detection
+struct Area2DComponent {
+    bool monitoring = true; ///< detect overlapping bodies/areas entering this area
+    bool monitorable = true; ///< allow other areas to detect this area
+    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this area exists on
+    std::uint32_t collisionMask = 1u; ///< bitmask of layers this area monitors
+};
+
+/// motion behavior mode for a 2D character body
+enum class CharacterBody2DMotionMode {
+    Grounded, ///< classifies contacts into floor, wall, and ceiling relative to `upDirection`
+    Floating, ///< treats all contacts as walls (top-down / space movement)
+};
+
+/// authored 2D character body component driven by script velocity and `moveAndSlide`
+struct CharacterBody2DComponent {
+    CharacterBody2DMotionMode motionMode = CharacterBody2DMotionMode::Grounded; ///< contact classification mode
+    Vec2 upDirection{0.0f, 1.0f}; ///< normalized world up direction for floor/ceiling detection
+    float floorMaxAngle = 45.0f; ///< maximum surface angle in degrees considered walkable floor
+    float floorSnapLength = 0.1f; ///< downward snap distance to keep grounded on slopes
+    bool floorStopOnSlope = true; ///< prevent sliding down slopes when standing still
+    bool slideOnCeiling = true; ///< slide along ceiling normals instead of stopping vertical motion
+    float wallMinSlideAngle = 15.0f; ///< minimum angle in degrees for sliding along a wall
+    float safeMargin = 0.005f; ///< skin margin separating the character from surfaces
+    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
+    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
+};
+
 /// authored 2D dynamic rigid body component simulated by forces, impulses, and gravity
 struct RigidBody2DComponent {
     float gravityScale = 1.0f; ///< multiplier applied to world gravity
@@ -149,8 +177,10 @@ struct TilemapComponent {
 using ComponentData = std::variant<SpriteComponent,
                                    Camera2DComponent,
                                    Collider2DComponent,
+                                   Area2DComponent,
                                    StaticBody2DComponent,
                                    AnimatableBody2DComponent,
+                                   CharacterBody2DComponent,
                                    RigidBody2DComponent,
                                    AudioSourceComponent,
                                    ScriptComponent,

@@ -94,6 +94,26 @@ void testRoundTripWithComponentsAndHierarchy()
     script.properties.push_back({"tag", std::string{"hero"}});
     root.setComponent(script);
 
+    kaira::shared::Area2DComponent area;
+    area.monitoring = true;
+    area.monitorable = false;
+    area.collisionLayer = 16u;
+    area.collisionMask = 3u;
+    root.setComponent(area);
+
+    kaira::shared::CharacterBody2DComponent cb;
+    cb.motionMode = kaira::shared::CharacterBody2DMotionMode::Floating;
+    cb.upDirection = {0.0f, 1.0f};
+    cb.floorMaxAngle = 35.0f;
+    cb.floorSnapLength = 0.25f;
+    cb.floorStopOnSlope = false;
+    cb.slideOnCeiling = false;
+    cb.wallMinSlideAngle = 10.0f;
+    cb.safeMargin = 0.01f;
+    cb.collisionLayer = 32u;
+    cb.collisionMask = 7u;
+    root.setComponent(cb);
+
     kaira::shared::StaticBody2DComponent sb;
     sb.friction = 0.8f;
     sb.restitution = 0.1f;
@@ -229,6 +249,29 @@ void testRoundTripWithComponentsAndHierarchy()
                 CHECK(lscript->properties[2].name == "tag");
                 CHECK(std::get<std::string>(lscript->properties[2].value) == "hero");
             }
+        }
+
+        const auto *larea = loadedRoot->getComponent<kaira::shared::Area2DComponent>();
+        CHECK(larea != nullptr);
+        if (larea != nullptr) {
+            CHECK(larea->monitoring);
+            CHECK(!larea->monitorable);
+            CHECK(larea->collisionLayer == 16u);
+            CHECK(larea->collisionMask == 3u);
+        }
+
+        const auto *lcb = loadedRoot->getComponent<kaira::shared::CharacterBody2DComponent>();
+        CHECK(lcb != nullptr);
+        if (lcb != nullptr) {
+            CHECK(lcb->motionMode == kaira::shared::CharacterBody2DMotionMode::Floating);
+            CHECK(approxEqual(lcb->floorMaxAngle, 35.0f));
+            CHECK(approxEqual(lcb->floorSnapLength, 0.25f));
+            CHECK(!lcb->floorStopOnSlope);
+            CHECK(!lcb->slideOnCeiling);
+            CHECK(approxEqual(lcb->wallMinSlideAngle, 10.0f));
+            CHECK(approxEqual(lcb->safeMargin, 0.01f));
+            CHECK(lcb->collisionLayer == 32u);
+            CHECK(lcb->collisionMask == 7u);
         }
 
         const auto *lsb = loadedRoot->getComponent<kaira::shared::StaticBody2DComponent>();

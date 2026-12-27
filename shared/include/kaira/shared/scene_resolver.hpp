@@ -177,6 +177,59 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
         }
     }
 
+    if (auto *area = entity.getComponent<Area2DComponent>()) {
+        if (key == "area2d.monitoring") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                area->monitoring = *v;
+                return true;
+            }
+        } else if (key == "area2d.monitorable") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                area->monitorable = *v;
+                return true;
+            }
+        }
+    }
+
+    if (auto *body = entity.getComponent<CharacterBody2DComponent>()) {
+        if (key == "characterbody2d.upDirection") {
+            if (const auto *v = std::get_if<Vec2>(&prop.value)) {
+                body->upDirection = *v;
+                return true;
+            }
+        } else if (key == "characterbody2d.floorMaxAngle") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->floorMaxAngle = *v;
+                return true;
+            }
+        } else if (key == "characterbody2d.floorSnapLength") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->floorSnapLength = *v;
+                return true;
+            }
+        } else if (key == "characterbody2d.floorStopOnSlope") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                body->floorStopOnSlope = *v;
+                return true;
+            }
+        } else if (key == "characterbody2d.slideOnCeiling") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                body->slideOnCeiling = *v;
+                return true;
+            }
+        } else if (key == "characterbody2d.wallMinSlideAngle") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->wallMinSlideAngle = *v;
+                return true;
+            }
+        } else if (key == "characterbody2d.safeMargin") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                body->safeMargin = *v;
+                return true;
+            }
+        }
+    }
+
     if (auto *body = entity.getComponent<StaticBody2DComponent>()) {
         if (key == "staticbody2d.friction") {
             if (const auto *v = std::get_if<float>(&prop.value)) {

@@ -640,6 +640,151 @@ int nodeSetVelocity(lua_State *L)
     return 0;
 }
 
+int nodeGetAngularVelocity(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
+        lua_pushnumber(L, 0.0);
+        return 1;
+    }
+    const auto *id = node->scene->registry().try_get<IdComponent>(node->entity);
+    const float w = id ? (*bridge->physics)->angularVelocity(id->id) : 0.0f;
+    lua_pushnumber(L, w);
+    return 1;
+}
+
+int nodeSetAngularVelocity(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto w = static_cast<float>(luaL_checknumber(L, 2));
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
+        return 0;
+    }
+    if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
+        (*bridge->physics)->setAngularVelocity(id->id, w);
+    }
+    return 0;
+}
+
+int nodeApplyForce(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto fx = static_cast<float>(luaL_checknumber(L, 2));
+    const auto fy = static_cast<float>(luaL_checknumber(L, 3));
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
+        return 0;
+    }
+    if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
+        (*bridge->physics)->applyForce(id->id, {fx, fy});
+    }
+    return 0;
+}
+
+int nodeApplyImpulse(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto ix = static_cast<float>(luaL_checknumber(L, 2));
+    const auto iy = static_cast<float>(luaL_checknumber(L, 3));
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
+        return 0;
+    }
+    if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
+        (*bridge->physics)->applyImpulse(id->id, {ix, iy});
+    }
+    return 0;
+}
+
+int nodeApplyTorque(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto torque = static_cast<float>(luaL_checknumber(L, 2));
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
+        return 0;
+    }
+    if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
+        (*bridge->physics)->applyTorque(id->id, torque);
+    }
+    return 0;
+}
+
+int nodeMoveAndSlide(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto vx = static_cast<float>(luaL_checknumber(L, 2));
+    const auto vy = static_cast<float>(luaL_checknumber(L, 3));
+    const auto dt = static_cast<float>(luaL_checknumber(L, 4));
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    auto &registry = node->scene->registry();
+    const auto *id = registry.try_get<IdComponent>(node->entity);
+    if (!id) {
+        lua_pushnil(L);
+        return 1;
+    }
+    shared::CharacterBody2DComponent config;
+    if (const auto *cb = registry.try_get<CharacterBody2DComponent>(node->entity)) {
+        config.motionMode = cb->motionMode;
+        config.upDirection = cb->upDirection;
+        config.floorMaxAngle = cb->floorMaxAngle;
+        config.floorSnapLength = cb->floorSnapLength;
+        config.floorStopOnSlope = cb->floorStopOnSlope;
+        config.slideOnCeiling = cb->slideOnCeiling;
+        config.wallMinSlideAngle = cb->wallMinSlideAngle;
+        config.safeMargin = cb->safeMargin;
+        config.collisionLayer = cb->collisionLayer;
+        config.collisionMask = cb->collisionMask;
+    }
+    const CharacterMoveResult2D res = (*bridge->physics)->moveAndSlide(id->id, {vx, vy}, dt, config);
+    if (auto *tr = registry.try_get<TransformComponent>(node->entity)) {
+        shared::Vec2 localPos = res.position;
+        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(node->entity);
+            hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
+            const entt::entity parentEntity = node->scene->findEntity(hierarchy->parent);
+            const auto *parentWorld =
+                parentEntity != entt::null ? registry.try_get<WorldTransformComponent>(parentEntity) : nullptr;
+            if (parentWorld != nullptr && std::fabs(glm::determinant(parentWorld->world)) > 1e-6f) {
+                const shared::Mat3 parentInv = glm::inverse(parentWorld->world);
+                const glm::vec3 p = parentInv * glm::vec3(res.position.x, res.position.y, 1.0f);
+                localPos = {p.x, p.y};
+            }
+        }
+        tr->local.position = localPos;
+        node->scene->updateWorldTransforms();
+    }
+    lua_createtable(L, 0, 10);
+    lua_pushnumber(L, res.position.x);
+    lua_setfield(L, -2, "x");
+    lua_pushnumber(L, res.position.y);
+    lua_setfield(L, -2, "y");
+    lua_pushnumber(L, res.velocity.x);
+    lua_setfield(L, -2, "vx");
+    lua_pushnumber(L, res.velocity.y);
+    lua_setfield(L, -2, "vy");
+    lua_pushboolean(L, res.onFloor ? 1 : 0);
+    lua_setfield(L, -2, "onFloor");
+    lua_pushboolean(L, res.onWall ? 1 : 0);
+    lua_setfield(L, -2, "onWall");
+    lua_pushboolean(L, res.onCeiling ? 1 : 0);
+    lua_setfield(L, -2, "onCeiling");
+    lua_pushnumber(L, res.floorNormal.x);
+    lua_setfield(L, -2, "floorNormalX");
+    lua_pushnumber(L, res.floorNormal.y);
+    lua_setfield(L, -2, "floorNormalY");
+    lua_pushnumber(L, res.wallNormal.x);
+    lua_setfield(L, -2, "wallNormalX");
+    lua_pushnumber(L, res.wallNormal.y);
+    lua_setfield(L, -2, "wallNormalY");
+    return 1;
+}
+
 int nodeIsGrounded(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -784,6 +929,12 @@ const luaL_Reg kNodeMethods[] = {
     {"setVisible", nodeSetVisible},
     {"getVelocity", nodeGetVelocity},
     {"setVelocity", nodeSetVelocity},
+    {"getAngularVelocity", nodeGetAngularVelocity},
+    {"setAngularVelocity", nodeSetAngularVelocity},
+    {"applyForce", nodeApplyForce},
+    {"applyImpulse", nodeApplyImpulse},
+    {"applyTorque", nodeApplyTorque},
+    {"moveAndSlide", nodeMoveAndSlide},
     {"isGrounded", nodeIsGrounded},
     {nullptr, nullptr},
 };

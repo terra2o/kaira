@@ -74,6 +74,28 @@ struct Collider2DComponent {
     shared::Vec4 debugColor{0.25f, 0.85f, 0.55f, 1.0f}; ///< per-collider RGBA debug color override (0..1)
 };
 
+/// runtime 2D area component for non-solid overlap and trigger detection
+struct Area2DComponent {
+    bool monitoring = true; ///< detect overlapping bodies/areas entering this area
+    bool monitorable = true; ///< allow other areas to detect this area
+    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this area exists on
+    std::uint32_t collisionMask = 1u; ///< bitmask of layers this area monitors
+};
+
+/// runtime 2D character body component driven by script velocity and `moveAndSlide`
+struct CharacterBody2DComponent {
+    shared::CharacterBody2DMotionMode motionMode = shared::CharacterBody2DMotionMode::Grounded; ///< contact classification mode
+    shared::Vec2 upDirection{0.0f, 1.0f}; ///< normalized world up direction for floor/ceiling detection
+    float floorMaxAngle = 45.0f; ///< maximum surface angle in degrees considered walkable floor
+    float floorSnapLength = 0.1f; ///< downward snap distance to keep grounded on slopes
+    bool floorStopOnSlope = true; ///< prevent sliding down slopes when standing still
+    bool slideOnCeiling = true; ///< slide along ceiling normals instead of stopping vertical motion
+    float wallMinSlideAngle = 15.0f; ///< minimum angle in degrees for sliding along a wall
+    float safeMargin = 0.005f; ///< skin margin separating the character from surfaces
+    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
+    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
+};
+
 /// runtime 2D static body component for immovable solid world geometry
 struct StaticBody2DComponent {
     float friction = 0.6f; ///< surface friction coefficient

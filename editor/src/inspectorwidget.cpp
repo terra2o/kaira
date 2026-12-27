@@ -218,6 +218,156 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     colForm->addRow(i18n("Debug Color"), m_colDebugColor);
     componentsLayout->addWidget(m_colliderGroup);
 
+    // area 2d section
+    m_areaGroup = new QGroupBox(i18n("Area 2D"), m_componentsContainer);
+    auto *areaOuterLayout = new QVBoxLayout(m_areaGroup);
+    auto *areaHeaderLayout = new QHBoxLayout();
+    areaHeaderLayout->addStretch();
+    areaHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Area 2D"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::Area2DComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::Area2DComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::Area2DComponent>(m_scene,
+                                                                                      m_entityId,
+                                                                                      oldVal,
+                                                                                      std::nullopt,
+                                                                                      i18n("Remove Area 2D"),
+                                                                                      [this](kaira::shared::EntityId targetId) {
+                                                                                          refreshEntity(targetId);
+                                                                                      }));
+        } else {
+            entity->removeComponent<kaira::shared::Area2DComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    areaOuterLayout->addLayout(areaHeaderLayout);
+
+    m_areaNoColliderWarning = new QWidget(m_areaGroup);
+    auto *areaWarnLayout = new QVBoxLayout(m_areaNoColliderWarning);
+    areaWarnLayout->setContentsMargins(6, 6, 6, 6);
+    auto *areaWarnLabel = new QLabel(i18n("No Collider 2D child node attached. This area will not detect overlaps."), m_areaNoColliderWarning);
+    areaWarnLabel->setWordWrap(true);
+    auto *areaAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_areaNoColliderWarning);
+    areaWarnLayout->addWidget(areaWarnLabel);
+    areaWarnLayout->addWidget(areaAddColliderBtn);
+    m_areaNoColliderWarning->setStyleSheet(
+        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
+    areaOuterLayout->addWidget(m_areaNoColliderWarning);
+    connect(areaAddColliderBtn, &QPushButton::clicked, this, [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        Q_EMIT addChildColliderRequested(m_entityId);
+    });
+
+    auto *areaForm = new QFormLayout();
+    m_areaMonitoring = new QCheckBox(i18n("Monitoring"), m_areaGroup);
+    areaForm->addRow(QString(), m_areaMonitoring);
+    m_areaMonitorable = new QCheckBox(i18n("Monitorable"), m_areaGroup);
+    areaForm->addRow(QString(), m_areaMonitorable);
+    areaOuterLayout->addLayout(areaForm);
+    componentsLayout->addWidget(m_areaGroup);
+
+    // character body 2d section
+    m_characterBodyGroup = new QGroupBox(i18n("Character Body 2D"), m_componentsContainer);
+    auto *cbOuterLayout = new QVBoxLayout(m_characterBodyGroup);
+    auto *cbHeaderLayout = new QHBoxLayout();
+    cbHeaderLayout->addStretch();
+    cbHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Character Body 2D"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::CharacterBody2DComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::CharacterBody2DComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::CharacterBody2DComponent>(m_scene,
+                                                                                               m_entityId,
+                                                                                               oldVal,
+                                                                                               std::nullopt,
+                                                                                               i18n("Remove Character Body 2D"),
+                                                                                               [this](kaira::shared::EntityId targetId) {
+                                                                                                   refreshEntity(targetId);
+                                                                                               }));
+        } else {
+            entity->removeComponent<kaira::shared::CharacterBody2DComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    cbOuterLayout->addLayout(cbHeaderLayout);
+
+    m_cbNoColliderWarning = new QWidget(m_characterBodyGroup);
+    auto *cbWarnLayout = new QVBoxLayout(m_cbNoColliderWarning);
+    cbWarnLayout->setContentsMargins(6, 6, 6, 6);
+    auto *cbWarnLabel = new QLabel(i18n("No Collider 2D child node attached. This body will not collide with anything."), m_cbNoColliderWarning);
+    cbWarnLabel->setWordWrap(true);
+    auto *cbAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_cbNoColliderWarning);
+    cbWarnLayout->addWidget(cbWarnLabel);
+    cbWarnLayout->addWidget(cbAddColliderBtn);
+    m_cbNoColliderWarning->setStyleSheet(
+        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
+    cbOuterLayout->addWidget(m_cbNoColliderWarning);
+    connect(cbAddColliderBtn, &QPushButton::clicked, this, [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        Q_EMIT addChildColliderRequested(m_entityId);
+    });
+
+    auto *cbForm = new QFormLayout();
+    m_cbMotionMode = new QComboBox(m_characterBodyGroup);
+    m_cbMotionMode->addItem(i18n("Grounded"), static_cast<int>(kaira::shared::CharacterBody2DMotionMode::Grounded));
+    m_cbMotionMode->addItem(i18n("Floating"), static_cast<int>(kaira::shared::CharacterBody2DMotionMode::Floating));
+    cbForm->addRow(i18n("Motion Mode"), m_cbMotionMode);
+
+    m_cbUpX = createSpinBox(0.0, 0.1);
+    m_cbUpY = createSpinBox(1.0, 0.1);
+    auto *cbUpRow = new QHBoxLayout();
+    cbUpRow->addWidget(m_cbUpX);
+    cbUpRow->addWidget(m_cbUpY);
+    cbForm->addRow(i18n("Up Direction"), cbUpRow);
+
+    m_cbFloorMaxAngle = createSpinBox(45.0, 1.0);
+    m_cbFloorMaxAngle->setRange(0.0, 90.0);
+    cbForm->addRow(i18n("Floor Max Angle"), m_cbFloorMaxAngle);
+
+    m_cbFloorSnapLength = createSpinBox(0.1, 0.05);
+    m_cbFloorSnapLength->setRange(0.0, 10.0);
+    cbForm->addRow(i18n("Floor Snap Length"), m_cbFloorSnapLength);
+
+    m_cbWallMinSlideAngle = createSpinBox(15.0, 1.0);
+    m_cbWallMinSlideAngle->setRange(0.0, 90.0);
+    cbForm->addRow(i18n("Wall Min Slide Angle"), m_cbWallMinSlideAngle);
+
+    m_cbSafeMargin = createSpinBox(0.005, 0.001);
+    m_cbSafeMargin->setRange(0.0, 1.0);
+    cbForm->addRow(i18n("Safe Margin"), m_cbSafeMargin);
+
+    m_cbFloorStopOnSlope = new QCheckBox(i18n("Floor Stop On Slope"), m_characterBodyGroup);
+    cbForm->addRow(QString(), m_cbFloorStopOnSlope);
+    m_cbSlideOnCeiling = new QCheckBox(i18n("Slide On Ceiling"), m_characterBodyGroup);
+    cbForm->addRow(QString(), m_cbSlideOnCeiling);
+    cbOuterLayout->addLayout(cbForm);
+    componentsLayout->addWidget(m_characterBodyGroup);
+
     // static body 2d section
     m_staticBodyGroup = new QGroupBox(i18n("Static Body 2D"), m_componentsContainer);
     auto *sbOuterLayout = new QVBoxLayout(m_staticBodyGroup);
@@ -721,6 +871,19 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     rootLayout->addWidget(m_componentsContainer);
     rootLayout->addStretch();
 
+    connect(m_areaMonitoring, &QCheckBox::toggled, this, &InspectorWidget::onAreaEdited);
+    connect(m_areaMonitorable, &QCheckBox::toggled, this, &InspectorWidget::onAreaEdited);
+
+    connect(m_cbMotionMode, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbUpX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbUpY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbFloorMaxAngle, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbFloorSnapLength, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbWallMinSlideAngle, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbSafeMargin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbFloorStopOnSlope, &QCheckBox::toggled, this, &InspectorWidget::onCharacterBodyEdited);
+    connect(m_cbSlideOnCeiling, &QCheckBox::toggled, this, &InspectorWidget::onCharacterBodyEdited);
+
     connect(m_sbFriction, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onStaticBodyEdited);
     connect(m_sbRestitution, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onStaticBodyEdited);
     connect(m_sbConstLinX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onStaticBodyEdited);
@@ -907,6 +1070,8 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_spriteGroup->setVisible(false);
         m_cameraGroup->setVisible(false);
         m_colliderGroup->setVisible(false);
+        m_areaGroup->setVisible(false);
+        m_characterBodyGroup->setVisible(false);
         m_staticBodyGroup->setVisible(false);
         m_animatableBodyGroup->setVisible(false);
         m_rigidBodyGroup->setVisible(false);
@@ -964,12 +1129,16 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         bool hasParentBody = false;
         if (entity->parent != kaira::shared::kInvalidEntityId) {
             if (const auto *parent = m_scene->findEntity(entity->parent)) {
-                hasParentBody = parent->getComponent<kaira::shared::StaticBody2DComponent>() != nullptr
+                hasParentBody = parent->getComponent<kaira::shared::Area2DComponent>() != nullptr
+                    || parent->getComponent<kaira::shared::CharacterBody2DComponent>() != nullptr
+                    || parent->getComponent<kaira::shared::StaticBody2DComponent>() != nullptr
                     || parent->getComponent<kaira::shared::AnimatableBody2DComponent>() != nullptr
                     || parent->getComponent<kaira::shared::RigidBody2DComponent>() != nullptr;
             }
         }
-        const bool hasOwnBody = entity->getComponent<kaira::shared::StaticBody2DComponent>() != nullptr
+        const bool hasOwnBody = entity->getComponent<kaira::shared::Area2DComponent>() != nullptr
+            || entity->getComponent<kaira::shared::CharacterBody2DComponent>() != nullptr
+            || entity->getComponent<kaira::shared::StaticBody2DComponent>() != nullptr
             || entity->getComponent<kaira::shared::AnimatableBody2DComponent>() != nullptr
             || entity->getComponent<kaira::shared::RigidBody2DComponent>() != nullptr;
         m_colNoBodyWarning->setVisible(!hasOwnBody && !hasParentBody);
@@ -981,6 +1150,32 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
             hasChildCollider = true;
             break;
         }
+    }
+
+    const auto *area = entity->getComponent<kaira::shared::Area2DComponent>();
+    m_areaGroup->setVisible(area != nullptr);
+    if (area != nullptr) {
+        m_areaMonitoring->setChecked(area->monitoring);
+        m_areaMonitorable->setChecked(area->monitorable);
+        m_areaNoColliderWarning->setVisible(collider == nullptr && !hasChildCollider);
+    }
+
+    const auto *cb = entity->getComponent<kaira::shared::CharacterBody2DComponent>();
+    m_characterBodyGroup->setVisible(cb != nullptr);
+    if (cb != nullptr) {
+        const int modeIdx = m_cbMotionMode->findData(static_cast<int>(cb->motionMode));
+        if (modeIdx >= 0) {
+            m_cbMotionMode->setCurrentIndex(modeIdx);
+        }
+        m_cbUpX->setValue(cb->upDirection.x);
+        m_cbUpY->setValue(cb->upDirection.y);
+        m_cbFloorMaxAngle->setValue(cb->floorMaxAngle);
+        m_cbFloorSnapLength->setValue(cb->floorSnapLength);
+        m_cbWallMinSlideAngle->setValue(cb->wallMinSlideAngle);
+        m_cbSafeMargin->setValue(cb->safeMargin);
+        m_cbFloorStopOnSlope->setChecked(cb->floorStopOnSlope);
+        m_cbSlideOnCeiling->setChecked(cb->slideOnCeiling);
+        m_cbNoColliderWarning->setVisible(collider == nullptr && !hasChildCollider);
     }
 
     const auto *sb = entity->getComponent<kaira::shared::StaticBody2DComponent>();
@@ -1351,6 +1546,81 @@ void InspectorWidget::onOpenScript()
     const QString path = m_scriptEdit->text().trimmed();
     if (!path.isEmpty()) {
         Q_EMIT openScriptRequested(path);
+    }
+}
+
+void InspectorWidget::onAreaEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::Area2DComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::Area2DComponent oldVal = *existing;
+    kaira::shared::Area2DComponent newVal = oldVal;
+    newVal.monitoring = m_areaMonitoring->isChecked();
+    newVal.monitorable = m_areaMonitorable->isChecked();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::Area2DComponent>(m_scene,
+                                                                                  m_entityId,
+                                                                                  oldVal,
+                                                                                  newVal,
+                                                                                  i18n("Edit Area 2D"),
+                                                                                  [this](kaira::shared::EntityId targetId) {
+                                                                                      refreshEntity(targetId);
+                                                                                  }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onCharacterBodyEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::CharacterBody2DComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::CharacterBody2DComponent oldVal = *existing;
+    kaira::shared::CharacterBody2DComponent newVal = oldVal;
+    newVal.motionMode = static_cast<kaira::shared::CharacterBody2DMotionMode>(m_cbMotionMode->currentData().toInt());
+    newVal.upDirection.x = static_cast<float>(m_cbUpX->value());
+    newVal.upDirection.y = static_cast<float>(m_cbUpY->value());
+    newVal.floorMaxAngle = static_cast<float>(m_cbFloorMaxAngle->value());
+    newVal.floorSnapLength = static_cast<float>(m_cbFloorSnapLength->value());
+    newVal.wallMinSlideAngle = static_cast<float>(m_cbWallMinSlideAngle->value());
+    newVal.safeMargin = static_cast<float>(m_cbSafeMargin->value());
+    newVal.floorStopOnSlope = m_cbFloorStopOnSlope->isChecked();
+    newVal.slideOnCeiling = m_cbSlideOnCeiling->isChecked();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::CharacterBody2DComponent>(m_scene,
+                                                                                           m_entityId,
+                                                                                           oldVal,
+                                                                                           newVal,
+                                                                                           i18n("Edit Character Body 2D"),
+                                                                                           [this](kaira::shared::EntityId targetId) {
+                                                                                               refreshEntity(targetId);
+                                                                                           }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
     }
 }
 

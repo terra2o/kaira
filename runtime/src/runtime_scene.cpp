@@ -57,6 +57,34 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                           });
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Area2DComponent &area)
+{
+    registry.emplace<Area2DComponent>(handle,
+                                      Area2DComponent{
+                                          area.monitoring,
+                                          area.monitorable,
+                                          area.collisionLayer,
+                                          area.collisionMask,
+                                      });
+}
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::CharacterBody2DComponent &body)
+{
+    registry.emplace<CharacterBody2DComponent>(handle,
+                                               CharacterBody2DComponent{
+                                                   body.motionMode,
+                                                   body.upDirection,
+                                                   body.floorMaxAngle,
+                                                   body.floorSnapLength,
+                                                   body.floorStopOnSlope,
+                                                   body.slideOnCeiling,
+                                                   body.wallMinSlideAngle,
+                                                   body.safeMargin,
+                                                   body.collisionLayer,
+                                                   body.collisionMask,
+                                               });
+}
+
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::StaticBody2DComponent &body)
 {
     registry.emplace<StaticBody2DComponent>(handle,

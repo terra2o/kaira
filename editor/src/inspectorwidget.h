@@ -47,6 +47,8 @@ private Q_SLOTS:
     void onBrowseScript();
     void onClearScript();
     void onOpenScript();
+    void onAreaEdited();
+    void onCharacterBodyEdited();
     void onStaticBodyEdited();
     void onAnimatableBodyEdited();
     void onRigidBodyEdited();
@@ -147,6 +149,25 @@ private:
     QCheckBox *m_colIsTrigger = nullptr;
     QCheckBox *m_colUseDebugColor = nullptr;
     KColorButton *m_colDebugColor = nullptr;
+
+    // area 2d section
+    QGroupBox *m_areaGroup = nullptr;
+    QCheckBox *m_areaMonitoring = nullptr;
+    QCheckBox *m_areaMonitorable = nullptr;
+    QWidget *m_areaNoColliderWarning = nullptr;
+
+    // character body 2d section
+    QGroupBox *m_characterBodyGroup = nullptr;
+    QComboBox *m_cbMotionMode = nullptr;
+    QDoubleSpinBox *m_cbUpX = nullptr;
+    QDoubleSpinBox *m_cbUpY = nullptr;
+    QDoubleSpinBox *m_cbFloorMaxAngle = nullptr;
+    QDoubleSpinBox *m_cbFloorSnapLength = nullptr;
+    QCheckBox *m_cbFloorStopOnSlope = nullptr;
+    QCheckBox *m_cbSlideOnCeiling = nullptr;
+    QDoubleSpinBox *m_cbWallMinSlideAngle = nullptr;
+    QDoubleSpinBox *m_cbSafeMargin = nullptr;
+    QWidget *m_cbNoColliderWarning = nullptr;
 
     // static body 2d section
     QGroupBox *m_staticBodyGroup = nullptr;
