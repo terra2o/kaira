@@ -1,0 +1,451 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "viewporttools.h"
+
+#include <kaira/runtime/engine.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+
+constexpr float kAxisLengthPx = 72.0f;
+constexpr float kCenterHalfSizePx = 10.0f;
+constexpr float kHandleTipSizePx = 10.0f;
+constexpr float kRotateRadiusPx = 64.0f;
+constexpr float kHitTolerancePx = 12.0f;
+constexpr float kMoveSnapStep = 10.0f;
+constexpr float kScaleSnapStep = 0.1f;
+constexpr float kRotateSnapStep = 3.14159265358979323846f / 12.0f; // 15 degrees
+constexpr float kMinAbsScale = 0.01f;
+
+const kaira::shared::Vec4 kColorSelection{0.26f, 0.65f, 1.0f, 0.9f};
+const kaira::shared::Vec4 kColorX{0.92f, 0.25f, 0.25f, 1.0f};
+const kaira::shared::Vec4 kColorY{0.25f, 0.85f, 0.35f, 1.0f};
+const kaira::shared::Vec4 kColorXY{0.95f, 0.82f, 0.2f, 0.85f};
+const kaira::shared::Vec4 kColorRotate{0.95f, 0.78f, 0.2f, 0.95f};
+const kaira::shared::Vec4 kColorHighlight{1.0f, 1.0f, 0.55f, 1.0f};
+
+float screenUnit(const kaira::shared::Camera2D &camera)
+{
+    return 1.0f / std::max(camera.zoom, 0.0001f);
+}
+
+kaira::shared::Vec2 transformPoint(const kaira::shared::Mat3 &mat, const kaira::shared::Vec2 &p)
+{
+    return {
+        mat[0][0] * p.x + mat[1][0] * p.y + mat[2][0],
+        mat[0][1] * p.x + mat[1][1] * p.y + mat[2][1],
+    };
+}
+
+kaira::shared::Vec2 normalizeOr(const kaira::shared::Vec2 &v, const kaira::shared::Vec2 &fallback)
+{
+    const float len = std::hypot(v.x, v.y);
+    if (len < 1e-5f) {
+        return fallback;
+    }
+    return {v.x / len, v.y / len};
+}
+
+float distanceToSegment(const kaira::shared::Vec2 &p,
+                        const kaira::shared::Vec2 &a,
+                        const kaira::shared::Vec2 &b)
+{
+    const kaira::shared::Vec2 ab = b - a;
+    const float lenSq = ab.x * ab.x + ab.y * ab.y;
+    if (lenSq < 1e-6f) {
+        return std::hypot(p.x - a.x, p.y - a.y);
+    }
+    const float t = std::clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / lenSq, 0.0f, 1.0f);
+    const kaira::shared::Vec2 proj = a + ab * t;
+    return std::hypot(p.x - proj.x, p.y - proj.y);
+}
+
+float snapValue(float value, float step)
+{
+    return std::round(value / step) * step;
+}
+
+float wrapAngle(float radians)
+{
+    constexpr float kPi = 3.14159265358979323846f;
+    constexpr float kTwoPi = 2.0f * kPi;
+    while (radians > kPi) {
+        radians -= kTwoPi;
+    }
+    while (radians < -kPi) {
+        radians += kTwoPi;
+    }
+    return radians;
+}
+
+kaira::shared::Vec4 handleColor(GizmoHandle handle,
+                                GizmoHandle hovered,
+                                GizmoHandle active,
+                                const kaira::shared::Vec4 &base)
+{
+    if (handle == active || handle == hovered) {
+        return kColorHighlight;
+    }
+    return base;
+}
+
+float handleThickness(GizmoHandle handle, GizmoHandle hovered, GizmoHandle active, float unit)
+{
+    return (handle == active || handle == hovered) ? (3.5f * unit) : (2.5f * unit);
+}
+
+void drawBoxOutline(kaira::runtime::Engine &engine,
+                    const kaira::shared::Mat3 &world,
+                    const kaira::shared::Vec2 &offset,
+                    const kaira::shared::Vec2 &size,
+                    float thickness,
+                    const kaira::shared::Vec4 &color)
+{
+    const float hw = size.x * 0.5f;
+    const float hh = size.y * 0.5f;
+    const kaira::shared::Vec2 c0 = transformPoint(world, {offset.x - hw, offset.y - hh});
+    const kaira::shared::Vec2 c1 = transformPoint(world, {offset.x + hw, offset.y - hh});
+    const kaira::shared::Vec2 c2 = transformPoint(world, {offset.x + hw, offset.y + hh});
+    const kaira::shared::Vec2 c3 = transformPoint(world, {offset.x - hw, offset.y + hh});
+    engine.addOverlayLine(c0, c1, thickness, color);
+    engine.addOverlayLine(c1, c2, thickness, color);
+    engine.addOverlayLine(c2, c3, thickness, color);
+    engine.addOverlayLine(c3, c0, thickness, color);
+}
+
+void drawArrowHead(kaira::runtime::Engine &engine,
+                   const kaira::shared::Vec2 &tip,
+                   const kaira::shared::Vec2 &dir,
+                   float size,
+                   float thickness,
+                   const kaira::shared::Vec4 &color)
+{
+    const kaira::shared::Vec2 perp{-dir.y, dir.x};
+    const kaira::shared::Vec2 left = tip - dir * size + perp * (size * 0.5f);
+    const kaira::shared::Vec2 right = tip - dir * size - perp * (size * 0.5f);
+    engine.addOverlayLine(tip, left, thickness, color);
+    engine.addOverlayLine(tip, right, thickness, color);
+}
+
+void drawMoveGizmo(kaira::runtime::Engine &engine,
+                   const kaira::shared::Vec2 &origin,
+                   float unit,
+                   GizmoHandle hovered,
+                   GizmoHandle active)
+{
+    const float axisLen = kAxisLengthPx * unit;
+    const float centerSize = kCenterHalfSizePx * 2.0f * unit;
+    const float headSize = kHandleTipSizePx * unit;
+
+    const kaira::shared::Vec2 tipX{origin.x + axisLen, origin.y};
+    const kaira::shared::Vec2 tipY{origin.x, origin.y + axisLen};
+
+    const auto colX = handleColor(GizmoHandle::MoveX, hovered, active, kColorX);
+    const auto colY = handleColor(GizmoHandle::MoveY, hovered, active, kColorY);
+    const auto colXY = handleColor(GizmoHandle::MoveXY, hovered, active, kColorXY);
+
+    const float thickX = handleThickness(GizmoHandle::MoveX, hovered, active, unit);
+    const float thickY = handleThickness(GizmoHandle::MoveY, hovered, active, unit);
+
+    engine.addOverlayLine(origin, tipX, thickX, colX);
+    drawArrowHead(engine, tipX, {1.0f, 0.0f}, headSize, thickX, colX);
+
+    engine.addOverlayLine(origin, tipY, thickY, colY);
+    drawArrowHead(engine, tipY, {0.0f, 1.0f}, headSize, thickY, colY);
+
+    engine.addOverlayQuad(origin, {centerSize, centerSize}, 0.0f, colXY);
+}
+
+void drawRotateGizmo(kaira::runtime::Engine &engine,
+                     const kaira::shared::Vec2 &origin,
+                     float unit,
+                     GizmoHandle hovered,
+                     GizmoHandle active)
+{
+    const float radius = kRotateRadiusPx * unit;
+    const auto col = handleColor(GizmoHandle::RotateRing, hovered, active, kColorRotate);
+    const float thick = handleThickness(GizmoHandle::RotateRing, hovered, active, unit);
+    engine.addOverlayCircleOutline(origin, radius, thick, col, 64);
+}
+
+void drawScaleGizmo(kaira::runtime::Engine &engine,
+                    const kaira::shared::Vec2 &origin,
+                    const kaira::shared::Vec2 &axisX,
+                    const kaira::shared::Vec2 &axisY,
+                    float unit,
+                    GizmoHandle hovered,
+                    GizmoHandle active)
+{
+    const float axisLen = kAxisLengthPx * unit;
+    const float centerSize = kCenterHalfSizePx * 2.0f * unit;
+    const float tipSize = kHandleTipSizePx * unit;
+
+    const kaira::shared::Vec2 tipX = origin + axisX * axisLen;
+    const kaira::shared::Vec2 tipY = origin + axisY * axisLen;
+    const float rotX = std::atan2(axisX.y, axisX.x);
+    const float rotY = std::atan2(axisY.y, axisY.x);
+
+    const auto colX = handleColor(GizmoHandle::ScaleX, hovered, active, kColorX);
+    const auto colY = handleColor(GizmoHandle::ScaleY, hovered, active, kColorY);
+    const auto colU = handleColor(GizmoHandle::ScaleUniform, hovered, active, kColorXY);
+
+    const float thickX = handleThickness(GizmoHandle::ScaleX, hovered, active, unit);
+    const float thickY = handleThickness(GizmoHandle::ScaleY, hovered, active, unit);
+
+    engine.addOverlayLine(origin, tipX, thickX, colX);
+    engine.addOverlayQuad(tipX, {tipSize, tipSize}, rotX, colX);
+
+    engine.addOverlayLine(origin, tipY, thickY, colY);
+    engine.addOverlayQuad(tipY, {tipSize, tipSize}, rotY, colY);
+
+    engine.addOverlayQuad(origin, {centerSize, centerSize}, rotX, colU);
+}
+
+} // namespace
+
+namespace ViewportTools
+{
+
+GizmoHandle hitTest(ViewportTool tool,
+                    const kaira::shared::Scene &scene,
+                    kaira::shared::EntityId entityId,
+                    const kaira::shared::Camera2D &camera,
+                    const kaira::shared::Vec2 &worldPos)
+{
+    if (tool == ViewportTool::Select || entityId == kaira::shared::kInvalidEntityId) {
+        return GizmoHandle::None;
+    }
+    if (scene.findEntity(entityId) == nullptr) {
+        return GizmoHandle::None;
+    }
+
+    const float unit = screenUnit(camera);
+    const kaira::shared::Mat3 world = scene.worldMatrix(entityId);
+    const kaira::shared::Vec2 origin{world[2][0], world[2][1]};
+    const float axisLen = kAxisLengthPx * unit;
+    const float centerHalf = kCenterHalfSizePx * unit;
+    const float hitTol = kHitTolerancePx * unit;
+
+    if (tool == ViewportTool::Move) {
+        if (std::abs(worldPos.x - origin.x) <= centerHalf && std::abs(worldPos.y - origin.y) <= centerHalf) {
+            return GizmoHandle::MoveXY;
+        }
+        const float distX = distanceToSegment(worldPos, origin, {origin.x + axisLen, origin.y});
+        const float distY = distanceToSegment(worldPos, origin, {origin.x, origin.y + axisLen});
+        if (distX <= hitTol && distX <= distY) {
+            return GizmoHandle::MoveX;
+        }
+        if (distY <= hitTol) {
+            return GizmoHandle::MoveY;
+        }
+        return GizmoHandle::None;
+    }
+
+    if (tool == ViewportTool::Rotate) {
+        const float radius = kRotateRadiusPx * unit;
+        const float dist = std::hypot(worldPos.x - origin.x, worldPos.y - origin.y);
+        return (std::abs(dist - radius) <= hitTol) ? GizmoHandle::RotateRing : GizmoHandle::None;
+    }
+
+    if (tool == ViewportTool::Scale) {
+        const kaira::shared::Vec2 axisX = normalizeOr({world[0][0], world[0][1]}, {1.0f, 0.0f});
+        const kaira::shared::Vec2 axisY = normalizeOr({world[1][0], world[1][1]}, {0.0f, 1.0f});
+        if (std::hypot(worldPos.x - origin.x, worldPos.y - origin.y) <= centerHalf * 1.4f) {
+            return GizmoHandle::ScaleUniform;
+        }
+        const float distX = distanceToSegment(worldPos, origin, origin + axisX * axisLen);
+        const float distY = distanceToSegment(worldPos, origin, origin + axisY * axisLen);
+        if (distX <= hitTol && distX <= distY) {
+            return GizmoHandle::ScaleX;
+        }
+        if (distY <= hitTol) {
+            return GizmoHandle::ScaleY;
+        }
+        return GizmoHandle::None;
+    }
+
+    return GizmoHandle::None;
+}
+
+GizmoDragState beginDrag(GizmoHandle handle,
+                         const kaira::shared::Scene &scene,
+                         kaira::shared::EntityId entityId,
+                         const kaira::shared::Vec2 &worldPos)
+{
+    GizmoDragState state{};
+    const auto *entity = scene.findEntity(entityId);
+    if (entity == nullptr) {
+        return state;
+    }
+
+    const kaira::shared::Mat3 world = scene.worldMatrix(entityId);
+    state.handle = handle;
+    state.entityId = entityId;
+    state.startTransform = entity->transform;
+    state.startWorldPos = worldPos;
+    state.startEntityWorldPos = {world[2][0], world[2][1]};
+    state.startAxisX = normalizeOr({world[0][0], world[0][1]}, {1.0f, 0.0f});
+    state.startAxisY = normalizeOr({world[1][0], world[1][1]}, {0.0f, 1.0f});
+
+    if (entity->parent != kaira::shared::kInvalidEntityId) {
+        const kaira::shared::Mat3 parentWorld = scene.worldMatrix(entity->parent);
+        if (std::abs(glm::determinant(parentWorld)) >= 1e-6f) {
+            state.invParentWorld = glm::inverse(parentWorld);
+        }
+    }
+    return state;
+}
+
+kaira::shared::Transform applyDrag(const GizmoDragState &drag,
+                                   const kaira::shared::Vec2 &currentWorldPos,
+                                   bool snap)
+{
+    kaira::shared::Transform result = drag.startTransform;
+    const kaira::shared::Vec2 worldDelta = currentWorldPos - drag.startWorldPos;
+
+    switch (drag.handle) {
+    case GizmoHandle::MoveX:
+    case GizmoHandle::MoveY:
+    case GizmoHandle::MoveXY: {
+        kaira::shared::Vec2 newWorldPos = drag.startEntityWorldPos;
+        if (drag.handle == GizmoHandle::MoveX || drag.handle == GizmoHandle::MoveXY) {
+            newWorldPos.x += worldDelta.x;
+        }
+        if (drag.handle == GizmoHandle::MoveY || drag.handle == GizmoHandle::MoveXY) {
+            newWorldPos.y += worldDelta.y;
+        }
+        result.position = transformPoint(drag.invParentWorld, newWorldPos);
+        if (snap) {
+            if (drag.handle == GizmoHandle::MoveX || drag.handle == GizmoHandle::MoveXY) {
+                result.position.x = snapValue(result.position.x, kMoveSnapStep);
+            }
+            if (drag.handle == GizmoHandle::MoveY || drag.handle == GizmoHandle::MoveXY) {
+                result.position.y = snapValue(result.position.y, kMoveSnapStep);
+            }
+        }
+        break;
+    }
+    case GizmoHandle::RotateRing: {
+        const kaira::shared::Vec2 startVec = drag.startWorldPos - drag.startEntityWorldPos;
+        const kaira::shared::Vec2 curVec = currentWorldPos - drag.startEntityWorldPos;
+        const float startAngle = std::atan2(startVec.y, startVec.x);
+        const float curAngle = std::atan2(curVec.y, curVec.x);
+        result.rotation = drag.startTransform.rotation + wrapAngle(curAngle - startAngle);
+        if (snap) {
+            result.rotation = snapValue(result.rotation, kRotateSnapStep);
+        }
+        break;
+    }
+    case GizmoHandle::ScaleX: {
+        const kaira::shared::Vec2 startVec = drag.startWorldPos - drag.startEntityWorldPos;
+        const kaira::shared::Vec2 curVec = currentWorldPos - drag.startEntityWorldPos;
+        const float startProj = glm::dot(startVec, drag.startAxisX);
+        if (std::abs(startProj) > 1e-3f) {
+            float sx = drag.startTransform.scale.x * (glm::dot(curVec, drag.startAxisX) / startProj);
+            if (snap) {
+                sx = snapValue(sx, kScaleSnapStep);
+            }
+            if (std::abs(sx) < kMinAbsScale) {
+                sx = (sx < 0.0f) ? -kMinAbsScale : kMinAbsScale;
+            }
+            result.scale.x = sx;
+        }
+        break;
+    }
+    case GizmoHandle::ScaleY: {
+        const kaira::shared::Vec2 startVec = drag.startWorldPos - drag.startEntityWorldPos;
+        const kaira::shared::Vec2 curVec = currentWorldPos - drag.startEntityWorldPos;
+        const float startProj = glm::dot(startVec, drag.startAxisY);
+        if (std::abs(startProj) > 1e-3f) {
+            float sy = drag.startTransform.scale.y * (glm::dot(curVec, drag.startAxisY) / startProj);
+            if (snap) {
+                sy = snapValue(sy, kScaleSnapStep);
+            }
+            if (std::abs(sy) < kMinAbsScale) {
+                sy = (sy < 0.0f) ? -kMinAbsScale : kMinAbsScale;
+            }
+            result.scale.y = sy;
+        }
+        break;
+    }
+    case GizmoHandle::ScaleUniform: {
+        const float startDist = std::hypot(drag.startWorldPos.x - drag.startEntityWorldPos.x,
+                                           drag.startWorldPos.y - drag.startEntityWorldPos.y);
+        const float curDist = std::hypot(currentWorldPos.x - drag.startEntityWorldPos.x,
+                                         currentWorldPos.y - drag.startEntityWorldPos.y);
+        const float ratio = (startDist > 1e-3f) ? (curDist / startDist) : 1.0f;
+        float sx = drag.startTransform.scale.x * ratio;
+        float sy = drag.startTransform.scale.y * ratio;
+        if (snap) {
+            sx = snapValue(sx, kScaleSnapStep);
+            sy = snapValue(sy, kScaleSnapStep);
+        }
+        if (std::abs(sx) < kMinAbsScale) {
+            sx = (sx < 0.0f) ? -kMinAbsScale : kMinAbsScale;
+        }
+        if (std::abs(sy) < kMinAbsScale) {
+            sy = (sy < 0.0f) ? -kMinAbsScale : kMinAbsScale;
+        }
+        result.scale = {sx, sy};
+        break;
+    }
+    case GizmoHandle::None:
+        break;
+    }
+
+    return result;
+}
+
+void drawSelectionAndGizmo(kaira::runtime::Engine &engine,
+                           ViewportTool tool,
+                           const kaira::shared::Scene &scene,
+                           kaira::shared::EntityId entityId,
+                           GizmoHandle hoveredHandle,
+                           GizmoHandle activeHandle)
+{
+    engine.clearOverlays();
+
+    if (entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    const auto *entity = scene.findEntity(entityId);
+    if (entity == nullptr) {
+        return;
+    }
+
+    const float unit = screenUnit(engine.camera());
+    const kaira::shared::Mat3 world = scene.worldMatrix(entityId);
+    const kaira::shared::Vec2 origin{world[2][0], world[2][1]};
+
+    if (const auto *sprite = entity->getComponent<kaira::shared::SpriteComponent>()) {
+        drawBoxOutline(engine, world, {0.0f, 0.0f}, sprite->size, 1.5f * unit, kColorSelection);
+    } else if (const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>()) {
+        if (collider->shape == kaira::shared::Collider2DShape::Box) {
+            drawBoxOutline(engine, world, collider->offset, collider->size, 1.5f * unit, kColorSelection);
+        } else {
+            const kaira::shared::Vec2 center = transformPoint(world, collider->offset);
+            const float radius = collider->radius * std::hypot(world[0][0], world[0][1]);
+            engine.addOverlayCircleOutline(center, radius, 1.5f * unit, kColorSelection, 48);
+        }
+    } else {
+        const float cross = 8.0f * unit;
+        engine.addOverlayLine({origin.x - cross, origin.y}, {origin.x + cross, origin.y}, 1.5f * unit, kColorSelection);
+        engine.addOverlayLine({origin.x, origin.y - cross}, {origin.x, origin.y + cross}, 1.5f * unit, kColorSelection);
+    }
+
+    if (tool == ViewportTool::Move) {
+        drawMoveGizmo(engine, origin, unit, hoveredHandle, activeHandle);
+    } else if (tool == ViewportTool::Rotate) {
+        drawRotateGizmo(engine, origin, unit, hoveredHandle, activeHandle);
+    } else if (tool == ViewportTool::Scale) {
+        const kaira::shared::Vec2 axisX = normalizeOr({world[0][0], world[0][1]}, {1.0f, 0.0f});
+        const kaira::shared::Vec2 axisY = normalizeOr({world[1][0], world[1][1]}, {0.0f, 1.0f});
+        drawScaleGizmo(engine, origin, axisX, axisY, unit, hoveredHandle, activeHandle);
+    }
+}
+
+} // namespace ViewportTools

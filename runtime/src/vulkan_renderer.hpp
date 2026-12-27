@@ -34,6 +34,9 @@ public:
     [[nodiscard]] bool useSceneCamera() const;
     void setScene(const RuntimeScene *scene);
     void setResourceManager(ResourceManager *resources);
+    void clearOverlays();
+    void addOverlayLine(shared::Vec2 start, shared::Vec2 end, float thickness, shared::Vec4 color);
+    void addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color);
     VulkanTexture *loadTexture(const std::string &path);
     void destroyLoadedTexture(VulkanTexture *texture);
     [[nodiscard]] shared::Camera2D &camera();
@@ -63,6 +66,7 @@ private:
     bool createSyncObjects();
     void recordFrameCommands(uint32_t imageIndex);
     void submitSceneSprites();
+    void submitOverlays();
     void submitAndPresent(uint32_t imageIndex);
     VkShaderModule createShaderModule(const uint32_t *code, size_t sizeInBytes);
 
@@ -116,6 +120,23 @@ private:
     bool m_useSceneCamera = true;
     const RuntimeScene *m_scene = nullptr;
     ResourceManager *m_resources = nullptr;
+
+    struct OverlayLine {
+        shared::Vec2 start{0.0f, 0.0f};
+        shared::Vec2 end{0.0f, 0.0f};
+        float thickness = 1.0f;
+        shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    };
+
+    struct OverlayQuad {
+        shared::Vec2 center{0.0f, 0.0f};
+        shared::Vec2 size{1.0f, 1.0f};
+        float rotation = 0.0f;
+        shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
+    };
+
+    std::vector<OverlayLine> m_overlayLines;
+    std::vector<OverlayQuad> m_overlayQuads;
 };
 
 } // namespace kaira::runtime

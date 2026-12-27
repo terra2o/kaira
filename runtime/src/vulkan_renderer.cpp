@@ -1171,6 +1171,60 @@ void VulkanRenderer::submitSceneSprites()
     }
 }
 
+void VulkanRenderer::clearOverlays()
+{
+    m_overlayLines.clear();
+    m_overlayQuads.clear();
+}
+
+void VulkanRenderer::addOverlayLine(shared::Vec2 start, shared::Vec2 end, float thickness, shared::Vec4 color)
+{
+    m_overlayLines.push_back(OverlayLine{start, end, thickness, color});
+}
+
+void VulkanRenderer::addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color)
+{
+    m_overlayQuads.push_back(OverlayQuad{center, size, rotation, color});
+}
+
+void VulkanRenderer::submitOverlays()
+{
+    if (m_whiteTexture.descriptorSet == VK_NULL_HANDLE) {
+        return;
+    }
+
+    for (const auto &line : m_overlayLines) {
+        const shared::Vec2 delta = line.end - line.start;
+        const float length = std::hypot(delta.x, delta.y);
+        if (length < 1e-6f) {
+            continue;
+        }
+        const float halfThickness = line.thickness * 0.5f;
+        const shared::Vec2 normal{-delta.y / length * halfThickness, delta.x / length * halfThickness};
+        const SpriteVertex vertices[4] = {
+            {line.start - normal, {0.0f, 0.0f}, line.color},
+            {line.end - normal, {1.0f, 0.0f}, line.color},
+            {line.end + normal, {1.0f, 1.0f}, line.color},
+            {line.start + normal, {0.0f, 1.0f}, line.color},
+        };
+        if (!m_spriteBatch.drawQuadVertices(vertices, m_whiteTexture.descriptorSet)) {
+            return;
+        }
+    }
+
+    for (const auto &quad : m_overlayQuads) {
+        SpriteQuadParams params{};
+        params.position = quad.center;
+        params.size = quad.size;
+        params.rotation = quad.rotation;
+        params.color = quad.color;
+        params.textureSet = m_whiteTexture.descriptorSet;
+        if (!m_spriteBatch.drawQuad(params)) {
+            return;
+        }
+    }
+}
+
 void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
 {
     vkResetCommandBuffer(m_commandBuffer, 0);
@@ -1227,6 +1281,7 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
                        &pushConstants);
 
     submitSceneSprites();
+    submitOverlays();
     m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
     vkCmdEndRenderPass(m_commandBuffer);
 

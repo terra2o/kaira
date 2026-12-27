@@ -142,6 +142,18 @@ public:
     void forwardMouseWheel(float deltaX, float deltaY);
     /// clears held input state when the embedded viewport loses focus
     void forwardFocusLost();
+    /// removes all queued 2D overlay primitives
+    void clearOverlays();
+    /// queues a world-space 2D line segment drawn on top of the scene
+    void addOverlayLine(shared::Vec2 start, shared::Vec2 end, float thickness, shared::Vec4 color);
+    /// queues a filled world-space 2D quad drawn on top of the scene
+    void addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color);
+    /// queues a world-space 2D circle outline drawn with line segments on top of the scene
+    void addOverlayCircleOutline(shared::Vec2 center,
+                                 float radius,
+                                 float thickness,
+                                 shared::Vec4 color,
+                                 int segments = 48);
     /// releases renderer and window resources
     void shutdown();
 

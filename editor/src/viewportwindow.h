@@ -3,12 +3,16 @@
 
 #pragma once
 
+#include "viewporttools.h"
+
 #include <kaira/runtime/engine.hpp>
 #include <kaira/shared/scene.hpp>
 
 #include <QPointF>
 #include <QString>
 #include <QWindow>
+
+class QUndoStack;
 
 class ViewportWindow : public QWindow
 {
@@ -18,16 +22,30 @@ public:
     explicit ViewportWindow(QWindow *parent = nullptr);
     ~ViewportWindow() override;
 
-    /// sets a non-owning pointer to the scene rendered in the viewport
-    void setScene(const kaira::shared::Scene *scene);
+    /// sets a non-owning pointer to the scene rendered and edited in the viewport
+    void setScene(kaira::shared::Scene *scene);
+    /// sets the undo stack used for committed transform gizmo edits
+    void setUndoStack(QUndoStack *undoStack);
     /// sets the project root directory used to resolve relative asset paths
     void setProjectRoot(const QString &path);
     /// registers a callback receiving Lua script log and error messages
     void setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback);
+    /// returns the currently active viewport manipulation tool
+    [[nodiscard]] ViewportTool activeTool() const;
+
+public Q_SLOTS:
+    /// updates the currently selected entity displayed with selection outlines and gizmos
+    void setSelectedEntity(kaira::shared::EntityId id);
+    /// switches the active viewport manipulation tool
+    void setActiveTool(ViewportTool tool);
 
 Q_SIGNALS:
     /// emitted when the user clicks an entity in the viewport, or `kInvalidEntityId` on empty space
     void entitySelected(kaira::shared::EntityId id);
+    /// emitted during or after a gizmo drag so the inspector stays in sync
+    void entityTransformChanged(kaira::shared::EntityId id);
+    /// emitted when a gizmo edit is committed, undone, or redone
+    void sceneModified();
 
 protected:
     void exposeEvent(QExposeEvent *event) override;
@@ -48,12 +66,22 @@ private:
     void renderNow();
     void panByPixels(const QPointF &pixelDelta);
     void zoomAt(const QPointF &pixelPos, float factor);
+    kaira::shared::Vec2 screenToWorld(const QPointF &pixelPos) const;
+    void cancelGizmoDrag();
+    void commitGizmoDrag();
+    void updateHoverCursor();
     kaira::shared::EntityId pickEntityAt(const QPointF &pixelPos) const;
 
     kaira::runtime::Engine m_engine;
-    const kaira::shared::Scene *m_scene = nullptr;
+    kaira::shared::Scene *m_scene = nullptr;
+    QUndoStack *m_undoStack = nullptr;
     QString m_projectRoot;
     kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
+    kaira::shared::EntityId m_selectedEntityId = kaira::shared::kInvalidEntityId;
+    ViewportTool m_activeTool = ViewportTool::Select;
+    GizmoHandle m_hoveredHandle = GizmoHandle::None;
+    GizmoDragState m_dragState{};
+    bool m_isDraggingGizmo = false;
     QPointF m_lastMousePos;
     bool m_hasLastMousePos = false;
     bool m_isPanning = false;

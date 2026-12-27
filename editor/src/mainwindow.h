@@ -66,6 +66,7 @@ private Q_SLOTS:
 
 private:
     void setupViewport();
+    void setupViewportToolbar(QVBoxLayout *parentLayout);
     void setupWorkspaceSwitcher(QVBoxLayout *parentLayout);
     void setupDocks();
     void setupActions();
@@ -117,6 +118,11 @@ private:
     QActionGroup *m_workspaceActionGroup = nullptr;
     QAction *m_view2DAction = nullptr;
     QAction *m_viewScriptAction = nullptr;
+    QActionGroup *m_viewportToolGroup = nullptr;
+    QAction *m_toolSelectAction = nullptr;
+    QAction *m_toolMoveAction = nullptr;
+    QAction *m_toolRotateAction = nullptr;
+    QAction *m_toolScaleAction = nullptr;
     QDockWidget *m_sceneHierarchyDock = nullptr;
     QDockWidget *m_inspectorDock = nullptr;
     QDockWidget *m_assetBrowserDock = nullptr;

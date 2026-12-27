@@ -7,6 +7,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace kaira::runtime
 {
 
@@ -464,6 +467,38 @@ void Engine::forwardMouseWheel(float deltaX, float deltaY)
 void Engine::forwardFocusLost()
 {
     m_impl->inputState.clearHeld();
+}
+
+void Engine::clearOverlays()
+{
+    m_impl->renderer.clearOverlays();
+}
+
+void Engine::addOverlayLine(shared::Vec2 start, shared::Vec2 end, float thickness, shared::Vec4 color)
+{
+    m_impl->renderer.addOverlayLine(start, end, thickness, color);
+}
+
+void Engine::addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color)
+{
+    m_impl->renderer.addOverlayQuad(center, size, rotation, color);
+}
+
+void Engine::addOverlayCircleOutline(shared::Vec2 center,
+                                     float radius,
+                                     float thickness,
+                                     shared::Vec4 color,
+                                     int segments)
+{
+    const int safeSegments = std::max(8, segments);
+    constexpr float kTwoPi = 6.28318530717958647692f;
+    for (int i = 0; i < safeSegments; ++i) {
+        const float a0 = (static_cast<float>(i) / static_cast<float>(safeSegments)) * kTwoPi;
+        const float a1 = (static_cast<float>(i + 1) / static_cast<float>(safeSegments)) * kTwoPi;
+        const shared::Vec2 p0{center.x + std::cos(a0) * radius, center.y + std::sin(a0) * radius};
+        const shared::Vec2 p1{center.x + std::cos(a1) * radius, center.y + std::sin(a1) * radius};
+        m_impl->renderer.addOverlayLine(p0, p1, thickness, color);
+    }
 }
 
 void Engine::shutdown()

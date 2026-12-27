@@ -159,15 +159,18 @@ void MainWindow::setupViewport()
 
     m_viewportWindow = new ViewportWindow();
     m_viewportWindow->setScene(&m_scene);
+    m_viewportWindow->setUndoStack(m_undoStack);
     // wrap the native window container in a plain widget with margins so docking to empty sides works
     auto *wrapper = new QWidget(m_centerStack);
     wrapper->setObjectName(QStringLiteral("ViewportWrapper"));
     auto *layout = new QVBoxLayout(wrapper);
-    layout->setContentsMargins(4, 4, 4, 4);
+    layout->setContentsMargins(4, 2, 4, 4);
+    layout->setSpacing(2);
+    setupViewportToolbar(layout);
     auto *container = QWidget::createWindowContainer(m_viewportWindow, wrapper);
     container->setObjectName(QStringLiteral("ViewportContainer"));
     container->setFocusPolicy(Qt::StrongFocus);
-    layout->addWidget(container);
+    layout->addWidget(container, 1);
     m_centerStack->addWidget(wrapper);
 
     m_scriptEditor = new ScriptEditorWidget(m_centerStack);
@@ -176,6 +179,76 @@ void MainWindow::setupViewport()
 
     workspaceLayout->addWidget(m_centerStack, 1);
     setCentralWidget(workspaceRoot);
+}
+
+void MainWindow::setupViewportToolbar(QVBoxLayout *parentLayout)
+{
+    KActionCollection *actions = actionCollection();
+    m_viewportToolGroup = new QActionGroup(this);
+    m_viewportToolGroup->setExclusive(true);
+
+    auto addToolAction = [this, actions](const QString &actionName,
+                                         const QString &iconName,
+                                         const QString &label,
+                                         const QKeySequence &shortcut,
+                                         ViewportTool tool) {
+        auto *action = new QAction(QIcon::fromTheme(iconName), label, this);
+        action->setCheckable(true);
+        action->setShortcut(shortcut);
+        action->setShortcutContext(Qt::WindowShortcut);
+        action->setToolTip(i18nc("@info:tooltip", "%1 (%2)", label, shortcut.toString(QKeySequence::NativeText)));
+        connect(action, &QAction::triggered, this, [this, tool]() {
+            if (m_viewportWindow) {
+                m_viewportWindow->setActiveTool(tool);
+            }
+        });
+        m_viewportToolGroup->addAction(action);
+        actions->addAction(actionName, action);
+        return action;
+    };
+
+    m_toolSelectAction = addToolAction(QStringLiteral("viewport_tool_select"),
+                                       QStringLiteral("edit-select"),
+                                       i18n("Select"),
+                                       QKeySequence(Qt::Key_Q),
+                                       ViewportTool::Select);
+    m_toolMoveAction = addToolAction(QStringLiteral("viewport_tool_move"),
+                                     QStringLiteral("transform-move"),
+                                     i18n("Move"),
+                                     QKeySequence(Qt::Key_W),
+                                     ViewportTool::Move);
+    m_toolRotateAction = addToolAction(QStringLiteral("viewport_tool_rotate"),
+                                       QStringLiteral("transform-rotate"),
+                                       i18n("Rotate"),
+                                       QKeySequence(Qt::Key_E),
+                                       ViewportTool::Rotate);
+    m_toolScaleAction = addToolAction(QStringLiteral("viewport_tool_scale"),
+                                      QStringLiteral("transform-scale"),
+                                      i18n("Scale"),
+                                      QKeySequence(Qt::Key_R),
+                                      ViewportTool::Scale);
+    m_toolSelectAction->setChecked(true);
+
+    auto *bar = new QWidget(this);
+    auto *barLayout = new QHBoxLayout(bar);
+    barLayout->setContentsMargins(0, 0, 0, 0);
+    barLayout->setSpacing(2);
+
+    auto addToolButton = [bar, barLayout](QAction *action) {
+        auto *button = new QToolButton(bar);
+        button->setDefaultAction(action);
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setAutoRaise(true);
+        barLayout->addWidget(button);
+    };
+
+    addToolButton(m_toolSelectAction);
+    addToolButton(m_toolMoveAction);
+    addToolButton(m_toolRotateAction);
+    addToolButton(m_toolScaleAction);
+    barLayout->addStretch();
+
+    parentLayout->addWidget(bar);
 }
 
 void MainWindow::setupWorkspaceSwitcher(QVBoxLayout *parentLayout)
@@ -282,6 +355,14 @@ void MainWindow::setupDocks()
     connect(m_fileSystemWidget, &FileSystemWidget::sceneOpenRequested, this, &MainWindow::onOpenSceneFromBrowser);
     connect(m_fileSystemWidget, &FileSystemWidget::fileOpenRequested, this, &MainWindow::onOpenFileInScriptEditor);
     connect(m_viewportWindow, &ViewportWindow::entitySelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntity);
+    connect(m_viewportWindow, &ViewportWindow::entityTransformChanged, m_inspectorWidget, &InspectorWidget::refreshEntity);
+    connect(m_viewportWindow, &ViewportWindow::sceneModified, this, &MainWindow::onSceneModified);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_viewportWindow, &ViewportWindow::setSelectedEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneSelected, this, [this]() {
+        if (m_viewportWindow) {
+            m_viewportWindow->setSelectedEntity(kaira::shared::kInvalidEntityId);
+        }
+    });
 }
 
 void MainWindow::setupActions()

@@ -3,6 +3,7 @@
 
 #include "viewportwindow.h"
 #include "kairaeditorsettings.h"
+#include "undocommands.h"
 
 #include <kaira/shared/scene_resolver.hpp>
 #include <kaira/shared/scene_serializer.hpp>
@@ -17,6 +18,7 @@
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QResizeEvent>
+#include <QUndoStack>
 #include <QWheelEvent>
 #include <QtGlobal>
 
@@ -220,10 +222,51 @@ void ViewportWindow::instantiateCurrentScene()
     m_engine.instantiateScene(*m_scene);
 }
 
-void ViewportWindow::setScene(const kaira::shared::Scene *scene)
+void ViewportWindow::setScene(kaira::shared::Scene *scene)
 {
+    if (m_isDraggingGizmo) {
+        cancelGizmoDrag();
+    }
     m_scene = scene;
+    m_selectedEntityId = kaira::shared::kInvalidEntityId;
+    m_hoveredHandle = GizmoHandle::None;
     instantiateCurrentScene();
+}
+
+void ViewportWindow::setUndoStack(QUndoStack *undoStack)
+{
+    m_undoStack = undoStack;
+}
+
+ViewportTool ViewportWindow::activeTool() const
+{
+    return m_activeTool;
+}
+
+void ViewportWindow::setSelectedEntity(kaira::shared::EntityId id)
+{
+    if (m_selectedEntityId == id) {
+        return;
+    }
+    if (m_isDraggingGizmo) {
+        cancelGizmoDrag();
+    }
+    m_selectedEntityId = id;
+    m_hoveredHandle = GizmoHandle::None;
+    updateHoverCursor();
+}
+
+void ViewportWindow::setActiveTool(ViewportTool tool)
+{
+    if (m_activeTool == tool) {
+        return;
+    }
+    if (m_isDraggingGizmo) {
+        cancelGizmoDrag();
+    }
+    m_activeTool = tool;
+    m_hoveredHandle = GizmoHandle::None;
+    updateHoverCursor();
 }
 
 void ViewportWindow::setProjectRoot(const QString &path)
@@ -285,6 +328,11 @@ bool ViewportWindow::event(QEvent *event)
 
 void ViewportWindow::keyPressEvent(QKeyEvent *event)
 {
+    if (event->key() == Qt::Key_Escape && m_isDraggingGizmo) {
+        cancelGizmoDrag();
+        event->accept();
+        return;
+    }
     if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
         m_spaceHeld = true;
         if (!m_isPanning) {
@@ -337,8 +385,32 @@ void ViewportWindow::mousePressEvent(QMouseEvent *event)
             return;
         }
 
+        if (event->button() == Qt::RightButton && m_isDraggingGizmo) {
+            cancelGizmoDrag();
+            event->accept();
+            return;
+        }
+
         if (event->button() == Qt::LeftButton) {
-            Q_EMIT entitySelected(pickEntityAt(pos));
+            if (m_scene != nullptr) {
+                const kaira::shared::Vec2 worldPos = screenToWorld(pos);
+                const GizmoHandle handle = ViewportTools::hitTest(m_activeTool,
+                                                                  *m_scene,
+                                                                  m_selectedEntityId,
+                                                                  m_engine.camera(),
+                                                                  worldPos);
+                if (handle != GizmoHandle::None) {
+                    m_dragState = ViewportTools::beginDrag(handle, *m_scene, m_selectedEntityId, worldPos);
+                    m_isDraggingGizmo = true;
+                    m_hoveredHandle = handle;
+                    updateHoverCursor();
+                    event->accept();
+                    return;
+                }
+            }
+            const kaira::shared::EntityId picked = pickEntityAt(pos);
+            m_selectedEntityId = picked;
+            Q_EMIT entitySelected(picked);
         }
 
         const auto button = qtButtonToMouseButton(event->button());
@@ -356,8 +428,14 @@ void ViewportWindow::mouseReleaseEvent(QMouseEvent *event)
         if (m_spaceHeld) {
             setCursor(Qt::OpenHandCursor);
         } else {
-            unsetCursor();
+            updateHoverCursor();
         }
+        event->accept();
+        return;
+    }
+
+    if (m_isDraggingGizmo && event->button() == Qt::LeftButton) {
+        commitGizmoDrag();
         event->accept();
         return;
     }
@@ -388,6 +466,29 @@ void ViewportWindow::mouseMoveEvent(QMouseEvent *event)
             panByPixels(delta);
             event->accept();
             return;
+        }
+
+        if (m_isDraggingGizmo && m_scene != nullptr) {
+            const bool snap = event->modifiers().testFlag(Qt::ShiftModifier);
+            const kaira::shared::Vec2 worldPos = screenToWorld(pos);
+            if (auto *entity = m_scene->findEntity(m_dragState.entityId)) {
+                entity->transform = ViewportTools::applyDrag(m_dragState, worldPos, snap);
+                Q_EMIT entityTransformChanged(m_dragState.entityId);
+            }
+            event->accept();
+            return;
+        }
+
+        if (m_scene != nullptr && !m_spaceHeld) {
+            const GizmoHandle hovered = ViewportTools::hitTest(m_activeTool,
+                                                               *m_scene,
+                                                               m_selectedEntityId,
+                                                               m_engine.camera(),
+                                                               screenToWorld(pos));
+            if (hovered != m_hoveredHandle) {
+                m_hoveredHandle = hovered;
+                updateHoverCursor();
+            }
         }
 
         m_engine.forwardMouseMotion(static_cast<float>(pos.x()),
@@ -425,9 +526,13 @@ void ViewportWindow::wheelEvent(QWheelEvent *event)
 
 void ViewportWindow::focusOutEvent(QFocusEvent *event)
 {
+    if (m_isDraggingGizmo) {
+        cancelGizmoDrag();
+    }
     m_hasLastMousePos = false;
     m_isPanning = false;
     m_spaceHeld = false;
+    m_hoveredHandle = GizmoHandle::None;
     unsetCursor();
     if (m_engine.isInitialized()) {
         m_engine.forwardFocusLost();
@@ -504,6 +609,16 @@ void ViewportWindow::renderNow()
     }
 
     instantiateCurrentScene();
+    if (m_scene != nullptr) {
+        ViewportTools::drawSelectionAndGizmo(m_engine,
+                                             m_activeTool,
+                                             *m_scene,
+                                             m_selectedEntityId,
+                                             m_hoveredHandle,
+                                             m_isDraggingGizmo ? m_dragState.handle : GizmoHandle::None);
+    } else {
+        m_engine.clearOverlays();
+    }
     m_engine.renderFrame();
     m_engine.pollEvents();
     requestUpdate();
@@ -527,6 +642,100 @@ void ViewportWindow::zoomAt(const QPointF &pixelPos, float factor)
     cam.position += (worldBefore - worldAfter);
 }
 
+kaira::shared::Vec2 ViewportWindow::screenToWorld(const QPointF &pixelPos) const
+{
+    return m_engine.camera().screenToWorld({static_cast<float>(pixelPos.x()), static_cast<float>(pixelPos.y())});
+}
+
+void ViewportWindow::cancelGizmoDrag()
+{
+    if (!m_isDraggingGizmo) {
+        return;
+    }
+    if (m_scene != nullptr) {
+        if (auto *entity = m_scene->findEntity(m_dragState.entityId)) {
+            entity->transform = m_dragState.startTransform;
+            Q_EMIT entityTransformChanged(m_dragState.entityId);
+        }
+    }
+    m_isDraggingGizmo = false;
+    m_dragState = {};
+    updateHoverCursor();
+}
+
+void ViewportWindow::commitGizmoDrag()
+{
+    if (!m_isDraggingGizmo) {
+        return;
+    }
+    const auto entityId = m_dragState.entityId;
+    const auto oldTransform = m_dragState.startTransform;
+    kaira::shared::Transform newTransform = oldTransform;
+    bool found = false;
+    if (m_scene != nullptr) {
+        if (auto *entity = m_scene->findEntity(entityId)) {
+            newTransform = entity->transform;
+            entity->transform = oldTransform;
+            found = true;
+        }
+    }
+
+    m_isDraggingGizmo = false;
+    m_dragState = {};
+    updateHoverCursor();
+
+    if (!found) {
+        return;
+    }
+
+    const bool changed = oldTransform.position != newTransform.position
+        || oldTransform.rotation != newTransform.rotation
+        || oldTransform.scale != newTransform.scale;
+    if (!changed) {
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetTransformCommand(m_scene,
+                                                  entityId,
+                                                  oldTransform,
+                                                  newTransform,
+                                                  [this](kaira::shared::EntityId id) {
+                                                      Q_EMIT entityTransformChanged(id);
+                                                      Q_EMIT sceneModified();
+                                                  }));
+    } else if (auto *entity = m_scene->findEntity(entityId)) {
+        entity->transform = newTransform;
+        Q_EMIT entityTransformChanged(entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void ViewportWindow::updateHoverCursor()
+{
+    if (m_spaceHeld) {
+        setCursor(Qt::OpenHandCursor);
+        return;
+    }
+    const GizmoHandle active = m_isDraggingGizmo ? m_dragState.handle : m_hoveredHandle;
+    switch (active) {
+    case GizmoHandle::MoveX:
+    case GizmoHandle::MoveY:
+    case GizmoHandle::MoveXY:
+    case GizmoHandle::ScaleX:
+    case GizmoHandle::ScaleY:
+    case GizmoHandle::ScaleUniform:
+        setCursor(Qt::SizeAllCursor);
+        break;
+    case GizmoHandle::RotateRing:
+        setCursor(Qt::CrossCursor);
+        break;
+    case GizmoHandle::None:
+        unsetCursor();
+        break;
+    }
+}
+
 kaira::shared::EntityId ViewportWindow::pickEntityAt(const QPointF &pixelPos) const
 {
     if (m_scene == nullptr) {
@@ -534,10 +743,9 @@ kaira::shared::EntityId ViewportWindow::pickEntityAt(const QPointF &pixelPos) co
     }
 
     const auto &cam = m_engine.camera();
-    const kaira::shared::Vec2 worldPos =
-        cam.screenToWorld({static_cast<float>(pixelPos.x()), static_cast<float>(pixelPos.y())});
+    const kaira::shared::Vec2 worldPos = screenToWorld(pixelPos);
+    const float fallbackRadius = 12.0f / std::max(cam.zoom, 0.0001f);
 
-    constexpr float kPickHalfExtent = 32.0f;
     for (auto it = m_scene->entities.rbegin(); it != m_scene->entities.rend(); ++it) {
         const kaira::shared::Mat3 worldMat = m_scene->worldMatrix(it->id);
         const float det = glm::determinant(worldMat);
@@ -545,7 +753,28 @@ kaira::shared::EntityId ViewportWindow::pickEntityAt(const QPointF &pixelPos) co
             continue;
         }
         const glm::vec3 local = glm::inverse(worldMat) * glm::vec3(worldPos.x, worldPos.y, 1.0f);
-        if (std::abs(local.x) <= kPickHalfExtent && std::abs(local.y) <= kPickHalfExtent) {
+        if (const auto *sprite = it->getComponent<kaira::shared::SpriteComponent>()) {
+            const float halfW = sprite->size.x * 0.5f;
+            const float halfH = sprite->size.y * 0.5f;
+            if (std::abs(local.x) <= halfW && std::abs(local.y) <= halfH) {
+                return it->id;
+            }
+            continue;
+        }
+        if (const auto *collider = it->getComponent<kaira::shared::Collider2DComponent>()) {
+            const float lx = local.x - collider->offset.x;
+            const float ly = local.y - collider->offset.y;
+            if (collider->shape == kaira::shared::Collider2DShape::Box) {
+                if (std::abs(lx) <= collider->size.x * 0.5f && std::abs(ly) <= collider->size.y * 0.5f) {
+                    return it->id;
+                }
+            } else if (std::hypot(lx, ly) <= collider->radius) {
+                return it->id;
+            }
+            continue;
+        }
+        const kaira::shared::Vec2 origin{worldMat[2][0], worldMat[2][1]};
+        if (std::hypot(worldPos.x - origin.x, worldPos.y - origin.y) <= fallbackRadius) {
             return it->id;
         }
     }
