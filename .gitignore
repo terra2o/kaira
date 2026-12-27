@@ -8,3 +8,5 @@ compile_commands.json
 .vscode/
 /.clang-format
 .kateproject.build
+.venv-docs/
+.venv-docs/

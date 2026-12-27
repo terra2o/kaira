@@ -1,0 +1,25 @@
+<!--
+SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Troubleshooting
+
+## `kaira_runtime_runner` not found when clicking Play
+
+Open **Settings -> Configure Kaira Editor... -> Paths** and set the path to your built `kaira_runtime_runner` binary (usually `build/runtime/kaira_runtime_runner`).
+
+## Orphan `Collider 2D` warning in the Inspector
+
+A `Collider 2D` component only attaches to a parent `Rigid Body 2D`. There is no standalone static body fallback. Select the rigid body and use **Add Child Collider 2D**, or drag the existing collider under a rigid body in the **Scene Hierarchy**.
+
+## Older `.kscene` file prompt
+
+When opening a scene saved in an older format version, the editor offers to migrate it to the current format (`kaira_scene 5`). Save the scene after migrating so the prompt does not reappear.
+
+## Script export inspection errors
+
+- **`'exports' must be a table`**: pass a table to `exports { ... }`.
+- **`missing default value for export '...'`**: every descriptor table must include a `default` field.
+- **`default value does not match declared type`**: check that `vec2` has 2 numbers, `vec4`/`color` have 4 numbers, and scalar values match `type`.
+- **`script export inspection exceeded instruction limit`**: avoid loops or heavy computation at the top level of a script; move logic into `onReady()`, `onUpdate(dt)`, or `onFixedUpdate(fixedDt)`.

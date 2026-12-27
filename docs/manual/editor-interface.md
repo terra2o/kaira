@@ -1,0 +1,84 @@
+<!--
+SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Editor Interface
+
+Kaira's editor is built with Qt6 Widgets and KDE Frameworks 6 so it follows your active `QStyle` and integrates cleanly with Plasma. The window is organized around a central area (**2D Viewport** or **Script Editor**) surrounded by dockable panels you can toggle from the **View** menu.
+
+## 2D Viewport and Transform Tools
+
+The **2D** view (`Ctrl+1`) embeds the Vulkan game runtime directly inside the editor window.
+
+Above the viewport, a compact toolbar provides transform tools:
+
+- **Select** (`Q`): select entities without showing a transform gizmo.
+- **Move** (`W`): translate the selected entity along X, Y, or both axes.
+- **Rotate** (`E`): rotate the selected entity around its origin.
+- **Scale** (`R`): scale the selected entity along X, Y, or both axes.
+
+Useful modifiers while dragging a gizmo handle:
+
+- Hold **Shift** to snap position, rotation (15 degree steps), or scale (0.1 steps).
+- Hold **Ctrl** while dragging a single scale axis to scale both X and Y uniformly.
+- Press **Esc** or right-click during a drag to cancel and restore the previous transform.
+
+## Script Editor
+
+The **Script** view (`Ctrl+2`) switches the central area to a built-in tabbed script editor powered by `KTextEditor`. You get syntax highlighting, indentation, code folding, color themes, and standard editing shortcuts matching Kate/KWrite.
+
+Open scripts from the **Filesystem** panel or directly from an entity's **Script** section in the **Inspector**.
+
+## Scene Hierarchy
+
+The **Scene Hierarchy** dock lists the entity tree for the active `.kscene` file. From here you can:
+
+- Add typed entities and child nodes.
+- Drag and drop entities to reparent them.
+- Drag `.kscene` files from the **Filesystem** panel into the hierarchy to create nested **Scene Instances**.
+- Inspect instanced children (shown read-only inside the instance).
+- Use **Make Local** to flatten a scene instance into editable local entities.
+
+## Inspector
+
+The **Inspector** dock displays and edits properties for the currently selected entity:
+
+- Name and local 2D **Transform** (`position`, `rotation`, `scale`).
+- Type-specific component editors: **Sprite**, **Camera 2D**, **Collider 2D**, **Rigid Body 2D**, **Audio Source**, **Script**, and **Scene Instance**.
+- **Scene Instance** lets you browse to or open the referenced `.kscene` file, and lists per-instance property overrides with individual revert buttons.
+- **Camera 2D** includes an **Ignore Rotation** toggle.
+- **Rigid Body 2D** includes an **Add Child Collider 2D** button; unparented **Collider 2D** nodes display an orphan warning.
+- **Script** displays editable widgets for every property declared in the script's `exports` table, stored as per-entity overrides in the scene file.
+
+## Filesystem
+
+The **Filesystem** dock browses your project directory. It uses `KIO` for file operations, generates thumbnails, and shows asset metadata via `KFileMetaData` for the selected file.
+
+## Output
+
+The **Output** dock shows runtime stdout, stderr, exit status from `kaira_runtime_runner`, Lua `log()`/`print()` output, Lua errors, and background export progress.
+
+## Preferences
+
+Open **Settings -> Configure Kaira Editor...** to customize the editor:
+
+- **General**: enable or disable automatic saving and set the auto-save interval.
+- **Paths**: override the path to `kaira_runtime_runner` if it is not in the default build location or `PATH`.
+- **Viewport**: adjust the mouse wheel zoom step multiplier.
+- **Script Editor**: configure `KTextEditor` appearance, fonts, color themes, editing, indentation, and open/save behavior.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+1` | Switch to 2D Viewport |
+| `Ctrl+2` | Switch to Script Editor |
+| `Q` | Select tool |
+| `W` | Move tool |
+| `E` | Rotate tool |
+| `R` | Scale tool |
+| `Shift` (drag) | Snap move, rotate (15 deg), or scale (0.1) |
+| `Ctrl` (scale drag) | Uniform X/Y scaling on a single axis handle |
+| `Esc` / Right-click (drag) | Cancel active gizmo drag |
+| `F5` | Save pending changes and Play |

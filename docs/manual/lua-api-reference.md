@@ -1,0 +1,91 @@
+<!--
+SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Lua API Reference
+
+This page lists the exact globals, modules, node methods, and export descriptors exposed by `runtime/src/script_engine.cpp`.
+
+## Globals and Logging
+
+Each entity script environment provides:
+
+| Name | Description |
+| --- | --- |
+| `node` | `kaira.Node` handle for the entity running this script. |
+| `props` | Table of exported property values with per-entity Inspector overrides applied. |
+| `exports(table)` | Declares properties to expose in the Inspector and merge defaults into `props`. |
+| `log(...)` | Joins all arguments with tabs and emits an info message to the runtime log / Output panel. |
+| `print(...)` | Alias for `log(...)`. |
+| `scene` | Global module for querying the active scene. |
+| `input` | Global module for querying keyboard state. |
+| `Key` | Table of integer key codes for `input.*`. |
+
+## Node Handle
+
+Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `node:getId()` | `integer` | Returns the entity's numeric `EntityId` (`0` if invalid). |
+| `node:getName()` | `string` | Returns the entity's name (`""` if invalid). |
+| `node:getPosition()` | `number, number` | Returns local `x, y` position. |
+| `node:setPosition(x, y)` | none | Sets local `x, y` position. |
+| `node:getRotation()` | `number` | Returns local rotation in radians. |
+| `node:setRotation(radians)` | none | Sets local rotation in radians. |
+| `node:getScale()` | `number, number` | Returns local `x, y` scale. |
+| `node:setScale(x, y)` | none | Sets local `x, y` scale. |
+| `node:setColor(r, g, b, [a=1.0])` | none | Sets the entity's `Sprite` RGBA tint color (no-op if no sprite). |
+| `node:setVisible(visible)` | none | Sets the entity's `Sprite` visibility boolean (no-op if no sprite). |
+
+## `scene` Module
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `scene.findNode(id)` | `kaira.Node` or `nil` | Looks up an entity by numeric `EntityId`. |
+
+## `input` Module
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `input.isKeyDown(key)` | `boolean` | Returns `true` while the key is held down. |
+| `input.isKeyPressed(key)` | `boolean` | Returns `true` on the frame the key was pressed. |
+
+### `Key` Constants
+
+Currently bound keys:
+
+- Letters: `Key.A`, `Key.D`, `Key.E`, `Key.Q`, `Key.R`, `Key.S`, `Key.W`
+- Arrows: `Key.Up`, `Key.Down`, `Key.Left`, `Key.Right`
+- Actions / Modifiers: `Key.Space`, `Key.Enter`, `Key.Escape`, `Key.LShift`, `Key.RShift`
+
+## Export Property Types and Fields
+
+### Supported Types
+
+| Type string | Aliases | Lua value format |
+| --- | --- | --- |
+| `"bool"` | `"boolean"` | `true` / `false` |
+| `"int"` | `"integer"` | integer number |
+| `"float"` | `"number"` | floating-point number |
+| `"vec2"` | none | `{ x, y }` (2-element array) |
+| `"vec4"` | none | `{ x, y, z, w }` (4-element array) |
+| `"color"` | none | `{ r, g, b, a }` (4-element array) |
+| `"string"` | none | string |
+
+When using a shorthand plain value (without a descriptor table), Kaira infers `bool`, `int`, `float`, `string`, `vec2` (2-element numeric table), or `vec4` (4-element numeric table).
+
+### Descriptor Table Fields
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `type` | `string` | Explicit property type (required for `"color"`). |
+| `default` | varies | Required default value matching `type`. |
+| `label` | `string` | Optional display label in the Inspector. |
+| `min` | `number` | Optional minimum numeric value. |
+| `max` | `number` | Optional maximum numeric value. |
+| `step` | `number` | Optional spinbox step size. |
+| `order` | `integer` | Optional explicit sort order (ordered properties sort before unordered ones, then by name). |
+| `enum` | `string[]` | Optional list of string options for a combo box. |
+| `asset` | `string` or `boolean` | Optional asset filter hint (for example `"texture"`, `"audio"`, `"scene"`; `true` maps to `"file"`). |

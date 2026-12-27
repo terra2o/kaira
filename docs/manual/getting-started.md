@@ -1,0 +1,51 @@
+<!--
+SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Getting Started
+
+This chapter walks through how a Kaira project is structured, how to open and edit scenes, and how to run or export your game.
+
+## Projects and Scenes
+
+Every Kaira project lives in a folder described by a plain-text `project.kaira` manifest:
+
+```ini
+[project]
+format_version = 1
+name = "My Game"
+kaira_version = "0.42.0"
+entry_scene = "scenes/main.kscene"
+```
+
+Scenes are stored as plain-text `.kscene` files containing a tree of 2D entities with transforms and optional components. A typical project layout looks like:
+
+```text
+my-game/
+  project.kaira
+  scenes/
+    main.kscene
+  scripts/
+    player.lua
+  assets/
+    player.png
+    jump.wav
+```
+
+You can create or open a project from the **File** menu, and create or open individual scenes from the **Scene** menu. The window title shows the active project and scene along with a modified indicator when there are unsaved changes. If you try to close or switch projects/scenes with unsaved work, the editor prompts you to save or discard.
+
+When opening a `.kscene` file saved in an older format version, the editor offers a convert-on-open prompt to migrate it to the current format.
+
+## Running Your Game
+
+Click **Play** (`F5`) on the main toolbar to save any pending changes and launch the active project in `kaira_runtime_runner`.
+
+- Standard output, errors, Lua logs, and the exit code appear in the **Output** panel.
+- Click **Stop** to terminate the running game instance.
+
+## Exporting a Game Bundle
+
+Use **File -> Export Game Bundle...** to package the active project into a `.zip` or `.tar.gz` archive using `KArchive`.
+
+Exporting runs in the background so the editor stays responsive. Progress and completion are reported in the **Output** panel and via desktop notifications.

@@ -1,0 +1,68 @@
+<!--
+SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Scenes and Components
+
+A Kaira scene is a hierarchy of entities stored in a `.kscene` file. Each entity has a unique ID, a name, a local 2D transform, and zero or more optional components.
+
+## Entities and 2D Transforms
+
+Every entity stores a local transform relative to its parent (`parent_id = 0` means a root entity):
+
+- **Position** (`x`, `y`): offset in 2D space.
+- **Rotation**: angle in radians (displayed/snapped conveniently in the editor).
+- **Scale** (`x`, `y`): horizontal and vertical scale factors (default `1, 1`).
+
+At runtime, `RuntimeScene` computes `WorldTransformComponent` matrices from the hierarchy in two passes, so entity order inside a `.kscene` file never matters. Missing or cyclic parent links are dropped safely.
+
+## Scene Instancing and Overrides
+
+Any entity can hold a **Scene Instance** component referencing another `.kscene` file. This lets you build reusable prefabs (such as a player, enemy, or weapon) and place them in multiple scenes.
+
+- You can override properties on entities inside an instance without modifying the source `.kscene` file.
+- Overrides are stored on the instance entity and shown with revert buttons in the **Inspector**.
+- Nested instances are resolved bottom-up with ID remapping and cycle detection.
+- Right-click an instance and choose **Make Local** if you want to flatten it into ordinary local entities.
+
+## Sprite
+
+The **Sprite** component draws a textured or solid-colored 2D quad:
+
+- **Texture Path**: project-relative image path (loaded via `stb_image` and cached by `ResourceManager`).
+- **Color**: RGBA tint multiplied with the texture.
+- **Size**: width and height in world units.
+- **Layer**: draw order layer.
+- **Flip X / Flip Y**: mirror the sprite horizontally or vertically.
+- **Visible**: toggle rendering without deleting the entity.
+
+## Camera 2D
+
+The **Camera 2D** component defines an orthographic view into the scene:
+
+- **Zoom**: magnification factor.
+- **Near / Far**: orthographic depth range.
+- **Primary**: marks the active camera used when rendering.
+- **Ignore Rotation**: keeps the camera upright even if the entity or its parent rotates.
+
+## Rigid Body 2D and Collider 2D
+
+2D physics is powered by **Box2D v3**:
+
+- **Rigid Body 2D**: body type (`static`, `kinematic`, or `dynamic`), `gravityScale`, `mass`, `linearDamping`, `friction`, `restitution`, and `fixedRotation`.
+- **Collider 2D**: shape (`box` or `circle`), local offset (`ox`, `oy`), `width`/`height` or `radius`, and `isTrigger`.
+
+A `Collider 2D` must be a child of a `Rigid Body 2D` entity. There is no standalone static body fallback for unparented colliders, which is why the Inspector displays an orphan warning when a `Collider 2D` has no parent `Rigid Body 2D`. Use the **Add Child Collider 2D** button on a rigid body to attach shapes quickly.
+
+## Audio Source
+
+The **Audio Source** component plays sounds using `miniaudio`:
+
+- **Audio Path**: project-relative audio file path.
+- **Volume**: playback volume multiplier.
+- **Pitch**: playback pitch multiplier.
+- **Loop**: repeat playback when the clip ends.
+- **Play On Start**: begin playing automatically when the scene starts.
+
+At the runtime level, `AudioEngine` supports named audio buses (with a default `"Master"` bus), decibel volume controls, mute/solo state, one-shot sound effects, and streaming music tracks. Active sources are stopped automatically when switching or reloading scenes.

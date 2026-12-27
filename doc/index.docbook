@@ -15,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <authorgroup>
     <author>
       <firstname>Muhammet Taha</firstname>
+      <othername role="nick">terra2o</othername>
       <surname>Kırçalı</surname>
       <affiliation>
         <address><email>terra2o@protonmail.com</email></address>
@@ -23,7 +24,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </authorgroup>
   <copyright>
     <year>2026</year>
-    <holder>Muhammet Taha Kırçalı</holder>
+    <holder>Muhammet Taha "terra2o" Kırçalı</holder>
   </copyright>
   <legalnotice>
     <para>
@@ -101,6 +102,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <chapter id="credits">
   <title>Credits and License</title>
+  <para>
+    &kaira; is created and maintained by Muhammet Taha "terra2o" Kırçalı
+    (<email>terra2o@protonmail.com</email>).
+  </para>
   <para>
     &kaira; editor and documentation: GPL-3.0-or-later.
     Runtime and shared libraries: MIT.

@@ -1,0 +1,109 @@
+<!--
+SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Lua Scripting
+
+Kaira uses **Lua 5.4** (vendored in `third_party/lua`) for gameplay scripting. Each scripted entity gets its own isolated Lua environment table backed by the global engine modules.
+
+## How Scripting Works in Kaira
+
+When a scene starts, `ScriptEngine` scans all entities with a `Script` component, loads each `.lua` file relative to the project root, and runs it inside an isolated environment containing:
+
+- `node`: a handle to the entity the script is attached to.
+- `props`: a table containing exported property values (merged with any per-entity overrides saved in the `.kscene` file).
+- `exports`: a helper function used to declare Inspector-editable properties.
+
+Globals such as `scene`, `input`, `Key`, `log`, `print`, and standard Lua libraries are shared across scripts via the environment's `__index` metatable.
+
+## Creating and Attaching a Script
+
+1. Create a `.lua` file in your project (for example `scripts/player.lua`).
+2. Select an entity in the **Scene Hierarchy**.
+3. Attach or configure the **Script** component in the **Inspector** with the project-relative path (for example `scripts/player.lua`).
+4. Switch to the **Script** view (`Ctrl+2`) to edit the file in the built-in `KTextEditor`.
+
+## Lifecycle Callbacks
+
+Define any of these global functions inside your script file; Kaira calls them automatically if present:
+
+- `onReady()`: called once after the script loads and `props` defaults are merged.
+- `onUpdate(dt)`: called every frame with the frame delta time in seconds.
+- `onFixedUpdate(fixedDt)`: called on each fixed simulation step (default `1/60s`).
+- `onDestroy()`: called when the scene is cleared or the script is unloaded/replaced.
+
+## Exported Properties (`exports` and `props`)
+
+Call `exports { ... }` at the top level of your script to expose tweakable properties in the **Inspector**. Each entry can be either a plain default value (type inferred automatically) or a descriptor table with metadata:
+
+```lua
+exports {
+    moveSpeed = { type = "float", default = 280.0, min = 0, max = 1000, step = 10, label = "Move Speed", order = 1 },
+    tint = { type = "color", default = { 1, 1, 1, 1 }, order = 2 },
+    startVisible = true,
+}
+```
+
+When the script runs, Kaira merges declared defaults into `props` without overwriting any per-entity overrides set in the editor. Always read tunable values from `props.<name>`.
+
+```{note}
+During static Inspector inspection, Kaira runs your script in a restricted Lua state without file/code loading helpers (`dofile`, `loadfile`, `load`, `require`, `collectgarbage`) and with an instruction limit of `100000`. Keep top-level code simple and put gameplay logic inside lifecycle callbacks.
+```
+
+## Logging and Debugging
+
+Use `log(...)` or `print(...)` to emit messages. Multiple arguments are joined with tabs and forwarded to the runtime log callback (shown in the editor's **Output** panel).
+
+Syntax errors, load errors, and runtime errors inside lifecycle callbacks are caught via `lua_pcall` and reported in the **Output** panel with the script path or callback name so the rest of the scene can keep running.
+
+## Worked Examples
+
+### Moving an Entity with Keyboard Input
+
+```lua
+exports {
+    speed = { type = "float", default = 220.0, min = 0, max = 1000 },
+}
+
+function onUpdate(dt)
+    local x, y = node:getPosition()
+
+    if input.isKeyDown(Key.D) or input.isKeyDown(Key.Right) then
+        x = x + props.speed * dt
+    end
+    if input.isKeyDown(Key.A) or input.isKeyDown(Key.Left) then
+        x = x - props.speed * dt
+    end
+    if input.isKeyDown(Key.W) or input.isKeyDown(Key.Up) then
+        y = y - props.speed * dt
+    end
+    if input.isKeyDown(Key.S) or input.isKeyDown(Key.Down) then
+        y = y + props.speed * dt
+    end
+
+    node:setPosition(x, y)
+end
+```
+
+### Toggling Sprite Color on Key Press
+
+```lua
+function onUpdate(dt)
+    if input.isKeyPressed(Key.Space) then
+        node:setColor(1.0, 0.4, 0.4, 1.0)
+        log("Flashed:", node:getName())
+    end
+end
+```
+
+### Finding Another Node by ID
+
+```lua
+function onReady()
+    local target = scene.findNode(2)
+    if target then
+        log("Found node:", target:getName(), "at", target:getPosition())
+    end
+end
+```
