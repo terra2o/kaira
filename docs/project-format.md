@@ -32,12 +32,12 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `4` (supported range: `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`4`)).
+Current format version: `5` (`kSceneFormatVersion`).
 
-Saves always write `kSceneFormatVersion`. When an older version is loaded, `loadScene()` runs sequential `v -> v + 1` migration steps and reports `loadedVersion` and `migrated` on `SceneIoResult`.
+Saves always write `kSceneFormatVersion`.
 
 ```text
-kaira_scene 4
+kaira_scene 5
 name "Main Scene"
 entity 1 0 "Player"
   pos 0 0
@@ -53,16 +53,27 @@ entity 2 0 "Main Camera"
   rot 0
   scale 1 1
   camera2d 1 -1 1 1
+entity 3 0 "Weapon"
+  pos 0 0
+  rot 0
+  scale 1 1
+  scene_instance "scenes/weapon.kscene"
+  override 2/5 "pos" vec2 4 -1.5
+  override 2/5 "sprite.visible" bool 0
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; versions `kMinSceneFormatVersion` (`1`) through `kSceneFormatVersion` (`4`) are accepted on load, and saves always write `4`
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `5`
 - `name "<scene name>"`: display name
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
-- `camera2d <zoom> <near> <far> <primary>`: optional 2D orthographic camera component
+- `camera2d <zoom> <near> <far> <primary> [ignoreRotation]`: optional 2D orthographic camera component
 - `collider2d <box|circle> <ox> <oy> <w> <h> <radius> <isTrigger>`: optional 2D collider component
 - `rigidbody2d <static|kinematic|dynamic> <gravityScale> <mass> <linearDamping> <friction> <restitution> <fixedRotation>`: optional 2D rigid body component
 - `audio_source "<audio_path>" <volume> <pitch> <loop> <playOnStart>`: optional audio source component
 - `script "<script_path>"`: optional Lua script component referencing a project-relative `.lua` file
+- `scene_instance "<scene_path>"`: optional reference to another `.kscene` file to instantiate under this entity
+- `override <id[/id...]> "<property>" <bool|int|float|vec2|vec4|string> <value...>`: property override applied to a target entity inside the preceding `scene_instance`
+
+Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.
