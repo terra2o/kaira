@@ -587,6 +587,7 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
     addPreset(i18n("Rigid Body 2D"), {kaira::shared::RigidBody2DComponent{}});
     addPreset(i18n("Audio Source"), {kaira::shared::AudioSourceComponent{}});
     addPreset(i18n("Scene Instance"), {kaira::shared::SceneInstanceComponent{}});
+    addPreset(i18n("Tilemap"), {kaira::shared::TilemapComponent{}});
 }
 
 void SceneHierarchyWidget::addChildCollider(kaira::shared::EntityId parentId)

@@ -57,6 +57,7 @@ void testRoundTrip()
     saved.name = "My \"Quoted\" Game";
     saved.kairaVersion = "0.34.0";
     saved.entryScene = "scenes/main.kscene";
+    saved.textureFilter = kaira::shared::TextureFilter::Nearest;
 
     const auto saveRes = kaira::shared::saveProject(saved, tmp.string());
     CHECK(saveRes.ok);
@@ -70,6 +71,7 @@ void testRoundTrip()
     CHECK(loaded.name == saved.name);
     CHECK(loaded.kairaVersion == saved.kairaVersion);
     CHECK(loaded.entryScene == saved.entryScene);
+    CHECK(loaded.textureFilter == kaira::shared::TextureFilter::Nearest);
 }
 
 void testCommentsAndUnknownSection()
@@ -133,6 +135,10 @@ void testUnsupportedVersionAndMalformedLines()
     TempFile tmpNoEquals("kaira_test_project_noeq.kaira");
     writeText(tmpNoEquals.path, "[project]\nformat_version = 1\njust_a_token\n");
     CHECK(!kaira::shared::loadProject(tmpNoEquals.string(), loaded).ok);
+
+    TempFile tmpBadFilter("kaira_test_project_badfilter.kaira");
+    writeText(tmpBadFilter.path, "[project]\nformat_version = 1\nname = Test\ntexture_filter = anisotropic\n");
+    CHECK(!kaira::shared::loadProject(tmpBadFilter.string(), loaded).ok);
 }
 
 } // namespace

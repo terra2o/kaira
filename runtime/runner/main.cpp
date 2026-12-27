@@ -15,6 +15,7 @@ int main(int argc, char *argv[])
     std::string windowTitle = "Kaira Runtime";
     std::filesystem::path projectDir;
     std::filesystem::path scenePath;
+    kaira::shared::TextureFilter defaultTextureFilter = kaira::shared::TextureFilter::Linear;
     kaira::shared::Scene fallbackScene;
 
     if (argc > 1) {
@@ -30,6 +31,7 @@ int main(int argc, char *argv[])
         if (!project.name.empty()) {
             windowTitle = project.name;
         }
+        defaultTextureFilter = project.textureFilter;
 
         if (!project.entryScene.empty()) {
             scenePath = project.entryScene;
@@ -62,6 +64,7 @@ int main(int argc, char *argv[])
     });
     if (!projectDir.empty()) {
         engine.resources().setProjectRoot(projectDir);
+        engine.resources().setDefaultTextureFilter(defaultTextureFilter);
         engine.scripts().setBasePath(projectDir.string());
     }
 

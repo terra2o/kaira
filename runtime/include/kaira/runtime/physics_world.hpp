@@ -6,6 +6,7 @@
 #include "kaira/shared/components.hpp"
 #include "kaira/shared/math.hpp"
 #include "kaira/shared/scene.hpp"
+#include "kaira/shared/tilemap.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -15,6 +16,7 @@
 namespace kaira::runtime
 {
 
+class ResourceManager;
 class RuntimeScene;
 
 /// simulation type for a 2D physics body
@@ -88,6 +90,11 @@ public:
                              const shared::Transform &transform,
                              const shared::RigidBody2DComponent &rigidBody,
                              const shared::Collider2DComponent *collider = nullptr);
+    /// creates or replaces a static body for `entityId` from collision layers and tile collision shapes in `tilemap`
+    bool createTilemapBody(shared::EntityId entityId,
+                           const shared::Transform &transform,
+                           const shared::TilemapData &tilemap,
+                           float pixelsPerUnit = 0.0f);
     /// removes the physics body associated with `entityId`, if present
     void destroyBodyForEntity(shared::EntityId entityId);
     /// returns true when `entityId` has an active physics body
@@ -95,8 +102,8 @@ public:
     /// removes all physics bodies from the world
     void clearBodies();
 
-    /// creates static bodies for every entity in `scene` that carries a `Collider2DComponent`
-    void syncFromScene(const RuntimeScene &scene);
+    /// creates bodies for entities in `scene`, including tilemap colliders when `resources` is provided
+    void syncFromScene(const RuntimeScene &scene, ResourceManager *resources = nullptr);
     /// writes simulated body positions and rotations back into `scene` transforms
     void syncToScene(RuntimeScene &scene) const;
 

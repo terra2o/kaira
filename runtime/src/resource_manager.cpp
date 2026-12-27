@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "kaira/runtime/resource_manager.hpp"
+#include "kaira/runtime/tilemap_loader.hpp"
 
 namespace kaira::runtime
 {
@@ -33,6 +34,25 @@ void ResourceManager::setProjectRoot(std::filesystem::path root)
     m_projectRoot = root.empty() ? std::filesystem::path{} : std::move(root).lexically_normal();
 }
 
+void ResourceManager::setDefaultTextureFilter(shared::TextureFilter filter)
+{
+    if (m_defaultTextureFilter == filter) {
+        return;
+    }
+    m_defaultTextureFilter = filter;
+    m_textures.clear([this](TextureResource &resource) {
+        if (m_textureBackend.destroy && resource.backend) {
+            m_textureBackend.destroy(resource);
+        }
+        resource.backend = nullptr;
+    });
+}
+
+shared::TextureFilter ResourceManager::defaultTextureFilter() const
+{
+    return m_defaultTextureFilter;
+}
+
 const std::filesystem::path &ResourceManager::projectRoot() const
 {
     return m_projectRoot;
@@ -56,15 +76,26 @@ std::string ResourceManager::resolveAssetPath(std::string_view path) const
     return std::string(path);
 }
 
-TextureHandle ResourceManager::loadTexture(const std::string &path, std::string *outError)
+TextureHandle ResourceManager::loadTexture(const std::string &path,
+                                            std::string *outError,
+                                            shared::TextureFilterOverride filterOverride)
 {
     if (path.empty()) {
         setError(outError, "texture path is empty");
         return {};
     }
 
+    shared::TextureFilter resolvedFilter = m_defaultTextureFilter;
+    if (filterOverride == shared::TextureFilterOverride::Nearest) {
+        resolvedFilter = shared::TextureFilter::Nearest;
+    } else if (filterOverride == shared::TextureFilterOverride::Linear) {
+        resolvedFilter = shared::TextureFilter::Linear;
+    }
+
     const std::string resolvedPath = resolveAssetPath(path);
-    if (const TextureHandle cached = m_textures.find(resolvedPath)) {
+    const std::string cacheKey = resolvedPath
+        + (resolvedFilter == shared::TextureFilter::Nearest ? "#nearest" : "#linear");
+    if (const TextureHandle cached = m_textures.find(cacheKey)) {
         return cached;
     }
 
@@ -75,11 +106,11 @@ TextureHandle ResourceManager::loadTexture(const std::string &path, std::string 
 
     TextureResource resource;
     resource.path = resolvedPath;
-    if (!m_textureBackend.load(resolvedPath, resource, outError)) {
+    if (!m_textureBackend.load(resolvedPath, resolvedFilter, resource, outError)) {
         return {};
     }
 
-    return m_textures.insert(resolvedPath, std::move(resource));
+    return m_textures.insert(cacheKey, std::move(resource));
 }
 
 FontHandle ResourceManager::loadFont(const std::string &path, std::string *outError)
@@ -133,6 +164,68 @@ ShaderHandle ResourceManager::loadShader(const std::string &path, std::string *o
     return m_shaders.insert(resolvedPath, std::move(resource));
 }
 
+TilemapHandle ResourceManager::loadTilemap(const std::string &path, std::string *outError)
+{
+    if (path.empty()) {
+        setError(outError, "tilemap path is empty");
+        return {};
+    }
+
+    const std::string resolvedPath = resolveAssetPath(path);
+    if (const TilemapHandle cached = m_tilemaps.find(resolvedPath)) {
+        return cached;
+    }
+
+    TilemapResource resource;
+    resource.path = resolvedPath;
+    if (!loadTmxMap(resolvedPath, m_projectRoot, resource.data, outError)) {
+        return {};
+    }
+
+    return m_tilemaps.insert(resolvedPath, std::move(resource));
+}
+
+bool ResourceManager::reloadTilemap(const std::string &path, std::string *outError)
+{
+    if (path.empty()) {
+        setError(outError, "tilemap path is empty");
+        return false;
+    }
+
+    const std::string resolvedPath = resolveAssetPath(path);
+    const TilemapHandle cached = m_tilemaps.find(resolvedPath);
+    if (!cached) {
+        return loadTilemap(path, outError).isValid();
+    }
+
+    shared::TilemapData fresh;
+    if (!loadTmxMap(resolvedPath, m_projectRoot, fresh, outError)) {
+        return false;
+    }
+
+    TilemapResource *resource = m_tilemaps.get(cached);
+    if (resource == nullptr) {
+        return false;
+    }
+    resource->data = std::move(fresh);
+    ++resource->version;
+    return true;
+}
+
+bool ResourceManager::reloadAllTilemaps()
+{
+    bool reloadedAny = false;
+    m_tilemaps.forEach([this, &reloadedAny](TilemapResource &resource) {
+        shared::TilemapData fresh;
+        if (loadTmxMap(resource.path, m_projectRoot, fresh, nullptr)) {
+            resource.data = std::move(fresh);
+            ++resource.version;
+            reloadedAny = true;
+        }
+    });
+    return reloadedAny;
+}
+
 TextureResource *ResourceManager::getTexture(TextureHandle handle)
 {
     return m_textures.get(handle);
@@ -158,6 +251,11 @@ const ShaderResource *ResourceManager::getShader(ShaderHandle handle) const
     return m_shaders.get(handle);
 }
 
+const TilemapResource *ResourceManager::getTilemap(TilemapHandle handle) const
+{
+    return m_tilemaps.get(handle);
+}
+
 bool ResourceManager::hasTexture(TextureHandle handle) const
 {
     return m_textures.isAlive(handle);
@@ -176,6 +274,11 @@ bool ResourceManager::hasAudioClip(AudioClipHandle handle) const
 bool ResourceManager::hasShader(ShaderHandle handle) const
 {
     return m_shaders.isAlive(handle);
+}
+
+bool ResourceManager::hasTilemap(TilemapHandle handle) const
+{
+    return m_tilemaps.isAlive(handle);
 }
 
 bool ResourceManager::unloadTexture(TextureHandle handle)
@@ -203,6 +306,11 @@ bool ResourceManager::unloadShader(ShaderHandle handle)
     return m_shaders.release(handle);
 }
 
+bool ResourceManager::unloadTilemap(TilemapHandle handle)
+{
+    return m_tilemaps.release(handle);
+}
+
 void ResourceManager::clear()
 {
     m_textures.clear([this](TextureResource &resource) {
@@ -214,6 +322,7 @@ void ResourceManager::clear()
     m_fonts.clear();
     m_audioClips.clear();
     m_shaders.clear();
+    m_tilemaps.clear();
 }
 
 } // namespace kaira::runtime

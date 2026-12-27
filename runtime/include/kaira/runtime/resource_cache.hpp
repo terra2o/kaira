@@ -149,6 +149,17 @@ public:
         clear([](T &) {});
     }
 
+    /// invokes `fn` on every live cached resource
+    template<typename Fn>
+    void forEach(Fn &&fn)
+    {
+        for (Slot &slot : m_slots) {
+            if (slot.alive) {
+                fn(slot.value);
+            }
+        }
+    }
+
     /// returns the number of currently live resources in the cache
     [[nodiscard]] size_t size() const noexcept
     {

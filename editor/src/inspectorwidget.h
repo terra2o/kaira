@@ -52,6 +52,9 @@ private Q_SLOTS:
     void onSceneInstanceEdited();
     void onBrowseSceneInstance();
     void onOpenSceneInstance();
+    void onTilemapEdited();
+    void onBrowseTilemap();
+    void onOpenTilemapInTiled();
     void onSpriteEdited();
     void onBrowseTexture();
     void onCameraEdited();
@@ -171,6 +174,19 @@ private:
     QWidget *m_sceneInstanceScriptWarning = nullptr;
     QLabel *m_sceneInstanceScriptWarningLabel = nullptr;
     QWidget *m_sceneInstanceScriptOverridesContainer = nullptr;
+
+    // tilemap section
+    QGroupBox *m_tilemapGroup = nullptr;
+    QLineEdit *m_tilemapPathEdit = nullptr;
+    QDoubleSpinBox *m_tilemapPixelsPerUnit = nullptr;
+    QSpinBox *m_tilemapBaseLayer = nullptr;
+    QCheckBox *m_tilemapGenerateCollision = nullptr;
+    QCheckBox *m_tilemapVisible = nullptr;
+    QDoubleSpinBox *m_tilemapTintR = nullptr;
+    QDoubleSpinBox *m_tilemapTintG = nullptr;
+    QDoubleSpinBox *m_tilemapTintB = nullptr;
+    QDoubleSpinBox *m_tilemapTintA = nullptr;
+    QComboBox *m_tilemapTextureFilter = nullptr;
 
     // script properties section
     QGroupBox *m_scriptPropsGroup = nullptr;

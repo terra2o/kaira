@@ -59,6 +59,20 @@ kaira_add_shader(sprite.frag sprite_frag.hpp kSpriteFragSpv)
 add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
 
 file(GLOB KAIRA_LUA_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/third_party/lua/*.c")
+file(GLOB KAIRA_TMXLITE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/third_party/tmxlite/src/*.cpp"
+    "${CMAKE_SOURCE_DIR}/third_party/tmxlite/src/detail/pugixml.cpp"
+    "${CMAKE_SOURCE_DIR}/third_party/tmxlite/src/miniz.c"
+)
+
+add_library(kaira_tmxlite STATIC ${KAIRA_TMXLITE_SOURCES})
+target_include_directories(kaira_tmxlite
+    PUBLIC
+        ${CMAKE_SOURCE_DIR}/third_party/tmxlite/include
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/third_party/tmxlite/src
+)
+target_compile_definitions(kaira_tmxlite PUBLIC TMXLITE_STATIC)
 
 add_library(kaira_runtime STATIC
     src/audio_engine.cpp
@@ -70,6 +84,7 @@ add_library(kaira_runtime STATIC
     src/runtime_scene.cpp
     src/script_engine.cpp
     src/sprite_batch.cpp
+    src/tilemap_loader.cpp
     src/vulkan_buffer.cpp
     src/vulkan_renderer.cpp
     src/vulkan_texture.cpp
@@ -93,6 +108,7 @@ target_link_libraries(kaira_runtime
     PUBLIC
         kaira::shared
     PRIVATE
+        kaira_tmxlite
         SDL3::SDL3
         Vulkan::Vulkan
         box2d::box2d

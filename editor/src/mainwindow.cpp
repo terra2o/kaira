@@ -28,16 +28,21 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QInputDialog>
 #include <QKeySequence>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QProcess>
 #include <QStackedWidget>
@@ -389,6 +394,10 @@ void MainWindow::setupActions()
     connect(m_runAssetPipelineAction, &QAction::triggered, this, &MainWindow::onRunAssetPipeline);
     actions->addAction(QStringLiteral("project_build_assets"), m_runAssetPipelineAction);
 
+    m_projectSettingsAction = new QAction(QIcon::fromTheme(QStringLiteral("configure")), i18n("Project Settings..."), this);
+    connect(m_projectSettingsAction, &QAction::triggered, this, &MainWindow::onProjectSettings);
+    actions->addAction(QStringLiteral("project_settings"), m_projectSettingsAction);
+
     m_closeProjectAction = KStandardAction::close(this, &MainWindow::onCloseProject, actions);
     m_closeProjectAction->setText(i18n("Close Project"));
 
@@ -576,6 +585,7 @@ void MainWindow::onNewProject()
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
+    m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     resetSceneView();
     updateActionStates();
@@ -682,6 +692,7 @@ bool MainWindow::openProjectFromPath(const QString &path)
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
+    m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -760,6 +771,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
+    m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -1210,6 +1222,56 @@ void MainWindow::onSceneModified()
     updateWindowTitle();
 }
 
+void MainWindow::onProjectSettings()
+{
+    if (!m_hasProject) {
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(i18n("Project Settings"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout();
+
+    auto *nameEdit = new QLineEdit(QString::fromStdString(m_project.name), &dialog);
+    form->addRow(i18n("Project Name"), nameEdit);
+
+    auto *entrySceneEdit = new QLineEdit(QString::fromStdString(m_project.entryScene), &dialog);
+    form->addRow(i18n("Entry Scene"), entrySceneEdit);
+
+    auto *filterCombo = new QComboBox(&dialog);
+    filterCombo->addItem(i18n("Linear (smooth)"), static_cast<int>(kaira::shared::TextureFilter::Linear));
+    filterCombo->addItem(i18n("Nearest (pixel art)"), static_cast<int>(kaira::shared::TextureFilter::Nearest));
+    const int currentFilterIdx = filterCombo->findData(static_cast<int>(m_project.textureFilter));
+    filterCombo->setCurrentIndex(currentFilterIdx >= 0 ? currentFilterIdx : 0);
+    form->addRow(i18n("Default Texture Filter"), filterCombo);
+
+    layout->addLayout(form);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const kaira::shared::Project previousProject = m_project;
+    const QString trimmedName = nameEdit->text().trimmed();
+    if (!trimmedName.isEmpty()) {
+        m_project.name = trimmedName.toStdString();
+    }
+    m_project.entryScene = entrySceneEdit->text().trimmed().toStdString();
+    m_project.textureFilter = static_cast<kaira::shared::TextureFilter>(filterCombo->currentData().toInt());
+
+    if (!saveProjectToPath(m_projectPath)) {
+        m_project = previousProject;
+        return;
+    }
+    updateWindowTitle();
+}
+
 void MainWindow::onOpenSettings()
 {
     if (KConfigDialog::showDialog(QStringLiteral("settings"))) {
@@ -1253,6 +1315,9 @@ void MainWindow::updateActionStates()
     }
     if (m_runAssetPipelineAction != nullptr) {
         m_runAssetPipelineAction->setEnabled(m_hasProject);
+    }
+    if (m_projectSettingsAction != nullptr) {
+        m_projectSettingsAction->setEnabled(m_hasProject);
     }
     if (m_closeProjectAction != nullptr) {
         m_closeProjectAction->setEnabled(m_hasProject);

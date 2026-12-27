@@ -9,6 +9,7 @@
 #include <kaira/shared/scene_serializer.hpp>
 
 #include <KColorButton>
+#include <KIO/OpenUrlJob>
 #include <KLocalizedString>
 #include <KMessageBox>
 
@@ -30,6 +31,7 @@
 #include <QSpinBox>
 #include <QToolButton>
 #include <QUndoStack>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -421,6 +423,100 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     componentsLayout->addWidget(m_sceneInstanceGroup);
 
+    // tilemap section
+    m_tilemapGroup = new QGroupBox(i18n("Tilemap"), m_componentsContainer);
+    auto *tilemapOuterLayout = new QVBoxLayout(m_tilemapGroup);
+
+    auto *tilemapHeaderLayout = new QHBoxLayout();
+    tilemapHeaderLayout->addStretch();
+    auto *removeTilemapButton = new QToolButton(m_tilemapGroup);
+    removeTilemapButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-delete")));
+    removeTilemapButton->setToolTip(i18n("Remove Tilemap component"));
+    tilemapHeaderLayout->addWidget(removeTilemapButton);
+    connect(removeTilemapButton, &QToolButton::clicked, this, [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::TilemapComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::TilemapComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::TilemapComponent>(
+                m_scene, m_entityId, oldVal, std::nullopt, i18n("Remove Tilemap"),
+                [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+        } else {
+            entity->removeComponent<kaira::shared::TilemapComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    });
+    tilemapOuterLayout->addLayout(tilemapHeaderLayout);
+
+    auto *tilemapForm = new QFormLayout();
+    auto *tilemapPathRow = new QWidget(m_tilemapGroup);
+    auto *tilemapPathLayout = new QHBoxLayout(tilemapPathRow);
+    tilemapPathLayout->setContentsMargins(0, 0, 0, 0);
+    m_tilemapPathEdit = new QLineEdit(tilemapPathRow);
+    m_tilemapPathEdit->setPlaceholderText(i18n("maps/level1.tmx"));
+    auto *browseTilemapButton = new QToolButton(tilemapPathRow);
+    browseTilemapButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
+    browseTilemapButton->setToolTip(i18n("Browse Tiled map (.tmx)"));
+    auto *openTilemapButton = new QToolButton(tilemapPathRow);
+    openTilemapButton->setIcon(QIcon::fromTheme(QStringLiteral("document-edit")));
+    openTilemapButton->setToolTip(i18n("Open map with default application"));
+    tilemapPathLayout->addWidget(m_tilemapPathEdit);
+    tilemapPathLayout->addWidget(browseTilemapButton);
+    tilemapPathLayout->addWidget(openTilemapButton);
+    tilemapForm->addRow(i18n("Map Path"), tilemapPathRow);
+
+    m_tilemapPixelsPerUnit = createSpinBox(0.0, 1.0);
+    m_tilemapPixelsPerUnit->setRange(0.0, 4096.0);
+    m_tilemapPixelsPerUnit->setSpecialValueText(i18n("Auto (tile width)"));
+    tilemapForm->addRow(i18n("Pixels / Unit"), m_tilemapPixelsPerUnit);
+
+    m_tilemapBaseLayer = new QSpinBox(m_tilemapGroup);
+    m_tilemapBaseLayer->setRange(-1000, 1000);
+    tilemapForm->addRow(i18n("Base Layer"), m_tilemapBaseLayer);
+
+    m_tilemapGenerateCollision = new QCheckBox(i18n("Generate Collision"), m_tilemapGroup);
+    m_tilemapGenerateCollision->setChecked(true);
+    tilemapForm->addRow(QString(), m_tilemapGenerateCollision);
+
+    m_tilemapVisible = new QCheckBox(i18n("Visible"), m_tilemapGroup);
+    m_tilemapVisible->setChecked(true);
+    tilemapForm->addRow(QString(), m_tilemapVisible);
+
+    auto *tilemapTintRow = new QWidget(m_tilemapGroup);
+    auto *tilemapTintLayout = new QHBoxLayout(tilemapTintRow);
+    tilemapTintLayout->setContentsMargins(0, 0, 0, 0);
+    m_tilemapTintR = createSpinBox(1.0, 0.05);
+    m_tilemapTintG = createSpinBox(1.0, 0.05);
+    m_tilemapTintB = createSpinBox(1.0, 0.05);
+    m_tilemapTintA = createSpinBox(1.0, 0.05);
+    for (QDoubleSpinBox *box : {m_tilemapTintR, m_tilemapTintG, m_tilemapTintB, m_tilemapTintA}) {
+        box->setRange(0.0, 1.0);
+        tilemapTintLayout->addWidget(box);
+    }
+    tilemapForm->addRow(i18n("Tint (RGBA)"), tilemapTintRow);
+
+    m_tilemapTextureFilter = new QComboBox(m_tilemapGroup);
+    m_tilemapTextureFilter->addItem(i18n("Project Default"),
+                                    static_cast<int>(kaira::shared::TextureFilterOverride::Inherit));
+    m_tilemapTextureFilter->addItem(i18n("Linear"),
+                                    static_cast<int>(kaira::shared::TextureFilterOverride::Linear));
+    m_tilemapTextureFilter->addItem(i18n("Nearest"),
+                                    static_cast<int>(kaira::shared::TextureFilterOverride::Nearest));
+    tilemapForm->addRow(i18n("Texture Filter"), m_tilemapTextureFilter);
+
+    tilemapOuterLayout->addLayout(tilemapForm);
+    componentsLayout->addWidget(m_tilemapGroup);
+
     // script properties section
     m_scriptPropsGroup = new QGroupBox(i18n("Script Properties"), m_componentsContainer);
     auto *scriptPropsOuterLayout = new QVBoxLayout(m_scriptPropsGroup);
@@ -474,6 +570,22 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(browseSceneButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseSceneInstance);
     connect(openSceneButton, &QToolButton::clicked, this, &InspectorWidget::onOpenSceneInstance);
     connect(m_audioPlayOnStart, &QCheckBox::toggled, this, &InspectorWidget::onAudioSourceEdited);
+
+    connect(m_tilemapPathEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onTilemapEdited);
+    connect(browseTilemapButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseTilemap);
+    connect(openTilemapButton, &QToolButton::clicked, this, &InspectorWidget::onOpenTilemapInTiled);
+    connect(m_tilemapPixelsPerUnit, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapBaseLayer, qOverload<int>(&QSpinBox::valueChanged), this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapGenerateCollision, &QCheckBox::toggled, this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapVisible, &QCheckBox::toggled, this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapTintR, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapTintG, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapTintB, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapTintA, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onTilemapEdited);
+    connect(m_tilemapTextureFilter,
+            qOverload<int>(&QComboBox::currentIndexChanged),
+            this,
+            &InspectorWidget::onTilemapEdited);
 
     connect(m_spriteTextureEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onSpriteEdited);
     connect(browseTexButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseTexture);
@@ -613,6 +725,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_rigidBodyGroup->setVisible(false);
         m_audioSourceGroup->setVisible(false);
         m_sceneInstanceGroup->setVisible(false);
+        m_tilemapGroup->setVisible(false);
         m_scriptPropsGroup->setVisible(false);
         setWatchedFiles({});
         return;
@@ -720,6 +833,22 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_sceneInstancePathEdit->setText(QString::fromStdString(sceneInstance->scenePath));
         rebuildSceneInstanceOverridesList(*sceneInstance);
         updateSceneInstanceScriptOverrides(*sceneInstance, watchPaths);
+    }
+
+    const auto *tilemap = entity->getComponent<kaira::shared::TilemapComponent>();
+    m_tilemapGroup->setVisible(tilemap != nullptr);
+    if (tilemap != nullptr) {
+        m_tilemapPathEdit->setText(QString::fromStdString(tilemap->mapPath));
+        m_tilemapPixelsPerUnit->setValue(tilemap->pixelsPerUnit);
+        m_tilemapBaseLayer->setValue(tilemap->baseLayer);
+        m_tilemapGenerateCollision->setChecked(tilemap->generateCollision);
+        m_tilemapVisible->setChecked(tilemap->visible);
+        m_tilemapTintR->setValue(tilemap->tint.x);
+        m_tilemapTintG->setValue(tilemap->tint.y);
+        m_tilemapTintB->setValue(tilemap->tint.z);
+        m_tilemapTintA->setValue(tilemap->tint.w);
+        const int filterIdx = m_tilemapTextureFilter->findData(static_cast<int>(tilemap->textureFilter));
+        m_tilemapTextureFilter->setCurrentIndex(filterIdx >= 0 ? filterIdx : 0);
     }
     setWatchedFiles(watchPaths);
 }
@@ -1045,6 +1174,91 @@ void InspectorWidget::onRigidBodyEdited()
         entity->setComponent(newVal);
         Q_EMIT sceneModified();
     }
+}
+
+void InspectorWidget::onTilemapEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::TilemapComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::TilemapComponent oldVal = *existing;
+    kaira::shared::TilemapComponent newVal;
+    newVal.mapPath = m_tilemapPathEdit->text().trimmed().toStdString();
+    newVal.pixelsPerUnit = static_cast<float>(m_tilemapPixelsPerUnit->value());
+    newVal.baseLayer = m_tilemapBaseLayer->value();
+    newVal.generateCollision = m_tilemapGenerateCollision->isChecked();
+    newVal.visible = m_tilemapVisible->isChecked();
+    newVal.tint = {
+        static_cast<float>(m_tilemapTintR->value()),
+        static_cast<float>(m_tilemapTintG->value()),
+        static_cast<float>(m_tilemapTintB->value()),
+        static_cast<float>(m_tilemapTintA->value()),
+    };
+    newVal.textureFilter = static_cast<kaira::shared::TextureFilterOverride>(
+        m_tilemapTextureFilter->currentData().toInt());
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::TilemapComponent>(
+            m_scene, m_entityId, oldVal, newVal, i18n("Edit Tilemap"),
+            [this](kaira::shared::EntityId targetId) { refreshEntity(targetId); }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onBrowseTilemap()
+{
+    const QString path = QFileDialog::getOpenFileName(this,
+                                                      i18n("Select Tiled Map"),
+                                                      m_projectRoot,
+                                                      i18n("Tiled Maps (*.tmx)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString storedPath = path;
+    if (!m_projectRoot.isEmpty()) {
+        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+            KMessageBox::error(this,
+                               i18n("Tilemap files must be located inside the current project folder."),
+                               i18n("Select Tiled Map"));
+            return;
+        }
+        storedPath = relative;
+    }
+    m_tilemapPathEdit->setText(storedPath);
+    onTilemapEdited();
+}
+
+void InspectorWidget::onOpenTilemapInTiled()
+{
+    QString mapPath = m_tilemapPathEdit->text().trimmed();
+    if (mapPath.isEmpty()) {
+        return;
+    }
+    if (!QFileInfo(mapPath).isAbsolute() && !m_projectRoot.isEmpty()) {
+        mapPath = QDir(m_projectRoot).filePath(mapPath);
+    }
+    if (!QFileInfo::exists(mapPath)) {
+        KMessageBox::error(this,
+                           i18n("Could not find tilemap file: %1", mapPath),
+                           i18n("Open Tilemap"));
+        return;
+    }
+    auto *job = new KIO::OpenUrlJob(QUrl::fromLocalFile(mapPath));
+    job->start();
 }
 
 void InspectorWidget::onAudioSourceEdited()

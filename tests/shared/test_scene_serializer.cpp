@@ -123,6 +123,16 @@ void testRoundTripWithComponentsAndHierarchy()
     instance.overrides.push_back(ov);
     root.setComponent(instance);
 
+    kaira::shared::TilemapComponent tilemap;
+    tilemap.mapPath = "maps/level1.tmx";
+    tilemap.pixelsPerUnit = 32.0f;
+    tilemap.baseLayer = -2;
+    tilemap.generateCollision = true;
+    tilemap.visible = false;
+    tilemap.tint = {0.9f, 0.8f, 0.7f, 0.6f};
+    tilemap.textureFilter = kaira::shared::TextureFilterOverride::Nearest;
+    root.setComponent(tilemap);
+
     const kaira::shared::EntityId rootId = root.id;
     auto &child = saved.createEntity("Main Camera", rootId);
     kaira::shared::Camera2DComponent cam;
@@ -227,6 +237,19 @@ void testRoundTripWithComponentsAndHierarchy()
                 CHECK(lov.properties.size() == 6);
             }
         }
+
+        const auto *lmap = loadedRoot->getComponent<kaira::shared::TilemapComponent>();
+        CHECK(lmap != nullptr);
+        if (lmap != nullptr) {
+            CHECK(lmap->mapPath == "maps/level1.tmx");
+            CHECK(approxEqual(lmap->pixelsPerUnit, 32.0f));
+            CHECK(lmap->baseLayer == -2);
+            CHECK(lmap->generateCollision);
+            CHECK(!lmap->visible);
+            CHECK(approxEqual(lmap->tint.x, 0.9f));
+            CHECK(approxEqual(lmap->tint.w, 0.6f));
+            CHECK(lmap->textureFilter == kaira::shared::TextureFilterOverride::Nearest);
+        }
     }
 
     const auto *loadedChild = loaded.findEntity(childId);
@@ -281,6 +304,26 @@ void testMigrateV2Scene()
     CHECK(!res.ok);
 }
 
+void testMigrateV5Scene()
+{
+    TempFile tmp("kaira_test_scene_v5.kscene");
+    writeText(tmp.path,
+              "kaira_scene 5\n"
+              "name \"LegacyV5\"\n"
+              "entity 1 0 \"Hero\"\n"
+              "  pos 1 2\n"
+              "  rot 0\n"
+              "  scale 1 1\n");
+
+    kaira::shared::Scene loaded;
+    const auto res = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(res.ok);
+    CHECK(res.migrated);
+    CHECK(res.loadedVersion == 5);
+    CHECK(loaded.name == "LegacyV5");
+    CHECK(loaded.entities.size() == 1);
+}
+
 void testErrorCases()
 {
     kaira::shared::Scene loaded;
@@ -321,6 +364,7 @@ int main()
     testRoundTripWithComponentsAndHierarchy();
     testMigrateV1Scene();
     testMigrateV2Scene();
+    testMigrateV5Scene();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

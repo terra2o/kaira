@@ -37,7 +37,8 @@ public:
     void clearOverlays();
     void addOverlayLine(shared::Vec2 start, shared::Vec2 end, float thickness, shared::Vec4 color);
     void addOverlayQuad(shared::Vec2 center, shared::Vec2 size, float rotation, shared::Vec4 color);
-    VulkanTexture *loadTexture(const std::string &path);
+    VulkanTexture *loadTexture(const std::string &path,
+                               shared::TextureFilter filter = shared::TextureFilter::Linear);
     void destroyLoadedTexture(VulkanTexture *texture);
     [[nodiscard]] shared::Camera2D &camera();
     [[nodiscard]] const shared::Camera2D &camera() const;

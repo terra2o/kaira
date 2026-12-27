@@ -8,6 +8,8 @@
 #include <kaira/shared/scene_resolver.hpp>
 #include <kaira/shared/scene_serializer.hpp>
 
+#include <KDirWatch>
+
 #include <QDir>
 #include <QEvent>
 #include <QExposeEvent>
@@ -271,9 +273,50 @@ void ViewportWindow::setActiveTool(ViewportTool tool)
 
 void ViewportWindow::setProjectRoot(const QString &path)
 {
+    if (m_mapWatch == nullptr) {
+        m_mapWatch = new KDirWatch(this);
+        connect(m_mapWatch, &KDirWatch::dirty, this, &ViewportWindow::onWatchedFileChanged);
+        connect(m_mapWatch, &KDirWatch::created, this, &ViewportWindow::onWatchedFileChanged);
+    }
+    if (!m_projectRoot.isEmpty()) {
+        m_mapWatch->removeDir(m_projectRoot);
+    }
+
     m_projectRoot = path;
     m_engine.resources().setProjectRoot(path.toStdString());
+
+    if (!m_projectRoot.isEmpty()) {
+        m_mapWatch->addDir(m_projectRoot, KDirWatch::WatchSubDirs);
+    }
     if (isExposed() && m_engine.isInitialized()) {
+        renderNow();
+    }
+}
+
+void ViewportWindow::setDefaultTextureFilter(kaira::shared::TextureFilter filter)
+{
+    m_engine.resources().setDefaultTextureFilter(filter);
+    if (isExposed() && m_engine.isInitialized()) {
+        renderNow();
+    }
+}
+
+void ViewportWindow::onWatchedFileChanged(const QString &path)
+{
+    if (!m_engine.isInitialized()) {
+        return;
+    }
+
+    const QString lower = path.toLower();
+    bool reloaded = false;
+
+    if (lower.endsWith(QStringLiteral(".tmx"))) {
+        reloaded = m_engine.resources().reloadTilemap(path.toStdString());
+    } else if (lower.endsWith(QStringLiteral(".tsx"))) {
+        reloaded = m_engine.resources().reloadAllTilemaps();
+    }
+
+    if (reloaded && isExposed()) {
         renderNow();
     }
 }

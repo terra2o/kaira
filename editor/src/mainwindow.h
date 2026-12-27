@@ -49,6 +49,7 @@ private Q_SLOTS:
     bool onSaveProjectAs();
     void onExportProject();
     void onRunAssetPipeline();
+    void onProjectSettings();
     void onCloseProject();
     void onNewScene();
     void onOpenScene();
@@ -101,6 +102,7 @@ private:
     QAction *m_saveAsAction = nullptr;
     QAction *m_exportProjectAction = nullptr;
     QAction *m_runAssetPipelineAction = nullptr;
+    QAction *m_projectSettingsAction = nullptr;
     QAction *m_closeProjectAction = nullptr;
     QAction *m_newSceneAction = nullptr;
     QAction *m_openSceneAction = nullptr;

@@ -120,6 +120,26 @@ struct SceneInstanceComponent
     std::vector<EntityOverride> overrides; ///< per-instance overrides applied after expanding the sub-scene
 };
 
+/// per-tilemap override for texture sampling filter
+enum class TextureFilterOverride
+{
+    Inherit, ///< use the project's default texture filter
+    Linear,  ///< smooth bilinear filtering
+    Nearest, ///< crisp pixel-art nearest-neighbor filtering
+};
+
+/// authored 2D tilemap component referencing a project-relative Tiled map (`.tmx`)
+struct TilemapComponent
+{
+    std::string mapPath;              ///< project-relative path to a `.tmx` map file
+    float pixelsPerUnit = 0.0f;       ///< map pixels per world unit (`0` = auto from map `tileWidth`, 1 tile = 1 unit)
+    int baseLayer = 0;                ///< starting draw order layer; tile layers offset from this
+    bool generateCollision = true;    ///< build static Box2D shapes from collision layers and tile shapes
+    bool visible = true;              ///< whether the tilemap is rendered
+    Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f}; ///< global color multiplier applied to all tiles
+    TextureFilterOverride textureFilter = TextureFilterOverride::Inherit; ///< sampling filter override
+};
+
 /// tagged union of all authored optional components stored on a `shared::Entity`
 using ComponentData = std::variant<SpriteComponent,
                                    Camera2DComponent,
@@ -127,6 +147,7 @@ using ComponentData = std::variant<SpriteComponent,
                                    RigidBody2DComponent,
                                    AudioSourceComponent,
                                    ScriptComponent,
-                                   SceneInstanceComponent>;
+                                   SceneInstanceComponent,
+                                   TilemapComponent>;
 
 } // namespace kaira::shared

@@ -39,6 +39,8 @@ struct AudioClipTag {
 };
 struct ShaderTag {
 };
+struct TilemapTag {
+};
 
 /// handle to a cached 2D texture resource
 using TextureHandle = ResourceHandle<TextureTag>;
@@ -48,6 +50,8 @@ using FontHandle = ResourceHandle<FontTag>;
 using AudioClipHandle = ResourceHandle<AudioClipTag>;
 /// handle to a cached shader resource
 using ShaderHandle = ResourceHandle<ShaderTag>;
+/// handle to a cached tilemap resource
+using TilemapHandle = ResourceHandle<TilemapTag>;
 
 } // namespace kaira::runtime
 

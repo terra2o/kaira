@@ -3,10 +3,12 @@
 
 #include "kaira/runtime/physics_world.hpp"
 
+#include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 
 #include <box2d/box2d.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
@@ -91,6 +93,135 @@ void attachColliderShape(b2BodyId bodyId,
         const b2Polygon box = b2MakeOffsetBox(halfW, halfH, toB2(collider.offset), b2Rot_identity);
         b2CreatePolygonShape(bodyId, &shapeDef, &box);
     }
+}
+
+shared::Vec2 applyTileFlipToPoint(shared::Vec2 pt, float tileW, float tileH, std::uint8_t flipFlags)
+{
+    const bool flipH = (flipFlags & static_cast<std::uint8_t>(shared::TileFlipFlags::Horizontal)) != 0;
+    const bool flipV = (flipFlags & static_cast<std::uint8_t>(shared::TileFlipFlags::Vertical)) != 0;
+    const bool flipD = (flipFlags & static_cast<std::uint8_t>(shared::TileFlipFlags::Diagonal)) != 0;
+
+    if (flipD) {
+        std::swap(pt.x, pt.y);
+        std::swap(tileW, tileH);
+    }
+    if (flipH) {
+        pt.x = tileW - pt.x;
+    }
+    if (flipV) {
+        pt.y = tileH - pt.y;
+    }
+    return pt;
+}
+
+b2Vec2 rotateOffset(b2Vec2 offset, float radians)
+{
+    if (radians == 0.0f) {
+        return offset;
+    }
+    const float c = std::cos(radians);
+    const float s = std::sin(radians);
+    return {offset.x * c - offset.y * s, offset.x * s + offset.y * c};
+}
+
+bool attachLocalBox(b2BodyId bodyId,
+                    const b2ShapeDef &shapeDef,
+                    float xLeft,
+                    float yTop,
+                    float width,
+                    float height,
+                    float rotationRadians = 0.0f)
+{
+    if (width <= 1e-4f || height <= 1e-4f) {
+        return false;
+    }
+    const float halfW = width * 0.5f;
+    const float halfH = height * 0.5f;
+    // tiled rectangles pivot around their top-left corner (xLeft, yTop)
+    const b2Vec2 localCenterOffset = rotateOffset({halfW, -halfH}, rotationRadians);
+    const b2Vec2 center{xLeft + localCenterOffset.x, yTop + localCenterOffset.y};
+    const b2Polygon box = b2MakeOffsetBox(halfW, halfH, center, b2MakeRot(rotationRadians));
+    b2CreatePolygonShape(bodyId, &shapeDef, &box);
+    return true;
+}
+
+bool attachLocalPolygon(b2BodyId bodyId,
+                        const b2ShapeDef &shapeDef,
+                        const std::vector<b2Vec2> &verts,
+                        bool isPolyline)
+{
+    const std::size_t count = verts.size();
+    if (count < 2) {
+        return false;
+    }
+
+    if (!isPolyline && count >= 3 && count <= B2_MAX_POLYGON_VERTICES) {
+        const b2Hull hull = b2ComputeHull(verts.data(), static_cast<int>(count));
+        if (hull.count == static_cast<int>(count)) {
+            const b2Polygon poly = b2MakePolygon(&hull, 0.0f);
+            b2CreatePolygonShape(bodyId, &shapeDef, &poly);
+            return true;
+        }
+    }
+
+    if (count >= 4) {
+        b2ChainDef chainDef = b2DefaultChainDef();
+        chainDef.points = verts.data();
+        chainDef.count = static_cast<int>(count);
+        chainDef.materials = &shapeDef.material;
+        chainDef.materialCount = 1;
+        chainDef.filter = shapeDef.filter;
+        chainDef.isLoop = !isPolyline;
+        chainDef.enableSensorEvents = shapeDef.enableSensorEvents;
+        chainDef.userData = shapeDef.userData;
+        const b2ChainId chainId = b2CreateChain(bodyId, &chainDef);
+        return b2Chain_IsValid(chainId);
+    }
+
+    bool created = false;
+    const std::size_t segCount = isPolyline ? (count - 1) : count;
+    for (std::size_t i = 0; i < segCount; ++i) {
+        const b2Segment seg{verts[i], verts[(i + 1) % count]};
+        b2CreateSegmentShape(bodyId, &shapeDef, &seg);
+        created = true;
+    }
+    return created;
+}
+
+bool attachObjectPolygon(b2BodyId bodyId,
+                         const b2ShapeDef &shapeDef,
+                         const std::vector<shared::Vec2> &points,
+                         shared::Vec2 originPx,
+                         float rotationRadians,
+                         bool isPolyline,
+                         float invPpu,
+                         float scaleX,
+                         float scaleY)
+{
+    if (points.size() < 2) {
+        return false;
+    }
+
+    const float originX = originPx.x * invPpu * scaleX;
+    const float originY = -originPx.y * invPpu * scaleY;
+    std::vector<b2Vec2> verts;
+    verts.reserve(points.size());
+    for (const auto &pt : points) {
+        const b2Vec2 local = rotateOffset({pt.x * invPpu * scaleX, -pt.y * invPpu * scaleY}, rotationRadians);
+        verts.push_back({originX + local.x, originY + local.y});
+    }
+    return attachLocalPolygon(bodyId, shapeDef, verts, isPolyline);
+}
+
+const std::vector<shared::TileCollisionShape> *findTileCollisions(const shared::TilesetInfo &tileset,
+                                                                  std::uint32_t localId)
+{
+    for (const auto &[id, shapes] : tileset.collisions) {
+        if (id == localId) {
+            return &shapes;
+        }
+    }
+    return nullptr;
 }
 
 struct OverlapContext {
@@ -357,7 +488,151 @@ void PhysicsWorld2D::clearBodies()
     m_impl->entityBodies.clear();
 }
 
-void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene)
+bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId,
+                                       const shared::Transform &transform,
+                                       const shared::TilemapData &tilemap,
+                                       float pixelsPerUnit)
+{
+    if (!isInitialized() || entityId == shared::kInvalidEntityId) {
+        return false;
+    }
+
+    destroyBodyForEntity(entityId);
+
+    const float ppu = tilemap.resolvePixelsPerUnit(pixelsPerUnit);
+    if (ppu <= 0.0f) {
+        return false;
+    }
+    const float invPpu = 1.0f / ppu;
+    const float scaleX = std::fabs(transform.scale.x);
+    const float scaleY = std::fabs(transform.scale.y);
+
+    b2BodyDef bodyDef = b2DefaultBodyDef();
+    bodyDef.type = b2_staticBody;
+    bodyDef.position = toB2(transform.position);
+    bodyDef.rotation = b2MakeRot(transform.rotation);
+    bodyDef.userData = encodeEntityId(entityId);
+
+    const b2BodyId bodyId = b2CreateBody(m_impl->worldId, &bodyDef);
+    if (!b2Body_IsValid(bodyId)) {
+        return false;
+    }
+
+    b2ShapeDef shapeDef = b2DefaultShapeDef();
+    shapeDef.density = 0.0f;
+    shapeDef.material.friction = 0.6f;
+    shapeDef.material.restitution = 0.0f;
+    shapeDef.enableContactEvents = true;
+    shapeDef.enableSensorEvents = true;
+    shapeDef.userData = encodeEntityId(entityId);
+
+    bool createdAny = false;
+
+    for (const auto &objLayer : tilemap.objectLayers) {
+        if (!objLayer.isCollision) {
+            continue;
+        }
+        for (const auto &obj : objLayer.objects) {
+            if (obj.isPoint) {
+                continue;
+            }
+            if (!obj.polygon.empty()) {
+                createdAny |= attachObjectPolygon(bodyId,
+                                                  shapeDef,
+                                                  obj.polygon,
+                                                  obj.position,
+                                                  -obj.rotation,
+                                                  obj.isPolyline,
+                                                  invPpu,
+                                                  scaleX,
+                                                  scaleY);
+                continue;
+            }
+            const float xLeft = obj.position.x * invPpu * scaleX;
+            const float yTop = -obj.position.y * invPpu * scaleY;
+            const float width = obj.size.x * invPpu * scaleX;
+            const float height = obj.size.y * invPpu * scaleY;
+            if (obj.isEllipse && width > 1e-4f && height > 1e-4f) {
+                const float radius = 0.5f * std::min(width, height);
+                const b2Circle circle{{xLeft + width * 0.5f, yTop - height * 0.5f}, radius};
+                b2CreateCircleShape(bodyId, &shapeDef, &circle);
+                createdAny = true;
+            } else {
+                createdAny |= attachLocalBox(bodyId, shapeDef, xLeft, yTop, width, height, -obj.rotation);
+            }
+        }
+    }
+
+    const float tileW = static_cast<float>(tilemap.tileWidth);
+    const float tileH = static_cast<float>(tilemap.tileHeight);
+    for (const auto &layer : tilemap.tileLayers) {
+        if (layer.width == 0 || layer.height == 0) {
+            continue;
+        }
+        for (std::uint32_t ty = 0; ty < layer.height; ++ty) {
+            for (std::uint32_t tx = 0; tx < layer.width; ++tx) {
+                const auto &cell = layer.cells[static_cast<std::size_t>(ty) * layer.width + tx];
+                if (cell.tilesetIndex < 0
+                    || static_cast<std::size_t>(cell.tilesetIndex) >= tilemap.tilesets.size()) {
+                    continue;
+                }
+                const auto &ts = tilemap.tilesets[static_cast<std::size_t>(cell.tilesetIndex)];
+                const auto *shapes = findTileCollisions(ts, cell.localId);
+                if (shapes == nullptr) {
+                    continue;
+                }
+                const float tileOriginX = layer.offset.x + static_cast<float>(tx) * tileW;
+                const float tileOriginY = layer.offset.y + static_cast<float>(ty) * tileH;
+                const float tsTileW = static_cast<float>(ts.tileWidth);
+                const float tsTileH = static_cast<float>(ts.tileHeight);
+                for (const auto &shape : *shapes) {
+                    if (!shape.polygon.empty()) {
+                        std::vector<b2Vec2> verts;
+                        verts.reserve(shape.polygon.size());
+                        for (const auto &pt : shape.polygon) {
+                            const shared::Vec2 localPx{shape.position.x + pt.x, shape.position.y + pt.y};
+                            const shared::Vec2 flipped = applyTileFlipToPoint(localPx, tsTileW, tsTileH, cell.flipFlags);
+                            verts.push_back({
+                                (tileOriginX + flipped.x) * invPpu * scaleX,
+                                -(tileOriginY + flipped.y) * invPpu * scaleY,
+                            });
+                        }
+                        createdAny |= attachLocalPolygon(bodyId, shapeDef, verts, shape.isPolyline);
+                        continue;
+                    }
+                    const shared::Vec2 p0 = applyTileFlipToPoint(shape.position, tsTileW, tsTileH, cell.flipFlags);
+                    const shared::Vec2 p1 = applyTileFlipToPoint(
+                        {shape.position.x + shape.size.x, shape.position.y + shape.size.y},
+                        tsTileW,
+                        tsTileH,
+                        cell.flipFlags);
+                    const float xLeft = (tileOriginX + std::min(p0.x, p1.x)) * invPpu * scaleX;
+                    const float yTop = -(tileOriginY + std::min(p0.y, p1.y)) * invPpu * scaleY;
+                    const float width = std::fabs(p1.x - p0.x) * invPpu * scaleX;
+                    const float height = std::fabs(p1.y - p0.y) * invPpu * scaleY;
+                    if (shape.isEllipse && width > 1e-4f && height > 1e-4f) {
+                        const float radius = 0.5f * std::min(width, height);
+                        const b2Circle circle{{xLeft + width * 0.5f, yTop - height * 0.5f}, radius};
+                        b2CreateCircleShape(bodyId, &shapeDef, &circle);
+                        createdAny = true;
+                    } else {
+                        createdAny |= attachLocalBox(bodyId, shapeDef, xLeft, yTop, width, height);
+                    }
+                }
+            }
+        }
+    }
+
+    if (!createdAny) {
+        b2DestroyBody(bodyId);
+        return false;
+    }
+
+    m_impl->entityBodies.emplace(entityId, bodyId);
+    return true;
+}
+
+void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *resources)
 {
     if (!isInitialized()) {
         return;
@@ -429,6 +704,24 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene)
                     }
                 }
             }
+        }
+    }
+
+    if (resources != nullptr) {
+        const auto tilemapView = registry.view<IdComponent, TransformComponent, TilemapComponent>();
+        for (const entt::entity entity : tilemapView) {
+            const auto &tilemapComp = tilemapView.get<TilemapComponent>(entity);
+            if (!tilemapComp.generateCollision || tilemapComp.mapPath.empty()) {
+                continue;
+            }
+            const TilemapHandle handle = resources->loadTilemap(tilemapComp.mapPath);
+            const TilemapResource *res = resources->getTilemap(handle);
+            if (res == nullptr) {
+                continue;
+            }
+            const auto &idComp = tilemapView.get<IdComponent>(entity);
+            const auto &transformComp = tilemapView.get<TransformComponent>(entity);
+            createTilemapBody(idComp.id, transformComp.local, res->data, tilemapComp.pixelsPerUnit);
         }
     }
 }

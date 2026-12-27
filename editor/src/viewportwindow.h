@@ -12,6 +12,7 @@
 #include <QString>
 #include <QWindow>
 
+class KDirWatch;
 class QUndoStack;
 
 class ViewportWindow : public QWindow
@@ -28,6 +29,8 @@ public:
     void setUndoStack(QUndoStack *undoStack);
     /// sets the project root directory used to resolve relative asset paths
     void setProjectRoot(const QString &path);
+    /// sets the default texture sampling filter used when loading textures
+    void setDefaultTextureFilter(kaira::shared::TextureFilter filter);
     /// registers a callback receiving Lua script log and error messages
     void setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback);
     /// returns the currently active viewport manipulation tool
@@ -70,11 +73,13 @@ private:
     void cancelGizmoDrag();
     void commitGizmoDrag();
     void updateHoverCursor();
+    void onWatchedFileChanged(const QString &path);
     kaira::shared::EntityId pickEntityAt(const QPointF &pixelPos) const;
 
     kaira::runtime::Engine m_engine;
     kaira::shared::Scene *m_scene = nullptr;
     QUndoStack *m_undoStack = nullptr;
+    KDirWatch *m_mapWatch = nullptr;
     QString m_projectRoot;
     kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
     kaira::shared::EntityId m_selectedEntityId = kaira::shared::kInvalidEntityId;

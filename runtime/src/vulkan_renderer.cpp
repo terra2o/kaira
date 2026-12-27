@@ -755,7 +755,7 @@ bool VulkanRenderer::createDefaultTexture()
     return allocateTextureDescriptorSet(m_whiteTexture);
 }
 
-VulkanTexture *VulkanRenderer::loadTexture(const std::string &path)
+VulkanTexture *VulkanRenderer::loadTexture(const std::string &path, shared::TextureFilter filter)
 {
     if (m_device == VK_NULL_HANDLE || m_commandPool == VK_NULL_HANDLE) {
         return nullptr;
@@ -763,7 +763,7 @@ VulkanTexture *VulkanRenderer::loadTexture(const std::string &path)
 
     auto *texture = new VulkanTexture();
     TextureSamplerOptions options{};
-    options.filter = VK_FILTER_LINEAR;
+    options.filter = (filter == shared::TextureFilter::Nearest) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
     options.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 
     if (!createTextureFromFile(m_physicalDevice,
@@ -1082,6 +1082,76 @@ void VulkanRenderer::setResourceManager(ResourceManager *resources)
     m_resources = resources;
 }
 
+namespace
+{
+
+struct TileUvQuad {
+    shared::Vec2 uv[4];
+};
+
+TileUvQuad computeTileUvs(const shared::TilesetInfo &tileset,
+                          std::uint32_t localId,
+                          std::uint32_t texWidth,
+                          std::uint32_t texHeight,
+                          std::uint8_t flipFlags)
+{
+    TileUvQuad out{};
+    if (tileset.columns == 0 || texWidth == 0 || texHeight == 0) {
+        return out;
+    }
+
+    const std::uint32_t col = localId % tileset.columns;
+    const std::uint32_t row = localId / tileset.columns;
+
+    const float px = static_cast<float>(tileset.margin + col * (tileset.tileWidth + tileset.spacing));
+    const float py = static_cast<float>(tileset.margin + row * (tileset.tileHeight + tileset.spacing));
+    const float invW = 1.0f / static_cast<float>(texWidth);
+    const float invH = 1.0f / static_cast<float>(texHeight);
+
+    // inset by half a texel so linear filtering never bleeds into neighboring atlas tiles
+    const float insetX = (tileset.tileWidth > 1) ? (0.5f * invW) : 0.0f;
+    const float insetY = (tileset.tileHeight > 1) ? (0.5f * invH) : 0.0f;
+
+    const float uLeft = px * invW + insetX;
+    const float uRight = (px + static_cast<float>(tileset.tileWidth)) * invW - insetX;
+    const float vTop = py * invH + insetY;
+    const float vBottom = (py + static_cast<float>(tileset.tileHeight)) * invH - insetY;
+
+    // local quad corners are BL, BR, TR, TL (y points up; texture v=0 is top edge)
+    shared::Vec2 corners[4] = {
+        {0.0f, 1.0f}, // BL
+        {1.0f, 1.0f}, // BR
+        {1.0f, 0.0f}, // TR
+        {0.0f, 0.0f}, // TL
+    };
+
+    const bool flipH = (flipFlags & static_cast<std::uint8_t>(shared::TileFlipFlags::Horizontal)) != 0;
+    const bool flipV = (flipFlags & static_cast<std::uint8_t>(shared::TileFlipFlags::Vertical)) != 0;
+    const bool flipD = (flipFlags & static_cast<std::uint8_t>(shared::TileFlipFlags::Diagonal)) != 0;
+
+    for (int i = 0; i < 4; ++i) {
+        float nu = corners[i].x;
+        float nv = corners[i].y;
+        // inverse of Tiled's forward transform (V * H * D) maps quad corners back to source UVs
+        if (flipH) {
+            nu = 1.0f - nu;
+        }
+        if (flipV) {
+            nv = 1.0f - nv;
+        }
+        if (flipD) {
+            std::swap(nu, nv);
+        }
+        out.uv[i] = {
+            uLeft + nu * (uRight - uLeft),
+            vTop + nv * (vBottom - vTop),
+        };
+    }
+    return out;
+}
+
+} // namespace
+
 void VulkanRenderer::submitSceneSprites()
 {
     m_spriteBatch.begin(m_whiteTexture.descriptorSet);
@@ -1090,13 +1160,24 @@ void VulkanRenderer::submitSceneSprites()
     }
 
     struct DrawItem {
-        shared::Mat3 world;
-        shared::Vec2 size;
-        shared::Vec4 color;
+        enum class Kind {
+            Sprite,
+            TileLayer,
+        };
+        Kind kind = Kind::Sprite;
         int layer = 0;
+        shared::Mat3 world{1.0f};
+        // sprite fields
+        shared::Vec2 size{1.0f, 1.0f};
+        shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
         bool flipX = false;
         bool flipY = false;
         VkDescriptorSet textureSet = VK_NULL_HANDLE;
+        // tile layer fields
+        const shared::TilemapData *tilemap = nullptr;
+        const shared::TileLayer *tileLayer = nullptr;
+        float pixelsPerUnit = 16.0f;
+        shared::TextureFilterOverride textureFilter = shared::TextureFilterOverride::Inherit;
     };
 
     std::vector<DrawItem> items;
@@ -1104,29 +1185,56 @@ void VulkanRenderer::submitSceneSprites()
     const auto view = registry.view<WorldTransformComponent>();
     for (const entt::entity entity : view) {
         const shared::Mat3 &world = view.get<WorldTransformComponent>(entity).world;
-        const auto *sprite = registry.try_get<SpriteComponent>(entity);
-        if (sprite == nullptr || !sprite->visible) {
-            continue;
-        }
-        VkDescriptorSet textureSet = m_whiteTexture.descriptorSet;
-        if (!sprite->texturePath.empty() && m_resources != nullptr) {
-            const TextureHandle handle = m_resources->loadTexture(sprite->texturePath);
-            if (const TextureResource *res = m_resources->getTexture(handle); res && res->backend) {
-                const auto *tex = static_cast<const VulkanTexture *>(res->backend);
-                if (tex->descriptorSet != VK_NULL_HANDLE) {
-                    textureSet = tex->descriptorSet;
+        if (const auto *sprite = registry.try_get<SpriteComponent>(entity); sprite != nullptr && sprite->visible) {
+            VkDescriptorSet textureSet = m_whiteTexture.descriptorSet;
+            if (!sprite->texturePath.empty() && m_resources != nullptr) {
+                const TextureHandle handle = m_resources->loadTexture(sprite->texturePath);
+                if (const TextureResource *res = m_resources->getTexture(handle); res && res->backend) {
+                    const auto *tex = static_cast<const VulkanTexture *>(res->backend);
+                    if (tex->descriptorSet != VK_NULL_HANDLE) {
+                        textureSet = tex->descriptorSet;
+                    }
                 }
             }
+            DrawItem item;
+            item.kind = DrawItem::Kind::Sprite;
+            item.layer = sprite->layer;
+            item.world = world;
+            item.size = sprite->size;
+            item.color = sprite->color;
+            item.flipX = sprite->flipX;
+            item.flipY = sprite->flipY;
+            item.textureSet = textureSet;
+            items.push_back(item);
         }
-        items.push_back(DrawItem{
-            world,
-            sprite->size,
-            sprite->color,
-            sprite->layer,
-            sprite->flipX,
-            sprite->flipY,
-            textureSet,
-        });
+
+        if (const auto *tilemap = registry.try_get<TilemapComponent>(entity);
+            tilemap != nullptr && tilemap->visible && !tilemap->mapPath.empty() && m_resources != nullptr) {
+            const TilemapHandle handle = m_resources->loadTilemap(tilemap->mapPath);
+            const TilemapResource *res = m_resources->getTilemap(handle);
+            if (res == nullptr) {
+                continue;
+            }
+            const float ppu = res->data.resolvePixelsPerUnit(tilemap->pixelsPerUnit);
+            for (const auto &tileLayer : res->data.tileLayers) {
+                if (!tileLayer.visible) {
+                    continue;
+                }
+                DrawItem item;
+                item.kind = DrawItem::Kind::TileLayer;
+                item.layer = tilemap->baseLayer + tileLayer.sortOrder;
+                item.world = world;
+                item.color = {tilemap->tint.x,
+                              tilemap->tint.y,
+                              tilemap->tint.z,
+                              tilemap->tint.w * tileLayer.opacity};
+                item.tilemap = &res->data;
+                item.tileLayer = &tileLayer;
+                item.pixelsPerUnit = ppu;
+                item.textureFilter = tilemap->textureFilter;
+                items.push_back(item);
+            }
+        }
     }
 
     std::stable_sort(items.begin(), items.end(), [](const DrawItem &a, const DrawItem &b) {
@@ -1134,38 +1242,124 @@ void VulkanRenderer::submitSceneSprites()
     });
 
     for (const auto &item : items) {
-        const float halfW = item.size.x * 0.5f;
-        const float halfH = item.size.y * 0.5f;
-        const shared::Vec2 localCorners[4] = {
-            {-halfW, -halfH},
-            {halfW, -halfH},
-            {halfW, halfH},
-            {-halfW, halfH},
-        };
-        const float u0 = item.flipX ? 1.0f : 0.0f;
-        const float u1 = item.flipX ? 0.0f : 1.0f;
-        // y points up in world space while texture v=0 is the top edge
-        const float v0 = item.flipY ? 0.0f : 1.0f;
-        const float v1 = item.flipY ? 1.0f : 0.0f;
-        const shared::Vec2 uvs[4] = {
-            {u0, v0},
-            {u1, v0},
-            {u1, v1},
-            {u0, v1},
-        };
-
-        SpriteVertex vertices[4];
-        for (int i = 0; i < 4; ++i) {
-            const float lx = localCorners[i].x;
-            const float ly = localCorners[i].y;
-            vertices[i].pos = {
-                item.world[0][0] * lx + item.world[1][0] * ly + item.world[2][0],
-                item.world[0][1] * lx + item.world[1][1] * ly + item.world[2][1],
+        if (item.kind == DrawItem::Kind::Sprite) {
+            const float halfW = item.size.x * 0.5f;
+            const float halfH = item.size.y * 0.5f;
+            const shared::Vec2 localCorners[4] = {
+                {-halfW, -halfH},
+                {halfW, -halfH},
+                {halfW, halfH},
+                {-halfW, halfH},
             };
-            vertices[i].uv = uvs[i];
-            vertices[i].color = item.color;
+            const float u0 = item.flipX ? 1.0f : 0.0f;
+            const float u1 = item.flipX ? 0.0f : 1.0f;
+            // y points up in world space while texture v=0 is the top edge
+            const float v0 = item.flipY ? 0.0f : 1.0f;
+            const float v1 = item.flipY ? 1.0f : 0.0f;
+            const shared::Vec2 uvs[4] = {
+                {u0, v0},
+                {u1, v0},
+                {u1, v1},
+                {u0, v1},
+            };
+
+            SpriteVertex vertices[4];
+            for (int i = 0; i < 4; ++i) {
+                const float lx = localCorners[i].x;
+                const float ly = localCorners[i].y;
+                vertices[i].pos = {
+                    item.world[0][0] * lx + item.world[1][0] * ly + item.world[2][0],
+                    item.world[0][1] * lx + item.world[1][1] * ly + item.world[2][1],
+                };
+                vertices[i].uv = uvs[i];
+                vertices[i].color = item.color;
+            }
+            if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet)) {
+                break;
+            }
+            continue;
         }
-        if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet)) {
+
+        const auto &map = *item.tilemap;
+        const auto &layer = *item.tileLayer;
+        if (layer.width == 0 || layer.height == 0 || item.pixelsPerUnit <= 0.0f) {
+            continue;
+        }
+
+        // resolve tileset GPU textures once per layer
+        struct ResolvedTileset {
+            VkDescriptorSet descriptorSet = VK_NULL_HANDLE;
+            std::uint32_t texWidth = 0;
+            std::uint32_t texHeight = 0;
+        };
+        std::vector<ResolvedTileset> resolvedTilesets(map.tilesets.size());
+        for (std::size_t i = 0; i < map.tilesets.size(); ++i) {
+            if (map.tilesets[i].texturePath.empty()) {
+                continue;
+            }
+            const TextureHandle texHandle = m_resources->loadTexture(map.tilesets[i].texturePath, nullptr, item.textureFilter);
+            if (const TextureResource *texRes = m_resources->getTexture(texHandle); texRes && texRes->backend) {
+                const auto *tex = static_cast<const VulkanTexture *>(texRes->backend);
+                resolvedTilesets[i].descriptorSet = tex->descriptorSet;
+                resolvedTilesets[i].texWidth = texRes->width;
+                resolvedTilesets[i].texHeight = texRes->height;
+            }
+        }
+
+        const float invPpu = 1.0f / item.pixelsPerUnit;
+        const float tileW = static_cast<float>(map.tileWidth) * invPpu;
+        const float tileH = static_cast<float>(map.tileHeight) * invPpu;
+        const float offX = layer.offset.x * invPpu;
+        const float offY = -layer.offset.y * invPpu;
+
+        bool batchFull = false;
+        for (std::uint32_t ty = 0; ty < layer.height && !batchFull; ++ty) {
+            for (std::uint32_t tx = 0; tx < layer.width; ++tx) {
+                const auto &cell = layer.cells[static_cast<std::size_t>(ty) * layer.width + tx];
+                if (cell.tilesetIndex < 0 || static_cast<std::size_t>(cell.tilesetIndex) >= map.tilesets.size()) {
+                    continue;
+                }
+                const auto &rt = resolvedTilesets[static_cast<std::size_t>(cell.tilesetIndex)];
+                if (rt.descriptorSet == VK_NULL_HANDLE) {
+                    continue;
+                }
+
+                const auto &ts = map.tilesets[static_cast<std::size_t>(cell.tilesetIndex)];
+                const float drawW = static_cast<float>(ts.tileWidth) * invPpu;
+                const float drawH = static_cast<float>(ts.tileHeight) * invPpu;
+
+                // map top-left sits at entity local (0, 0), descending downward in y-up world space
+                const float x0 = offX + static_cast<float>(tx) * tileW;
+                const float yBottom = offY - static_cast<float>(ty + 1) * tileH;
+                const float x1 = x0 + drawW;
+                const float yTop = yBottom + drawH;
+
+                const shared::Vec2 localCorners[4] = {
+                    {x0, yBottom},
+                    {x1, yBottom},
+                    {x1, yTop},
+                    {x0, yTop},
+                };
+                const TileUvQuad uvs = computeTileUvs(ts, cell.localId, rt.texWidth, rt.texHeight, cell.flipFlags);
+
+                SpriteVertex vertices[4];
+                for (int i = 0; i < 4; ++i) {
+                    const float lx = localCorners[i].x;
+                    const float ly = localCorners[i].y;
+                    vertices[i].pos = {
+                        item.world[0][0] * lx + item.world[1][0] * ly + item.world[2][0],
+                        item.world[0][1] * lx + item.world[1][1] * ly + item.world[2][1],
+                    };
+                    vertices[i].uv = uvs.uv[i];
+                    vertices[i].color = item.color;
+                }
+                if (!m_spriteBatch.drawQuadVertices(vertices, rt.descriptorSet)) {
+                    batchFull = true;
+                    break;
+                }
+            }
+        }
+        if (batchFull) {
             break;
         }
     }

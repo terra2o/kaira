@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 5;
+inline constexpr int kSceneFormatVersion = 6;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult
@@ -56,7 +56,7 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion) {
+    if (version != kSceneFormatVersion && version != 5) {
         return {false,
                 "unsupported scene format version " + std::to_string(version)
                     + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
@@ -323,6 +323,37 @@ inline SceneIoResult parseSceneInstanceLine(std::istringstream &iss, std::size_t
     return {true, {}};
 }
 
+inline SceneIoResult parseTilemapLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    TilemapComponent tilemap;
+    int collisionFlag = 0;
+    int visibleFlag = 0;
+    if (!(iss >> std::quoted(tilemap.mapPath)
+          >> tilemap.pixelsPerUnit
+          >> tilemap.baseLayer
+          >> collisionFlag
+          >> visibleFlag
+          >> tilemap.tint.x >> tilemap.tint.y >> tilemap.tint.z >> tilemap.tint.w)) {
+        return {false, "invalid tilemap on line " + std::to_string(lineNumber)};
+    }
+    tilemap.generateCollision = intToBool(collisionFlag);
+    tilemap.visible = intToBool(visibleFlag);
+    std::string filterToken;
+    if (iss >> filterToken) {
+        if (filterToken == "nearest") {
+            tilemap.textureFilter = TextureFilterOverride::Nearest;
+        } else if (filterToken == "linear") {
+            tilemap.textureFilter = TextureFilterOverride::Linear;
+        } else if (filterToken == "inherit") {
+            tilemap.textureFilter = TextureFilterOverride::Inherit;
+        } else {
+            return {false, "invalid tilemap texture filter on line " + std::to_string(lineNumber)};
+        }
+    }
+    entity.setComponent(std::move(tilemap));
+    return {true, {}};
+}
+
 inline SceneIoResult parseOverrideLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     auto *instance = entity.getComponent<SceneInstanceComponent>();
@@ -391,7 +422,8 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         if (keyword == "pos" || keyword == "rot" || keyword == "scale"
             || keyword == "sprite" || keyword == "camera2d" || keyword == "collider2d"
             || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script"
-            || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override") {
+            || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
+            || keyword == "tilemap") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -429,6 +461,8 @@ inline SceneIoResult parseSceneLine(const std::string &line,
         return parseSceneInstanceLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "override") {
         return parseOverrideLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "tilemap") {
+        return parseTilemapLine(iss, lineNumber, *currentEntity);
     }
 
     return {true, {}};
@@ -548,6 +582,25 @@ inline void writeComponent(std::ostream &out, const SceneInstanceComponent &inst
     }
 }
 
+inline void writeComponent(std::ostream &out, const TilemapComponent &tilemap)
+{
+    const char *filterName = "inherit";
+    if (tilemap.textureFilter == TextureFilterOverride::Linear) {
+        filterName = "linear";
+    } else if (tilemap.textureFilter == TextureFilterOverride::Nearest) {
+        filterName = "nearest";
+    }
+    out << "  tilemap"
+        << ' ' << std::quoted(tilemap.mapPath)
+        << ' ' << tilemap.pixelsPerUnit
+        << ' ' << tilemap.baseLayer
+        << ' ' << boolToInt(tilemap.generateCollision)
+        << ' ' << boolToInt(tilemap.visible)
+        << ' ' << tilemap.tint.x << ' ' << tilemap.tint.y << ' ' << tilemap.tint.z << ' ' << tilemap.tint.w
+        << ' ' << filterName
+        << '\n';
+}
+
 inline void writeEntity(std::ostream &out, const Entity &entity)
 {
     out << "entity " << entity.id << ' ' << entity.parent << ' ' << std::quoted(entity.name) << '\n';
@@ -618,7 +671,7 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
 
     loaded.syncNextId();
 
-    const bool migrated = false;
+    const bool migrated = (loadedVersion < kSceneFormatVersion);
 
     outScene = std::move(loaded);
     return {true, {}, loadedVersion, migrated};

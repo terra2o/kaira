@@ -143,6 +143,23 @@ inline ProjectIoResult parseProjectEntry(const std::string &key,
         if (!parseQuotedOrRawString(rawValue, loaded.entryScene)) {
             return {false, "invalid entry_scene on line " + std::to_string(lineNumber)};
         }
+        return {true, {}};
+    }
+    if (key == "texture_filter") {
+        std::string filterName;
+        if (!parseQuotedOrRawString(rawValue, filterName)) {
+            return {false, "invalid texture_filter on line " + std::to_string(lineNumber)};
+        }
+        if (filterName == "nearest") {
+            loaded.textureFilter = TextureFilter::Nearest;
+        } else if (filterName == "linear") {
+            loaded.textureFilter = TextureFilter::Linear;
+        } else {
+            return {false,
+                    "invalid texture_filter '" + filterName + "' on line " + std::to_string(lineNumber)
+                        + " (expected linear or nearest)"};
+        }
+        return {true, {}};
     }
     return {true, {}};
 }
@@ -166,6 +183,7 @@ inline ProjectIoResult saveProject(const Project &project, const std::string &pa
     out << "name = " << std::quoted(project.name) << '\n';
     out << "kaira_version = " << std::quoted(project.kairaVersion) << '\n';
     out << "entry_scene = " << std::quoted(project.entryScene) << '\n';
+    out << "texture_filter = " << (project.textureFilter == TextureFilter::Nearest ? "nearest" : "linear") << '\n';
 
     if (!out.good()) {
         return {false, "write error while saving project"};

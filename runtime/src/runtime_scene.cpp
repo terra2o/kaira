@@ -91,6 +91,20 @@ void emplaceComponent(entt::registry &, entt::entity, const shared::SceneInstanc
     // scene instances are expanded by shared::resolveScene before runtime instantiation
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::TilemapComponent &tilemap)
+{
+    registry.emplace<TilemapComponent>(handle,
+                                       TilemapComponent{
+                                           tilemap.mapPath,
+                                           tilemap.pixelsPerUnit,
+                                           tilemap.baseLayer,
+                                           tilemap.generateCollision,
+                                           tilemap.visible,
+                                           tilemap.tint,
+                                           tilemap.textureFilter,
+                                       });
+}
+
 bool hasParentCycle(entt::registry &registry,
                     entt::entity entity,
                     shared::EntityId entityId,

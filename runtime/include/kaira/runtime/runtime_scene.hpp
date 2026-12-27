@@ -98,6 +98,17 @@ struct ScriptComponent {
     std::vector<shared::ScriptProperty> properties; ///< per-entity overrides for exported script properties
 };
 
+/// runtime 2D tilemap component referencing a project-relative Tiled map (`.tmx`)
+struct TilemapComponent {
+    std::string mapPath;                        ///< project-relative path to a `.tmx` map file
+    float pixelsPerUnit = 0.0f;                 ///< map pixels per world unit (`0` = auto from map `tileWidth`)
+    int baseLayer = 0;                          ///< starting draw order layer; tile layers offset from this
+    bool generateCollision = true;              ///< build static Box2D shapes from collision layers and tile shapes
+    bool visible = true;                        ///< whether the tilemap is rendered
+    shared::Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f};  ///< global color multiplier applied to all tiles
+    shared::TextureFilterOverride textureFilter = shared::TextureFilterOverride::Inherit; ///< sampling filter override
+};
+
 /// EnTT-backed runtime scene used for both simulation and rendering
 class RuntimeScene
 {
