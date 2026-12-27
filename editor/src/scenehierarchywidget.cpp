@@ -387,6 +387,17 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
             menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Node"));
         populateCreateMenu(createChildMenu, id);
 
+        if (m_scene != nullptr) {
+            const auto *selectedEntity = m_scene->findEntity(id);
+            if (selectedEntity != nullptr && selectedEntity->hasComponent<kaira::shared::SceneInstanceComponent>()) {
+                QAction *makeLocalAction =
+                    menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Make Local"));
+                connect(makeLocalAction, &QAction::triggered, this, [this, id]() {
+                    makeInstanceLocal(id);
+                });
+            }
+        }
+
         QAction *attachScriptAction =
             menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("Attach Script..."));
         connect(attachScriptAction, &QAction::triggered, this, [this, id]() {
@@ -500,6 +511,50 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
 void SceneHierarchyWidget::addChildCollider(kaira::shared::EntityId parentId)
 {
     createEntityWithParent(parentId, "Collider 2D", {kaira::shared::Collider2DComponent{}});
+}
+
+void SceneHierarchyWidget::makeInstanceLocal(kaira::shared::EntityId instanceRootId)
+{
+    if (m_scene == nullptr || m_projectRoot.isEmpty()) {
+        return;
+    }
+    auto *instanceRoot = m_scene->findEntity(instanceRootId);
+    if (instanceRoot == nullptr || !instanceRoot->hasComponent<kaira::shared::SceneInstanceComponent>()) {
+        return;
+    }
+
+    const auto loader = [this](const std::string &scenePath, kaira::shared::Scene &outScene) {
+        const QString fullPath = QFileInfo(QString::fromStdString(scenePath)).isAbsolute()
+            ? QString::fromStdString(scenePath)
+            : QDir(m_projectRoot).filePath(QString::fromStdString(scenePath));
+        return kaira::shared::loadScene(fullPath.toStdString(), outScene);
+    };
+
+    const auto resolveResult = kaira::shared::resolveScene(*m_scene, loader);
+    if (!resolveResult.ok) {
+        KMessageBox::error(this,
+                           i18n("Failed to make scene instance local: %1", QString::fromStdString(resolveResult.error)),
+                           i18n("Make Local"));
+        return;
+    }
+
+    for (const auto &resolvedEntity : resolveResult.resolved.scene.entities) {
+        const auto provIt = resolveResult.resolved.provenance.find(resolvedEntity.id);
+        if (provIt == resolveResult.resolved.provenance.end()) {
+            continue;
+        }
+        if (provIt->second.instanceRootId != instanceRootId) {
+            continue;
+        }
+        m_scene->entities.push_back(resolvedEntity);
+    }
+
+    instanceRoot->removeComponent<kaira::shared::SceneInstanceComponent>();
+    m_scene->syncNextId();
+    rebuild();
+    selectEntity(instanceRootId);
+    Q_EMIT entityChanged(instanceRootId);
+    Q_EMIT sceneModified();
 }
 
 void SceneHierarchyWidget::onCreateEntity()

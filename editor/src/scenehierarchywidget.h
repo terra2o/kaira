@@ -50,6 +50,7 @@ private:
     void reparentEntity(kaira::shared::EntityId entityId,
                         kaira::shared::EntityId newParentId,
                         kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId);
+    void makeInstanceLocal(kaira::shared::EntityId instanceRootId);
     QTreeWidgetItem *findItemById(kaira::shared::EntityId id) const;
 
     kaira::shared::Scene *m_scene = nullptr;
