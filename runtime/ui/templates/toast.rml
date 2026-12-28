@@ -1,0 +1,9 @@
+<!-- SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com> -->
+<!-- SPDX-License-Identifier: MIT -->
+<template name="kaira-toast" content="kaira_toast_content">
+<head>
+</head>
+<body>
+    <div id="kaira_toast_content" class="toast accent"></div>
+</body>
+</template>

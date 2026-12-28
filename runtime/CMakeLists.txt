@@ -62,19 +62,31 @@ kaira_add_shader(rmlui.frag rmlui_frag.hpp kRmlUiFragSpv)
 add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
 
 set(KAIRA_UI_THEME_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_ui")
-set(KAIRA_DEFAULT_THEME_HEADER "${KAIRA_UI_THEME_HEADER_DIR}/kaira_default_theme_rcss.hpp")
-add_custom_command(
-    OUTPUT "${KAIRA_DEFAULT_THEME_HEADER}"
-    COMMAND ${CMAKE_COMMAND}
-        -DINPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/ui/kaira_default.rcss
-        -DOUTPUT_HPP=${KAIRA_DEFAULT_THEME_HEADER}
-        -DSYMBOL_NAME=kKairaDefaultThemeRcss
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/kaira_default.rcss" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake"
-    COMMENT "Embedding default RmlUi theme kaira_default.rcss"
-    VERBATIM
-)
-add_custom_target(kaira_runtime_ui_theme DEPENDS "${KAIRA_DEFAULT_THEME_HEADER}")
+set(KAIRA_GENERATED_UI_HEADERS "")
+
+function(kaira_embed_ui_text INPUT_PATH HEADER_FILE SYMBOL_NAME)
+    set(HEADER_OUT "${KAIRA_UI_THEME_HEADER_DIR}/${HEADER_FILE}")
+    add_custom_command(
+        OUTPUT "${HEADER_OUT}"
+        COMMAND ${CMAKE_COMMAND}
+            -DINPUT_FILE=${INPUT_PATH}
+            -DOUTPUT_HPP=${HEADER_OUT}
+            -DSYMBOL_NAME=${SYMBOL_NAME}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake"
+        DEPENDS "${INPUT_PATH}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake"
+        COMMENT "Embedding RmlUi asset ${HEADER_FILE}"
+        VERBATIM
+    )
+    set(KAIRA_GENERATED_UI_HEADERS "${KAIRA_GENERATED_UI_HEADERS};${HEADER_OUT}" PARENT_SCOPE)
+endfunction()
+
+kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/kaira_default.rcss" kaira_default_theme_rcss.hpp kKairaDefaultThemeRcss)
+kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/dialog.rml" kaira_template_dialog_rml.hpp kKairaTemplateDialogRml)
+kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/confirm_modal.rml" kaira_template_confirm_modal_rml.hpp kKairaTemplateConfirmModalRml)
+kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/card.rml" kaira_template_card_rml.hpp kKairaTemplateCardRml)
+kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/stat_chip.rml" kaira_template_stat_chip_rml.hpp kKairaTemplateStatChipRml)
+kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/toast.rml" kaira_template_toast_rml.hpp kKairaTemplateToastRml)
+add_custom_target(kaira_runtime_ui_theme DEPENDS ${KAIRA_GENERATED_UI_HEADERS})
 
 file(GLOB KAIRA_LUA_SOURCES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/lua/*.c")
 file(GLOB KAIRA_TMXLITE_SOURCES CONFIGURE_DEPENDS
@@ -115,6 +127,8 @@ add_library(kaira_runtime STATIC
     src/physics_world.cpp
     src/property_animation.cpp
     src/resource_manager.cpp
+    src/rmlui_builtin_templates.cpp
+    src/rmlui_file_interface.cpp
     src/rmlui_input.cpp
     src/rmlui_system_interface.cpp
     src/rmlui_theme_icons.cpp

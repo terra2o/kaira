@@ -1,0 +1,9 @@
+<!-- SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com> -->
+<!-- SPDX-License-Identifier: MIT -->
+<template name="kaira-stat-chip" content="kaira_stat_chip_content">
+<head>
+</head>
+<body>
+    <div id="kaira_stat_chip_content" class="stat-chip"></div>
+</body>
+</template>

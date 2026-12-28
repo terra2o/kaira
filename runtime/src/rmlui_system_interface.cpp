@@ -81,6 +81,12 @@ void RmlSystemInterface::JoinPath(Rml::String &translated_path, const Rml::Strin
         return;
     }
 
+    // preserve virtual ?kaira/... URIs so template and icon loaders see them verbatim
+    if (path.starts_with("?kaira/")) {
+        translated_path = path;
+        return;
+    }
+
     const std::filesystem::path input(path);
     // keep literal filesystem absolute paths (RmlUi's default strips leading '/')
     if (input.is_absolute()) {

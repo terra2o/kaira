@@ -6,6 +6,7 @@
 #include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira_default_theme_rcss.hpp"
+#include "rmlui_file_interface.hpp"
 #include "rmlui_input.hpp"
 #include "rmlui_system_interface.hpp"
 #include "rmlui_vulkan_backend.hpp"
@@ -36,6 +37,7 @@ constexpr int kMaxUiEventEmitDepth = 32;
 
 int g_rmlRefCount = 0;
 RmlSystemInterface *g_systemInterface = nullptr;
+RmlFileInterface *g_fileInterface = nullptr;
 
 class NullRenderInterface final : public Rml::RenderInterface
 {
@@ -147,6 +149,7 @@ struct UiContext::Impl {
     std::unique_ptr<NullRenderInterface> headlessRenderInterface;
     Rml::RenderInterface *activeRenderInterface = nullptr;
     RmlSystemInterface systemInterface;
+    RmlFileInterface fileInterface;
     Rml::Context *context = nullptr;
     bool initialized = false;
     bool headless = false;
@@ -215,6 +218,7 @@ namespace
 struct ActiveInterfaces {
     Rml::RenderInterface *render = nullptr;
     Rml::SystemInterface *system = nullptr;
+    Rml::FileInterface *file = nullptr;
 };
 std::vector<ActiveInterfaces> g_activeContexts;
 } // namespace
@@ -238,6 +242,11 @@ void UiContext::setResourceManager(ResourceManager *resources)
 {
     m_impl->resources = resources;
     m_impl->systemInterface.setResourceManager(resources);
+    m_impl->fileInterface.setResourceManager(resources);
+    if (m_impl->initialized) {
+        // drop cached templates so project-level overrides under kaira/templates/ take effect
+        Rml::Factory::ClearTemplateCache();
+    }
 }
 
 void UiContext::setDefaultThemeEnabled(bool enabled)
@@ -659,16 +668,21 @@ bool createContextWithInterface(UiContext &ui,
                                 uint32_t height,
                                 bool headless,
                                 RmlSystemInterface &sysInterface,
+                                RmlFileInterface &fileInterface,
                                 Rml::Context *&outContext,
                                 uint32_t &nextContextId)
 {
     if (g_rmlRefCount == 0) {
         g_systemInterface = &sysInterface;
+        g_fileInterface = &fileInterface;
         Rml::SetSystemInterface(g_systemInterface);
+        Rml::SetFileInterface(g_fileInterface);
         Rml::SetRenderInterface(renderInterface);
         if (!Rml::Initialise()) {
             Rml::SetRenderInterface(nullptr);
+            Rml::SetFileInterface(nullptr);
             Rml::SetSystemInterface(nullptr);
+            g_fileInterface = nullptr;
             g_systemInterface = nullptr;
             return false;
         }
@@ -685,6 +699,7 @@ bool createContextWithInterface(UiContext &ui,
         --g_rmlRefCount;
         if (g_rmlRefCount == 0) {
             Rml::Shutdown();
+            g_fileInterface = nullptr;
             g_systemInterface = nullptr;
         }
         return false;
@@ -692,7 +707,7 @@ bool createContextWithInterface(UiContext &ui,
 
     (void)ui;
     (void)headless;
-    g_activeContexts.push_back(ActiveInterfaces{renderInterface, &sysInterface});
+    g_activeContexts.push_back(ActiveInterfaces{renderInterface, &sysInterface, &fileInterface});
     return true;
 }
 
@@ -714,6 +729,7 @@ bool UiContextInternal::init(UiContext &ui, const RmlVulkanContextInfo &info, ui
                                     height,
                                     false,
                                     ui.m_impl->systemInterface,
+                                    ui.m_impl->fileInterface,
                                     ui.m_impl->context,
                                     ui.m_impl->nextContextId)) {
         ui.m_impl->renderInterface.shutdown();
@@ -739,6 +755,7 @@ bool UiContextInternal::initHeadless(UiContext &ui, uint32_t width, uint32_t hei
                                     height,
                                     true,
                                     ui.m_impl->systemInterface,
+                                    ui.m_impl->fileInterface,
                                     ui.m_impl->context,
                                     ui.m_impl->nextContextId)) {
         ui.m_impl->headlessRenderInterface.reset();
@@ -795,6 +812,10 @@ void UiContextInternal::shutdown(UiContext &ui)
         g_systemInterface = g_activeContexts.empty() ? nullptr : static_cast<RmlSystemInterface *>(g_activeContexts.back().system);
         Rml::SetSystemInterface(g_systemInterface);
     }
+    if (g_fileInterface == &closing->fileInterface) {
+        g_fileInterface = g_activeContexts.empty() ? nullptr : static_cast<RmlFileInterface *>(g_activeContexts.back().file);
+        Rml::SetFileInterface(g_fileInterface);
+    }
 
     if (!ui.m_impl->headless) {
         ui.m_impl->renderInterface.shutdown();
@@ -804,6 +825,7 @@ void UiContextInternal::shutdown(UiContext &ui)
         --g_rmlRefCount;
         if (g_rmlRefCount == 0) {
             Rml::Shutdown();
+            g_fileInterface = nullptr;
             g_systemInterface = nullptr;
         }
     }

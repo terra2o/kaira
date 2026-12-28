@@ -1,0 +1,11 @@
+<!-- SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com> -->
+<!-- SPDX-License-Identifier: MIT -->
+<template name="kaira-dialog" content="kaira_dialog_content">
+<head>
+</head>
+<body>
+    <div class="dialog">
+        <div id="kaira_dialog_content" class="dialog-body"></div>
+    </div>
+</body>
+</template>

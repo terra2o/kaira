@@ -6,6 +6,8 @@
 #include "kaira/runtime/script_engine.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira/runtime/ui_context.hpp"
+#include "rmlui_builtin_templates.hpp"
+#include "rmlui_file_interface.hpp"
 #include "rmlui_input.hpp"
 #include "rmlui_system_interface.hpp"
 #include "rmlui_theme_icons.hpp"
@@ -339,6 +341,12 @@ void testJoinPathBehavior()
 
     sys.JoinPath(out, "/abs/project/ui/hud.rml", "");
     assert(out.empty());
+
+    // virtual ?kaira/... URIs stay intact regardless of document_path or ResourceManager
+    sys.JoinPath(out, "ui/hud.rml", "?kaira/templates/dialog.rml");
+    assert(out == "?kaira/templates/dialog.rml");
+    sys.JoinPath(out, "/abs/project/ui/hud.rml", "?kaira/check");
+    assert(out == "?kaira/check");
 }
 
 void testProjectRelativeDocumentsFontsAndLua()
@@ -599,6 +607,237 @@ void testDefaultThemeCascadeAndToggle()
     UiContextInternal::shutdown(ui);
 }
 
+void testBuiltinTemplatesRegistryAndFileInterface()
+{
+    const std::vector<std::string_view> expectedUris = {
+        "?kaira/templates/dialog.rml",
+        "?kaira/templates/confirm_modal.rml",
+        "?kaira/templates/card.rml",
+        "?kaira/templates/stat_chip.rml",
+        "?kaira/templates/toast.rml",
+    };
+
+    for (const std::string_view uri : expectedUris) {
+        const std::string_view content = lookupBuiltinUiTemplate(uri);
+        assert(!content.empty());
+        assert(content.find("<template ") != std::string_view::npos);
+        assert(content.find("<head>") != std::string_view::npos);
+        assert(content.find("<body>") != std::string_view::npos);
+        assert(!builtinTemplateOverridePath(uri).empty());
+    }
+    assert(lookupBuiltinUiTemplate("?kaira/templates/missing.rml").empty());
+    assert(builtinTemplateOverridePath("?kaira/templates/missing.rml").empty());
+
+    RmlFileInterface fi;
+    assert(fi.Open("?kaira/templates/missing.rml") == 0);
+    assert(fi.Open("") == 0);
+
+    const std::string_view expectedDialog = lookupBuiltinUiTemplate("?kaira/templates/dialog.rml");
+    const Rml::FileHandle memHandle = fi.Open("?kaira/templates/dialog.rml");
+    assert(memHandle != 0);
+    assert(fi.Length(memHandle) == expectedDialog.size());
+    assert(fi.Tell(memHandle) == 0);
+    assert(fi.Seek(memHandle, 10, SEEK_SET));
+    assert(fi.Tell(memHandle) == 10);
+    assert(fi.Seek(memHandle, 5, SEEK_CUR));
+    assert(fi.Tell(memHandle) == 15);
+    assert(!fi.Seek(memHandle, -1, SEEK_SET));
+    assert(!fi.Seek(memHandle, 1, SEEK_END));
+    assert(fi.Seek(memHandle, 0, SEEK_SET));
+    std::string roundTrip(expectedDialog.size(), '\0');
+    assert(fi.Read(roundTrip.data(), roundTrip.size(), memHandle) == expectedDialog.size());
+    assert(roundTrip == expectedDialog);
+    fi.Close(memHandle);
+
+    ScopedTempDir temp("kaira_rmlui_file_interface_test");
+    const std::filesystem::path diskPath = temp.path / "sample.txt";
+    writeTextFile(diskPath, "hello");
+    const Rml::FileHandle fileHandle = fi.Open(diskPath.string());
+    assert(fileHandle != 0);
+    assert(fi.Length(fileHandle) == 5);
+    std::string diskContent(5, '\0');
+    assert(fi.Read(diskContent.data(), 5, fileHandle) == 5);
+    assert(diskContent == "hello");
+    fi.Close(fileHandle);
+}
+
+void testLayoutAndComponentClasses()
+{
+    UiContext ui;
+    assert(UiContextInternal::initHeadless(ui, 800, 600));
+
+    const std::string rml = R"rml(
+<rml>
+<head>
+    <style>
+        #override_vbox { gap: 22px; }
+    </style>
+</head>
+<body>
+    <div id="vbox" class="vbox">
+        <div id="hbox" class="hbox"><span id="spacer" class="spacer"></span></div>
+        <div id="center" class="center"></div>
+        <div id="form" class="form-row">
+            <label id="flabel" class="form-label">Name</label>
+            <input id="finput" class="text" type="text" />
+        </div>
+        <div id="btns" class="btn-row"><button>OK</button></div>
+        <div id="grid2" class="grid-2"><div id="g2a">A</div><div id="g2b">B</div></div>
+        <div id="grid3" class="grid-3"><div id="g3a">A</div><div id="g3b">B</div><div id="g3c">C</div></div>
+        <div id="scroll" class="scroll-y"></div>
+        <div id="tight" class="vbox gap-tight pad-tight"></div>
+        <div id="wide" class="vbox gap-wide pad-wide"></div>
+        <div id="override_vbox" class="vbox"></div>
+        <div id="card" class="card"></div>
+        <div id="dialog" class="dialog">
+            <div id="dbody" class="dialog-body"></div>
+            <div id="dfooter" class="dialog-footer"></div>
+        </div>
+        <div id="backdrop" class="modal-backdrop"></div>
+        <span id="badge_danger" class="badge danger">Err</span>
+        <div id="divider" class="divider"></div>
+        <div id="chip" class="stat-chip"><span class="stat-label">HP</span><span class="stat-value">100</span></div>
+        <div id="toast_ok" class="toast ok">Saved</div>
+    </div>
+</body>
+</rml>
+)rml";
+
+    const UiDocumentHandle handle = ui.loadDocumentFromMemory(rml, "layout.rml");
+    assert(handle.isValid());
+    UiContextInternal::update(ui);
+
+    Rml::ElementDocument *doc = UiContextInternal::rawContext(ui)->GetDocument(0);
+    assert(doc != nullptr);
+
+    auto prop = [doc](const char *id, const char *name) -> std::string {
+        Rml::Element *el = doc->GetElementById(id);
+        assert(el != nullptr);
+        const Rml::Property *p = el->GetProperty(name);
+        assert(p != nullptr);
+        return p->ToString();
+    };
+
+    assert(prop("vbox", "display") == "flex");
+    assert(prop("vbox", "flex-direction") == "column");
+    assert(prop("vbox", "row-gap") == "8px");
+    assert(prop("hbox", "flex-direction") == "row");
+    assert(prop("center", "justify-content") == "center");
+    assert(prop("spacer", "flex-grow") == "1");
+    assert(prop("form", "display") == "flex");
+    assert(prop("flabel", "flex-basis") == "140px");
+    assert(prop("finput", "flex-grow") == "1");
+    assert(prop("btns", "justify-content") == "flex-end");
+    assert(prop("g2a", "width") == "49%");
+    assert(prop("g2a", "margin-right") == "2%");
+    assert(prop("g2b", "margin-right") == "0px");
+    assert(prop("g3a", "width") == "32%");
+    assert(prop("g3c", "margin-right") == "0px");
+    assert(prop("scroll", "overflow-y") == "auto");
+    assert(prop("tight", "row-gap") == "4px");
+    assert(prop("tight", "padding-top") == "6px");
+    assert(prop("wide", "row-gap") == "16px");
+    assert(prop("wide", "padding-top") == "18px");
+    assert(prop("override_vbox", "row-gap") == "22px");
+    assert(prop("card", "display") == "flex");
+    assert(prop("dialog", "max-width") == "720px");
+    assert(prop("dbody", "padding-top") == "14px");
+    assert(prop("dfooter", "justify-content") == "flex-end");
+    assert(prop("backdrop", "position") == "fixed");
+    assert(prop("badge_danger", "border-top-left-radius") == "2px");
+    assert(prop("divider", "height") == "1px");
+    assert(prop("chip", "display") == "inline-flex");
+    assert(prop("toast_ok", "border-left-width") == "3px");
+
+    ui.clearDocuments();
+    UiContextInternal::shutdown(ui);
+}
+
+void testBuiltinTemplateInstantiationAndOverride()
+{
+    ScopedTempDir temp("kaira_rmlui_template_override_test");
+    const std::filesystem::path projectDefault = temp.path / "project_default";
+    const std::filesystem::path projectOverride = temp.path / "project_override";
+
+    const std::string docRml = R"rml(
+<rml>
+<head>
+    <link type="text/template" href="?kaira/templates/dialog.rml" />
+    <link type="text/template" href="?kaira/templates/confirm_modal.rml" />
+    <link type="text/template" href="?kaira/templates/card.rml" />
+    <link type="text/template" href="?kaira/templates/stat_chip.rml" />
+    <link type="text/template" href="?kaira/templates/toast.rml" />
+</head>
+<body>
+    <template src="kaira-dialog"><span id="dlg_child">InsideDialog</span></template>
+    <template src="kaira-confirm-modal"><span id="modal_child">InsideModal</span></template>
+    <template src="kaira-card"><span id="card_child">InsideCard</span></template>
+    <template src="kaira-stat-chip"><span id="chip_child">InsideChip</span></template>
+    <template src="kaira-toast"><span id="toast_child">InsideToast</span></template>
+</body>
+</rml>
+)rml";
+
+    writeTextFile(projectDefault / "ui" / "page.rml", docRml);
+    writeTextFile(projectOverride / "ui" / "page.rml", docRml);
+    writeTextFile(projectOverride / "kaira" / "templates" / "toast.rml", R"rml(
+<template name="kaira-toast" content="kaira_toast_content">
+<head>
+</head>
+<body>
+    <div id="custom_override_toast" class="toast ok">
+        <div id="kaira_toast_content"></div>
+    </div>
+</body>
+</template>
+)rml");
+
+    UiContext ui;
+    assert(UiContextInternal::initHeadless(ui, 800, 600));
+
+    // memory document with relative sourceUrl still resolves ?kaira/templates/...
+    const UiDocumentHandle memDoc = ui.loadDocumentFromMemory(docRml, "ui/inline.rml");
+    assert(memDoc.isValid());
+    UiContextInternal::update(ui);
+    Rml::ElementDocument *rawMem = UiContextInternal::rawContext(ui)->GetDocument(0);
+    assert(rawMem != nullptr);
+    assert(rawMem->GetElementById("dlg_child") != nullptr);
+    assert(rawMem->GetElementById("dlg_child")->GetParentNode()->IsClassSet("dialog-body"));
+    assert(rawMem->GetElementById("modal_child") != nullptr);
+    assert(rawMem->GetElementById("modal_child")->GetParentNode()->GetParentNode()->GetParentNode()->IsClassSet("modal-backdrop"));
+    assert(rawMem->GetElementById("card_child")->GetParentNode()->IsClassSet("card"));
+    assert(rawMem->GetElementById("chip_child")->GetParentNode()->IsClassSet("stat-chip"));
+    assert(rawMem->GetElementById("toast_child")->GetParentNode()->IsClassSet("toast"));
+    assert(rawMem->GetElementById("custom_override_toast") == nullptr);
+
+    // file document with project override under kaira/templates/toast.rml
+    ResourceManager resources;
+    resources.setProjectRoot(projectOverride);
+    ui.setResourceManager(&resources);
+    const UiDocumentHandle overrideDoc = ui.loadDocumentFromFile("ui/page.rml");
+    assert(overrideDoc.isValid());
+    UiContextInternal::update(ui);
+    Rml::ElementDocument *rawOverride = UiContextInternal::rawContext(ui)->GetDocument(1);
+    assert(rawOverride != nullptr);
+    assert(rawOverride->GetElementById("custom_override_toast") != nullptr);
+    assert(rawOverride->GetElementById("toast_child") != nullptr);
+
+    // switching back to a clean project root restores the embedded template
+    resources.setProjectRoot(projectDefault);
+    ui.setResourceManager(&resources);
+    const UiDocumentHandle defaultDoc = ui.loadDocumentFromFile("ui/page.rml");
+    assert(defaultDoc.isValid());
+    UiContextInternal::update(ui);
+    Rml::ElementDocument *rawDefault = UiContextInternal::rawContext(ui)->GetDocument(2);
+    assert(rawDefault != nullptr);
+    assert(rawDefault->GetElementById("custom_override_toast") == nullptr);
+    assert(rawDefault->GetElementById("toast_child")->GetParentNode()->IsClassSet("toast"));
+
+    ui.clearDocuments();
+    ui.setResourceManager(nullptr);
+    UiContextInternal::shutdown(ui);
+}
+
 } // namespace
 
 int main()
@@ -613,5 +852,8 @@ int main()
     testProjectRelativeDocumentsFontsAndLua();
     testBuiltinUiIcons();
     testDefaultThemeCascadeAndToggle();
+    testBuiltinTemplatesRegistryAndFileInterface();
+    testLayoutAndComponentClasses();
+    testBuiltinTemplateInstantiationAndOverride();
     return 0;
 }

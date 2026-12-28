@@ -1,0 +1,9 @@
+<!-- SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com> -->
+<!-- SPDX-License-Identifier: MIT -->
+<template name="kaira-card" content="kaira_card_content">
+<head>
+</head>
+<body>
+    <div id="kaira_card_content" class="card"></div>
+</body>
+</template>
