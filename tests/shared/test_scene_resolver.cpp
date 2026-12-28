@@ -247,6 +247,88 @@ void testAnimatedSprite2DOverrides()
     CHECK(found);
 }
 
+void testAnimationPlayerTrackRemappingAndOverrides()
+{
+    kaira::shared::Scene subScene;
+    auto &subRoot = subScene.createEntity("DoorRoot");
+    const auto subRootId = subRoot.id;
+    auto &subGlow = subScene.createEntity("Glow", subRootId);
+    const auto subGlowId = subGlow.id;
+
+    kaira::shared::AnimationPlayerComponent player;
+    player.defaultClip = "open";
+    player.autoplay = true;
+
+    kaira::shared::PropertyAnimationClip clip;
+    clip.name = "open";
+    clip.duration = 1.0f;
+    clip.tracks.push_back(kaira::shared::PropertyAnimationTrack{
+        .targetEntityId = 0,
+        .propertyPath = "pos",
+        .interpolation = kaira::shared::PropertyAnimationInterpolation::Linear,
+        .keyframes = {{0.0f, kaira::shared::Vec2{0.0f, 0.0f}}},
+    });
+    clip.tracks.push_back(kaira::shared::PropertyAnimationTrack{
+        .targetEntityId = subGlowId,
+        .propertyPath = "sprite.visible",
+        .interpolation = kaira::shared::PropertyAnimationInterpolation::Step,
+        .keyframes = {{0.0f, true}},
+    });
+    clip.tracks.push_back(kaira::shared::PropertyAnimationTrack{
+        .targetEntityId = 99999,
+        .propertyPath = "rot",
+        .interpolation = kaira::shared::PropertyAnimationInterpolation::Linear,
+        .keyframes = {{0.0f, 1.0f}},
+    });
+    player.clips.push_back(std::move(clip));
+    subScene.findEntity(subRootId)->setComponent(std::move(player));
+
+    kaira::shared::Scene rootScene;
+    auto &inst = rootScene.createEntity("DoorInstance");
+    kaira::shared::SceneInstanceComponent instanceComp;
+    instanceComp.scenePath = "door.kscene";
+    instanceComp.overrides.push_back(kaira::shared::EntityOverride{
+        .targetPath = {subRootId},
+        .properties =
+            {
+                {"animation_player.defaultClip", std::string("idle")},
+                {"animation_player.autoplay", false},
+            },
+    });
+    inst.setComponent(std::move(instanceComp));
+
+    const auto res = kaira::shared::resolveScene(rootScene, [&](const std::string &path, kaira::shared::Scene &out) -> kaira::shared::SceneIoResult {
+        if (path == "door.kscene") {
+            out = subScene;
+            return {true, {}};
+        }
+        return {false, "missing"};
+    });
+    check(res.ok, "resolveScene with AnimationPlayer succeeds", __LINE__);
+
+    kaira::shared::EntityId resolvedRootId = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId resolvedGlowId = kaira::shared::kInvalidEntityId;
+    for (const auto &entity : res.resolved.scene.entities) {
+        if (entity.name == "DoorRoot") {
+            resolvedRootId = entity.id;
+        } else if (entity.name == "Glow") {
+            resolvedGlowId = entity.id;
+        }
+    }
+    check(resolvedRootId != kaira::shared::kInvalidEntityId && resolvedGlowId != kaira::shared::kInvalidEntityId, "resolved DoorRoot and Glow exist", __LINE__);
+
+    const auto *resolvedRoot = res.resolved.scene.findEntity(resolvedRootId);
+    const auto *resolvedPlayer = resolvedRoot ? resolvedRoot->getComponent<kaira::shared::AnimationPlayerComponent>() : nullptr;
+    check(resolvedPlayer != nullptr, "resolved AnimationPlayerComponent exists", __LINE__);
+    if (resolvedPlayer == nullptr) {
+        return;
+    }
+    check(resolvedPlayer->defaultClip == "idle" && !resolvedPlayer->autoplay, "animation_player overrides applied", __LINE__);
+    check(resolvedPlayer->clips.size() == 1 && resolvedPlayer->clips[0].tracks.size() == 2, "dangling track dropped and valid tracks kept", __LINE__);
+    check(resolvedPlayer->clips[0].tracks[0].targetEntityId == 0, "owner track kept as 0", __LINE__);
+    check(resolvedPlayer->clips[0].tracks[1].targetEntityId == resolvedGlowId, "child track targetEntityId remapped", __LINE__);
+}
+
 } // namespace
 
 int main()
@@ -255,5 +337,6 @@ int main()
     testCycleDetection();
     testSignalConnectionRemapping();
     testAnimatedSprite2DOverrides();
+    testAnimationPlayerTrackRemappingAndOverrides();
     return g_failures == 0 ? 0 : 1;
 }

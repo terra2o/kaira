@@ -138,6 +138,20 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
         }
     }
 
+    if (auto *player = entity.getComponent<AnimationPlayerComponent>()) {
+        if (key == "animation_player.defaultClip") {
+            if (const auto *v = std::get_if<std::string>(&prop.value)) {
+                player->defaultClip = *v;
+                return true;
+            }
+        } else if (key == "animation_player.autoplay") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                player->autoplay = *v;
+                return true;
+            }
+        }
+    }
+
     if (auto *camera = entity.getComponent<Camera2DComponent>()) {
         if (key == "camera2d.zoom") {
             if (const auto *v = std::get_if<float>(&prop.value)) {
@@ -475,6 +489,23 @@ inline bool expandEntitiesInto(const Scene &sourceScene,
             conn.target = targetIt->second;
             return false;
         });
+
+        // remap non-zero property animation track targets inside the sub-scene and drop dangling tracks
+        if (auto *player = dst->getComponent<AnimationPlayerComponent>()) {
+            for (auto &clip : player->clips) {
+                std::erase_if(clip.tracks, [&outLocalToResolved](PropertyAnimationTrack &track) {
+                    if (track.targetEntityId == kInvalidEntityId) {
+                        return false;
+                    }
+                    const auto targetIt = outLocalToResolved.find(track.targetEntityId);
+                    if (targetIt == outLocalToResolved.end()) {
+                        return true;
+                    }
+                    track.targetEntityId = targetIt->second;
+                    return false;
+                });
+            }
+        }
     }
 
     // recursively expand nested SceneInstanceComponents

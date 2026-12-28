@@ -80,6 +80,7 @@ add_library(kaira_runtime STATIC
     src/frame_timer.cpp
     src/input.cpp
     src/physics_world.cpp
+    src/property_animation.cpp
     src/resource_manager.cpp
     src/runtime_scene.cpp
     src/script_engine.cpp

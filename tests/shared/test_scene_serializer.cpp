@@ -423,6 +423,71 @@ void testMigrateV5Scene()
     CHECK(loaded.entities.size() == 1);
 }
 
+void testAnimationPlayerRoundTrip()
+{
+    kaira::shared::Scene scene;
+    scene.name = "PropAnimScene";
+    auto &door = scene.createEntity("Door");
+    const auto doorId = door.id;
+    auto &glow = scene.createEntity("Glow", doorId);
+    const auto glowId = glow.id;
+
+    kaira::shared::AnimationPlayerComponent player;
+    player.autoplay = true;
+    player.defaultClip = "open";
+
+    kaira::shared::PropertyAnimationClip clip;
+    clip.name = "open";
+    clip.duration = 2.0f;
+    clip.loop = false;
+    clip.speed = 1.5f;
+    clip.tracks.push_back(kaira::shared::PropertyAnimationTrack{
+        .targetEntityId = 0,
+        .propertyPath = "pos",
+        .interpolation = kaira::shared::PropertyAnimationInterpolation::Linear,
+        .keyframes = {{0.0f, kaira::shared::Vec2{0.0f, 0.0f}}, {2.0f, kaira::shared::Vec2{4.0f, -1.0f}}},
+    });
+    clip.tracks.push_back(kaira::shared::PropertyAnimationTrack{
+        .targetEntityId = glowId,
+        .propertyPath = "sprite.visible",
+        .interpolation = kaira::shared::PropertyAnimationInterpolation::Step,
+        .keyframes = {{0.0f, false}, {0.5f, true}},
+    });
+    player.clips.push_back(std::move(clip));
+    scene.findEntity(doorId)->setComponent(std::move(player));
+
+    TempFile tmp("kaira_test_animation_player_v10.kscene");
+    const auto saveRes = kaira::shared::saveScene(scene, tmp.string());
+    check(saveRes.ok, "saveScene AnimationPlayer succeeds", __LINE__);
+
+    std::ifstream raw(tmp.path);
+    std::string headerLine;
+    std::getline(raw, headerLine);
+    check(headerLine == "kaira_scene 10", "saveScene writes version 10 header", __LINE__);
+
+    kaira::shared::Scene loaded;
+    const auto loadRes = kaira::shared::loadScene(tmp.string(), loaded);
+    check(loadRes.ok, "loadScene AnimationPlayer succeeds", __LINE__);
+
+    const auto *loadedDoor = loaded.findEntity(doorId);
+    check(loadedDoor != nullptr, "loaded Door entity exists", __LINE__);
+    if (loadedDoor == nullptr) {
+        return;
+    }
+    const auto *loadedPlayer = loadedDoor->getComponent<kaira::shared::AnimationPlayerComponent>();
+    check(loadedPlayer != nullptr, "loaded AnimationPlayerComponent exists", __LINE__);
+    if (loadedPlayer == nullptr) {
+        return;
+    }
+    check(loadedPlayer->autoplay && loadedPlayer->defaultClip == "open", "AnimationPlayer header fields round-tripped", __LINE__);
+    check(loadedPlayer->clips.size() == 1, "one clip round-tripped", __LINE__);
+    check(loadedPlayer->clips[0].tracks.size() == 2, "two tracks round-tripped", __LINE__);
+    check(loadedPlayer->clips[0].tracks[0].targetEntityId == 0, "owner track targetEntityId == 0", __LINE__);
+    check(loadedPlayer->clips[0].tracks[1].targetEntityId == glowId, "child track targetEntityId preserved", __LINE__);
+    check(loadedPlayer->clips[0].tracks[1].interpolation == kaira::shared::PropertyAnimationInterpolation::Step, "step interpolation round-tripped", __LINE__);
+    check(loadedPlayer->clips[0].tracks[1].keyframes.size() == 2, "keyframes round-tripped", __LINE__);
+}
+
 void testErrorCases()
 {
     kaira::shared::Scene loaded;
@@ -597,6 +662,7 @@ int main()
     testMigrateV5Scene();
     testSignalConnectionsRoundTripAndV7Migration();
     testAnimatedSprite2DRoundTripAndV8Migration();
+    testAnimationPlayerRoundTrip();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

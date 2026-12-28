@@ -123,6 +123,9 @@ public:
     /// loads and executes a Lua script string for `entity`, returning true on success
     bool loadScriptString(RuntimeScene &scene, entt::entity entity, const std::string &source, const std::string &chunkName = "<script>");
 
+    /// sets a live exported property value in `entity`'s Lua `props` table; returns false if the entity has no active script
+    bool setEntityProperty(entt::entity entity, std::string_view name, const shared::OverrideValue &value);
+
     /// invokes `onUpdate(dt)` on every active script instance
     void update(double deltaTime);
     /// invokes `onFixedUpdate(fixedDt)` on every active script instance

@@ -143,6 +143,42 @@ struct AudioSourceComponent {
 /// supported value types for per-instance property overrides and exported script properties
 using OverrideValue = std::variant<bool, int, float, Vec2, Vec4, std::string>;
 
+/// interpolation mode used between consecutive keyframes on a property animation track
+enum class PropertyAnimationInterpolation {
+    Step, ///< hold the previous keyframe value until the next keyframe time
+    Linear, ///< linearly interpolate numeric values (`float`, `Vec2`, `Vec4`); hold others
+};
+
+/// single timestamped keyframe on a property animation track
+struct PropertyKeyframe {
+    float time = 0.0f; ///< time offset in seconds from the start of the clip
+    OverrideValue value; ///< authored value at this keyframe
+};
+
+/// single animated property track inside a `PropertyAnimationClip`
+struct PropertyAnimationTrack {
+    std::uint64_t targetEntityId = 0; ///< target entity id in the scene (`0` = owning entity)
+    std::string propertyPath; ///< dotted property key, e.g. `"pos"`, `"sprite.color"`, or `"script.speed"`
+    PropertyAnimationInterpolation interpolation = PropertyAnimationInterpolation::Linear; ///< interpolation mode
+    std::vector<PropertyKeyframe> keyframes; ///< keyframes sorted by ascending `time`
+};
+
+/// named property animation clip containing one or more tracks
+struct PropertyAnimationClip {
+    std::string name; ///< clip identifier, e.g. `"open"` or `"flash"`
+    float duration = 1.0f; ///< clip duration in seconds
+    bool loop = false; ///< wrap playback back to `0` at `duration` when true
+    float speed = 1.0f; ///< default playback speed multiplier for this clip
+    std::vector<PropertyAnimationTrack> tracks; ///< property tracks evaluated during playback
+};
+
+/// authored property animation player component driving transforms, sprites, and script properties
+struct AnimationPlayerComponent {
+    std::string defaultClip; ///< clip started automatically when `autoplay` is enabled
+    bool autoplay = false; ///< start `defaultClip` automatically on scene load
+    std::vector<PropertyAnimationClip> clips; ///< named property animation clips
+};
+
 /// single overridden exported property stored on a `ScriptComponent`
 struct ScriptProperty {
     std::string name; ///< exported property name matching a key in the script's `exports` table
@@ -194,6 +230,7 @@ struct TilemapComponent {
 /// tagged union of all authored optional components stored on a `shared::Entity`
 using ComponentData = std::variant<SpriteComponent,
                                    AnimatedSprite2DComponent,
+                                   AnimationPlayerComponent,
                                    Camera2DComponent,
                                    Collider2DComponent,
                                    Area2DComponent,

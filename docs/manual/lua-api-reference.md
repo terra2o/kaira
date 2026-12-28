@@ -46,11 +46,16 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:setAnimationFrame(index)` | none | Jumps directly to a 0-based frame index (clamped to the sheet grid). |
 | `node:getAnimation()` | `string \| nil` | Returns the active clip name, or `nil` if none is selected. |
 | `node:isAnimationPlaying()` | `boolean` | Returns `true` while sprite animation playback is active. |
+| `node:playPropertyAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimationPlayer` component; returns `false` if missing. |
+| `node:pausePropertyAnimation()` | none | Pauses property animation playback while preserving the current time. |
+| `node:stopPropertyAnimation()` | none | Stops property animation playback and resets time back to `0`. |
+| `node:seekPropertyAnimation(time)` | none | Seeks the active property animation clip to `time` seconds and applies all tracks. |
 | `node:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
 | `node:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
 | `node:isGrounded([distance=0.1], [maxSlopeDegrees=60])` | `boolean` | Checks three downward rays (left, center, right) below the entity's solid collider bounds, ignoring sensors and its own body. Returns `true` if any ray hits a surface within `distance` no steeper than `maxSlopeDegrees`. |
 
 When a non-looping clip reaches its `endFrame`, the entity emits the `"animation_finished"` signal with the finished clip name as its string argument.
+When a non-looping property animation clip reaches its `duration`, the entity emits `"property_animation_finished"` with the finished clip name as its string argument.
 
 ## `scene` Module
 

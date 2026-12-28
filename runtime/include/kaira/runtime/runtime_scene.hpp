@@ -70,6 +70,18 @@ struct AnimatedSprite2DComponent {
     bool finishedEmitted = false; ///< tracks whether `animation_finished` already fired for the current one-shot run
 };
 
+/// runtime property animation player component and playback state
+struct AnimationPlayerComponent {
+    std::string defaultClip; ///< clip started automatically when `autoplay` is enabled
+    bool autoplay = false; ///< start `defaultClip` automatically on scene load
+    std::vector<shared::PropertyAnimationClip> clips; ///< named property animation clips
+    std::string currentClip; ///< name of the currently active clip, or empty if none
+    double currentTime = 0.0; ///< current playback time in seconds within `currentClip`
+    float speedScale = 1.0f; ///< runtime speed multiplier layered on top of the clip's own speed
+    bool playing = false; ///< true while advancing playback each update
+    bool finishedEmitted = false; ///< tracks whether `property_animation_finished` already fired for this run
+};
+
 /// runtime 2D orthographic camera component
 struct Camera2DComponent {
     float zoom = 1.0f; ///< zoom factor (> 1 zooms in, < 1 zooms out)

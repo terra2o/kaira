@@ -662,6 +662,58 @@ void testCharacterBody2DMoveAndSlide()
     CHECK(approxEqual(result.velocity.y, 0.0f, 0.05f));
 }
 
+void testAnimatableBodySyncToPhysics()
+{
+    kaira::shared::Scene scene;
+    auto &parent = scene.createEntity("DoorAssembly");
+    parent.transform.position = {0.0f, 2.0f};
+    const auto parentId = parent.id;
+
+    auto &door = scene.createEntity("DoorLeaf", parentId);
+    door.transform.position = {-1.0f, 0.0f};
+    kaira::shared::AnimatableBody2DComponent animBody;
+    animBody.syncToPhysics = true;
+    door.setComponent(animBody);
+    const auto doorId = door.id;
+
+    auto &doorCol = scene.createEntity("DoorShape", doorId);
+    kaira::shared::Collider2DComponent shape;
+    shape.shape = kaira::shared::Collider2DShape::Box;
+    shape.size = {2.0f, 1.0f};
+    doorCol.setComponent(shape);
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(scene));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, 0.0f}));
+    world.syncFromScene(runtimeScene);
+
+    // initially the door sits at world (-1, 2)
+    CHECK(world.raycastClosest({-1.0f, 0.0f}, {0.0f, 4.0f}).hit);
+    CHECK(!world.raycastClosest({-4.0f, 0.0f}, {0.0f, 4.0f}).hit);
+
+    // move the door leaf locally to (-4, 0) and sync to physics
+    const entt::entity doorHandle = runtimeScene.findEntity(doorId);
+    runtimeScene.registry().get<kaira::runtime::TransformComponent>(doorHandle).local.position = {-4.0f, 0.0f};
+    runtimeScene.updateWorldTransforms();
+    world.syncAnimatableBodies(runtimeScene);
+    world.step(1.0f / 60.0f);
+
+    CHECK(!world.raycastClosest({-1.0f, 0.0f}, {0.0f, 4.0f}).hit);
+    CHECK(world.raycastClosest({-4.0f, 0.0f}, {0.0f, 4.0f}).hit);
+
+    // disabling syncToPhysics must leave the body where it is
+    runtimeScene.registry().get<kaira::runtime::AnimatableBody2DComponent>(doorHandle).syncToPhysics = false;
+    runtimeScene.registry().get<kaira::runtime::TransformComponent>(doorHandle).local.position = {3.0f, 0.0f};
+    runtimeScene.updateWorldTransforms();
+    world.syncAnimatableBodies(runtimeScene);
+    world.step(1.0f / 60.0f);
+
+    CHECK(world.raycastClosest({-4.0f, 0.0f}, {0.0f, 4.0f}).hit);
+    CHECK(!world.raycastClosest({3.0f, 0.0f}, {0.0f, 4.0f}).hit);
+}
+
 } // namespace
 
 int main()
@@ -679,5 +731,6 @@ int main()
     testCollisionDebugDraw();
     testArea2DSensorOverlap();
     testCharacterBody2DMoveAndSlide();
+    testAnimatableBodySyncToPhysics();
     return g_failures == 0 ? 0 : 1;
 }

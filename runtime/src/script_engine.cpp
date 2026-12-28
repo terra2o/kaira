@@ -5,6 +5,7 @@
 
 #include "kaira/runtime/input.hpp"
 #include "kaira/runtime/physics_world.hpp"
+#include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira/runtime/sprite_animation.hpp"
@@ -418,6 +419,7 @@ struct NodeUserdata {
 };
 
 struct EngineBridge {
+    ScriptEngine *self = nullptr;
     RuntimeScene **scene = nullptr;
     const Input **input = nullptr;
     PhysicsWorld2D **physics = nullptr;
@@ -675,6 +677,50 @@ int nodeIsAnimationPlaying(lua_State *L)
     }
     lua_pushboolean(L, playing ? 1 : 0);
     return 1;
+}
+
+int nodePlayPropertyAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const char *clipName = luaL_checkstring(L, 2);
+    const bool restart = lua_toboolean(L, 3) != 0;
+    EngineBridge *bridge = getBridge(L);
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        ok = playPropertyAnimation(*node->scene, node->entity, clipName, restart, bridge ? bridge->self : nullptr);
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodePausePropertyAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        pausePropertyAnimation(*node->scene, node->entity);
+    }
+    return 0;
+}
+
+int nodeStopPropertyAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    EngineBridge *bridge = getBridge(L);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        stopPropertyAnimation(*node->scene, node->entity, bridge ? bridge->self : nullptr);
+    }
+    return 0;
+}
+
+int nodeSeekPropertyAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const double time = static_cast<double>(luaL_checknumber(L, 2));
+    EngineBridge *bridge = getBridge(L);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        seekPropertyAnimation(*node->scene, node->entity, time, bridge ? bridge->self : nullptr);
+    }
+    return 0;
 }
 
 int nodeGetVelocity(lua_State *L)
@@ -1213,6 +1259,10 @@ const luaL_Reg kNodeMethods[] = {
     {"setAnimationFrame", nodeSetAnimationFrame},
     {"getAnimation", nodeGetAnimation},
     {"isAnimationPlaying", nodeIsAnimationPlaying},
+    {"playPropertyAnimation", nodePlayPropertyAnimation},
+    {"pausePropertyAnimation", nodePausePropertyAnimation},
+    {"stopPropertyAnimation", nodeStopPropertyAnimation},
+    {"seekPropertyAnimation", nodeSeekPropertyAnimation},
     {"getVelocity", nodeGetVelocity},
     {"setVelocity", nodeSetVelocity},
     {"getAngularVelocity", nodeGetAngularVelocity},
@@ -1270,6 +1320,7 @@ bool ScriptEngine::init()
     luaL_openlibs(m_lua);
 
     auto *bridge = static_cast<EngineBridge *>(lua_newuserdata(m_lua, sizeof(EngineBridge)));
+    bridge->self = this;
     bridge->scene = &m_scene;
     bridge->input = &m_input;
     bridge->physics = &m_physics;
@@ -1527,6 +1578,36 @@ bool ScriptEngine::loadScriptString(RuntimeScene &scene, entt::entity entity, co
     return true;
 }
 
+bool ScriptEngine::setEntityProperty(entt::entity entity, std::string_view name, const shared::OverrideValue &value)
+{
+    if (!m_lua || name.empty()) {
+        return false;
+    }
+    const auto it = m_instances.find(entity);
+    if (it == m_instances.end()) {
+        return false;
+    }
+
+    lua_rawgeti(m_lua, LUA_REGISTRYINDEX, it->second.envRef);
+    if (!lua_istable(m_lua, -1)) {
+        lua_pop(m_lua, 1);
+        return false;
+    }
+    lua_getfield(m_lua, -1, "props");
+    if (!lua_istable(m_lua, -1)) {
+        lua_pop(m_lua, 1);
+        lua_newtable(m_lua);
+        lua_pushvalue(m_lua, -1);
+        lua_setfield(m_lua, -3, "props");
+    }
+
+    const std::string key(name);
+    pushOverrideValue(m_lua, value);
+    lua_setfield(m_lua, -2, key.c_str());
+    lua_pop(m_lua, 2);
+    return true;
+}
+
 void ScriptEngine::update(double deltaTime)
 {
     if (!m_lua) {
@@ -1623,10 +1704,11 @@ bool ScriptEngine::createInstanceFromResult(RuntimeScene &scene, entt::entity en
     ScriptInstance instance;
     instance.entity = entity;
     instance.envRef = envRef;
+    auto [it, inserted] = m_instances.emplace(entity, instance);
+    (void)inserted;
     if (invokeReady) {
-        instance.readyCalled = callLifecycle(instance, "onReady", 0);
+        it->second.readyCalled = callLifecycle(it->second, "onReady", 0);
     }
-    m_instances.emplace(entity, instance);
     return true;
 }
 

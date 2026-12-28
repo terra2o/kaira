@@ -34,7 +34,7 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `9` (`kSceneFormatVersion`).
+Current format version: `10` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
@@ -86,6 +86,10 @@ Lines:
 - `signal_conn "<signal>" <target_id> "<method>" <oneShot>`: persistent outgoing signal connection invoking `<method>` on the target entity's Lua script (`oneShot` stored as `0`/`1`)
 - `animated_sprite2d <columns> <rows> <autoplay> "<defaultClip>"`: sprite sheet flipbook animation configuration driving the entity's sibling `sprite` (`autoplay` stored as `0`/`1`)
 - `anim_clip "<name>" <startFrame> <endFrame> <fps> <loop>`: named 0-based row-major frame range clip belonging to the preceding `animated_sprite2d` (`loop` stored as `0`/`1`)
+- `animation_player <autoplay> "<defaultClip>"`: property animation player component (`autoplay` stored as `0`/`1`)
+- `prop_anim_clip "<name>" <duration> <loop> <speed>`: named property animation clip belonging to the preceding `animation_player` (`loop` stored as `0`/`1`)
+- `prop_anim_track <target_id> "<propertyPath>" <step|linear>`: property track belonging to the preceding `prop_anim_clip` (`target_id` of `0` targets the owning entity; non-zero ids target another entity in the scene and are remapped during sub-scene expansion)
+- `prop_anim_key <time> <bool|int|float|vec2|vec4|string> <value...>`: timestamped keyframe belonging to the preceding `prop_anim_track`
 - `tilemap "<map_path>" <pixelsPerUnit> <baseLayer> <generateCollision> <visible> <r> <g> <b> <a> [inherit|linear|nearest]`: optional 2D Tiled map (`.tmx`) component (`pixelsPerUnit` of `0` uses the map's `tileWidth`; trailing texture filter defaults to `inherit`)
 
 Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.

@@ -1490,6 +1490,29 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
     }
 }
 
+void PhysicsWorld2D::syncAnimatableBodies(const RuntimeScene &scene)
+{
+    if (!isInitialized()) {
+        return;
+    }
+    const auto &registry = scene.registry();
+    const auto view = registry.view<IdComponent, TransformComponent, AnimatableBody2DComponent>();
+    for (const entt::entity entity : view) {
+        const auto &bodyComp = view.get<AnimatableBody2DComponent>(entity);
+        if (!bodyComp.syncToPhysics) {
+            continue;
+        }
+        const auto &idComp = view.get<IdComponent>(entity);
+        const auto it = m_impl->entityBodies.find(idComp.id);
+        if (it == m_impl->entityBodies.end() || !b2Body_IsValid(it->second)) {
+            continue;
+        }
+        const auto &transformComp = view.get<TransformComponent>(entity);
+        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        b2Body_SetTransform(it->second, toB2(worldTransform.position), b2MakeRot(worldTransform.rotation));
+    }
+}
+
 void PhysicsWorld2D::syncToScene(RuntimeScene &scene) const
 {
     if (!isInitialized()) {

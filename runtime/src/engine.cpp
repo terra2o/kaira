@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/engine.hpp"
 #include "input_state.hpp"
+#include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/sprite_animation.hpp"
 #include "vulkan_renderer.hpp"
 
@@ -298,6 +299,7 @@ bool Engine::loadScene(const std::string &path, std::string *outError)
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
         initializeSpriteAnimations(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
+        initializePropertyAnimations(m_impl->runtimeScene, &m_impl->scripts);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
     }
     return ok;
@@ -314,6 +316,7 @@ bool Engine::instantiateScene(const shared::Scene &scene)
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
         initializeSpriteAnimations(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
+        initializePropertyAnimations(m_impl->runtimeScene, &m_impl->scripts);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
     }
     return ok;
@@ -429,6 +432,8 @@ uint32_t Engine::update()
     const uint32_t steps = m_impl->fixedTimestep.advance(dt);
     const double fixedDt = m_impl->fixedTimestep.fixedDeltaTime();
     for (uint32_t i = 0; i < steps; ++i) {
+        m_impl->runtimeScene.updateWorldTransforms();
+        m_impl->physics.syncAnimatableBodies(m_impl->runtimeScene);
         m_impl->physics.step(static_cast<float>(fixedDt));
         m_impl->physics.syncToScene(m_impl->runtimeScene);
         if (m_impl->scriptsEnabled) {
@@ -441,6 +446,7 @@ uint32_t Engine::update()
     if (m_impl->scriptsEnabled) {
         m_impl->scripts.update(dt);
         updateSpriteAnimations(m_impl->runtimeScene, dt, &m_impl->signals);
+        updatePropertyAnimations(m_impl->runtimeScene, dt, &m_impl->scripts, &m_impl->signals);
     }
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);

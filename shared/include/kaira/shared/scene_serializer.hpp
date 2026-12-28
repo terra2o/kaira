@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 9;
+inline constexpr int kSceneFormatVersion = 10;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -55,7 +55,7 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 8 && version != 7 && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 9 && version != 8 && version != 7 && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -433,6 +433,90 @@ inline SceneIoResult parseScriptPropLine(std::istringstream &iss, std::size_t li
     return {true, {}};
 }
 
+inline SceneIoResult parseAnimationPlayerLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    AnimationPlayerComponent player;
+    int autoplay = 0;
+    if (!(iss >> autoplay >> std::quoted(player.defaultClip))) {
+        return {false, "invalid animation_player on line " + std::to_string(lineNumber)};
+    }
+    player.autoplay = intToBool(autoplay);
+    entity.setComponent(std::move(player));
+    return {true, {}};
+}
+
+inline SceneIoResult parsePropAnimClipLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *player = entity.getComponent<AnimationPlayerComponent>();
+    if (player == nullptr) {
+        return {false, "prop_anim_clip without animation_player on line " + std::to_string(lineNumber)};
+    }
+
+    PropertyAnimationClip clip;
+    int loop = 0;
+    if (!(iss >> std::quoted(clip.name) >> clip.duration >> loop >> clip.speed)) {
+        return {false, "invalid prop_anim_clip on line " + std::to_string(lineNumber)};
+    }
+    if (clip.name.empty()) {
+        return {false, "empty prop_anim_clip name on line " + std::to_string(lineNumber)};
+    }
+    if (clip.duration < 0.0f) {
+        return {false, "invalid prop_anim_clip duration on line " + std::to_string(lineNumber)};
+    }
+    clip.loop = intToBool(loop);
+    player->clips.push_back(std::move(clip));
+    return {true, {}};
+}
+
+inline SceneIoResult parsePropAnimTrackLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *player = entity.getComponent<AnimationPlayerComponent>();
+    if (player == nullptr || player->clips.empty()) {
+        return {false, "prop_anim_track without prop_anim_clip on line " + std::to_string(lineNumber)};
+    }
+
+    PropertyAnimationTrack track;
+    std::string interpToken;
+    if (!(iss >> track.targetEntityId >> std::quoted(track.propertyPath) >> interpToken)) {
+        return {false, "invalid prop_anim_track on line " + std::to_string(lineNumber)};
+    }
+    if (track.propertyPath.empty()) {
+        return {false, "empty prop_anim_track property path on line " + std::to_string(lineNumber)};
+    }
+    if (interpToken == "step") {
+        track.interpolation = PropertyAnimationInterpolation::Step;
+    } else if (interpToken == "linear") {
+        track.interpolation = PropertyAnimationInterpolation::Linear;
+    } else {
+        return {false, "invalid prop_anim_track interpolation mode on line " + std::to_string(lineNumber)};
+    }
+    player->clips.back().tracks.push_back(std::move(track));
+    return {true, {}};
+}
+
+inline SceneIoResult parsePropAnimKeyLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *player = entity.getComponent<AnimationPlayerComponent>();
+    if (player == nullptr || player->clips.empty() || player->clips.back().tracks.empty()) {
+        return {false, "prop_anim_key without prop_anim_track on line " + std::to_string(lineNumber)};
+    }
+
+    PropertyKeyframe key;
+    std::string typeTag;
+    if (!(iss >> key.time >> typeTag)) {
+        return {false, "invalid prop_anim_key on line " + std::to_string(lineNumber)};
+    }
+    if (key.time < 0.0f) {
+        return {false, "invalid prop_anim_key time on line " + std::to_string(lineNumber)};
+    }
+    const SceneIoResult valueResult = parseOverrideValue(iss, typeTag, lineNumber, "prop_anim_key", key.value);
+    if (!valueResult.ok) {
+        return valueResult;
+    }
+    player->clips.back().tracks.back().keyframes.push_back(std::move(key));
+    return {true, {}};
+}
+
 inline SceneIoResult parseTargetPath(const std::string &token, std::size_t lineNumber, std::vector<std::uint64_t> &outPath)
 {
     outPath.clear();
@@ -570,6 +654,7 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
 
     if (currentEntity == nullptr) {
         if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "animated_sprite2d" || keyword == "anim_clip"
+            || keyword == "animation_player" || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key"
             || keyword == "camera2d" || keyword == "collider2d" || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d"
             || keyword == "characterbody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script" || keyword == "script_prop"
             || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap" || keyword == "signal_conn") {
@@ -598,6 +683,14 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return parseAnimatedSprite2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "anim_clip") {
         return parseAnimClipLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "animation_player") {
+        return parseAnimationPlayerLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "prop_anim_clip") {
+        return parsePropAnimClipLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "prop_anim_track") {
+        return parsePropAnimTrackLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "prop_anim_key") {
+        return parsePropAnimKeyLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "camera2d") {
         return parseCamera2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "collider2d") {
@@ -714,6 +807,23 @@ inline void writeOverrideValue(std::ostream &out, const OverrideValue &value)
         out << "vec4 " << v4->x << ' ' << v4->y << ' ' << v4->z << ' ' << v4->w;
     } else if (const auto *s = std::get_if<std::string>(&value)) {
         out << "string " << std::quoted(*s);
+    }
+}
+
+inline void writeComponent(std::ostream &out, const AnimationPlayerComponent &player)
+{
+    out << "  animation_player " << boolToInt(player.autoplay) << ' ' << std::quoted(player.defaultClip) << '\n';
+    for (const auto &clip : player.clips) {
+        out << "  prop_anim_clip " << std::quoted(clip.name) << ' ' << clip.duration << ' ' << boolToInt(clip.loop) << ' ' << clip.speed << '\n';
+        for (const auto &track : clip.tracks) {
+            const char *interpName = (track.interpolation == PropertyAnimationInterpolation::Step) ? "step" : "linear";
+            out << "  prop_anim_track " << track.targetEntityId << ' ' << std::quoted(track.propertyPath) << ' ' << interpName << '\n';
+            for (const auto &key : track.keyframes) {
+                out << "  prop_anim_key " << key.time << ' ';
+                writeOverrideValue(out, key.value);
+                out << '\n';
+            }
+        }
     }
 }
 

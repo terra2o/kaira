@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "kaira/runtime/physics_world.hpp"
+#include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/script_engine.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
@@ -555,6 +556,64 @@ end
     }
     check(sawAnimStarted, "Lua playAnimation/getAnimation/isAnimationPlaying worked");
     check(sawAnimDone, "Lua received animation_finished signal");
+
+    scripts.clearScene();
+    scripts.setSignalDispatcher(nullptr);
+
+    // property animation bindings and live script property sync
+    kaira::shared::Scene propAnimShared;
+    auto &propActor = propAnimShared.createEntity("PropActor");
+    propActor.setComponent(kaira::shared::ScriptComponent{"", {{"power", 1.0f}}});
+    kaira::shared::AnimationPlayerComponent propPlayer;
+    kaira::shared::PropertyAnimationClip boostClip;
+    boostClip.name = "boost";
+    boostClip.duration = 1.0f;
+    boostClip.loop = false;
+    boostClip.tracks.push_back(kaira::shared::PropertyAnimationTrack{
+        .targetEntityId = 0,
+        .propertyPath = "script.power",
+        .interpolation = kaira::shared::PropertyAnimationInterpolation::Linear,
+        .keyframes = {{0.0f, 1.0f}, {1.0f, 9.0f}},
+    });
+    propPlayer.clips.push_back(std::move(boostClip));
+    propActor.setComponent(std::move(propPlayer));
+    const auto propActorId = propActor.id;
+
+    kaira::runtime::RuntimeScene propAnimRuntime;
+    check(propAnimRuntime.instantiate(propAnimShared), "instantiate property animation script scene");
+    const entt::entity propActorHandle = propAnimRuntime.findEntity(propActorId);
+    scripts.setSignalDispatcher(&signalDispatcher);
+    const std::string propActorScript = R"lua(
+function onReady()
+    node:connect("property_animation_finished", function(clipName)
+        log("prop_done:" .. clipName .. ":" .. tostring(props.power))
+    end)
+    local ok = node:playPropertyAnimation("boost")
+    log("prop_started:" .. tostring(ok))
+    node:seekPropertyAnimation(0.5)
+    log("prop_seek:" .. tostring(props.power))
+end
+)lua";
+    check(scripts.loadScriptString(propAnimRuntime, propActorHandle, propActorScript, "prop_actor.lua"), "load prop actor script");
+    kaira::runtime::updatePropertyAnimations(propAnimRuntime, 1.0, &scripts, &signalDispatcher);
+
+    bool sawPropStarted = false;
+    bool sawPropSeek = false;
+    bool sawPropDone = false;
+    for (const auto &entry : logs) {
+        if (entry == "prop_started:true") {
+            sawPropStarted = true;
+        }
+        if (entry.starts_with("prop_seek:5")) {
+            sawPropSeek = true;
+        }
+        if (entry.starts_with("prop_done:boost:9")) {
+            sawPropDone = true;
+        }
+    }
+    check(sawPropStarted, "Lua playPropertyAnimation worked");
+    check(sawPropSeek, "Lua seekPropertyAnimation updated props.power live");
+    check(sawPropDone, "Lua received property_animation_finished with updated props.power");
 
     scripts.clearScene();
     scripts.setSignalDispatcher(nullptr);
