@@ -8,6 +8,7 @@
 #include "kaira/runtime/ui_context.hpp"
 #include "rmlui_input.hpp"
 #include "rmlui_system_interface.hpp"
+#include "rmlui_theme_icons.hpp"
 #include "ui_context_internal.hpp"
 
 #include <RmlUi/Core/Context.h>
@@ -486,6 +487,118 @@ void testProjectRelativeDocumentsFontsAndLua()
     UiContextInternal::shutdown(ui);
 }
 
+void testBuiltinUiIcons()
+{
+    BuiltinUiIcon icon;
+    assert(!generateBuiltinUiIcon("?kaira/unknown", icon));
+    assert(!generateBuiltinUiIcon("icons/foo.png", icon));
+
+    for (const char *name : {"?kaira/check", "?kaira/radio_dot", "?kaira/chevron_down"}) {
+        const bool ok = generateBuiltinUiIcon(name, icon);
+        assert(ok);
+        assert(icon.width == 24 && icon.height == 24);
+        assert(icon.rgbaPremultiplied.size() == 24u * 24u * 4u);
+
+        // corners must stay transparent
+        assert(icon.rgbaPremultiplied[3] == 0);
+        // premultiplied invariant: rgb <= alpha
+        bool sawOpaque = false;
+        for (size_t i = 0; i < icon.rgbaPremultiplied.size(); i += 4) {
+            const uint8_t r = icon.rgbaPremultiplied[i + 0];
+            const uint8_t g = icon.rgbaPremultiplied[i + 1];
+            const uint8_t b = icon.rgbaPremultiplied[i + 2];
+            const uint8_t a = icon.rgbaPremultiplied[i + 3];
+            assert(r <= a && g <= a && b <= a);
+            if (a > 200) {
+                sawOpaque = true;
+            }
+        }
+        assert(sawOpaque);
+    }
+}
+
+void testDefaultThemeCascadeAndToggle()
+{
+    UiContext ui;
+    assert(ui.defaultThemeEnabled());
+    assert(UiContextInternal::initHeadless(ui, 800, 600));
+
+    // bare button gets Kaira default theme styling
+    const std::string bareRml = R"rml(
+<rml>
+<body>
+    <button id="ok">OK</button>
+</body>
+</rml>
+)rml";
+    const UiDocumentHandle bareDoc = ui.loadDocumentFromMemory(bareRml, "bare.rml");
+    assert(bareDoc.isValid());
+    UiContextInternal::update(ui);
+
+    Rml::Context *ctx = UiContextInternal::rawContext(ui);
+    assert(ctx != nullptr);
+    Rml::Element *bareBtn = ctx->GetDocument(0)->GetElementById("ok");
+    assert(bareBtn != nullptr);
+    const Rml::Property *padTop = bareBtn->GetProperty("padding-top");
+    assert(padTop != nullptr && padTop->ToString() == "6px");
+
+    // author stylesheet rules override the default theme
+    const std::string overrideRml = R"rml(
+<rml>
+<head>
+    <style>
+        button { padding-top: 19px; }
+    </style>
+</head>
+<body>
+    <button id="custom">Custom</button>
+</body>
+</rml>
+)rml";
+    const UiDocumentHandle overrideDoc = ui.loadDocumentFromMemory(overrideRml, "override.rml");
+    assert(overrideDoc.isValid());
+    UiContextInternal::update(ui);
+    Rml::Element *customBtn = ctx->GetDocument(1)->GetElementById("custom");
+    assert(customBtn != nullptr);
+    const Rml::Property *overridePad = customBtn->GetProperty("padding-top");
+    assert(overridePad != nullptr && overridePad->ToString() == "19px");
+
+    // custom base stylesheet replaces default until cleared
+    ui.setBaseStyleSheet("button { padding-top: 11px; }");
+    const UiDocumentHandle customBaseDoc = ui.loadDocumentFromMemory(bareRml, "custom_base.rml");
+    assert(customBaseDoc.isValid());
+    UiContextInternal::update(ui);
+    Rml::Element *customBaseBtn = ctx->GetDocument(2)->GetElementById("ok");
+    assert(customBaseBtn != nullptr);
+    const Rml::Property *basePad = customBaseBtn->GetProperty("padding-top");
+    assert(basePad != nullptr && basePad->ToString() == "11px");
+
+    ui.setBaseStyleSheet("");
+    // disabling default theme via Lua ui.setDefaultTheme(false) applies to newly loaded documents
+    ScriptEngine scripts;
+    assert(scripts.init());
+    scripts.setUiContext(&ui);
+    kaira::shared::Scene sharedScene;
+    auto &actor = sharedScene.createEntity("ThemeToggle");
+    RuntimeScene runtimeScene;
+    assert(runtimeScene.instantiate(sharedScene));
+    const bool ok = scripts.loadScriptString(runtimeScene, runtimeScene.findEntity(actor.id), "function onReady() ui.setDefaultTheme(false) end", "theme.lua");
+    assert(ok);
+    assert(!ui.defaultThemeEnabled());
+
+    const UiDocumentHandle unthemedDoc = ui.loadDocumentFromMemory(bareRml, "unthemed.rml");
+    assert(unthemedDoc.isValid());
+    UiContextInternal::update(ui);
+    Rml::Element *unthemedBtn = ctx->GetDocument(3)->GetElementById("ok");
+    assert(unthemedBtn != nullptr);
+    const Rml::Property *unthemedPad = unthemedBtn->GetProperty("padding-top");
+    assert(unthemedPad != nullptr && unthemedPad->ToString() == "0px");
+
+    scripts.shutdown();
+    ui.clearDocuments();
+    UiContextInternal::shutdown(ui);
+}
+
 } // namespace
 
 int main()
@@ -498,5 +611,7 @@ int main()
     testSystemInterface();
     testJoinPathBehavior();
     testProjectRelativeDocumentsFontsAndLua();
+    testBuiltinUiIcons();
+    testDefaultThemeCascadeAndToggle();
     return 0;
 }

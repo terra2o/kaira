@@ -859,6 +859,15 @@ int luaUiLoadFont(lua_State *L)
     return 1;
 }
 
+int luaUiSetDefaultTheme(lua_State *L)
+{
+    const bool enabled = lua_toboolean(L, 1) != 0;
+    if (UiContext *ui = getUiContext(L)) {
+        ui->setDefaultThemeEnabled(enabled);
+    }
+    return 0;
+}
+
 int luaUiCreateModel(lua_State *L)
 {
     const char *name = luaL_checkstring(L, 1);
@@ -1004,6 +1013,7 @@ const luaL_Reg kUiFunctions[] = {
     {"hide", luaUiHide},
     {"clear", luaUiClear},
     {"loadFont", luaUiLoadFont},
+    {"setDefaultTheme", luaUiSetDefaultTheme},
     {"createModel", luaUiCreateModel},
     {"removeModel", luaUiRemoveModel},
     {"set", luaUiSet},

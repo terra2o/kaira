@@ -5,6 +5,7 @@
 
 #include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
+#include "kaira_default_theme_rcss.hpp"
 #include "rmlui_input.hpp"
 #include "rmlui_system_interface.hpp"
 #include "rmlui_vulkan_backend.hpp"
@@ -14,7 +15,9 @@
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/RenderInterface.h>
+#include <RmlUi/Core/StyleSheetContainer.h>
 #include <RmlUi/Core/Variant.h>
 
 #include <algorithm>
@@ -158,6 +161,9 @@ struct UiContext::Impl {
     SignalDispatcher *signalDispatcher = nullptr;
     shared::EntityId signalEmitter = kUiSignalEmitterId;
     ResourceManager *resources = nullptr;
+    bool defaultThemeEnabled = true;
+    std::string customBaseStyleSheet;
+    Rml::SharedPtr<Rml::StyleSheetContainer> cachedBaseSheet;
 };
 
 namespace
@@ -172,6 +178,34 @@ std::string resolveUiPath(const ResourceManager *resources, std::string_view pat
         return resources->resolveAssetPath(path);
     }
     return std::string(path);
+}
+
+void applyBaseStyleSheet(bool enabled, const std::string &customRcss, Rml::SharedPtr<Rml::StyleSheetContainer> &cachedSheet, Rml::ElementDocument *doc)
+{
+    if (!enabled || doc == nullptr) {
+        return;
+    }
+
+    if (!cachedSheet) {
+        const Rml::String source =
+            customRcss.empty() ? Rml::String(ui_theme::kKairaDefaultThemeRcss.data(), ui_theme::kKairaDefaultThemeRcss.size()) : Rml::String(customRcss);
+        cachedSheet = Rml::Factory::InstanceStyleSheetString(source);
+    }
+    if (!cachedSheet) {
+        return;
+    }
+
+    const Rml::StyleSheetContainer *docSheet = doc->GetStyleSheetContainer();
+    if (docSheet == nullptr) {
+        doc->SetStyleSheetContainer(cachedSheet);
+        return;
+    }
+
+    // document styles merge after the base sheet so author rules override theme defaults
+    Rml::SharedPtr<Rml::StyleSheetContainer> combined = cachedSheet->CombineStyleSheetContainer(*docSheet);
+    if (combined) {
+        doc->SetStyleSheetContainer(std::move(combined));
+    }
 }
 
 } // namespace
@@ -206,6 +240,25 @@ void UiContext::setResourceManager(ResourceManager *resources)
     m_impl->systemInterface.setResourceManager(resources);
 }
 
+void UiContext::setDefaultThemeEnabled(bool enabled)
+{
+    m_impl->defaultThemeEnabled = enabled;
+}
+
+bool UiContext::defaultThemeEnabled() const
+{
+    return m_impl->defaultThemeEnabled;
+}
+
+void UiContext::setBaseStyleSheet(const std::string &rcss)
+{
+    if (m_impl->customBaseStyleSheet == rcss) {
+        return;
+    }
+    m_impl->customBaseStyleSheet = rcss;
+    m_impl->cachedBaseSheet.reset();
+}
+
 UiDocumentHandle UiContext::loadDocumentFromFile(const std::string &path)
 {
     if (!m_impl->initialized || m_impl->context == nullptr || path.empty()) {
@@ -218,6 +271,7 @@ UiDocumentHandle UiContext::loadDocumentFromFile(const std::string &path)
         return {};
     }
 
+    applyBaseStyleSheet(m_impl->defaultThemeEnabled, m_impl->customBaseStyleSheet, m_impl->cachedBaseSheet, doc);
     doc->Show();
     const uint64_t id = m_impl->nextDocumentId++;
     m_impl->documents.emplace(id, doc);
@@ -238,6 +292,7 @@ UiDocumentHandle UiContext::loadDocumentFromMemory(std::string_view rml, std::st
         return {};
     }
 
+    applyBaseStyleSheet(m_impl->defaultThemeEnabled, m_impl->customBaseStyleSheet, m_impl->cachedBaseSheet, doc);
     doc->Show();
     const uint64_t id = m_impl->nextDocumentId++;
     m_impl->documents.emplace(id, doc);
@@ -718,6 +773,7 @@ void UiContextInternal::shutdown(UiContext &ui)
     ui.clearEventListeners();
     ui.clearDocuments();
     ui.clearDataModels();
+    ui.m_impl->cachedBaseSheet.reset();
 
     if (ui.m_impl->context != nullptr) {
         Rml::RemoveContext(ui.m_impl->context->GetName());

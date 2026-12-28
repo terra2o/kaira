@@ -61,6 +61,21 @@ kaira_add_shader(rmlui.frag rmlui_frag.hpp kRmlUiFragSpv)
 
 add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
 
+set(KAIRA_UI_THEME_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated_ui")
+set(KAIRA_DEFAULT_THEME_HEADER "${KAIRA_UI_THEME_HEADER_DIR}/kaira_default_theme_rcss.hpp")
+add_custom_command(
+    OUTPUT "${KAIRA_DEFAULT_THEME_HEADER}"
+    COMMAND ${CMAKE_COMMAND}
+        -DINPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/ui/kaira_default.rcss
+        -DOUTPUT_HPP=${KAIRA_DEFAULT_THEME_HEADER}
+        -DSYMBOL_NAME=kKairaDefaultThemeRcss
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/kaira_default.rcss" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedText.cmake"
+    COMMENT "Embedding default RmlUi theme kaira_default.rcss"
+    VERBATIM
+)
+add_custom_target(kaira_runtime_ui_theme DEPENDS "${KAIRA_DEFAULT_THEME_HEADER}")
+
 file(GLOB KAIRA_LUA_SOURCES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/lua/*.c")
 file(GLOB KAIRA_TMXLITE_SOURCES CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/third_party/tmxlite/src/*.cpp"
@@ -102,6 +117,7 @@ add_library(kaira_runtime STATIC
     src/resource_manager.cpp
     src/rmlui_input.cpp
     src/rmlui_system_interface.cpp
+    src/rmlui_theme_icons.cpp
     src/rmlui_vulkan_backend.cpp
     src/runtime_scene.cpp
     src/script_engine.cpp
@@ -117,7 +133,7 @@ add_library(kaira_runtime STATIC
     ${KAIRA_LUA_SOURCES}
 )
 add_library(kaira::runtime ALIAS kaira_runtime)
-add_dependencies(kaira_runtime kaira_runtime_shaders)
+add_dependencies(kaira_runtime kaira_runtime_shaders kaira_runtime_ui_theme)
 
 target_include_directories(kaira_runtime
     PUBLIC
@@ -125,6 +141,7 @@ target_include_directories(kaira_runtime
         ${PROJECT_SOURCE_DIR}/third_party/entt
     PRIVATE
         ${KAIRA_SHADER_HEADER_DIR}
+        ${KAIRA_UI_THEME_HEADER_DIR}
         ${PROJECT_SOURCE_DIR}/third_party/lua
         ${PROJECT_SOURCE_DIR}/third_party/miniaudio
         ${PROJECT_SOURCE_DIR}/third_party/stb

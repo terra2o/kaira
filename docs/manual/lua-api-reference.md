@@ -98,6 +98,7 @@ Currently bound keys:
 | `ui.hide(handle)` | `boolean` | Hides a loaded document. |
 | `ui.clear()` | none | Closes all loaded documents. |
 | `ui.loadFont(path, [fallback=false])` | `boolean` | Loads a font face into the UI context from disk (relative to `project.kaira`). |
+| `ui.setDefaultTheme(enabled)` | none | Enables or disables Kaira's built-in default RCSS theme for newly loaded documents (enabled by default). |
 | `ui.createModel(name)` | `boolean` | Creates a named RmlUi data model for `data-model` bindings. |
 | `ui.removeModel(name)` | `boolean` | Removes a named data model. |
 | `ui.set(model, key, value)` | `boolean` | Sets a dynamic value (`nil`, `boolean`, `integer`, `number`, or `string`) on `model` and marks it dirty. |

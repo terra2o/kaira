@@ -63,6 +63,13 @@ public:
     /// alive while attached)
     void setResourceManager(ResourceManager *resources);
 
+    /// enables or disables Kaira's built-in default RCSS theme for newly loaded documents (enabled by default)
+    void setDefaultThemeEnabled(bool enabled);
+    /// returns true when the built-in default RCSS theme is enabled
+    [[nodiscard]] bool defaultThemeEnabled() const;
+    /// overrides the base RCSS stylesheet applied underneath newly loaded documents (empty string restores the built-in default)
+    void setBaseStyleSheet(const std::string &rcss);
+
     /// loads and shows a UI document from disk (relative paths resolve against `project.kaira` when a `ResourceManager` is attached); returns an invalid handle
     /// on failure
     UiDocumentHandle loadDocumentFromFile(const std::string &path);

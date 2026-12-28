@@ -5,6 +5,7 @@
 
 #include "rmlui_frag.hpp"
 #include "rmlui_input.hpp"
+#include "rmlui_theme_icons.hpp"
 #include "rmlui_vert.hpp"
 
 #include <SDL3/SDL_log.h>
@@ -507,6 +508,37 @@ Rml::TextureHandle RmlVulkanRenderInterface::LoadTexture(Rml::Vector2i &textureD
 {
     if (m_ctx.device == VK_NULL_HANDLE) {
         return 0;
+    }
+
+    BuiltinUiIcon builtinIcon;
+    if (generateBuiltinUiIcon(source, builtinIcon)) {
+        VulkanTexture texture{};
+        TextureSamplerOptions options{};
+        options.filter = VK_FILTER_LINEAR;
+        options.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        options.format = VK_FORMAT_R8G8B8A8_UNORM;
+        options.premultiplyAlpha = false;
+
+        if (!createTextureFromRgba(m_ctx.physicalDevice,
+                                   m_ctx.device,
+                                   m_ctx.commandPool,
+                                   m_ctx.graphicsQueue,
+                                   builtinIcon.rgbaPremultiplied.data(),
+                                   builtinIcon.width,
+                                   builtinIcon.height,
+                                   options,
+                                   texture)) {
+            return 0;
+        }
+        if (!allocateTextureDescriptorSet(texture)) {
+            destroyTexture(m_ctx.device, texture);
+            return 0;
+        }
+
+        textureDimensions = Rml::Vector2i(static_cast<int>(texture.width), static_cast<int>(texture.height));
+        const Rml::TextureHandle handle = m_nextTextureHandle++;
+        m_textures.emplace(handle, texture);
+        return handle;
     }
 
     VulkanTexture texture{};
