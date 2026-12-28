@@ -21,6 +21,7 @@ Each entity script environment provides:
 | `scene` | Global module for querying the active scene. |
 | `input` | Global module for querying keyboard state. |
 | `physics` | Global module for 2D physics queries and gravity control. |
+| `ui` | Global module for in-game RmlUi documents, data models, and named UI events. |
 | `Key` | Table of integer key codes for `input.*`. |
 
 ## Node Handle
@@ -85,6 +86,26 @@ Currently bound keys:
 | `physics.raycast(originX, originY, deltaX, deltaY)` | `table` or `nil` | Casts a closest-hit ray along `(deltaX, deltaY)`. Returns `{ entity, x, y, normalX, normalY, fraction }` on hit, or `nil` on miss. |
 | `physics.getGravity()` | `number, number` | Returns world gravity `gx, gy` in m/s^2 (`0, 0` if no physics world). |
 | `physics.setGravity(gx, gy)` | none | Sets world gravity `gx, gy` in m/s^2. |
+
+## `ui` Module
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `ui.load(path)` | `integer` | Loads and shows an RML document from disk; returns `0` on failure. |
+| `ui.loadMemory(rml, [sourceUrl="memory.rml"])` | `integer` | Loads and shows an RML document from a string; returns `0` on failure. |
+| `ui.unload(handle)` | `boolean` | Closes and removes a loaded document. |
+| `ui.show(handle)` | `boolean` | Shows a loaded document. |
+| `ui.hide(handle)` | `boolean` | Hides a loaded document. |
+| `ui.clear()` | none | Closes all loaded documents. |
+| `ui.loadFont(path, [fallback=false])` | `boolean` | Loads a font face into the UI context from disk. |
+| `ui.createModel(name)` | `boolean` | Creates a named RmlUi data model for `data-model` bindings. |
+| `ui.removeModel(name)` | `boolean` | Removes a named data model. |
+| `ui.set(model, key, value)` | `boolean` | Sets a dynamic value (`nil`, `boolean`, `integer`, `number`, or `string`) on `model` and marks it dirty. |
+| `ui.get(model, key)` | value or `nil` | Returns the current value stored for `key` on `model`. |
+| `ui.bindEvent(model, eventName)` | `boolean` | Binds a named RmlUi data-model event so firing it notifies `ui.on` listeners and forwards to `SignalDispatcher`. |
+| `ui.on(eventName, fn)` | `integer` | Subscribes `fn(...)` to a named UI event; returns `0` on failure. Automatically released when the scene clears. |
+| `ui.off(id)` | `boolean` | Removes a named UI event subscription and releases its Lua callback reference. |
+| `ui.emit(eventName, ...)` | none | Emits a named UI event with scalar arguments to all listeners and `SignalDispatcher`. |
 
 ## Export Property Types and Fields
 

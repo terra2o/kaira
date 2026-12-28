@@ -661,6 +661,33 @@ end
     scripts.setPhysics(nullptr);
     tpPhysics.shutdown();
 
+    // lua ui module must gracefully handle an unset UiContext
+    logs.clear();
+    check(scripts.loadScriptString(tpRuntime,
+                                   tpHandle,
+                                   R"lua(
+function onReady()
+    local h = ui.loadMemory("<rml><body>x</body></rml>")
+    local sub = ui.on("evt", function() end)
+    local created = ui.createModel("m")
+    local setOk = ui.set("m", "k", 1)
+    local val = ui.get("m", "k")
+    log("ui:" .. tostring(h) .. ":" .. tostring(sub) .. ":" .. tostring(created) .. ":" .. tostring(setOk) .. ":" .. tostring(val))
+    ui.off(sub)
+    ui.emit("evt")
+end
+)lua",
+                                   "ui_absent.lua"),
+          "load ui absent script");
+    bool sawUiAbsent = false;
+    for (const auto &entry : logs) {
+        if (entry == "ui:0:0:false:false:nil") {
+            sawUiAbsent = true;
+        }
+    }
+    check(sawUiAbsent, "lua ui module safely no-ops without a UiContext");
+    scripts.clearScene();
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

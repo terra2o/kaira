@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/ui_context.hpp"
 
+#include "kaira/runtime/signal_dispatcher.hpp"
 #include "rmlui_input.hpp"
 #include "rmlui_system_interface.hpp"
 #include "rmlui_vulkan_backend.hpp"
@@ -10,10 +11,15 @@
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
+#include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/RenderInterface.h>
+#include <RmlUi/Core/Variant.h>
 
 #include <algorithm>
+#include <type_traits>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace kaira::runtime
@@ -22,19 +28,134 @@ namespace kaira::runtime
 namespace
 {
 
+constexpr int kMaxUiEventEmitDepth = 32;
+
 int g_rmlRefCount = 0;
 RmlSystemInterface *g_systemInterface = nullptr;
+
+class NullRenderInterface final : public Rml::RenderInterface
+{
+public:
+    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> /*vertices*/, Rml::Span<const int> /*indices*/) override
+    {
+        return Rml::CompiledGeometryHandle{1};
+    }
+    void RenderGeometry(Rml::CompiledGeometryHandle /*geometry*/, Rml::Vector2f /*translation*/, Rml::TextureHandle /*texture*/) override
+    {
+    }
+    void ReleaseGeometry(Rml::CompiledGeometryHandle /*geometry*/) override
+    {
+    }
+    Rml::TextureHandle LoadTexture(Rml::Vector2i & /*texture_dimensions*/, const Rml::String & /*source*/) override
+    {
+        return {};
+    }
+    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> /*source*/, Rml::Vector2i /*source_dimensions*/) override
+    {
+        return Rml::TextureHandle{1};
+    }
+    void ReleaseTexture(Rml::TextureHandle /*texture*/) override
+    {
+    }
+    void EnableScissorRegion(bool /*enable*/) override
+    {
+    }
+    void SetScissorRegion(Rml::Rectanglei /*region*/) override
+    {
+    }
+};
+
+Rml::Variant toRmlVariant(const UiValue &value)
+{
+    return std::visit(
+        [](const auto &v) -> Rml::Variant {
+            using T = std::decay_t<decltype(v)>;
+            if constexpr (std::is_same_v<T, std::monostate>) {
+                return Rml::Variant{};
+            } else if constexpr (std::is_same_v<T, bool>) {
+                return Rml::Variant(v);
+            } else if constexpr (std::is_same_v<T, std::int64_t>) {
+                return Rml::Variant(v);
+            } else if constexpr (std::is_same_v<T, double>) {
+                return Rml::Variant(v);
+            } else {
+                return Rml::Variant(Rml::String(v));
+            }
+        },
+        value);
+}
+
+UiValue fromRmlVariant(const Rml::Variant &variant)
+{
+    switch (variant.GetType()) {
+    case Rml::Variant::NONE:
+        return std::monostate{};
+    case Rml::Variant::BOOL:
+        return variant.Get<bool>();
+    case Rml::Variant::BYTE:
+    case Rml::Variant::CHAR:
+    case Rml::Variant::INT:
+    case Rml::Variant::INT64:
+    case Rml::Variant::UINT:
+    case Rml::Variant::UINT64:
+        return variant.Get<std::int64_t>();
+    case Rml::Variant::FLOAT:
+    case Rml::Variant::DOUBLE:
+        return variant.Get<double>();
+    case Rml::Variant::STRING:
+        return std::string(variant.Get<Rml::String>());
+    default: {
+        Rml::String asString;
+        if (variant.GetInto(asString)) {
+            return std::string(asString);
+        }
+        return std::monostate{};
+    }
+    }
+}
+
+SignalArg toSignalArg(const UiValue &value)
+{
+    return std::visit(
+        [](const auto &v) -> SignalArg {
+            return v;
+        },
+        value);
+}
 
 } // namespace
 
 struct UiContext::Impl {
+    struct DataModelEntry {
+        Rml::DataModelHandle handle;
+        std::unordered_map<std::string, UiValue> values;
+        std::unordered_map<std::string, UiEventCallback> eventCallbacks;
+    };
+
+    struct EventListenerEntry {
+        uint64_t id = kInvalidUiEventSubscriptionId;
+        std::string eventName;
+        UiEventCallback callback;
+        bool active = true;
+    };
+
     RmlVulkanRenderInterface renderInterface;
+    std::unique_ptr<NullRenderInterface> headlessRenderInterface;
+    Rml::RenderInterface *activeRenderInterface = nullptr;
     RmlSystemInterface systemInterface;
     Rml::Context *context = nullptr;
     bool initialized = false;
+    bool headless = false;
     uint64_t nextDocumentId = 1;
     uint32_t nextContextId = 1;
+    uint64_t nextEventSubscriptionId = 1;
+    int emitDepth = 0;
     std::unordered_map<uint64_t, Rml::ElementDocument *> documents;
+    std::unordered_map<std::string, DataModelEntry> dataModels;
+    std::vector<EventListenerEntry> eventListeners;
+    std::unordered_map<uint64_t, size_t> listenerIndexById;
+    SignalDispatcher *signalDispatcher = nullptr;
+    shared::EntityId signalEmitter = kUiSignalEmitterId;
 };
 
 namespace
@@ -170,6 +291,331 @@ bool UiContext::loadFontFaceFromFile(const std::string &path, bool fallbackFace)
     return Rml::LoadFontFace(path, fallbackFace);
 }
 
+bool UiContext::createDataModel(const std::string &name)
+{
+    if (!m_impl->initialized || m_impl->context == nullptr || name.empty()) {
+        return false;
+    }
+    if (m_impl->dataModels.contains(name)) {
+        return false;
+    }
+
+    Rml::DataModelConstructor constructor = m_impl->context->CreateDataModel(name);
+    if (!constructor) {
+        return false;
+    }
+
+    Impl::DataModelEntry entry;
+    entry.handle = constructor.GetModelHandle();
+    m_impl->dataModels.emplace(name, std::move(entry));
+    return true;
+}
+
+bool UiContext::removeDataModel(const std::string &name)
+{
+    if (!m_impl->initialized || m_impl->context == nullptr || name.empty()) {
+        return false;
+    }
+
+    const auto it = m_impl->dataModels.find(name);
+    if (it == m_impl->dataModels.end()) {
+        return false;
+    }
+
+    const bool removed = m_impl->context->RemoveDataModel(name);
+    m_impl->dataModels.erase(it);
+    return removed;
+}
+
+bool UiContext::hasDataModel(const std::string &name) const
+{
+    return m_impl->dataModels.contains(name);
+}
+
+bool UiContext::setDataModelValue(const std::string &modelName, const std::string &key, const UiValue &value)
+{
+    if (!m_impl->initialized || m_impl->context == nullptr || modelName.empty() || key.empty()) {
+        return false;
+    }
+
+    auto modelIt = m_impl->dataModels.find(modelName);
+    if (modelIt == m_impl->dataModels.end()) {
+        return false;
+    }
+
+    auto &entry = modelIt->second;
+    const bool isNewKey = !entry.values.contains(key);
+    if (isNewKey) {
+        Rml::DataModelConstructor constructor = m_impl->context->GetDataModel(modelName);
+        if (!constructor) {
+            return false;
+        }
+        const bool bound = constructor.BindFunc(
+            key,
+            [this, modelName, key](Rml::Variant &outVariant) {
+                const auto mIt = m_impl->dataModels.find(modelName);
+                if (mIt == m_impl->dataModels.end()) {
+                    return;
+                }
+                const auto vIt = mIt->second.values.find(key);
+                if (vIt == mIt->second.values.end()) {
+                    return;
+                }
+                outVariant = toRmlVariant(vIt->second);
+            },
+            [this, modelName, key](const Rml::Variant &inVariant) {
+                const auto mIt = m_impl->dataModels.find(modelName);
+                if (mIt == m_impl->dataModels.end()) {
+                    return;
+                }
+                mIt->second.values[key] = fromRmlVariant(inVariant);
+                mIt->second.handle.DirtyVariable(key);
+            });
+        if (!bound) {
+            return false;
+        }
+    }
+
+    entry.values[key] = value;
+    entry.handle.DirtyVariable(key);
+    return true;
+}
+
+std::optional<UiValue> UiContext::getDataModelValue(const std::string &modelName, const std::string &key) const
+{
+    const auto modelIt = m_impl->dataModels.find(modelName);
+    if (modelIt == m_impl->dataModels.end()) {
+        return std::nullopt;
+    }
+    const auto valueIt = modelIt->second.values.find(key);
+    if (valueIt == modelIt->second.values.end()) {
+        return std::nullopt;
+    }
+    return valueIt->second;
+}
+
+bool UiContext::bindDataModelEvent(const std::string &modelName, const std::string &eventName, UiEventCallback callback)
+{
+    if (!m_impl->initialized || m_impl->context == nullptr || modelName.empty() || eventName.empty()) {
+        return false;
+    }
+
+    auto modelIt = m_impl->dataModels.find(modelName);
+    if (modelIt == m_impl->dataModels.end()) {
+        return false;
+    }
+
+    auto &entry = modelIt->second;
+    if (entry.eventCallbacks.contains(eventName)) {
+        entry.eventCallbacks[eventName] = std::move(callback);
+        return true;
+    }
+
+    Rml::DataModelConstructor constructor = m_impl->context->GetDataModel(modelName);
+    if (!constructor) {
+        return false;
+    }
+
+    const bool bound = constructor.BindEventCallback(eventName, [this, modelName, eventName](Rml::DataModelHandle, Rml::Event &, const Rml::VariantList &args) {
+        std::vector<UiValue> converted;
+        converted.reserve(args.size());
+        for (const Rml::Variant &arg : args) {
+            converted.push_back(fromRmlVariant(arg));
+        }
+
+        UiEventCallback localCallback;
+        if (const auto mIt = m_impl->dataModels.find(modelName); mIt != m_impl->dataModels.end()) {
+            if (const auto cIt = mIt->second.eventCallbacks.find(eventName); cIt != mIt->second.eventCallbacks.end()) {
+                localCallback = cIt->second;
+            }
+        }
+        if (localCallback) {
+            localCallback(eventName, converted);
+        }
+
+        emitEvent(eventName, converted);
+    });
+    if (!bound) {
+        return false;
+    }
+
+    entry.eventCallbacks.emplace(eventName, std::move(callback));
+    return true;
+}
+
+void UiContext::clearDataModels()
+{
+    if (m_impl->context != nullptr) {
+        for (const auto &[name, entry] : m_impl->dataModels) {
+            (void)entry;
+            m_impl->context->RemoveDataModel(name);
+        }
+    }
+    m_impl->dataModels.clear();
+}
+
+void UiContext::setSignalDispatcher(SignalDispatcher *dispatcher, shared::EntityId emitter)
+{
+    m_impl->signalDispatcher = dispatcher;
+    m_impl->signalEmitter = (emitter == shared::kInvalidEntityId) ? kUiSignalEmitterId : emitter;
+}
+
+uint64_t UiContext::subscribeEvent(const std::string &eventName, UiEventCallback callback)
+{
+    if (eventName.empty() || !callback) {
+        return kInvalidUiEventSubscriptionId;
+    }
+
+    const uint64_t id = m_impl->nextEventSubscriptionId++;
+    const size_t index = m_impl->eventListeners.size();
+    m_impl->eventListeners.push_back(Impl::EventListenerEntry{
+        .id = id,
+        .eventName = eventName,
+        .callback = std::move(callback),
+        .active = true,
+    });
+    m_impl->listenerIndexById.emplace(id, index);
+    return id;
+}
+
+bool UiContext::unsubscribeEvent(uint64_t subscriptionId)
+{
+    const auto it = m_impl->listenerIndexById.find(subscriptionId);
+    if (it == m_impl->listenerIndexById.end()) {
+        return false;
+    }
+
+    const size_t index = it->second;
+    m_impl->listenerIndexById.erase(it);
+    auto &entry = m_impl->eventListeners[index];
+    entry.active = false;
+    entry.callback = {};
+
+    if (m_impl->emitDepth == 0) {
+        const size_t lastIndex = m_impl->eventListeners.size() - 1;
+        if (index != lastIndex) {
+            m_impl->eventListeners[index] = std::move(m_impl->eventListeners[lastIndex]);
+            m_impl->listenerIndexById[m_impl->eventListeners[index].id] = index;
+        }
+        m_impl->eventListeners.pop_back();
+    }
+    return true;
+}
+
+void UiContext::clearEventListeners()
+{
+    m_impl->listenerIndexById.clear();
+    if (m_impl->emitDepth == 0) {
+        m_impl->eventListeners.clear();
+        return;
+    }
+    for (auto &entry : m_impl->eventListeners) {
+        entry.active = false;
+        entry.callback = {};
+    }
+}
+
+void UiContext::emitEvent(const std::string &eventName, std::span<const UiValue> args)
+{
+    if (eventName.empty() || m_impl->emitDepth >= kMaxUiEventEmitDepth) {
+        return;
+    }
+
+    std::vector<uint64_t> snapshot;
+    for (const auto &entry : m_impl->eventListeners) {
+        if (entry.active && entry.eventName == eventName) {
+            snapshot.push_back(entry.id);
+        }
+    }
+
+    ++m_impl->emitDepth;
+    for (const uint64_t id : snapshot) {
+        const auto idxIt = m_impl->listenerIndexById.find(id);
+        if (idxIt == m_impl->listenerIndexById.end()) {
+            continue;
+        }
+        auto &entry = m_impl->eventListeners[idxIt->second];
+        if (entry.active && entry.callback) {
+            UiEventCallback cb = entry.callback;
+            cb(eventName, args);
+        }
+    }
+
+    if (m_impl->signalDispatcher != nullptr && m_impl->signalEmitter != shared::kInvalidEntityId) {
+        std::vector<SignalArg> signalArgs;
+        signalArgs.reserve(args.size());
+        for (const UiValue &arg : args) {
+            signalArgs.push_back(toSignalArg(arg));
+        }
+        m_impl->signalDispatcher->emitSignal(m_impl->signalEmitter, eventName, signalArgs);
+    }
+    --m_impl->emitDepth;
+
+    if (m_impl->emitDepth == 0) {
+        size_t i = 0;
+        while (i < m_impl->eventListeners.size()) {
+            if (m_impl->eventListeners[i].active) {
+                ++i;
+                continue;
+            }
+            const size_t lastIndex = m_impl->eventListeners.size() - 1;
+            if (i != lastIndex) {
+                m_impl->eventListeners[i] = std::move(m_impl->eventListeners[lastIndex]);
+                m_impl->listenerIndexById[m_impl->eventListeners[i].id] = i;
+            }
+            m_impl->eventListeners.pop_back();
+        }
+    }
+}
+
+namespace
+{
+
+bool createContextWithInterface(UiContext &ui,
+                                Rml::RenderInterface *renderInterface,
+                                uint32_t width,
+                                uint32_t height,
+                                bool headless,
+                                RmlSystemInterface &sysInterface,
+                                Rml::Context *&outContext,
+                                uint32_t &nextContextId)
+{
+    if (g_rmlRefCount == 0) {
+        g_systemInterface = &sysInterface;
+        Rml::SetSystemInterface(g_systemInterface);
+        Rml::SetRenderInterface(renderInterface);
+        if (!Rml::Initialise()) {
+            Rml::SetRenderInterface(nullptr);
+            Rml::SetSystemInterface(nullptr);
+            g_systemInterface = nullptr;
+            return false;
+        }
+    } else {
+        Rml::SetRenderInterface(renderInterface);
+    }
+    ++g_rmlRefCount;
+
+    const int safeWidth = static_cast<int>(std::max<uint32_t>(width, 1));
+    const int safeHeight = static_cast<int>(std::max<uint32_t>(height, 1));
+    const Rml::String contextName = "kaira_ui_" + std::to_string(nextContextId++);
+    outContext = Rml::CreateContext(contextName, Rml::Vector2i(safeWidth, safeHeight), renderInterface);
+    if (outContext == nullptr) {
+        --g_rmlRefCount;
+        if (g_rmlRefCount == 0) {
+            Rml::Shutdown();
+            g_systemInterface = nullptr;
+        }
+        return false;
+    }
+
+    (void)ui;
+    (void)headless;
+    g_activeContexts.push_back(ActiveInterfaces{renderInterface, &sysInterface});
+    return true;
+}
+
+} // namespace
+
 bool UiContextInternal::init(UiContext &ui, const RmlVulkanContextInfo &info, uint32_t width, uint32_t height)
 {
     if (ui.m_impl->initialized) {
@@ -180,44 +626,57 @@ bool UiContextInternal::init(UiContext &ui, const RmlVulkanContextInfo &info, ui
         return false;
     }
 
-    if (g_rmlRefCount == 0) {
-        g_systemInterface = &ui.m_impl->systemInterface;
-        Rml::SetSystemInterface(g_systemInterface);
-        Rml::SetRenderInterface(&ui.m_impl->renderInterface);
-        if (!Rml::Initialise()) {
-            Rml::SetRenderInterface(nullptr);
-            Rml::SetSystemInterface(nullptr);
-            g_systemInterface = nullptr;
-            ui.m_impl->renderInterface.shutdown();
-            return false;
-        }
-    } else {
-        Rml::SetRenderInterface(&ui.m_impl->renderInterface);
-    }
-    ++g_rmlRefCount;
-
-    const int safeWidth = static_cast<int>(std::max<uint32_t>(width, 1));
-    const int safeHeight = static_cast<int>(std::max<uint32_t>(height, 1));
-    const Rml::String contextName = "kaira_ui_" + std::to_string(ui.m_impl->nextContextId++);
-    ui.m_impl->context = Rml::CreateContext(contextName, Rml::Vector2i(safeWidth, safeHeight), &ui.m_impl->renderInterface);
-    if (ui.m_impl->context == nullptr) {
-        --g_rmlRefCount;
-        if (g_rmlRefCount == 0) {
-            Rml::Shutdown();
-            g_systemInterface = nullptr;
-        }
+    if (!createContextWithInterface(ui,
+                                    &ui.m_impl->renderInterface,
+                                    width,
+                                    height,
+                                    false,
+                                    ui.m_impl->systemInterface,
+                                    ui.m_impl->context,
+                                    ui.m_impl->nextContextId)) {
         ui.m_impl->renderInterface.shutdown();
         return false;
     }
 
+    ui.m_impl->activeRenderInterface = &ui.m_impl->renderInterface;
+    ui.m_impl->headless = false;
     ui.m_impl->initialized = true;
-    g_activeContexts.push_back(ActiveInterfaces{&ui.m_impl->renderInterface, &ui.m_impl->systemInterface});
     return true;
+}
+
+bool UiContextInternal::initHeadless(UiContext &ui, uint32_t width, uint32_t height)
+{
+    if (ui.m_impl->initialized) {
+        return true;
+    }
+
+    ui.m_impl->headlessRenderInterface = std::make_unique<NullRenderInterface>();
+    if (!createContextWithInterface(ui,
+                                    ui.m_impl->headlessRenderInterface.get(),
+                                    width,
+                                    height,
+                                    true,
+                                    ui.m_impl->systemInterface,
+                                    ui.m_impl->context,
+                                    ui.m_impl->nextContextId)) {
+        ui.m_impl->headlessRenderInterface.reset();
+        return false;
+    }
+
+    ui.m_impl->activeRenderInterface = ui.m_impl->headlessRenderInterface.get();
+    ui.m_impl->headless = true;
+    ui.m_impl->initialized = true;
+    return true;
+}
+
+Rml::Context *UiContextInternal::rawContext(UiContext &ui)
+{
+    return ui.m_impl->context;
 }
 
 bool UiContextInternal::recreatePipeline(UiContext &ui, VkRenderPass renderPass)
 {
-    if (!ui.m_impl->initialized) {
+    if (!ui.m_impl->initialized || ui.m_impl->headless) {
         return true;
     }
     return ui.m_impl->renderInterface.recreatePipeline(renderPass);
@@ -229,7 +688,9 @@ void UiContextInternal::shutdown(UiContext &ui)
         return;
     }
 
+    ui.clearEventListeners();
     ui.clearDocuments();
+    ui.clearDataModels();
 
     if (ui.m_impl->context != nullptr) {
         Rml::RemoveContext(ui.m_impl->context->GetName());
@@ -240,11 +701,11 @@ void UiContextInternal::shutdown(UiContext &ui)
     g_activeContexts.erase(std::remove_if(g_activeContexts.begin(),
                                           g_activeContexts.end(),
                                           [closing](const ActiveInterfaces &entry) {
-                                              return entry.render == &closing->renderInterface;
+                                              return entry.render == closing->activeRenderInterface;
                                           }),
                            g_activeContexts.end());
 
-    if (Rml::GetRenderInterface() == &closing->renderInterface) {
+    if (Rml::GetRenderInterface() == closing->activeRenderInterface) {
         Rml::SetRenderInterface(g_activeContexts.empty() ? nullptr : g_activeContexts.back().render);
     }
     if (g_systemInterface == &closing->systemInterface) {
@@ -252,7 +713,9 @@ void UiContextInternal::shutdown(UiContext &ui)
         Rml::SetSystemInterface(g_systemInterface);
     }
 
-    ui.m_impl->renderInterface.shutdown();
+    if (!ui.m_impl->headless) {
+        ui.m_impl->renderInterface.shutdown();
+    }
 
     if (g_rmlRefCount > 0) {
         --g_rmlRefCount;
@@ -262,6 +725,9 @@ void UiContextInternal::shutdown(UiContext &ui)
         }
     }
 
+    ui.m_impl->headlessRenderInterface.reset();
+    ui.m_impl->activeRenderInterface = nullptr;
+    ui.m_impl->headless = false;
     ui.m_impl->initialized = false;
 }
 
@@ -291,7 +757,7 @@ void UiContextInternal::update(UiContext &ui)
 
 void UiContextInternal::render(UiContext &ui, VkCommandBuffer commandBuffer, VkExtent2D extent)
 {
-    if (!ui.m_impl->initialized || ui.m_impl->context == nullptr) {
+    if (!ui.m_impl->initialized || ui.m_impl->headless || ui.m_impl->context == nullptr) {
         return;
     }
     ui.m_impl->renderInterface.beginFrame(commandBuffer, extent);
@@ -301,7 +767,7 @@ void UiContextInternal::render(UiContext &ui, VkCommandBuffer commandBuffer, VkE
 
 void UiContextInternal::flushDeferredReleases(UiContext &ui)
 {
-    if (!ui.m_impl->initialized) {
+    if (!ui.m_impl->initialized || ui.m_impl->headless) {
         return;
     }
     ui.m_impl->renderInterface.flushDeferredReleases();

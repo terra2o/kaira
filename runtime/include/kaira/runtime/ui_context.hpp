@@ -3,16 +3,35 @@
 
 #pragma once
 
+#include "kaira/shared/scene.hpp"
+
 #include <cstdint>
+#include <functional>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 
 namespace kaira::runtime
 {
 
+class SignalDispatcher;
 struct UiContextInternal;
+
+/// reserved emitter entity id used when UI events are forwarded to `SignalDispatcher`
+inline constexpr shared::EntityId kUiSignalEmitterId = std::numeric_limits<shared::EntityId>::max();
+
+/// sentinel value returned when a UI event subscription fails
+inline constexpr uint64_t kInvalidUiEventSubscriptionId = 0;
+
+/// scalar value type exchanged between RmlUi data models, C++, `SignalDispatcher`, and Lua
+using UiValue = std::variant<std::monostate, bool, std::int64_t, double, std::string>;
+
+/// callback invoked when a named UI event fires
+using UiEventCallback = std::function<void(std::string_view eventName, std::span<const UiValue> args)>;
 
 /// opaque handle identifying a loaded UI document owned by `UiContext`
 struct UiDocumentHandle {
@@ -54,6 +73,32 @@ public:
     bool loadFontFaceFromMemory(std::span<const uint8_t> data, std::string_view family, bool fallbackFace = false);
     /// registers a font face from a font file on disk
     bool loadFontFaceFromFile(const std::string &path, bool fallbackFace = false);
+
+    /// creates a named data model for `data-model` RML bindings; returns false if uninitialized, empty, or already exists
+    bool createDataModel(const std::string &name);
+    /// removes a named data model and all of its dynamic variables and event bindings
+    bool removeDataModel(const std::string &name);
+    /// returns true when a data model with `name` exists
+    [[nodiscard]] bool hasDataModel(const std::string &name) const;
+    /// creates or updates a dynamic value on `modelName` and marks it dirty for RmlUi; returns false if the model does not exist
+    bool setDataModelValue(const std::string &modelName, const std::string &key, const UiValue &value);
+    /// returns the current value stored for `key` on `modelName`, if present
+    [[nodiscard]] std::optional<UiValue> getDataModelValue(const std::string &modelName, const std::string &key) const;
+    /// binds a named RmlUi data-model event so firing it invokes `callback` (if provided), notifies UI event listeners, and forwards to `SignalDispatcher`
+    bool bindDataModelEvent(const std::string &modelName, const std::string &eventName, UiEventCallback callback = {});
+    /// removes all data models from the UI context
+    void clearDataModels();
+
+    /// attaches an optional `SignalDispatcher` to receive emitted UI events under `emitter`
+    void setSignalDispatcher(SignalDispatcher *dispatcher, shared::EntityId emitter = kUiSignalEmitterId);
+    /// subscribes a listener to a named UI event; returns `kInvalidUiEventSubscriptionId` on failure
+    uint64_t subscribeEvent(const std::string &eventName, UiEventCallback callback);
+    /// removes a previously registered named UI event subscription
+    bool unsubscribeEvent(uint64_t subscriptionId);
+    /// removes all named UI event subscriptions
+    void clearEventListeners();
+    /// invokes all listeners subscribed to `eventName` and forwards the event to the attached `SignalDispatcher`
+    void emitEvent(const std::string &eventName, std::span<const UiValue> args = {});
 
 private:
     friend struct UiContextInternal;

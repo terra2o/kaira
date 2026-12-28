@@ -25,6 +25,7 @@ class PhysicsWorld2D;
 class RuntimeScene;
 class SignalDispatcher;
 class TweenManager;
+class UiContext;
 
 /// severity level for messages emitted by `ScriptEngine`
 enum class ScriptLogLevel {
@@ -108,6 +109,8 @@ public:
     void setSignalDispatcher(SignalDispatcher *dispatcher);
     /// binds the optional tween manager exposed to Lua `tween.create()`
     void setTweenManager(TweenManager *tweens);
+    /// binds the optional UI context exposed to Lua's `ui` module
+    void setUiContext(UiContext *ui);
     /// sets the project root directory used to resolve relative `ScriptComponent::scriptPath` values
     void setBasePath(std::string basePath);
     /// returns the current project root directory for relative script paths
@@ -150,6 +153,7 @@ private:
     void logMessage(ScriptLogLevel level, const std::string &message) const;
     void disconnectLuaSignals();
     void releaseLuaTweenCallbacks();
+    void releaseLuaUiListeners();
     int createEntityEnvironment(RuntimeScene &scene, entt::entity entity, const std::vector<shared::ScriptProperty> *overrides = nullptr);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
     bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef, bool invokeReady = true);
@@ -160,11 +164,13 @@ private:
     PhysicsWorld2D *m_physics = nullptr;
     SignalDispatcher *m_signals = nullptr;
     TweenManager *m_tweens = nullptr;
+    UiContext *m_ui = nullptr;
     std::string m_basePath;
     LogCallback m_logCallback;
     std::unordered_map<entt::entity, ScriptInstance> m_instances;
     std::unordered_set<std::uint64_t> m_luaSignalConnections;
     std::unordered_set<int> m_luaTweenRefs;
+    std::unordered_map<std::uint64_t, int> m_luaUiEventRefs;
 };
 
 } // namespace kaira::runtime

@@ -12,12 +12,20 @@
 #include <cstdint>
 #include <string_view>
 
+namespace Rml
+{
+class Context;
+}
+
 namespace kaira::runtime
 {
 
 /// internal lifecycle and event forwarding hooks for `UiContext`
 struct UiContextInternal {
     static bool init(UiContext &ui, const RmlVulkanContextInfo &info, uint32_t width, uint32_t height);
+    /// initializes a headless RmlUi context without Vulkan for unit tests
+    static bool initHeadless(UiContext &ui, uint32_t width, uint32_t height);
+    static Rml::Context *rawContext(UiContext &ui);
     static bool recreatePipeline(UiContext &ui, VkRenderPass renderPass);
     static void shutdown(UiContext &ui);
     static void resize(UiContext &ui, uint32_t width, uint32_t height);
