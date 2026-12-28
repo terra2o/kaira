@@ -512,6 +512,26 @@ int nodeGetWorldPosition(lua_State *L)
     return 2;
 }
 
+void syncNodeBodyTransform(lua_State *L, const NodeUserdata *node)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->physics || !*bridge->physics || !node->scene || !node->scene->registry().valid(node->entity)) {
+        return;
+    }
+    const auto *id = node->scene->registry().try_get<IdComponent>(node->entity);
+    if (!id || !(*bridge->physics)->hasBody(id->id)) {
+        return;
+    }
+    node->scene->updateWorldTransforms();
+    if (const auto *world = node->scene->registry().try_get<WorldTransformComponent>(node->entity)) {
+        const shared::Vec2 worldPos{world->world[2][0], world->world[2][1]};
+        const float worldRot = std::atan2(world->world[0][1], world->world[0][0]);
+        (*bridge->physics)->setBodyTransform(id->id, worldPos, worldRot);
+    } else if (const auto *tr = node->scene->registry().try_get<TransformComponent>(node->entity)) {
+        (*bridge->physics)->setBodyTransform(id->id, tr->local.position, tr->local.rotation);
+    }
+}
+
 int nodeSetPosition(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -521,6 +541,7 @@ int nodeSetPosition(lua_State *L)
         if (auto *tr = node->scene->registry().try_get<TransformComponent>(node->entity)) {
             tr->local.position.x = x;
             tr->local.position.y = y;
+            syncNodeBodyTransform(L, node);
         }
     }
     return 0;
@@ -545,6 +566,7 @@ int nodeSetRotation(lua_State *L)
     if (node->scene && node->scene->registry().valid(node->entity)) {
         if (auto *tr = node->scene->registry().try_get<TransformComponent>(node->entity)) {
             tr->local.rotation = radians;
+            syncNodeBodyTransform(L, node);
         }
     }
     return 0;

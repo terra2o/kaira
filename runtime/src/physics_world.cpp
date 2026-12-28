@@ -1556,6 +1556,14 @@ void PhysicsWorld2D::syncToScene(RuntimeScene &scene) const
     }
 }
 
+void PhysicsWorld2D::setBodyTransform(shared::EntityId entityId, shared::Vec2 position, float rotation)
+{
+    const auto it = m_impl->entityBodies.find(entityId);
+    if (it != m_impl->entityBodies.end() && b2Body_IsValid(it->second)) {
+        b2Body_SetTransform(it->second, toB2(position), b2MakeRot(rotation));
+    }
+}
+
 void PhysicsWorld2D::setLinearVelocity(shared::EntityId entityId, shared::Vec2 velocity)
 {
     const auto it = m_impl->entityBodies.find(entityId);

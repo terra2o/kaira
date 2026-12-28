@@ -170,6 +170,9 @@ public:
     /// writes simulated body positions and rotations back into `scene` transforms
     void syncToScene(RuntimeScene &scene) const;
 
+    /// sets the world-space position and rotation (radians) of an existing physics body
+    void setBodyTransform(shared::EntityId entityId, shared::Vec2 position, float rotation);
+
     /// sets the linear velocity of `entityId` if it has a body
     void setLinearVelocity(shared::EntityId entityId, shared::Vec2 velocity);
     /// returns the linear velocity of `entityId`, or `{0, 0}` if absent

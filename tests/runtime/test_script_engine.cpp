@@ -618,6 +618,49 @@ end
     scripts.clearScene();
     scripts.setSignalDispatcher(nullptr);
 
+    // node:setPosition must teleport the underlying Box2D body so moveAndSlide does not snap back
+    kaira::shared::Scene tpSceneShared;
+    auto &tpActor = tpSceneShared.createEntity("Teleporter");
+    tpActor.transform.position = {5.0f, 3.0f};
+    tpActor.setComponent(kaira::shared::CharacterBody2DComponent{});
+    const auto tpActorId = tpActor.id;
+    auto &tpCol = tpSceneShared.createEntity("TpCollider", tpActorId);
+    kaira::shared::Collider2DComponent tpShape;
+    tpShape.shape = kaira::shared::Collider2DShape::Circle;
+    tpShape.radius = 0.5f;
+    tpCol.setComponent(tpShape);
+
+    kaira::runtime::RuntimeScene tpRuntime;
+    check(tpRuntime.instantiate(tpSceneShared), "instantiate teleport scene");
+    kaira::runtime::PhysicsWorld2D tpPhysics;
+    check(tpPhysics.init({0.0f, 0.0f}), "init teleport physics");
+    tpPhysics.syncFromScene(tpRuntime);
+    scripts.setPhysics(&tpPhysics);
+
+    const entt::entity tpHandle = tpRuntime.findEntity(tpActorId);
+    check(scripts.loadScriptString(tpRuntime,
+                                   tpHandle,
+                                   R"lua(
+function onReady()
+    node:setPosition(0.0, -4.0)
+    node:moveAndSlide(0.0, 0.0, 0.016)
+    local x, y = node:getPosition()
+    log(string.format("tp:%.2f:%.2f", x, y))
+end
+)lua",
+                                   "tp.lua"),
+          "load teleport script");
+    bool sawTeleported = false;
+    for (const auto &entry : logs) {
+        if (entry == "tp:0.00:-4.00") {
+            sawTeleported = true;
+        }
+    }
+    check(sawTeleported, "node:setPosition updates physics body before moveAndSlide");
+    scripts.clearScene();
+    scripts.setPhysics(nullptr);
+    tpPhysics.shutdown();
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
