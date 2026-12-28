@@ -4,14 +4,18 @@
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
+#include "kaira/runtime/script_api.hpp"
 #include "kaira/runtime/script_engine.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira/runtime/sprite_animation.hpp"
+#include "kaira/runtime/tween.hpp"
 
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -687,6 +691,79 @@ end
     }
     check(sawUiAbsent, "lua ui module safely no-ops without a UiContext");
     scripts.clearScene();
+
+    // scriptApiSymbols must have no duplicates and match the live Lua VM surface
+    {
+        const auto symbols = kaira::runtime::scriptApiSymbols();
+        std::set<std::pair<std::string_view, std::string_view>> seen;
+        for (const auto &sym : symbols) {
+            const bool unique = seen.emplace(sym.scope, sym.name).second;
+            check(unique, "scriptApiSymbols has no duplicate (scope, name) entries");
+        }
+
+        auto hasSymbol = [&seen](std::string_view scope, std::string_view name) {
+            return seen.contains({scope, name});
+        };
+
+        kaira::runtime::TweenManager apiTweens;
+        scripts.setTweenManager(&apiTweens);
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+local function dumpTable(prefix, tbl)
+    if type(tbl) ~= "table" then
+        return
+    end
+    for k, _ in pairs(tbl) do
+        if type(k) == "string" then
+            log("api:" .. prefix .. ":" .. k)
+        end
+    end
+end
+
+function onReady()
+    dumpTable("scene", scene)
+    dumpTable("input", input)
+    dumpTable("physics", physics)
+    dumpTable("tween", tween)
+    dumpTable("ui", ui)
+    dumpTable("Ease", Ease)
+    dumpTable("Key", Key)
+    local nodeMt = getmetatable(node)
+    dumpTable("Node", nodeMt and nodeMt.__index or nil)
+    local tw = tween.create()
+    local twMt = tw and getmetatable(tw) or nil
+    dumpTable("Tween", twMt and twMt.__index or nil)
+    if tw then
+        tw:kill()
+    end
+end
+)lua",
+                                       "api_parity.lua"),
+              "load api parity script");
+
+        int checkedCount = 0;
+        for (const auto &entry : logs) {
+            if (!entry.starts_with("api:")) {
+                continue;
+            }
+            const auto secondColon = entry.find(':', 4);
+            if (secondColon == std::string::npos) {
+                continue;
+            }
+            const std::string_view scope(entry.data() + 4, secondColon - 4);
+            const std::string_view name(entry.data() + secondColon + 1, entry.size() - secondColon - 1);
+            ++checkedCount;
+            if (!hasSymbol(scope, name)) {
+                std::cerr << "FAIL: missing scriptApiSymbols entry for " << scope << "." << name << '\n';
+                ++gFailures;
+            }
+        }
+        check(checkedCount >= 100, "api parity script inspected all registered Lua API symbols");
+        scripts.clearScene();
+        scripts.setTweenManager(nullptr);
+    }
 
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

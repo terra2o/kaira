@@ -7,6 +7,7 @@
 #include <QString>
 #include <QWidget>
 
+class LuaCompletionModel;
 class QStackedWidget;
 class QTabWidget;
 
@@ -57,5 +58,6 @@ private:
 
     QStackedWidget *m_stack = nullptr;
     QTabWidget *m_tabWidget = nullptr;
+    LuaCompletionModel *m_luaCompletionModel = nullptr;
     QHash<QWidget *, TabEntry> m_entries;
 };

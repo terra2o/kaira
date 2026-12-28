@@ -84,6 +84,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `Tween::tweenProperty()` captures starting values lazily when each step begins so chained tweens smoothly continue from live entity state (`pos`, `rot`, `scale`, `sprite.color`, `script.<prop>`).
 - `Engine` owns a `TweenManager` exposed via `tweens()`, updates it during `Engine::update()` when scripts are enabled, and clears active tweens on scene load/instantiation and shutdown.
 - Lua scripts access tweens via `tween.create()` and the global `Ease` table (accepting either `Ease.*` constants or names like `"quad_out"`). Lua callback registry references are released automatically when a tween finishes, is killed, or when `ScriptEngine::clearScene()` runs.
+- `scriptApiSymbols()` (`runtime/include/kaira/runtime/script_api.hpp`) exposes a static, Qt-free metadata list of Lua globals, module functions, enum constants, `Node`/`Tween` methods, and lifecycle callbacks consumed by the editor's `LuaCompletionModel`.
 
 ## Runtime Components
 

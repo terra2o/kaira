@@ -3,6 +3,8 @@
 
 #include "scripteditorwidget.h"
 
+#include "luacompletionmodel.h"
+
 #include <KLocalizedString>
 #include <KMessageBox>
 #include <KTextEditor/Document>
@@ -36,6 +38,8 @@ ScriptEditorWidget::ScriptEditorWidget(QWidget *parent)
     m_stack->addWidget(m_tabWidget);
 
     layout->addWidget(m_stack);
+
+    m_luaCompletionModel = new LuaCompletionModel(this);
 
     connect(m_tabWidget, &QTabWidget::currentChanged, this, &ScriptEditorWidget::onCurrentTabChanged);
     connect(m_tabWidget, &QTabWidget::tabCloseRequested, this, &ScriptEditorWidget::onTabCloseRequested);
@@ -81,6 +85,10 @@ bool ScriptEditorWidget::openFile(const QString &path)
     if (view == nullptr) {
         doc->deleteLater();
         return false;
+    }
+
+    if (info.suffix().compare(QStringLiteral("lua"), Qt::CaseInsensitive) == 0 && m_luaCompletionModel != nullptr) {
+        view->registerCompletionModel(m_luaCompletionModel);
     }
 
     m_entries.insert(view, TabEntry{doc, view, canonicalPath});
