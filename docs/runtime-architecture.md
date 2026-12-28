@@ -38,11 +38,19 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 
 ## Shaders and Buffers
 
-- GLSL shaders live in `runtime/shaders/` (`sprite.vert`, `sprite.frag`).
+- GLSL shaders live in `runtime/shaders/` (`sprite.vert`, `sprite.frag`, `rmlui.vert`, `rmlui.frag`).
 - `runtime/cmake/EmbedSpirv.cmake` compiles shaders to SPIR-V and embeds them into the runtime build.
 - Buffer management lives in `runtime/src/vulkan_buffer.hpp` and `runtime/src/vulkan_buffer.cpp`.
 - 2D sprite/quad batching lives in `runtime/src/sprite_batch.hpp` and `runtime/src/sprite_batch.cpp`, merging consecutive quads that share a texture descriptor set into a single indexed draw call.
 - `VulkanRenderer` owns the swapchain image views, render pass, framebuffers, and 2D alpha-blended graphics pipeline with dynamic viewport/scissor state and vertex push constants (`SpritePushConstants`).
+
+## In-Game UI (RmlUi)
+
+- RmlUi 6.1 (MIT) is vendored in `third_party/rmlui/` and built statically with FreeType enabled and no samples, tests, or built-in backends.
+- `UiContext` (`runtime/include/kaira/runtime/ui_context.hpp`) exposes a backend-agnostic Pimpl API using opaque `UiDocumentHandle` handles (no RmlUi or Vulkan headers leak to callers).
+- Private backend code lives in `runtime/src/`: `RmlVulkanRenderInterface` (`rmlui_vulkan_backend.*`), `RmlSystemInterface` (`rmlui_system_interface.*`), `rmlui_input.*`, and `UiContextInternal` (`ui_context_internal.hpp`).
+- `RmlVulkanRenderInterface` uses a dedicated premultiplied-alpha Vulkan pipeline (`rmlui.vert`, `rmlui.frag`), a freeable descriptor pool for font atlases and UI textures, pixel-to-Vulkan-NDC projection with clamped scissor clipping, and deferred GPU buffer/texture releases flushed after the frame fence signals.
+- `Engine` owns a `UiContext` exposed via `ui()`, initializes it in both `init()` and `initEmbedded()`, updates it in `Engine::update()`, forwards standalone SDL and embedded input events, renders UI as the final pass inside the main render pass, and shuts it down before `VulkanRenderer::shutdown()`.
 
 ## Resource Management
 

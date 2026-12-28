@@ -12,6 +12,7 @@
 #include "kaira/runtime/script_engine.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira/runtime/tween.hpp"
+#include "kaira/runtime/ui_context.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
 
@@ -101,6 +102,10 @@ public:
     [[nodiscard]] TweenManager &tweens();
     /// returns the tween manager (const)
     [[nodiscard]] const TweenManager &tweens() const;
+    /// returns the in-game UI context
+    [[nodiscard]] UiContext &ui();
+    /// returns the in-game UI context (const)
+    [[nodiscard]] const UiContext &ui() const;
     /// enables or disables automatic Lua script binding and lifecycle callbacks (disable for design-time viewports)
     void setScriptsEnabled(bool enabled);
     /// returns true when automatic Lua script execution is enabled

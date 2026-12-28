@@ -56,3 +56,11 @@ add_test(NAME runtime.property_animation COMMAND test_property_animation)
 add_executable(test_tween runtime/test_tween.cpp)
 target_link_libraries(test_tween PRIVATE kaira::runtime)
 add_test(NAME runtime.tween COMMAND test_tween)
+
+add_executable(test_rmlui_backend runtime/test_rmlui_backend.cpp)
+target_include_directories(test_rmlui_backend PRIVATE
+    ${CMAKE_SOURCE_DIR}/runtime/src
+    ${CMAKE_SOURCE_DIR}/third_party/rmlui/Include
+)
+target_link_libraries(test_rmlui_backend PRIVATE kaira::runtime)
+add_test(NAME runtime.rmlui_backend COMMAND test_rmlui_backend)

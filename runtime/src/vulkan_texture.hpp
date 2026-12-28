@@ -24,6 +24,8 @@ struct VulkanTexture {
 struct TextureSamplerOptions {
     VkFilter filter = VK_FILTER_LINEAR;
     VkSamplerAddressMode addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    VkFormat format = VK_FORMAT_R8G8B8A8_SRGB;
+    bool premultiplyAlpha = false;
 };
 
 bool createImage(VkPhysicalDevice physicalDevice,

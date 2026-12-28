@@ -5,6 +5,8 @@
 #include "input_state.hpp"
 #include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/sprite_animation.hpp"
+#include "rmlui_input.hpp"
+#include "ui_context_internal.hpp"
 #include "vulkan_renderer.hpp"
 
 #include <SDL3/SDL.h>
@@ -26,6 +28,7 @@ struct Engine::Impl {
     CollisionDebugOptions collisionDebugOptions;
     SignalDispatcher signals;
     TweenManager tweens;
+    UiContext ui;
     ScriptEngine scripts;
     bool scriptsEnabled = true;
     FrameTimer frameTimer;
@@ -82,6 +85,35 @@ bool Engine::init(const char *title, int width, int height)
     m_initialized = true;
     m_impl->renderer.setScene(&m_impl->runtimeScene);
     m_impl->renderer.setResourceManager(&m_impl->resources);
+    const VkExtent2D extent = m_impl->renderer.swapchainExtent();
+    if (!UiContextInternal::init(m_impl->ui, m_impl->renderer.uiContextInfo(), extent.width, extent.height)) {
+        SDL_Log("failed to initialize UI context; continuing without in-game UI");
+    }
+    auto updateWindowUiScale = [this]() {
+        if (!m_impl->window) {
+            return;
+        }
+        int logicalW = 0;
+        int logicalH = 0;
+        int pixelW = 0;
+        int pixelH = 0;
+        SDL_GetWindowSize(m_impl->window, &logicalW, &logicalH);
+        SDL_GetWindowSizeInPixels(m_impl->window, &pixelW, &pixelH);
+        if (logicalW > 0 && pixelW > 0) {
+            UiContextInternal::setDpRatio(m_impl->ui, static_cast<float>(pixelW) / static_cast<float>(logicalW));
+        }
+    };
+    updateWindowUiScale();
+    m_impl->renderer.setUiRenderCallbacks(
+        [this](VkCommandBuffer cmd, VkExtent2D frameExtent) {
+            UiContextInternal::render(m_impl->ui, cmd, frameExtent);
+        },
+        [this]() {
+            UiContextInternal::flushDeferredReleases(m_impl->ui);
+        },
+        [this](VkRenderPass renderPass) {
+            return UiContextInternal::recreatePipeline(m_impl->ui, renderPass);
+        });
     m_impl->resources.setTextureBackend({
         .load =
             [this](const std::string &path, shared::TextureFilter filter, TextureResource &outResource, std::string *outError) {
@@ -145,6 +177,35 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_initialized = true;
     m_impl->renderer.setScene(&m_impl->runtimeScene);
     m_impl->renderer.setResourceManager(&m_impl->resources);
+    const VkExtent2D extent = m_impl->renderer.swapchainExtent();
+    if (!UiContextInternal::init(m_impl->ui, m_impl->renderer.uiContextInfo(), extent.width, extent.height)) {
+        SDL_Log("failed to initialize UI context; continuing without in-game UI");
+    }
+    auto updateWindowUiScale = [this]() {
+        if (!m_impl->window) {
+            return;
+        }
+        int logicalW = 0;
+        int logicalH = 0;
+        int pixelW = 0;
+        int pixelH = 0;
+        SDL_GetWindowSize(m_impl->window, &logicalW, &logicalH);
+        SDL_GetWindowSizeInPixels(m_impl->window, &pixelW, &pixelH);
+        if (logicalW > 0 && pixelW > 0) {
+            UiContextInternal::setDpRatio(m_impl->ui, static_cast<float>(pixelW) / static_cast<float>(logicalW));
+        }
+    };
+    updateWindowUiScale();
+    m_impl->renderer.setUiRenderCallbacks(
+        [this](VkCommandBuffer cmd, VkExtent2D frameExtent) {
+            UiContextInternal::render(m_impl->ui, cmd, frameExtent);
+        },
+        [this]() {
+            UiContextInternal::flushDeferredReleases(m_impl->ui);
+        },
+        [this](VkRenderPass renderPass) {
+            return UiContextInternal::recreatePipeline(m_impl->ui, renderPass);
+        });
     m_impl->resources.setTextureBackend({
         .load =
             [this](const std::string &path, shared::TextureFilter filter, TextureResource &outResource, std::string *outError) {
@@ -245,6 +306,7 @@ void Engine::resize(uint32_t width, uint32_t height)
 {
     if (m_initialized) {
         m_impl->renderer.setSize(width, height);
+        UiContextInternal::resize(m_impl->ui, width, height);
     }
 }
 
@@ -397,6 +459,16 @@ const TweenManager &Engine::tweens() const
     return m_impl->tweens;
 }
 
+UiContext &Engine::ui()
+{
+    return m_impl->ui;
+}
+
+const UiContext &Engine::ui() const
+{
+    return m_impl->ui;
+}
+
 void Engine::setScriptsEnabled(bool enabled)
 {
     if (m_impl->scriptsEnabled == enabled) {
@@ -421,16 +493,103 @@ bool Engine::pollEvents()
         return true;
     }
 
+    auto windowToPixelScale = [this]() {
+        shared::Vec2 scale{1.0f, 1.0f};
+        if (!m_impl->window) {
+            return scale;
+        }
+        int logicalW = 0;
+        int logicalH = 0;
+        int pixelW = 0;
+        int pixelH = 0;
+        SDL_GetWindowSize(m_impl->window, &logicalW, &logicalH);
+        SDL_GetWindowSizeInPixels(m_impl->window, &pixelW, &pixelH);
+        if (logicalW > 0 && pixelW > 0) {
+            scale.x = static_cast<float>(pixelW) / static_cast<float>(logicalW);
+        }
+        if (logicalH > 0 && pixelH > 0) {
+            scale.y = static_cast<float>(pixelH) / static_cast<float>(logicalH);
+        }
+        return scale;
+    };
+
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT) {
             return false;
         }
-        if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+        if (event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
+            int pixelW = 0;
+            int pixelH = 0;
+            int logicalW = 0;
+            int logicalH = 0;
+            if (m_impl->window) {
+                SDL_GetWindowSizeInPixels(m_impl->window, &pixelW, &pixelH);
+                SDL_GetWindowSize(m_impl->window, &logicalW, &logicalH);
+            }
             m_impl->renderer.onResize();
+            if (pixelW > 0 && pixelH > 0) {
+                UiContextInternal::resize(m_impl->ui, static_cast<uint32_t>(pixelW), static_cast<uint32_t>(pixelH));
+            }
+            if (logicalW > 0 && pixelW > 0) {
+                UiContextInternal::setDpRatio(m_impl->ui, static_cast<float>(pixelW) / static_cast<float>(logicalW));
+            }
             continue;
         }
         m_impl->inputState.handleEvent(event);
+        const int mods = buildRmlKeyModifiers(m_impl->input);
+        switch (event.type) {
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: {
+            const bool down = (event.type == SDL_EVENT_KEY_DOWN);
+            for (int i = 0; i < static_cast<int>(KeyCode::Count); ++i) {
+                const auto candidate = static_cast<KeyCode>(i);
+                if (toSdlScancode(candidate) == event.key.scancode) {
+                    UiContextInternal::onKey(m_impl->ui, candidate, down, mods);
+                    break;
+                }
+            }
+            break;
+        }
+        case SDL_EVENT_TEXT_INPUT:
+            if (event.text.text) {
+                UiContextInternal::onTextInput(m_impl->ui, event.text.text);
+            }
+            break;
+        case SDL_EVENT_MOUSE_MOTION: {
+            const shared::Vec2 scale = windowToPixelScale();
+            UiContextInternal::onMouseMove(m_impl->ui, event.motion.x * scale.x, event.motion.y * scale.y, mods);
+            break;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
+            const bool down = (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+            const shared::Vec2 scale = windowToPixelScale();
+            for (int i = 0; i < static_cast<int>(MouseButton::Count); ++i) {
+                const auto candidate = static_cast<MouseButton>(i);
+                if (toSdlMouseButton(candidate) == static_cast<std::size_t>(event.button.button)) {
+                    UiContextInternal::onMouseButton(m_impl->ui, candidate, down, event.button.x * scale.x, event.button.y * scale.y, mods);
+                    break;
+                }
+            }
+            break;
+        }
+        case SDL_EVENT_MOUSE_WHEEL: {
+            float dx = event.wheel.x;
+            float dy = event.wheel.y;
+            if (event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) {
+                dx = -dx;
+                dy = -dy;
+            }
+            UiContextInternal::onMouseWheel(m_impl->ui, dx, dy, mods);
+            break;
+        }
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            UiContextInternal::onFocusLost(m_impl->ui);
+            break;
+        default:
+            break;
+        }
     }
     return true;
 }
@@ -467,6 +626,7 @@ uint32_t Engine::update()
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);
     }
+    UiContextInternal::update(m_impl->ui);
     m_impl->runtimeScene.updateWorldTransforms();
     m_impl->physics.syncAnimatableBodies(m_impl->runtimeScene);
     return steps;
@@ -552,33 +712,39 @@ void Engine::forwardKeyEvent(KeyCode key, bool down, bool repeat)
     if (scancode != SDL_SCANCODE_UNKNOWN) {
         m_impl->inputState.setKeyState(scancode, down, repeat);
     }
+    UiContextInternal::onKey(m_impl->ui, key, down, buildRmlKeyModifiers(m_impl->input));
 }
 
 void Engine::forwardTextInput(std::string_view utf8Text)
 {
     if (!utf8Text.empty()) {
         m_impl->inputState.appendTextInput(utf8Text);
+        UiContextInternal::onTextInput(m_impl->ui, utf8Text);
     }
 }
 
 void Engine::forwardMouseButtonEvent(MouseButton button, bool down, float x, float y)
 {
     m_impl->inputState.setMouseButtonState(toSdlMouseButton(button), down, x, y);
+    UiContextInternal::onMouseButton(m_impl->ui, button, down, x, y, buildRmlKeyModifiers(m_impl->input));
 }
 
 void Engine::forwardMouseMotion(float x, float y, float deltaX, float deltaY)
 {
     m_impl->inputState.addMouseMotion(x, y, deltaX, deltaY);
+    UiContextInternal::onMouseMove(m_impl->ui, x, y, buildRmlKeyModifiers(m_impl->input));
 }
 
 void Engine::forwardMouseWheel(float deltaX, float deltaY)
 {
     m_impl->inputState.addScroll(deltaX, deltaY);
+    UiContextInternal::onMouseWheel(m_impl->ui, deltaX, deltaY, buildRmlKeyModifiers(m_impl->input));
 }
 
 void Engine::forwardFocusLost()
 {
     m_impl->inputState.clearHeld();
+    UiContextInternal::onFocusLost(m_impl->ui);
 }
 
 void Engine::clearOverlays()
@@ -696,6 +862,8 @@ void Engine::shutdown()
     m_impl->tweens.clear();
     m_impl->physics.shutdown();
     m_impl->audio.shutdown();
+    m_impl->renderer.setUiRenderCallbacks({}, {}, {});
+    UiContextInternal::shutdown(m_impl->ui);
     m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();

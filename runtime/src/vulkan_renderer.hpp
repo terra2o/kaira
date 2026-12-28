@@ -6,6 +6,7 @@
 #include "kaira/runtime/engine.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/shared/camera2d.hpp"
+#include "rmlui_vulkan_backend.hpp"
 #include "sprite_batch.hpp"
 #include "vulkan_buffer.hpp"
 #include "vulkan_texture.hpp"
@@ -14,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 struct SDL_Window;
@@ -43,6 +45,11 @@ public:
     void destroyLoadedTexture(VulkanTexture *texture);
     [[nodiscard]] shared::Camera2D &camera();
     [[nodiscard]] const shared::Camera2D &camera() const;
+    [[nodiscard]] RmlVulkanContextInfo uiContextInfo() const;
+    [[nodiscard]] VkExtent2D swapchainExtent() const;
+    void setUiRenderCallbacks(std::function<void(VkCommandBuffer, VkExtent2D)> onRender,
+                              std::function<void()> onFlushReleases,
+                              std::function<bool(VkRenderPass)> onRecreatePipeline);
     void shutdown();
 
 private:
@@ -146,6 +153,10 @@ private:
     std::vector<OverlayLine> m_overlayLines;
     std::vector<OverlayQuad> m_overlayQuads;
     std::vector<OverlayTriangle> m_overlayTriangles;
+
+    std::function<void(VkCommandBuffer, VkExtent2D)> m_onUiRender;
+    std::function<void()> m_onUiFlushReleases;
+    std::function<bool(VkRenderPass)> m_onUiRecreatePipeline;
 };
 
 } // namespace kaira::runtime

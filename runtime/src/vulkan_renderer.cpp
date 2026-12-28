@@ -596,6 +596,9 @@ bool VulkanRenderer::recreateSwapchain()
         if (!createRenderPass() || !createGraphicsPipeline()) {
             return false;
         }
+        if (m_onUiRecreatePipeline && !m_onUiRecreatePipeline(m_renderPass)) {
+            return false;
+        }
     }
 
     return createSwapchainImageViews() && createFramebuffers();
@@ -1029,6 +1032,33 @@ shared::Camera2D &VulkanRenderer::camera()
 const shared::Camera2D &VulkanRenderer::camera() const
 {
     return m_camera;
+}
+
+RmlVulkanContextInfo VulkanRenderer::uiContextInfo() const
+{
+    return RmlVulkanContextInfo{
+        .physicalDevice = m_physicalDevice,
+        .device = m_device,
+        .commandPool = m_commandPool,
+        .graphicsQueue = m_graphicsQueue,
+        .renderPass = m_renderPass,
+        .descriptorSetLayout = m_descriptorSetLayout,
+        .whiteTextureSet = m_whiteTexture.descriptorSet,
+    };
+}
+
+VkExtent2D VulkanRenderer::swapchainExtent() const
+{
+    return m_swapchainExtent;
+}
+
+void VulkanRenderer::setUiRenderCallbacks(std::function<void(VkCommandBuffer, VkExtent2D)> onRender,
+                                          std::function<void()> onFlushReleases,
+                                          std::function<bool(VkRenderPass)> onRecreatePipeline)
+{
+    m_onUiRender = std::move(onRender);
+    m_onUiFlushReleases = std::move(onFlushReleases);
+    m_onUiRecreatePipeline = std::move(onRecreatePipeline);
 }
 
 void VulkanRenderer::setScene(const RuntimeScene *scene)
@@ -1472,6 +1502,9 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
     submitSceneSprites();
     submitOverlays();
     m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
+    if (m_onUiRender) {
+        m_onUiRender(m_commandBuffer, m_swapchainExtent);
+    }
     vkCmdEndRenderPass(m_commandBuffer);
 
     vkEndCommandBuffer(m_commandBuffer);
@@ -1522,6 +1555,9 @@ void VulkanRenderer::drawFrame()
     }
 
     vkWaitForFences(m_device, 1, &m_inFlight, VK_TRUE, UINT64_MAX);
+    if (m_onUiFlushReleases) {
+        m_onUiFlushReleases();
+    }
 
     uint32_t imageIndex = 0;
     const VkResult acquireResult = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX, m_imageAvailable, VK_NULL_HANDLE, &imageIndex);

@@ -224,7 +224,7 @@ bool createTextureFromRgba(VkPhysicalDevice physicalDevice,
         return false;
     }
 
-    constexpr VkFormat format = VK_FORMAT_R8G8B8A8_SRGB;
+    const VkFormat format = samplerOptions.format;
     VulkanTexture tex{};
     tex.width = width;
     tex.height = height;
@@ -291,6 +291,16 @@ bool createTextureFromFile(VkPhysicalDevice physicalDevice,
     if (pixels == nullptr) {
         SDL_Log("failed to load texture '%s': %s", path.c_str(), stbi_failure_reason());
         return false;
+    }
+
+    if (samplerOptions.premultiplyAlpha && width > 0 && height > 0) {
+        const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
+        for (size_t i = 0; i < pixelCount; ++i) {
+            const uint32_t alpha = pixels[i * 4 + 3];
+            pixels[i * 4 + 0] = static_cast<uint8_t>((static_cast<uint32_t>(pixels[i * 4 + 0]) * alpha + 127) / 255);
+            pixels[i * 4 + 1] = static_cast<uint8_t>((static_cast<uint32_t>(pixels[i * 4 + 1]) * alpha + 127) / 255);
+            pixels[i * 4 + 2] = static_cast<uint8_t>((static_cast<uint32_t>(pixels[i * 4 + 2]) * alpha + 127) / 255);
+        }
     }
 
     const bool ok = createTextureFromRgba(physicalDevice,

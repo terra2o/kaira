@@ -56,24 +56,40 @@ endfunction()
 
 kaira_add_shader(sprite.vert sprite_vert.hpp kSpriteVertSpv)
 kaira_add_shader(sprite.frag sprite_frag.hpp kSpriteFragSpv)
+kaira_add_shader(rmlui.vert rmlui_vert.hpp kRmlUiVertSpv)
+kaira_add_shader(rmlui.frag rmlui_frag.hpp kRmlUiFragSpv)
 
 add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
 
-file(GLOB KAIRA_LUA_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/third_party/lua/*.c")
+file(GLOB KAIRA_LUA_SOURCES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/lua/*.c")
 file(GLOB KAIRA_TMXLITE_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/third_party/tmxlite/src/*.cpp"
-    "${CMAKE_SOURCE_DIR}/third_party/tmxlite/src/detail/pugixml.cpp"
-    "${CMAKE_SOURCE_DIR}/third_party/tmxlite/src/miniz.c"
+    "${PROJECT_SOURCE_DIR}/third_party/tmxlite/src/*.cpp"
+    "${PROJECT_SOURCE_DIR}/third_party/tmxlite/src/detail/pugixml.cpp"
+    "${PROJECT_SOURCE_DIR}/third_party/tmxlite/src/miniz.c"
 )
 
 add_library(kaira_tmxlite STATIC ${KAIRA_TMXLITE_SOURCES})
 target_include_directories(kaira_tmxlite
     PUBLIC
-        ${CMAKE_SOURCE_DIR}/third_party/tmxlite/include
+        ${PROJECT_SOURCE_DIR}/third_party/tmxlite/include
     PRIVATE
-        ${CMAKE_SOURCE_DIR}/third_party/tmxlite/src
+        ${PROJECT_SOURCE_DIR}/third_party/tmxlite/src
 )
 target_compile_definitions(kaira_tmxlite PUBLIC TMXLITE_STATIC)
+
+set(KAIRA_PREV_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
+set(RMLUI_FONT_ENGINE "freetype" CACHE STRING "" FORCE)
+set(RMLUI_LUA_BINDINGS OFF CACHE BOOL "" FORCE)
+set(RMLUI_PRECOMPILED_HEADERS OFF CACHE BOOL "" FORCE)
+set(RMLUI_THIRDPARTY_CONTAINERS OFF CACHE BOOL "" FORCE)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/rmlui ${CMAKE_CURRENT_BINARY_DIR}/rmlui EXCLUDE_FROM_ALL)
+if(DEFINED KAIRA_PREV_BUILD_SHARED_LIBS)
+    set(BUILD_SHARED_LIBS ${KAIRA_PREV_BUILD_SHARED_LIBS} CACHE BOOL "" FORCE)
+else()
+    unset(BUILD_SHARED_LIBS CACHE)
+endif()
 
 add_library(kaira_runtime STATIC
     src/audio_engine.cpp
@@ -84,6 +100,9 @@ add_library(kaira_runtime STATIC
     src/physics_world.cpp
     src/property_animation.cpp
     src/resource_manager.cpp
+    src/rmlui_input.cpp
+    src/rmlui_system_interface.cpp
+    src/rmlui_vulkan_backend.cpp
     src/runtime_scene.cpp
     src/script_engine.cpp
     src/signal_dispatcher.cpp
@@ -91,6 +110,7 @@ add_library(kaira_runtime STATIC
     src/sprite_batch.cpp
     src/tilemap_loader.cpp
     src/tween.cpp
+    src/ui_context.cpp
     src/vulkan_buffer.cpp
     src/vulkan_renderer.cpp
     src/vulkan_texture.cpp
@@ -102,12 +122,12 @@ add_dependencies(kaira_runtime kaira_runtime_shaders)
 target_include_directories(kaira_runtime
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
-        ${CMAKE_SOURCE_DIR}/third_party/entt
+        ${PROJECT_SOURCE_DIR}/third_party/entt
     PRIVATE
         ${KAIRA_SHADER_HEADER_DIR}
-        ${CMAKE_SOURCE_DIR}/third_party/lua
-        ${CMAKE_SOURCE_DIR}/third_party/miniaudio
-        ${CMAKE_SOURCE_DIR}/third_party/stb
+        ${PROJECT_SOURCE_DIR}/third_party/lua
+        ${PROJECT_SOURCE_DIR}/third_party/miniaudio
+        ${PROJECT_SOURCE_DIR}/third_party/stb
 )
 
 target_link_libraries(kaira_runtime
@@ -115,6 +135,7 @@ target_link_libraries(kaira_runtime
         kaira::shared
     PRIVATE
         kaira_tmxlite
+        rmlui_core
         SDL3::SDL3
         Vulkan::Vulkan
         box2d::box2d
