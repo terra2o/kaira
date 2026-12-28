@@ -95,6 +95,9 @@ bool ScriptEditorWidget::openFile(const QString &path)
         }
         Q_EMIT modifiedStateChanged(hasModifiedFiles());
     });
+    connect(doc, &KTextEditor::Document::documentSavedOrUploaded, this, [this, canonicalPath](KTextEditor::Document *, bool) {
+        Q_EMIT fileSaved(canonicalPath);
+    });
 
     updateEmptyState();
     return true;
@@ -261,5 +264,9 @@ void ScriptEditorWidget::applyFallbackHighlighting(KTextEditor::Document *doc, c
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (suffix == QStringLiteral("kscene") || suffix == QStringLiteral("kaira")) {
         doc->setHighlightingMode(QStringLiteral("JSON"));
+    } else if (suffix == QStringLiteral("rml")) {
+        doc->setHighlightingMode(QStringLiteral("XML"));
+    } else if (suffix == QStringLiteral("rcss")) {
+        doc->setHighlightingMode(QStringLiteral("CSS"));
     }
 }

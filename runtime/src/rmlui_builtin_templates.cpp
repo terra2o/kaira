@@ -3,6 +3,7 @@
 
 #include "rmlui_builtin_templates.hpp"
 
+#include "kaira/runtime/ui_context.hpp"
 #include "kaira_template_card_rml.hpp"
 #include "kaira_template_confirm_modal_rml.hpp"
 #include "kaira_template_dialog_rml.hpp"
@@ -17,13 +18,7 @@ namespace kaira::runtime
 namespace
 {
 
-struct BuiltinTemplateEntry {
-    std::string_view uri;
-    std::string_view overridePath;
-    std::string_view content;
-};
-
-constexpr std::array<BuiltinTemplateEntry, 5> kBuiltinTemplates = {{
+constexpr std::array<BuiltinUiTemplate, 5> kBuiltinTemplates = {{
     {
         "?kaira/templates/dialog.rml",
         "kaira/templates/dialog.rml",
@@ -51,7 +46,7 @@ constexpr std::array<BuiltinTemplateEntry, 5> kBuiltinTemplates = {{
     },
 }};
 
-const BuiltinTemplateEntry *findTemplateEntry(std::string_view uri)
+const BuiltinUiTemplate *findTemplateEntry(std::string_view uri)
 {
     for (const auto &entry : kBuiltinTemplates) {
         if (entry.uri == uri) {
@@ -62,6 +57,11 @@ const BuiltinTemplateEntry *findTemplateEntry(std::string_view uri)
 }
 
 } // namespace
+
+std::span<const BuiltinUiTemplate> builtinUiTemplates()
+{
+    return kBuiltinTemplates;
+}
 
 std::string_view lookupBuiltinUiTemplate(std::string_view uri)
 {

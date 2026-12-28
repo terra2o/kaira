@@ -38,6 +38,7 @@
       <text>&amp;View</text>
       <Action name="view_mode_2d"/>
       <Action name="view_mode_script"/>
+      <Action name="view_mode_ui"/>
       <Separator/>
       <Action name="view_scene_hierarchy"/>
       <Action name="view_inspector"/>

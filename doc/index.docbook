@@ -94,6 +94,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     Use <guibutton>Stop</guibutton> to terminate the running instance.
   </para>
   <para>
+    Switch to the <guilabel>UI</guilabel> workspace (<keycombo><keycap>Ctrl</keycap><keycap>3</keycap></keycombo>)
+    to preview <filename>.rml</filename> UI documents and inspect <filename>.ttf</filename>, <filename>.otf</filename>,
+    or <filename>.ttc</filename> fonts using the embedded RmlUi renderer and FreeType metrics. The sidebar lets you
+    manage preview fonts, edit sample data-model bindings, and monitor or emit named UI events, while
+    <guilabel>Auto-reload</guilabel> refreshes the preview when watched <filename>.rml</filename> or linked
+    <filename>.rcss</filename> files change. From the <guilabel>FileSystem</guilabel> panel, you can create new UI
+    documents, stylesheets, and <filename>kaira/templates/</filename> overrides of built-in templates.
+  </para>
+  <para>
     Use <menuchoice><guimenu>File</guimenu><guimenuitem>Export Game Bundle...</guimenuitem></menuchoice>
     to package the active project into a <filename>.zip</filename> or <filename>.tar.gz</filename>
     archive using KArchive. Exporting runs in the background and reports progress in the

@@ -31,6 +31,16 @@ inline constexpr uint64_t kInvalidUiEventSubscriptionId = 0;
 /// scalar value type exchanged between RmlUi data models, C++, `SignalDispatcher`, and Lua
 using UiValue = std::variant<std::monostate, bool, std::int64_t, double, std::string>;
 
+/// metadata and embedded RML source for a built-in Kaira UI template
+struct BuiltinUiTemplate {
+    std::string_view uri; ///< virtual URI referenced from `<link type="text/template" href="...">`
+    std::string_view overridePath; ///< relative project path that overrides the built-in template
+    std::string_view content; ///< embedded RML template source
+};
+
+/// returns all built-in Kaira UI templates available under `?kaira/templates/...`
+[[nodiscard]] std::span<const BuiltinUiTemplate> builtinUiTemplates();
+
 /// callback invoked when a named UI event fires
 using UiEventCallback = std::function<void(std::string_view eventName, std::span<const UiValue> args)>;
 

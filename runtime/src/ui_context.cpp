@@ -221,6 +221,44 @@ struct ActiveInterfaces {
     Rml::FileInterface *file = nullptr;
 };
 std::vector<ActiveInterfaces> g_activeContexts;
+uint32_t g_nextContextId = 1;
+
+/// temporarily binds one `UiContext`'s interfaces to RmlUi's global slots so multiple contexts in one process resolve paths and templates against their own
+/// `ResourceManager`
+class ScopedUiInterfaces
+{
+public:
+    ScopedUiInterfaces(Rml::RenderInterface *render, Rml::SystemInterface *system, Rml::FileInterface *file)
+        : m_prevRender(Rml::GetRenderInterface())
+        , m_prevSystem(Rml::GetSystemInterface())
+        , m_prevFile(Rml::GetFileInterface())
+    {
+        if (render != nullptr) {
+            Rml::SetRenderInterface(render);
+        }
+        if (system != nullptr) {
+            Rml::SetSystemInterface(system);
+        }
+        if (file != nullptr) {
+            Rml::SetFileInterface(file);
+        }
+    }
+
+    ~ScopedUiInterfaces()
+    {
+        Rml::SetRenderInterface(m_prevRender);
+        Rml::SetSystemInterface(m_prevSystem);
+        Rml::SetFileInterface(m_prevFile);
+    }
+
+    ScopedUiInterfaces(const ScopedUiInterfaces &) = delete;
+    ScopedUiInterfaces &operator=(const ScopedUiInterfaces &) = delete;
+
+private:
+    Rml::RenderInterface *m_prevRender = nullptr;
+    Rml::SystemInterface *m_prevSystem = nullptr;
+    Rml::FileInterface *m_prevFile = nullptr;
+};
 } // namespace
 
 UiContext::UiContext()
@@ -274,6 +312,7 @@ UiDocumentHandle UiContext::loadDocumentFromFile(const std::string &path)
         return {};
     }
 
+    ScopedUiInterfaces guard(m_impl->activeRenderInterface, &m_impl->systemInterface, &m_impl->fileInterface);
     const std::string resolvedPath = resolveUiPath(m_impl->resources, path);
     Rml::ElementDocument *doc = m_impl->context->LoadDocument(resolvedPath);
     if (doc == nullptr) {
@@ -293,6 +332,7 @@ UiDocumentHandle UiContext::loadDocumentFromMemory(std::string_view rml, std::st
         return {};
     }
 
+    ScopedUiInterfaces guard(m_impl->activeRenderInterface, &m_impl->systemInterface, &m_impl->fileInterface);
     const Rml::String content(rml.data(), rml.size());
     const std::string resolvedUrl = sourceUrl.empty() ? std::string{} : resolveUiPath(m_impl->resources, sourceUrl);
     const Rml::String url(resolvedUrl.data(), resolvedUrl.size());
@@ -365,6 +405,7 @@ bool UiContext::loadFontFaceFromMemory(std::span<const uint8_t> data, std::strin
     if (!m_impl->initialized || data.empty() || family.empty()) {
         return false;
     }
+    ScopedUiInterfaces guard(m_impl->activeRenderInterface, &m_impl->systemInterface, &m_impl->fileInterface);
     const Rml::String familyName(family.data(), family.size());
     return Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()),
                              familyName,
@@ -378,6 +419,7 @@ bool UiContext::loadFontFaceFromFile(const std::string &path, bool fallbackFace)
     if (!m_impl->initialized || path.empty()) {
         return false;
     }
+    ScopedUiInterfaces guard(m_impl->activeRenderInterface, &m_impl->systemInterface, &m_impl->fileInterface);
     const std::string resolvedPath = resolveUiPath(m_impl->resources, path);
     return Rml::LoadFontFace(resolvedPath, fallbackFace);
 }
@@ -693,7 +735,8 @@ bool createContextWithInterface(UiContext &ui,
 
     const int safeWidth = static_cast<int>(std::max<uint32_t>(width, 1));
     const int safeHeight = static_cast<int>(std::max<uint32_t>(height, 1));
-    const Rml::String contextName = "kaira_ui_" + std::to_string(nextContextId++);
+    const Rml::String contextName = "kaira_ui_" + std::to_string(g_nextContextId++);
+    (void)nextContextId;
     outContext = Rml::CreateContext(contextName, Rml::Vector2i(safeWidth, safeHeight), renderInterface);
     if (outContext == nullptr) {
         --g_rmlRefCount;

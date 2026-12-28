@@ -6,6 +6,7 @@
 #include "jobmanager.h"
 #include "thumbnailprovider.h"
 
+#include <kaira/runtime/ui_context.hpp>
 #include <kaira/shared/scene.hpp>
 #include <kaira/shared/scene_serializer.hpp>
 
@@ -124,6 +125,12 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-xml")), i18n("New UI Document..."), this, &FileSystemWidget::onNewUiDocument);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-css")), i18n("New UI Stylesheet..."), this, &FileSystemWidget::onNewUiStylesheet);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new-from-template")),
+                       i18n("New Template Override..."),
+                       this,
+                       &FileSystemWidget::onNewTemplateOverride);
     newMenu->addSeparator();
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-import")), i18n("Import Assets..."), this, &FileSystemWidget::onImportAssets);
     m_newButton->setMenu(newMenu);
@@ -272,23 +279,23 @@ void FileSystemWidget::onDoubleClicked(const QModelIndex &proxyIndex)
         return;
     }
 
+    static const QStringList kFontExtensions = {
+        QStringLiteral("ttf"),
+        QStringLiteral("otf"),
+        QStringLiteral("ttc"),
+        QStringLiteral("woff"),
+        QStringLiteral("woff2"),
+    };
+    if (kFontExtensions.contains(suffix)) {
+        Q_EMIT fontPreviewRequested(path);
+        return;
+    }
+
     static const QStringList kTextExtensions = {
-        QStringLiteral("kaira"),
-        QStringLiteral("glsl"),
-        QStringLiteral("vert"),
-        QStringLiteral("frag"),
-        QStringLiteral("comp"),
-        QStringLiteral("lua"),
-        QStringLiteral("py"),
-        QStringLiteral("js"),
-        QStringLiteral("json"),
-        QStringLiteral("toml"),
-        QStringLiteral("yaml"),
-        QStringLiteral("yml"),
-        QStringLiteral("txt"),
-        QStringLiteral("md"),
-        QStringLiteral("cfg"),
-        QStringLiteral("ini"),
+        QStringLiteral("kaira"), QStringLiteral("rml"),  QStringLiteral("rcss"), QStringLiteral("xml"),  QStringLiteral("css"),
+        QStringLiteral("glsl"),  QStringLiteral("vert"), QStringLiteral("frag"), QStringLiteral("comp"), QStringLiteral("lua"),
+        QStringLiteral("py"),    QStringLiteral("js"),   QStringLiteral("json"), QStringLiteral("toml"), QStringLiteral("yaml"),
+        QStringLiteral("yml"),   QStringLiteral("txt"),  QStringLiteral("md"),   QStringLiteral("cfg"),  QStringLiteral("ini"),
     };
     if (kTextExtensions.contains(suffix)) {
         Q_EMIT fileOpenRequested(path);
@@ -308,12 +315,29 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("text-xml")), i18n("New UI Document..."), this, &FileSystemWidget::onNewUiDocument);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("text-css")), i18n("New UI Stylesheet..."), this, &FileSystemWidget::onNewUiStylesheet);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("document-new-from-template")),
+                   i18n("New Template Override..."),
+                   this,
+                   &FileSystemWidget::onNewTemplateOverride);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-import")), i18n("Import Assets..."), this, &FileSystemWidget::onImportAssets);
 
     if (hasSelection) {
         const QString path = filePathForProxyIndex(index);
-        if (QFileInfo(path).isFile()) {
+        const QFileInfo selectedInfo(path);
+        if (selectedInfo.isFile()) {
+            const QString suffix = selectedInfo.suffix().toLower();
             menu.addSeparator();
+            if (suffix == QStringLiteral("rml")) {
+                menu.addAction(QIcon::fromTheme(QStringLiteral("view-preview")), i18n("Preview UI Document"), this, [this, path]() {
+                    Q_EMIT uiDocumentPreviewRequested(path);
+                });
+            } else if (suffix == QStringLiteral("ttf") || suffix == QStringLiteral("otf") || suffix == QStringLiteral("ttc")) {
+                menu.addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-font")), i18n("Preview Font"), this, [this, path]() {
+                    Q_EMIT fontPreviewRequested(path);
+                });
+            }
             menu.addAction(QIcon::fromTheme(QStringLiteral("document-edit")), i18n("Open in Script Editor"), this, [this, path]() {
                 Q_EMIT fileOpenRequested(path);
             });
@@ -419,6 +443,209 @@ void FileSystemWidget::onNewScript()
         "function onFixedUpdate(fixedDt)\n"
         "end\n");
     file.write(starterTemplate);
+    file.close();
+
+    Q_EMIT fileOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onNewUiDocument()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    const QStringList templates = {
+        i18n("Blank Document"),
+        i18n("HUD Bar (stat_chip + toast)"),
+        i18n("Confirm Modal"),
+        i18n("Dialog"),
+    };
+    bool ok = false;
+    const QString choice = QInputDialog::getItem(this, i18n("New UI Document"), i18n("Starter template:"), templates, 0, false, &ok);
+    if (!ok) {
+        return;
+    }
+
+    QString name = QInputDialog::getText(this, i18n("New UI Document"), i18n("Document name:"), QLineEdit::Normal, QStringLiteral("ui.rml"), &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+    if (QFileInfo(name).suffix().isEmpty()) {
+        name += QStringLiteral(".rml");
+    }
+
+    const QString targetPath = QDir(selectedDirectory()).filePath(name);
+    if (QFileInfo::exists(targetPath)) {
+        KMessageBox::error(this, i18n("A file named '%1' already exists.", name), i18n("New UI Document"));
+        return;
+    }
+
+    QByteArray content;
+    const int idx = templates.indexOf(choice);
+    if (idx == 1) {
+        content = QByteArrayLiteral(
+            "<rml>\n"
+            "<head>\n"
+            "    <link type=\"text/template\" href=\"?kaira/templates/stat_chip.rml\" />\n"
+            "    <link type=\"text/template\" href=\"?kaira/templates/toast.rml\" />\n"
+            "</head>\n"
+            "<body>\n"
+            "    <div data-model=\"hud\">\n"
+            "        <div class=\"hbox\">\n"
+            "            <template src=\"kaira-stat-chip\">\n"
+            "                <span class=\"stat-label\">Score</span>\n"
+            "                <span class=\"stat-value\">{{score}}</span>\n"
+            "            </template>\n"
+            "            <span class=\"spacer\"></span>\n"
+            "            <span class=\"badge ok\">{{status}}</span>\n"
+            "        </div>\n"
+            "        <template src=\"kaira-toast\">{{message}}</template>\n"
+            "    </div>\n"
+            "</body>\n"
+            "</rml>\n");
+    } else if (idx == 2) {
+        content = QByteArrayLiteral(
+            "<rml>\n"
+            "<head>\n"
+            "    <link type=\"text/template\" href=\"?kaira/templates/confirm_modal.rml\" />\n"
+            "</head>\n"
+            "<body>\n"
+            "    <div data-model=\"hud\">\n"
+            "        <template src=\"kaira-confirm-modal\">\n"
+            "            <h2>Confirm Action</h2>\n"
+            "            <p class=\"muted\">Are you sure you want to continue?</p>\n"
+            "            <div class=\"divider\"></div>\n"
+            "            <div class=\"btn-row\">\n"
+            "                <button data-event-click=\"cancel()\">Cancel</button>\n"
+            "                <button class=\"primary\" data-event-click=\"confirm()\">Confirm</button>\n"
+            "            </div>\n"
+            "        </template>\n"
+            "    </div>\n"
+            "</body>\n"
+            "</rml>\n");
+    } else if (idx == 3) {
+        content = QByteArrayLiteral(
+            "<rml>\n"
+            "<head>\n"
+            "    <link type=\"text/template\" href=\"?kaira/templates/dialog.rml\" />\n"
+            "</head>\n"
+            "<body>\n"
+            "    <template src=\"kaira-dialog\">\n"
+            "        <h2>Dialog Title</h2>\n"
+            "        <p class=\"muted\">Dialog content goes here.</p>\n"
+            "    </template>\n"
+            "</body>\n"
+            "</rml>\n");
+    } else {
+        content = QByteArrayLiteral(
+            "<rml>\n"
+            "<head>\n"
+            "</head>\n"
+            "<body>\n"
+            "    <div>Hello, Kaira UI</div>\n"
+            "</body>\n"
+            "</rml>\n");
+    }
+
+    QFile file(targetPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create '%1'.", name), i18n("New UI Document"));
+        return;
+    }
+    file.write(content);
+    file.close();
+
+    Q_EMIT fileOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onNewUiStylesheet()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    bool ok = false;
+    QString name =
+        QInputDialog::getText(this, i18n("New UI Stylesheet"), i18n("Stylesheet name:"), QLineEdit::Normal, QStringLiteral("style.rcss"), &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+    if (QFileInfo(name).suffix().isEmpty()) {
+        name += QStringLiteral(".rcss");
+    }
+
+    const QString targetPath = QDir(selectedDirectory()).filePath(name);
+    if (QFileInfo::exists(targetPath)) {
+        KMessageBox::error(this, i18n("A file named '%1' already exists.", name), i18n("New UI Stylesheet"));
+        return;
+    }
+
+    QFile file(targetPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create '%1'.", name), i18n("New UI Stylesheet"));
+        return;
+    }
+
+    const QByteArray starterTemplate = QByteArrayLiteral(
+        "/* Kaira RmlUi stylesheet */\n"
+        "body {\n"
+        "}\n");
+    file.write(starterTemplate);
+    file.close();
+
+    Q_EMIT fileOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onNewTemplateOverride()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    const auto builtins = kaira::runtime::builtinUiTemplates();
+    QStringList items;
+    items.reserve(static_cast<qsizetype>(builtins.size()));
+    for (const auto &entry : builtins) {
+        items.append(QString::fromUtf8(entry.overridePath.data(), static_cast<qsizetype>(entry.overridePath.size())));
+    }
+
+    bool ok = false;
+    const QString selected = QInputDialog::getItem(this, i18n("New Template Override"), i18n("Built-in template:"), items, 0, false, &ok);
+    if (!ok || selected.isEmpty()) {
+        return;
+    }
+
+    const int idx = items.indexOf(selected);
+    if (idx < 0 || static_cast<std::size_t>(idx) >= builtins.size()) {
+        return;
+    }
+
+    const QString targetPath = QDir(m_rootPath).filePath(selected);
+    if (QFileInfo::exists(targetPath)) {
+        const auto choice = KMessageBox::questionTwoActions(this,
+                                                            i18n("'%1' already exists. Open it instead?", selected),
+                                                            i18n("Template Override Exists"),
+                                                            KStandardGuiItem::open(),
+                                                            KStandardGuiItem::cancel());
+        if (choice == KMessageBox::PrimaryAction) {
+            Q_EMIT fileOpenRequested(targetPath);
+        }
+        return;
+    }
+
+    const QString parentDir = QFileInfo(targetPath).absolutePath();
+    if (!QDir().mkpath(parentDir)) {
+        KMessageBox::error(this, i18n("Could not create directory '%1'.", parentDir), i18n("New Template Override"));
+        return;
+    }
+
+    QFile file(targetPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create '%1'.", selected), i18n("New Template Override"));
+        return;
+    }
+    const auto &content = builtins[static_cast<std::size_t>(idx)].content;
+    file.write(content.data(), static_cast<qint64>(content.size()));
     file.close();
 
     Q_EMIT fileOpenRequested(targetPath);

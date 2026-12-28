@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Editor Interface
 
-Kaira's editor is built with Qt6 Widgets and KDE Frameworks 6 so it follows your active `QStyle` and integrates cleanly with Plasma. The window is organized around a central area (**2D Viewport** or **Script Editor**) surrounded by dockable panels you can toggle from the **View** menu.
+Kaira's editor is built with Qt6 Widgets and KDE Frameworks 6 so it follows your active `QStyle` and integrates cleanly with Plasma. The window is organized around a central area (**2D Viewport**, **Script Editor**, or **UI Preview**) surrounded by dockable panels you can toggle from the **View** menu.
 
 ## 2D Viewport and Transform Tools
 
@@ -28,7 +28,18 @@ Useful modifiers while dragging a gizmo handle:
 
 The **Script** view (`Ctrl+2`) switches the central area to a built-in tabbed script editor powered by `KTextEditor`. You get syntax highlighting, indentation, code folding, color themes, and standard editing shortcuts matching Kate/KWrite.
 
-Open scripts from the **Filesystem** panel or directly from an entity's **Script** section in the **Inspector**.
+Open scripts, `.rml` UI documents, and `.rcss` stylesheets from the **Filesystem** panel or directly from an entity's **Script** section in the **Inspector**.
+
+## UI Preview
+
+The **UI** view (`Ctrl+3`) embeds a separate RmlUi preview renderer initialized on first open. Use it to preview `.rml` documents and `.ttf`/`.otf`/`.ttc` fonts directly against your active `project.kaira`.
+
+- Toolbar controls toggle Kaira's default RCSS theme (`kaira_default.rcss`), switch resolution presets (`Fit Window`, `1280x720`, `1920x1080`, `960x540`, `640x360`), reload manually or via **Auto-reload** (`KDirWatch`), and jump to source editing in **Script** (`Ctrl+2`).
+- **Fonts** tab lists project fonts loaded from `fonts/`, allows adding or removing preview font faces, sets specimen sample text, and displays FreeType metrics (`family`, `style`, `faces`, `glyphs`, `units/em`, `ascender`, `descender`, `line height`).
+- **Data Model** tab creates named models and edits `bool`, `int`, `double`, and `string` values pushed into `UiContext` for live `{{binding}}` previewing.
+- **Events** tab logs emitted UI events and lets you fire named events manually.
+
+In **Filesystem**, the **Create New...** menu includes **New UI Document...** (blank or starter templates using `?kaira/templates/...`), **New UI Stylesheet...**, and **New Template Override...** (copies a built-in template into `kaira/templates/`). Double-clicking a font file opens it directly in font specimen preview mode; right-clicking an `.rml` file offers **Preview UI Document**.
 
 ## Scene Hierarchy
 
@@ -74,6 +85,7 @@ Open **Settings -> Configure Kaira Editor...** to customize the editor:
 | --- | --- |
 | `Ctrl+1` | Switch to 2D Viewport |
 | `Ctrl+2` | Switch to Script Editor |
+| `Ctrl+3` | Switch to UI Preview |
 | `Q` | Select tool |
 | `W` | Move tool |
 | `E` | Rotate tool |

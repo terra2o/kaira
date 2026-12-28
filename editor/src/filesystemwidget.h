@@ -32,6 +32,8 @@ public:
 Q_SIGNALS:
     void sceneOpenRequested(const QString &path);
     void fileOpenRequested(const QString &path);
+    void uiDocumentPreviewRequested(const QString &path);
+    void fontPreviewRequested(const QString &path);
 
 private Q_SLOTS:
     void onFilterChanged(const QString &text);
@@ -40,6 +42,9 @@ private Q_SLOTS:
     void onNewFolder();
     void onNewScene();
     void onNewScript();
+    void onNewUiDocument();
+    void onNewUiStylesheet();
+    void onNewTemplateOverride();
     void onImportAssets();
     void onRenameSelected();
     void onDeleteSelected();

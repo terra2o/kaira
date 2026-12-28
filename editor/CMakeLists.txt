@@ -32,6 +32,9 @@ add_executable(kaira_editor
     src/mainwindow.cpp
     src/notifications.cpp
     src/settingsdialog.cpp
+    src/nativewindowhandle.cpp
+    src/uipreviewwindow.cpp
+    src/uiworkspacewidget.cpp
     src/viewporttools.cpp
     src/viewportwindow.cpp
     src/scenehierarchywidget.cpp

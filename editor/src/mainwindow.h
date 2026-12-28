@@ -29,6 +29,7 @@ class QUrl;
 class SceneHierarchyWidget;
 class ScriptEditorWidget;
 class ToolRunner;
+class UiWorkspaceWidget;
 class ViewportWindow;
 
 class MainWindow : public KXmlGuiWindow
@@ -61,8 +62,11 @@ private Q_SLOTS:
     void onSceneModified();
     void onOpenSceneFromBrowser(const QString &path);
     void onOpenFileInScriptEditor(const QString &path);
+    void onPreviewUiDocument(const QString &path);
+    void onPreviewFont(const QString &path);
     void onSwitchToViewport();
     void onSwitchToScriptEditor();
+    void onSwitchToUiWorkspace();
     void onOpenSettings();
     void onSettingsChanged();
 
@@ -122,9 +126,11 @@ private:
     ViewportWindow *m_viewportWindow = nullptr;
     QStackedWidget *m_centerStack = nullptr;
     ScriptEditorWidget *m_scriptEditor = nullptr;
+    UiWorkspaceWidget *m_uiWorkspace = nullptr;
     QActionGroup *m_workspaceActionGroup = nullptr;
     QAction *m_view2DAction = nullptr;
     QAction *m_viewScriptAction = nullptr;
+    QAction *m_viewUiAction = nullptr;
     QActionGroup *m_viewportToolGroup = nullptr;
     QAction *m_toolSelectAction = nullptr;
     QAction *m_toolMoveAction = nullptr;

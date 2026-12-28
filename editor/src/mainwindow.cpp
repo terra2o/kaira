@@ -14,6 +14,7 @@
 #include "scripteditorwidget.h"
 #include "settingsdialog.h"
 #include "toolrunner.h"
+#include "uiworkspacewidget.h"
 #include "viewportwindow.h"
 
 #include <kaira/shared/project_serializer.hpp>
@@ -158,6 +159,12 @@ void MainWindow::setupViewport()
     connect(m_viewScriptAction, &QAction::triggered, this, &MainWindow::onSwitchToScriptEditor);
     m_workspaceActionGroup->addAction(m_viewScriptAction);
 
+    m_viewUiAction = new QAction(QIcon::fromTheme(QStringLiteral("view-form")), i18n("UI"), this);
+    m_viewUiAction->setCheckable(true);
+    m_viewUiAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_3));
+    connect(m_viewUiAction, &QAction::triggered, this, &MainWindow::onSwitchToUiWorkspace);
+    m_workspaceActionGroup->addAction(m_viewUiAction);
+
     setupWorkspaceSwitcher(workspaceLayout);
 
     m_centerStack = new QStackedWidget(workspaceRoot);
@@ -182,6 +189,18 @@ void MainWindow::setupViewport()
     m_scriptEditor = new ScriptEditorWidget(m_centerStack);
     m_scriptEditor->setObjectName(QStringLiteral("ScriptEditorWidget"));
     m_centerStack->addWidget(m_scriptEditor);
+
+    m_uiWorkspace = new UiWorkspaceWidget(m_centerStack);
+    m_uiWorkspace->setObjectName(QStringLiteral("UiWorkspaceWidget"));
+    m_centerStack->addWidget(m_uiWorkspace);
+
+    connect(m_uiWorkspace, &UiWorkspaceWidget::editSourceRequested, this, &MainWindow::onOpenFileInScriptEditor);
+    connect(m_uiWorkspace, &UiWorkspaceWidget::previewError, this, [this](const QString &message) {
+        if (m_outputWidget != nullptr) {
+            m_outputWidget->appendMessage(message, OutputLogWidget::LogLevel::Error);
+        }
+    });
+    connect(m_scriptEditor, &ScriptEditorWidget::fileSaved, m_uiWorkspace, &UiWorkspaceWidget::reloadIfWatching);
 
     workspaceLayout->addWidget(m_centerStack, 1);
     setCentralWidget(workspaceRoot);
@@ -264,6 +283,12 @@ void MainWindow::setupWorkspaceSwitcher(QVBoxLayout *parentLayout)
     buttonScript->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     buttonScript->setAutoRaise(true);
     barLayout->addWidget(buttonScript);
+
+    auto *buttonUi = new QToolButton(bar);
+    buttonUi->setDefaultAction(m_viewUiAction);
+    buttonUi->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    buttonUi->setAutoRaise(true);
+    barLayout->addWidget(buttonUi);
 
     barLayout->addStretch();
     parentLayout->addWidget(bar);
@@ -371,6 +396,8 @@ void MainWindow::setupDocks()
     });
     connect(m_fileSystemWidget, &FileSystemWidget::sceneOpenRequested, this, &MainWindow::onOpenSceneFromBrowser);
     connect(m_fileSystemWidget, &FileSystemWidget::fileOpenRequested, this, &MainWindow::onOpenFileInScriptEditor);
+    connect(m_fileSystemWidget, &FileSystemWidget::uiDocumentPreviewRequested, this, &MainWindow::onPreviewUiDocument);
+    connect(m_fileSystemWidget, &FileSystemWidget::fontPreviewRequested, this, &MainWindow::onPreviewFont);
     connect(m_viewportWindow, &ViewportWindow::entitySelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntity);
     connect(m_viewportWindow, &ViewportWindow::entityTransformChanged, m_inspectorWidget, &InspectorWidget::refreshEntity);
     connect(m_viewportWindow, &ViewportWindow::sceneModified, this, &MainWindow::onSceneModified);
@@ -458,6 +485,7 @@ void MainWindow::setupDockToggleActions()
 
     actions->addAction(QStringLiteral("view_mode_2d"), m_view2DAction);
     actions->addAction(QStringLiteral("view_mode_script"), m_viewScriptAction);
+    actions->addAction(QStringLiteral("view_mode_ui"), m_viewUiAction);
 }
 
 void MainWindow::setupSceneActions()
@@ -622,6 +650,7 @@ void MainWindow::onNewProject()
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
     m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
+    m_uiWorkspace->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     resetSceneView();
     updateActionStates();
@@ -714,6 +743,7 @@ bool MainWindow::openProjectFromPath(const QString &path)
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
     m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
+    m_uiWorkspace->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -787,6 +817,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
     m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
+    m_uiWorkspace->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
     updateWindowTitle();
@@ -811,6 +842,7 @@ void MainWindow::onCloseProject()
     m_inspectorWidget->setProjectRoot(QString());
     m_hierarchyWidget->setProjectRoot(QString());
     m_viewportWindow->setProjectRoot(QString());
+    m_uiWorkspace->clearProjectRoot();
     resetSceneView();
     updateActionStates();
     updateWindowTitle();
@@ -843,6 +875,26 @@ void MainWindow::onOpenFileInScriptEditor(const QString &path)
     }
 }
 
+void MainWindow::onPreviewUiDocument(const QString &path)
+{
+    if (m_uiWorkspace == nullptr) {
+        return;
+    }
+
+    m_uiWorkspace->previewDocument(path);
+    onSwitchToUiWorkspace();
+}
+
+void MainWindow::onPreviewFont(const QString &path)
+{
+    if (m_uiWorkspace == nullptr) {
+        return;
+    }
+
+    m_uiWorkspace->previewFont(path);
+    onSwitchToUiWorkspace();
+}
+
 void MainWindow::onSwitchToViewport()
 {
     if (m_centerStack != nullptr) {
@@ -865,6 +917,19 @@ void MainWindow::onSwitchToScriptEditor()
         m_viewScriptAction->setChecked(true);
     }
     // disable single-key viewport tool shortcuts (Q/W/E/R) so they don't swallow typing in KTextEditor
+    if (m_viewportToolGroup != nullptr) {
+        m_viewportToolGroup->setEnabled(false);
+    }
+}
+
+void MainWindow::onSwitchToUiWorkspace()
+{
+    if (m_centerStack != nullptr) {
+        m_centerStack->setCurrentIndex(2);
+    }
+    if (m_viewUiAction != nullptr) {
+        m_viewUiAction->setChecked(true);
+    }
     if (m_viewportToolGroup != nullptr) {
         m_viewportToolGroup->setEnabled(false);
     }

@@ -35,6 +35,7 @@ public:
 Q_SIGNALS:
     void currentFileChanged(const QString &path);
     void modifiedStateChanged(bool hasModified);
+    void fileSaved(const QString &path);
 
 private Q_SLOTS:
     void onCurrentTabChanged(int index);
