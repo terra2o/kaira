@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/ui_context.hpp"
 
+#include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "rmlui_input.hpp"
 #include "rmlui_system_interface.hpp"
@@ -156,7 +157,24 @@ struct UiContext::Impl {
     std::unordered_map<uint64_t, size_t> listenerIndexById;
     SignalDispatcher *signalDispatcher = nullptr;
     shared::EntityId signalEmitter = kUiSignalEmitterId;
+    ResourceManager *resources = nullptr;
 };
+
+namespace
+{
+
+std::string resolveUiPath(const ResourceManager *resources, std::string_view path)
+{
+    if (path.empty()) {
+        return {};
+    }
+    if (resources != nullptr) {
+        return resources->resolveAssetPath(path);
+    }
+    return std::string(path);
+}
+
+} // namespace
 
 namespace
 {
@@ -182,13 +200,20 @@ bool UiContext::isInitialized() const
     return m_impl->initialized;
 }
 
+void UiContext::setResourceManager(ResourceManager *resources)
+{
+    m_impl->resources = resources;
+    m_impl->systemInterface.setResourceManager(resources);
+}
+
 UiDocumentHandle UiContext::loadDocumentFromFile(const std::string &path)
 {
     if (!m_impl->initialized || m_impl->context == nullptr || path.empty()) {
         return {};
     }
 
-    Rml::ElementDocument *doc = m_impl->context->LoadDocument(path);
+    const std::string resolvedPath = resolveUiPath(m_impl->resources, path);
+    Rml::ElementDocument *doc = m_impl->context->LoadDocument(resolvedPath);
     if (doc == nullptr) {
         return {};
     }
@@ -206,7 +231,8 @@ UiDocumentHandle UiContext::loadDocumentFromMemory(std::string_view rml, std::st
     }
 
     const Rml::String content(rml.data(), rml.size());
-    const Rml::String url(sourceUrl.data(), sourceUrl.size());
+    const std::string resolvedUrl = sourceUrl.empty() ? std::string{} : resolveUiPath(m_impl->resources, sourceUrl);
+    const Rml::String url(resolvedUrl.data(), resolvedUrl.size());
     Rml::ElementDocument *doc = m_impl->context->LoadDocumentFromMemory(content, url);
     if (doc == nullptr) {
         return {};
@@ -288,7 +314,8 @@ bool UiContext::loadFontFaceFromFile(const std::string &path, bool fallbackFace)
     if (!m_impl->initialized || path.empty()) {
         return false;
     }
-    return Rml::LoadFontFace(path, fallbackFace);
+    const std::string resolvedPath = resolveUiPath(m_impl->resources, path);
+    return Rml::LoadFontFace(resolvedPath, fallbackFace);
 }
 
 bool UiContext::createDataModel(const std::string &name)

@@ -12,6 +12,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace
 {
@@ -129,7 +130,9 @@ int main(int argc, char *argv[])
     }
 
     if (!projectArgPath.empty()) {
-        projectDir = projectArgPath.parent_path();
+        std::error_code ec;
+        const std::filesystem::path absProjectPath = std::filesystem::absolute(projectArgPath, ec);
+        projectDir = ec ? projectArgPath.parent_path() : absProjectPath.parent_path();
         kaira::shared::Project project;
         const auto projectResult = kaira::shared::loadProject(projectArgPath.string(), project);
         if (!projectResult.ok) {

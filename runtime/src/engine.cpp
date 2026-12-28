@@ -151,6 +151,7 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->scripts.setSignalDispatcher(&m_impl->signals);
     m_impl->scripts.setTweenManager(&m_impl->tweens);
     m_impl->ui.setSignalDispatcher(&m_impl->signals);
+    m_impl->ui.setResourceManager(&m_impl->resources);
     m_impl->scripts.setUiContext(&m_impl->ui);
     bindSensorSignals();
     return true;
@@ -242,6 +243,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->scripts.setSignalDispatcher(&m_impl->signals);
     m_impl->scripts.setTweenManager(&m_impl->tweens);
     m_impl->ui.setSignalDispatcher(&m_impl->signals);
+    m_impl->ui.setResourceManager(&m_impl->resources);
     m_impl->scripts.setUiContext(&m_impl->ui);
     bindSensorSignals();
     return true;
@@ -868,6 +870,7 @@ void Engine::shutdown()
     m_impl->audio.shutdown();
     m_impl->renderer.setUiRenderCallbacks({}, {}, {});
     UiContextInternal::shutdown(m_impl->ui);
+    m_impl->ui.setResourceManager(nullptr);
     m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
     m_impl->renderer.shutdown();

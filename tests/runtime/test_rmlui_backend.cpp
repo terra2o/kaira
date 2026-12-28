@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
+#include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/script_engine.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
@@ -12,11 +13,15 @@
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Property.h>
 
 #include <cassert>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -259,6 +264,228 @@ void testSystemInterface()
     assert(sys.LogMessage(Rml::Log::LT_INFO, "rmlui backend test message"));
 }
 
+struct ScopedTempDir {
+    std::filesystem::path path;
+
+    explicit ScopedTempDir(const std::string &name)
+        : path(std::filesystem::temp_directory_path() / name)
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+        std::filesystem::create_directories(path, ec);
+    }
+
+    ~ScopedTempDir()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
+void writeTextFile(const std::filesystem::path &path, const std::string &content)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    assert(out.is_open());
+    out << content;
+}
+
+std::filesystem::path findSystemFont()
+{
+    const std::vector<std::filesystem::path> candidates = {
+        "/usr/share/fonts/abattis-cantarell-fonts/Cantarell-Regular.otf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
+    };
+
+    std::error_code ec;
+    for (const auto &candidate : candidates) {
+        if (std::filesystem::is_regular_file(candidate, ec) && !ec) {
+            return candidate;
+        }
+    }
+    return {};
+}
+
+void testJoinPathBehavior()
+{
+    ResourceManager resources;
+    const std::filesystem::path fakeRoot = std::filesystem::temp_directory_path() / "kaira_join_root";
+    resources.setProjectRoot(fakeRoot);
+
+    RmlSystemInterface sys;
+    sys.setResourceManager(&resources);
+
+    Rml::String out;
+    // leading '/' must stay literal instead of being stripped
+    sys.JoinPath(out, "/some/doc/hud.rml", "/usr/share/fonts/test.ttf");
+    assert(out == "/usr/share/fonts/test.ttf");
+
+    sys.JoinPath(out, "ui/hud.rml", "../shared/theme.rcss");
+    assert(out == (fakeRoot / "shared" / "theme.rcss").lexically_normal().generic_string());
+
+    sys.JoinPath(out, "", "ui/menu.rml");
+    assert(out == (fakeRoot / "ui" / "menu.rml").lexically_normal().generic_string());
+
+    sys.JoinPath(out, "/abs/project/ui/hud.rml", "hud.rcss");
+    assert(out == "/abs/project/ui/hud.rcss");
+
+    sys.JoinPath(out, "/abs/project/ui/hud.rml", "");
+    assert(out.empty());
+}
+
+void testProjectRelativeDocumentsFontsAndLua()
+{
+    ScopedTempDir temp("kaira_rmlui_project_paths_test");
+    const std::filesystem::path projectA = temp.path / "project_a";
+    const std::filesystem::path projectB = temp.path / "project_b";
+
+    writeTextFile(projectA / "shared" / "theme.rcss", "#panel { width: 320px; }\n");
+    writeTextFile(projectA / "ui" / "hud.rcss", "#title { height: 48px; }\n");
+    writeTextFile(projectA / "ui" / "hud.rml", R"rml(
+<rml>
+<head>
+    <link type="text/rcss" href="../shared/theme.rcss" />
+    <link type="text/rcss" href="hud.rcss" />
+</head>
+<body>
+    <div id="panel"><span id="title">Project A</span></div>
+</body>
+</rml>
+)rml");
+
+    writeTextFile(projectB / "ui" / "hud.rml", R"rml(
+<rml>
+<body>
+    <div id="panel"><span id="title">Project B</span></div>
+</body>
+</rml>
+)rml");
+
+    ResourceManager resources;
+    resources.setProjectRoot(projectA);
+
+    UiContext ui;
+    ui.setResourceManager(&resources);
+    assert(UiContextInternal::initHeadless(ui, 800, 600));
+
+    // load relative document and verify both sibling and parent-dir stylesheets applied
+    const UiDocumentHandle docA = ui.loadDocumentFromFile("ui/hud.rml");
+    assert(docA.isValid());
+    UiContextInternal::update(ui);
+
+    Rml::Context *ctx = UiContextInternal::rawContext(ui);
+    assert(ctx != nullptr);
+    Rml::ElementDocument *rawDocA = ctx->GetDocument(0);
+    assert(rawDocA != nullptr);
+    Rml::Element *panel = rawDocA->GetElementById("panel");
+    Rml::Element *title = rawDocA->GetElementById("title");
+    assert(panel != nullptr && title != nullptr);
+    const Rml::Property *widthProp = panel->GetProperty("width");
+    const Rml::Property *heightProp = title->GetProperty("height");
+    assert(widthProp != nullptr && widthProp->ToString() == "320px");
+    assert(heightProp != nullptr && heightProp->ToString() == "48px");
+
+    // memory document with relative sourceUrl should resolve linked rcss against projectA/ui
+    const std::string inlineRml = R"rml(
+<rml>
+<head>
+    <link type="text/rcss" href="hud.rcss" />
+</head>
+<body>
+    <span id="title">Inline</span>
+</body>
+</rml>
+)rml";
+    const UiDocumentHandle memDoc = ui.loadDocumentFromMemory(inlineRml, "ui/inline.rml");
+    assert(memDoc.isValid());
+    UiContextInternal::update(ui);
+    Rml::ElementDocument *rawMemDoc = ctx->GetDocument(1);
+    assert(rawMemDoc != nullptr);
+    Rml::Element *memTitle = rawMemDoc->GetElementById("title");
+    assert(memTitle != nullptr);
+    const Rml::Property *memHeight = memTitle->GetProperty("height");
+    assert(memHeight != nullptr && memHeight->ToString() == "48px");
+
+    // absolute path still works even when projectRoot points elsewhere
+    const std::filesystem::path absDocPath = projectB / "ui" / "hud.rml";
+    const UiDocumentHandle absDoc = ui.loadDocumentFromFile(absDocPath.string());
+    assert(absDoc.isValid());
+    assert(ui.unloadDocument(absDoc));
+
+    // switching projectRoot immediately affects subsequent loads without re-attaching
+    resources.setProjectRoot(projectB);
+    const UiDocumentHandle docB = ui.loadDocumentFromFile("ui/hud.rml");
+    assert(docB.isValid());
+    UiContextInternal::update(ui);
+    Rml::ElementDocument *rawDocB = ctx->GetDocument(2);
+    assert(rawDocB != nullptr);
+    Rml::Element *titleB = rawDocB->GetElementById("title");
+    assert(titleB != nullptr && titleB->GetInnerRML() == "Project B");
+
+    // switch back to projectA and test font loading + Lua ui.load / ui.loadFont
+    resources.setProjectRoot(projectA);
+    const std::filesystem::path systemFont = findSystemFont();
+    const bool hasSystemFont = !systemFont.empty();
+    std::string relFontPath;
+    if (hasSystemFont) {
+        std::error_code ec;
+        std::filesystem::create_directories(projectA / "fonts", ec);
+        relFontPath = "fonts/test_ui" + systemFont.extension().string();
+        std::filesystem::copy_file(systemFont, projectA / relFontPath, std::filesystem::copy_options::overwrite_existing, ec);
+        assert(!ec);
+        const bool fontOk = ui.loadFontFaceFromFile(relFontPath);
+        assert(fontOk);
+        const bool absFontOk = ui.loadFontFaceFromFile(systemFont.string(), true);
+        assert(absFontOk);
+    }
+
+    ScriptEngine scripts;
+    assert(scripts.init());
+    scripts.setUiContext(&ui);
+    kaira::shared::Scene sharedScene;
+    auto &actor = sharedScene.createEntity("Loader");
+    RuntimeScene runtimeScene;
+    assert(runtimeScene.instantiate(sharedScene));
+
+    const std::string luaSrc = "loadedHandle = 0\n"
+                               "fontLoaded = false\n"
+                               "function onReady()\n"
+                               "    loadedHandle = ui.load('ui/hud.rml')\n"
+                               "    if '" + relFontPath + "' ~= '' then\n"
+                               "        fontLoaded = ui.loadFont('" + relFontPath + "', true)\n"
+                               "    else\n"
+                               "        fontLoaded = true\n"
+                               "    end\n"
+                               "    log('lua_load:' .. tostring(loadedHandle > 0) .. ':' .. tostring(fontLoaded))\n"
+                               "end\n";
+    std::vector<std::string> logs;
+    scripts.setLogCallback([&](ScriptLogLevel /*level*/, const std::string &msg) {
+        logs.push_back(msg);
+    });
+    const bool scriptOk = scripts.loadScriptString(runtimeScene, runtimeScene.findEntity(actor.id), luaSrc, "loader.lua");
+    assert(scriptOk);
+    bool sawLuaOk = false;
+    for (const auto &entry : logs) {
+        if (entry == "lua_load:true:true") {
+            sawLuaOk = true;
+        }
+    }
+    assert(sawLuaOk);
+
+    scripts.shutdown();
+    ui.clearDocuments();
+    ui.setResourceManager(nullptr);
+    assert(!ui.loadDocumentFromFile("ui/hud.rml").isValid());
+    UiContextInternal::shutdown(ui);
+}
+
 } // namespace
 
 int main()
@@ -269,5 +496,7 @@ int main()
     testKeyAndMouseMapping();
     testScissorClamping();
     testSystemInterface();
+    testJoinPathBehavior();
+    testProjectRelativeDocumentsFontsAndLua();
     return 0;
 }

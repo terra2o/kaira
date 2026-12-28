@@ -18,6 +18,7 @@
 namespace kaira::runtime
 {
 
+class ResourceManager;
 class SignalDispatcher;
 struct UiContextInternal;
 
@@ -58,9 +59,15 @@ public:
     /// returns true when the UI context and render backend have been initialized
     [[nodiscard]] bool isInitialized() const;
 
-    /// loads and shows a UI document from disk; returns an invalid handle on failure
+    /// attaches an optional `ResourceManager` used to resolve relative UI document, font, and linked asset paths against `project.kaira` (caller must keep it
+    /// alive while attached)
+    void setResourceManager(ResourceManager *resources);
+
+    /// loads and shows a UI document from disk (relative paths resolve against `project.kaira` when a `ResourceManager` is attached); returns an invalid handle
+    /// on failure
     UiDocumentHandle loadDocumentFromFile(const std::string &path);
-    /// loads and shows a UI document from an in-memory RML string; returns an invalid handle on failure
+    /// loads and shows a UI document from an in-memory RML string (relative `sourceUrl` resolves against `project.kaira` when attached); returns an invalid
+    /// handle on failure
     UiDocumentHandle loadDocumentFromMemory(std::string_view rml, std::string_view sourceUrl = "memory.rml");
     /// closes and removes a previously loaded document
     bool unloadDocument(UiDocumentHandle handle);
@@ -71,7 +78,7 @@ public:
 
     /// registers a font face from raw font file bytes (for example `FontResource::data`); caller must keep `data` alive until UI shutdown
     bool loadFontFaceFromMemory(std::span<const uint8_t> data, std::string_view family, bool fallbackFace = false);
-    /// registers a font face from a font file on disk
+    /// registers a font face from a font file on disk (relative paths resolve against `project.kaira` when a `ResourceManager` is attached)
     bool loadFontFaceFromFile(const std::string &path, bool fallbackFace = false);
 
     /// creates a named data model for `data-model` RML bindings; returns false if uninitialized, empty, or already exists

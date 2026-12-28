@@ -3,9 +3,13 @@
 
 #include "rmlui_system_interface.hpp"
 
+#include "kaira/runtime/resource_manager.hpp"
+
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_stdinc.h>
+
+#include <filesystem>
 
 namespace kaira::runtime
 {
@@ -37,6 +41,11 @@ RmlSystemInterface::RmlSystemInterface()
 {
 }
 
+void RmlSystemInterface::setResourceManager(ResourceManager *resources)
+{
+    m_resources = resources;
+}
+
 double RmlSystemInterface::GetElapsedTime()
 {
     const auto now = std::chrono::steady_clock::now();
@@ -63,6 +72,38 @@ void RmlSystemInterface::GetClipboardText(Rml::String &text)
     }
     text.assign(raw);
     SDL_free(raw);
+}
+
+void RmlSystemInterface::JoinPath(Rml::String &translated_path, const Rml::String &document_path, const Rml::String &path)
+{
+    if (path.empty()) {
+        translated_path.clear();
+        return;
+    }
+
+    const std::filesystem::path input(path);
+    // keep literal filesystem absolute paths (RmlUi's default strips leading '/')
+    if (input.is_absolute()) {
+        translated_path = input.lexically_normal().generic_string();
+        return;
+    }
+
+    std::filesystem::path joined = input;
+    if (!document_path.empty()) {
+        const std::filesystem::path baseDir = std::filesystem::path(document_path).parent_path();
+        if (!baseDir.empty()) {
+            joined = baseDir / input;
+        }
+    }
+
+    const std::filesystem::path normalized = joined.lexically_normal();
+    if (!normalized.is_absolute() && m_resources != nullptr) {
+        const std::string resolved = m_resources->resolveAssetPath(normalized.generic_string());
+        translated_path = std::filesystem::path(resolved).generic_string();
+        return;
+    }
+
+    translated_path = normalized.generic_string();
 }
 
 } // namespace kaira::runtime

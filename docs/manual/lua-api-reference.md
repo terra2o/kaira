@@ -91,13 +91,13 @@ Currently bound keys:
 
 | Function | Returns | Description |
 | --- | --- | --- |
-| `ui.load(path)` | `integer` | Loads and shows an RML document from disk; returns `0` on failure. |
-| `ui.loadMemory(rml, [sourceUrl="memory.rml"])` | `integer` | Loads and shows an RML document from a string; returns `0` on failure. |
+| `ui.load(path)` | `integer` | Loads and shows an RML document from disk (relative to `project.kaira`); returns `0` on failure. |
+| `ui.loadMemory(rml, [sourceUrl="memory.rml"])` | `integer` | Loads and shows an RML document from a string (`sourceUrl` resolves relative to `project.kaira` for linked `.rcss`, templates, and images); returns `0` on failure. |
 | `ui.unload(handle)` | `boolean` | Closes and removes a loaded document. |
 | `ui.show(handle)` | `boolean` | Shows a loaded document. |
 | `ui.hide(handle)` | `boolean` | Hides a loaded document. |
 | `ui.clear()` | none | Closes all loaded documents. |
-| `ui.loadFont(path, [fallback=false])` | `boolean` | Loads a font face into the UI context from disk. |
+| `ui.loadFont(path, [fallback=false])` | `boolean` | Loads a font face into the UI context from disk (relative to `project.kaira`). |
 | `ui.createModel(name)` | `boolean` | Creates a named RmlUi data model for `data-model` bindings. |
 | `ui.removeModel(name)` | `boolean` | Removes a named data model. |
 | `ui.set(model, key, value)` | `boolean` | Sets a dynamic value (`nil`, `boolean`, `integer`, `number`, or `string`) on `model` and marks it dirty. |
