@@ -88,6 +88,7 @@ add_library(kaira_runtime STATIC
     src/sprite_animation.cpp
     src/sprite_batch.cpp
     src/tilemap_loader.cpp
+    src/tween.cpp
     src/vulkan_buffer.cpp
     src/vulkan_renderer.cpp
     src/vulkan_texture.cpp

@@ -714,6 +714,54 @@ void testAnimatableBodySyncToPhysics()
     CHECK(!world.raycastClosest({3.0f, 0.0f}, {0.0f, 4.0f}).hit);
 }
 
+void testArea2DSyncToPhysics()
+{
+    kaira::shared::Scene scene;
+    auto &area = scene.createEntity("MovingHazard");
+    area.transform.position = {0.0f, 0.0f};
+    area.setComponent(kaira::shared::Area2DComponent{});
+    const auto areaId = area.id;
+
+    auto &areaCol = scene.createEntity("HazardShape", areaId);
+    kaira::shared::Collider2DComponent shape;
+    shape.shape = kaira::shared::Collider2DShape::Box;
+    shape.size = {2.0f, 1.0f};
+    areaCol.setComponent(shape);
+
+    auto &visitor = scene.createEntity("Visitor");
+    visitor.transform.position = {5.0f, 0.0f};
+    visitor.setComponent(kaira::shared::CharacterBody2DComponent{});
+    auto &visitorCol = scene.createEntity("VisitorShape", visitor.id);
+    kaira::shared::Collider2DComponent vShape;
+    vShape.shape = kaira::shared::Collider2DShape::Circle;
+    vShape.radius = 0.5f;
+    visitorCol.setComponent(vShape);
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(scene));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, 0.0f}));
+    int beginCount = 0;
+    world.setSensorBeginCallback([&](const kaira::runtime::CollisionEvent2D &ev) {
+        if (ev.isSensor) {
+            ++beginCount;
+        }
+    });
+    world.syncFromScene(runtimeScene);
+
+    world.step(1.0f / 60.0f);
+    CHECK(beginCount == 0);
+
+    // move the Area2D onto the visitor and sync transforms into Box2D
+    const entt::entity areaHandle = runtimeScene.findEntity(areaId);
+    runtimeScene.registry().get<kaira::runtime::TransformComponent>(areaHandle).local.position = {5.0f, 0.0f};
+    runtimeScene.updateWorldTransforms();
+    world.syncAnimatableBodies(runtimeScene);
+    world.step(1.0f / 60.0f);
+    CHECK(beginCount == 1);
+}
+
 } // namespace
 
 int main()
@@ -732,5 +780,6 @@ int main()
     testArea2DSensorOverlap();
     testCharacterBody2DMoveAndSlide();
     testAnimatableBodySyncToPhysics();
+    testArea2DSyncToPhysics();
     return g_failures == 0 ? 0 : 1;
 }

@@ -11,6 +11,7 @@
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/runtime/script_engine.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
+#include "kaira/runtime/tween.hpp"
 #include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/scene.hpp"
 
@@ -96,6 +97,10 @@ public:
     [[nodiscard]] SignalDispatcher &signalDispatcher();
     /// returns the per-entity signal dispatcher (const)
     [[nodiscard]] const SignalDispatcher &signalDispatcher() const;
+    /// returns the tween manager updated during `Engine::update()`
+    [[nodiscard]] TweenManager &tweens();
+    /// returns the tween manager (const)
+    [[nodiscard]] const TweenManager &tweens() const;
     /// enables or disables automatic Lua script binding and lifecycle callbacks (disable for design-time viewports)
     void setScriptsEnabled(bool enabled);
     /// returns true when automatic Lua script execution is enabled

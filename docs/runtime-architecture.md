@@ -66,6 +66,13 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - Lua scripts interact through `node:connect(signal, fn)`, `node:disconnect(connectionId)`, `node:emit(signal, ...)`, and `scene.findNodeByName(name)`. Entity reference arguments (`SignalEntityRef`) are automatically pushed to Lua as `Node` userdata when valid.
 - Authored `SignalConnectionsComponent` entries loaded from `.kscene` v8 `signal_conn` lines are bound automatically by `ScriptEngine::bindScene()` (before `onReady()` runs), including `oneShot` auto-disconnect support.
 
+## Tweening
+
+- `Tween` and `TweenManager` (`runtime/include/kaira/runtime/tween.hpp`) provide sequential and parallel steps, easing curves (`EaseType`: `Linear`, `Quad`, `Cubic`, `Sine`, `Expo`, `Back`, `BounceOut`), finite or infinite looping, pause/resume/kill control, and `onComplete` callbacks.
+- `Tween::tweenProperty()` captures starting values lazily when each step begins so chained tweens smoothly continue from live entity state (`pos`, `rot`, `scale`, `sprite.color`, `script.<prop>`).
+- `Engine` owns a `TweenManager` exposed via `tweens()`, updates it during `Engine::update()` when scripts are enabled, and clears active tweens on scene load/instantiation and shutdown.
+- Lua scripts access tweens via `tween.create()` and the global `Ease` table (accepting either `Ease.*` constants or names like `"quad_out"`). Lua callback registry references are released automatically when a tween finishes, is killed, or when `ScriptEngine::clearScene()` runs.
+
 ## Runtime Components
 
 - `SpriteComponent`: resolves and loads referenced textures through `ResourceManager` for textured rendering via `VulkanRenderer`.

@@ -25,6 +25,7 @@ struct Engine::Impl {
     PhysicsWorld2D physics;
     CollisionDebugOptions collisionDebugOptions;
     SignalDispatcher signals;
+    TweenManager tweens;
     ScriptEngine scripts;
     bool scriptsEnabled = true;
     FrameTimer frameTimer;
@@ -116,6 +117,7 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->scripts.setInput(&m_impl->input);
     m_impl->scripts.setPhysics(&m_impl->physics);
     m_impl->scripts.setSignalDispatcher(&m_impl->signals);
+    m_impl->scripts.setTweenManager(&m_impl->tweens);
     bindSensorSignals();
     return true;
 }
@@ -175,6 +177,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->scripts.setInput(&m_impl->input);
     m_impl->scripts.setPhysics(&m_impl->physics);
     m_impl->scripts.setSignalDispatcher(&m_impl->signals);
+    m_impl->scripts.setTweenManager(&m_impl->tweens);
     bindSensorSignals();
     return true;
 }
@@ -291,6 +294,7 @@ void startSceneAudioSources(const RuntimeScene &scene, const ResourceManager &re
 bool Engine::loadScene(const std::string &path, std::string *outError)
 {
     m_impl->scripts.clearScene();
+    m_impl->tweens.clear();
     m_impl->physics.clearBodies();
     m_impl->audio.stopAllSources();
     m_impl->audio.stopMusic();
@@ -308,6 +312,7 @@ bool Engine::loadScene(const std::string &path, std::string *outError)
 bool Engine::instantiateScene(const shared::Scene &scene)
 {
     m_impl->scripts.clearScene();
+    m_impl->tweens.clear();
     m_impl->physics.clearBodies();
     m_impl->audio.stopAllSources();
     m_impl->audio.stopMusic();
@@ -382,6 +387,16 @@ const SignalDispatcher &Engine::signalDispatcher() const
     return m_impl->signals;
 }
 
+TweenManager &Engine::tweens()
+{
+    return m_impl->tweens;
+}
+
+const TweenManager &Engine::tweens() const
+{
+    return m_impl->tweens;
+}
+
 void Engine::setScriptsEnabled(bool enabled)
 {
     if (m_impl->scriptsEnabled == enabled) {
@@ -447,11 +462,13 @@ uint32_t Engine::update()
         m_impl->scripts.update(dt);
         updateSpriteAnimations(m_impl->runtimeScene, dt, &m_impl->signals);
         updatePropertyAnimations(m_impl->runtimeScene, dt, &m_impl->scripts, &m_impl->signals);
+        m_impl->tweens.update(dt);
     }
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);
     }
     m_impl->runtimeScene.updateWorldTransforms();
+    m_impl->physics.syncAnimatableBodies(m_impl->runtimeScene);
     return steps;
 }
 
@@ -676,6 +693,7 @@ void Engine::shutdown()
     }
 
     m_impl->scripts.shutdown();
+    m_impl->tweens.clear();
     m_impl->physics.shutdown();
     m_impl->audio.shutdown();
     m_impl->resources.clear();

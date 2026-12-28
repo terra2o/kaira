@@ -1496,18 +1496,31 @@ void PhysicsWorld2D::syncAnimatableBodies(const RuntimeScene &scene)
         return;
     }
     const auto &registry = scene.registry();
-    const auto view = registry.view<IdComponent, TransformComponent, AnimatableBody2DComponent>();
-    for (const entt::entity entity : view) {
-        const auto &bodyComp = view.get<AnimatableBody2DComponent>(entity);
+    const auto animView = registry.view<IdComponent, TransformComponent, AnimatableBody2DComponent>();
+    for (const entt::entity entity : animView) {
+        const auto &bodyComp = animView.get<AnimatableBody2DComponent>(entity);
         if (!bodyComp.syncToPhysics) {
             continue;
         }
-        const auto &idComp = view.get<IdComponent>(entity);
+        const auto &idComp = animView.get<IdComponent>(entity);
         const auto it = m_impl->entityBodies.find(idComp.id);
         if (it == m_impl->entityBodies.end() || !b2Body_IsValid(it->second)) {
             continue;
         }
-        const auto &transformComp = view.get<TransformComponent>(entity);
+        const auto &transformComp = animView.get<TransformComponent>(entity);
+        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        b2Body_SetTransform(it->second, toB2(worldTransform.position), b2MakeRot(worldTransform.rotation));
+    }
+
+    // area sensors are driven by scripts/animations rather than the solver, so keep their Box2D transforms in sync
+    const auto areaView = registry.view<IdComponent, TransformComponent, Area2DComponent>();
+    for (const entt::entity entity : areaView) {
+        const auto &idComp = areaView.get<IdComponent>(entity);
+        const auto it = m_impl->entityBodies.find(idComp.id);
+        if (it == m_impl->entityBodies.end() || !b2Body_IsValid(it->second)) {
+            continue;
+        }
+        const auto &transformComp = areaView.get<TransformComponent>(entity);
         const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
         b2Body_SetTransform(it->second, toB2(worldTransform.position), b2MakeRot(worldTransform.rotation));
     }
