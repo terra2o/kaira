@@ -12,11 +12,15 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace kaira::runtime
 {
+
+class FontLoader;
 
 /// metadata for a loaded texture resource
 struct TextureResource {
@@ -26,9 +30,18 @@ struct TextureResource {
     void *backend = nullptr; ///< opaque renderer-owned handle (e.g. `VulkanTexture*`)
 };
 
-/// metadata placeholder for a loaded font resource (decoding deferred to roadmap 5.2)
+/// loaded font resource validated by FreeType with raw file bytes retained for memory-based consumers (e.g. UI backends)
 struct FontResource {
-    std::string path; ///< source path or cache key
+    std::string path; ///< resolved source path or cache key
+    std::string familyName; ///< family name reported by FreeType for face 0
+    std::string styleName; ///< style name reported by FreeType for face 0
+    int32_t numFaces = 0; ///< total number of faces contained in the font file
+    int32_t numGlyphs = 0; ///< number of glyphs in face 0
+    int32_t unitsPerEm = 0; ///< font design units per em (0 for bitmap-only fonts)
+    int32_t ascender = 0; ///< typographic ascender in font design units
+    int32_t descender = 0; ///< typographic descender in font design units
+    int32_t height = 0; ///< recommended line height in font design units
+    std::vector<uint8_t> data; ///< raw font file bytes retained so consumers can create faces without re-reading disk
 };
 
 /// metadata placeholder for a loaded audio clip resource (decoding deferred to roadmap 5.2)
@@ -60,7 +73,7 @@ struct TextureBackend {
 class ResourceManager
 {
 public:
-    ResourceManager() = default;
+    ResourceManager();
     ~ResourceManager();
 
     ResourceManager(const ResourceManager &) = delete;
@@ -84,7 +97,7 @@ public:
     TextureHandle loadTexture(const std::string &path,
                               std::string *outError = nullptr,
                               shared::TextureFilterOverride filterOverride = shared::TextureFilterOverride::Inherit);
-    /// loads (or returns the cached handle for) a font at `path`
+    /// loads and validates (or returns the cached handle for) a font at `path` via FreeType
     FontHandle loadFont(const std::string &path, std::string *outError = nullptr);
     /// loads (or returns the cached handle for) an audio clip at `path`
     AudioClipHandle loadAudioClip(const std::string &path, std::string *outError = nullptr);
@@ -139,6 +152,7 @@ private:
     std::filesystem::path m_projectRoot;
     shared::TextureFilter m_defaultTextureFilter = shared::TextureFilter::Linear;
     TextureBackend m_textureBackend;
+    std::unique_ptr<FontLoader> m_fontLoader;
     ResourceCache<TextureResource, TextureTag> m_textures;
     ResourceCache<FontResource, FontTag> m_fonts;
     ResourceCache<AudioClipResource, AudioClipTag> m_audioClips;

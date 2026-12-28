@@ -49,7 +49,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `ResourceHandle<Tag>` (`runtime/include/kaira/runtime/resource_handle.hpp`) provides typed 8-byte generational handles (`TextureHandle`, `FontHandle`, `AudioClipHandle`, `ShaderHandle`).
 - `ResourceCache<T, Tag>` (`runtime/include/kaira/runtime/resource_cache.hpp`) is a slot-vector pool with free-list reuse, generation checks for stale handles, and path-based deduplication.
 - `ResourceManager` (`runtime/include/kaira/runtime/resource_manager.hpp`) owns caches for textures, fonts, audio clips, and shaders with explicit `unload*()` and `clear()` lifetime management. `Engine` exposes it via `resources()`, binds its `TextureBackend` to `VulkanRenderer` on init, and clears it before `VulkanRenderer::shutdown()`.
-- Font, audio clip, and shader entries currently store metadata placeholders until decoding libraries are selected in roadmap 5.2.
+- Fonts are loaded and validated with FreeType via a private `FontLoader` (`runtime/src/font_loader.hpp`) owned lazily by `ResourceManager`, populating `FontResource` metrics and retaining raw file bytes in memory for future UI/asset-packing consumers. Audio clip and shader entries still store metadata placeholders.
 
 ## Audio
 

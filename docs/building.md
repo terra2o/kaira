@@ -8,6 +8,7 @@ All builds:
 - SDL3
 - Vulkan SDK / headers and loader
 - GLM
+- FreeType (`Freetype::Freetype`, FTL license)
 
 Editor builds (`KAIRA_BUILD_EDITOR=ON`):
 - Extra CMake Modules (ECM)

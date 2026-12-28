@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "kaira/runtime/resource_manager.hpp"
+#include "font_loader.hpp"
 #include "kaira/runtime/tilemap_loader.hpp"
 
 namespace kaira::runtime
@@ -18,6 +19,8 @@ void setError(std::string *outError, const std::string &message)
 }
 
 } // namespace
+
+ResourceManager::ResourceManager() = default;
 
 ResourceManager::~ResourceManager()
 {
@@ -123,7 +126,13 @@ FontHandle ResourceManager::loadFont(const std::string &path, std::string *outEr
     }
 
     FontResource resource;
-    resource.path = resolvedPath;
+    if (!m_fontLoader) {
+        m_fontLoader = std::make_unique<FontLoader>();
+    }
+    if (!m_fontLoader->load(resolvedPath, resource, outError)) {
+        return {};
+    }
+
     return m_fonts.insert(resolvedPath, std::move(resource));
 }
 

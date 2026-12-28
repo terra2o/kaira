@@ -4,6 +4,7 @@
 find_package(SDL3 REQUIRED)
 find_package(Vulkan REQUIRED)
 find_package(box2d REQUIRED)
+find_package(Freetype REQUIRED)
 
 find_program(KAIRA_GLSLC glslc)
 find_program(KAIRA_GLSLANG_VALIDATOR glslangValidator)
@@ -77,6 +78,7 @@ target_compile_definitions(kaira_tmxlite PUBLIC TMXLITE_STATIC)
 add_library(kaira_runtime STATIC
     src/audio_engine.cpp
     src/engine.cpp
+    src/font_loader.cpp
     src/frame_timer.cpp
     src/input.cpp
     src/physics_world.cpp
@@ -116,6 +118,7 @@ target_link_libraries(kaira_runtime
         SDL3::SDL3
         Vulkan::Vulkan
         box2d::box2d
+        Freetype::Freetype
 )
 
 if(UNIX AND NOT APPLE)
