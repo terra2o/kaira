@@ -70,7 +70,7 @@ void setScriptPropertyOverride(ScriptComponent &script, std::string_view propNam
     script.properties.push_back(shared::ScriptProperty{std::string(propName), value});
 }
 
-void applyTrackValue(RuntimeScene &scene,
+bool applyTrackValue(RuntimeScene &scene,
                      entt::entity owner,
                      const shared::PropertyAnimationTrack &track,
                      const shared::OverrideValue &value,
@@ -79,7 +79,7 @@ void applyTrackValue(RuntimeScene &scene,
     auto &registry = scene.registry();
     const entt::entity target = (track.targetEntityId == shared::kInvalidEntityId) ? owner : scene.findEntity(track.targetEntityId);
     if (target == entt::null || !registry.valid(target)) {
-        return;
+        return false;
     }
 
     const std::string &path = track.propertyPath;
@@ -87,25 +87,28 @@ void applyTrackValue(RuntimeScene &scene,
         if (const auto *v = std::get_if<shared::Vec2>(&value)) {
             if (auto *transform = registry.try_get<TransformComponent>(target)) {
                 transform->local.position = *v;
+                return true;
             }
         }
-        return;
+        return false;
     }
     if (path == "rot") {
         if (const auto *v = std::get_if<float>(&value)) {
             if (auto *transform = registry.try_get<TransformComponent>(target)) {
                 transform->local.rotation = *v;
+                return true;
             }
         }
-        return;
+        return false;
     }
     if (path == "scale") {
         if (const auto *v = std::get_if<shared::Vec2>(&value)) {
             if (auto *transform = registry.try_get<TransformComponent>(target)) {
                 transform->local.scale = *v;
+                return true;
             }
         }
-        return;
+        return false;
     }
     if (path == "sprite.color") {
         if (const auto *v = std::get_if<shared::Vec4>(&value)) {
@@ -113,7 +116,7 @@ void applyTrackValue(RuntimeScene &scene,
                 sprite->color = *v;
             }
         }
-        return;
+        return false;
     }
     if (path == "sprite.visible") {
         if (const auto *v = std::get_if<bool>(&value)) {
@@ -121,12 +124,12 @@ void applyTrackValue(RuntimeScene &scene,
                 sprite->visible = *v;
             }
         }
-        return;
+        return false;
     }
     if (path.starts_with("script.")) {
         const std::string_view propName = std::string_view(path).substr(7);
         if (propName.empty()) {
-            return;
+            return false;
         }
         if (auto *script = registry.try_get<ScriptComponent>(target)) {
             setScriptPropertyOverride(*script, propName, value);
@@ -135,21 +138,26 @@ void applyTrackValue(RuntimeScene &scene,
             scripts->setEntityProperty(target, propName, value);
         }
     }
+    return false;
 }
 
 void applyClipAtTime(RuntimeScene &scene, entt::entity owner, const shared::PropertyAnimationClip &clip, double time, ScriptEngine *scripts)
 {
+    bool transformChanged = false;
     for (const auto &track : clip.tracks) {
         const auto value = evaluatePropertyTrack(track, time);
         if (value.has_value()) {
-            applyTrackValue(scene, owner, track, *value, scripts);
+            transformChanged |= applyTrackValue(scene, owner, track, *value, scripts);
         }
+    }
+    if (transformChanged) {
+        scene.updateWorldTransforms();
     }
 }
 
-void emitFinishedSignal(entt::registry &registry, entt::entity entity, SignalDispatcher *signals, const std::string &clipName)
+void emitFinishedSignal(entt::registry &registry, entt::entity entity, SignalDispatcher *signalDispatcher, const std::string &clipName)
 {
-    if (signals == nullptr) {
+    if (signalDispatcher == nullptr) {
         return;
     }
     const auto *idComp = registry.try_get<IdComponent>(entity);
@@ -157,7 +165,7 @@ void emitFinishedSignal(entt::registry &registry, entt::entity entity, SignalDis
         return;
     }
     const SignalArg arg = clipName;
-    signals->emitSignal(idComp->id, "property_animation_finished", std::span<const SignalArg>(&arg, 1));
+    signalDispatcher->emitSignal(idComp->id, "property_animation_finished", std::span<const SignalArg>(&arg, 1));
 }
 
 } // namespace
@@ -295,7 +303,7 @@ void initializePropertyAnimations(RuntimeScene &scene, ScriptEngine *scripts)
     }
 }
 
-void updatePropertyAnimations(RuntimeScene &scene, double deltaTime, ScriptEngine *scripts, SignalDispatcher *signals)
+void updatePropertyAnimations(RuntimeScene &scene, double deltaTime, ScriptEngine *scripts, SignalDispatcher *signalDispatcher)
 {
     if (deltaTime <= 0.0) {
         return;
@@ -334,7 +342,7 @@ void updatePropertyAnimations(RuntimeScene &scene, double deltaTime, ScriptEngin
                 player->playing = false;
                 if (!player->finishedEmitted) {
                     player->finishedEmitted = true;
-                    emitFinishedSignal(registry, entity, signals, clip->name);
+                    emitFinishedSignal(registry, entity, signalDispatcher, clip->name);
                 }
             }
             continue;
@@ -352,7 +360,7 @@ void updatePropertyAnimations(RuntimeScene &scene, double deltaTime, ScriptEngin
             applyClipAtTime(scene, entity, *clip, player->currentTime, scripts);
             if (!player->finishedEmitted) {
                 player->finishedEmitted = true;
-                emitFinishedSignal(registry, entity, signals, clip->name);
+                emitFinishedSignal(registry, entity, signalDispatcher, clip->name);
             }
             continue;
         }

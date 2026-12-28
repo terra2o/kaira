@@ -5,6 +5,7 @@
 #include "kairaeditorsettings.h"
 #include "undocommands.h"
 
+#include <kaira/runtime/property_animation.hpp>
 #include <kaira/shared/scene_resolver.hpp>
 #include <kaira/shared/scene_serializer.hpp>
 
@@ -235,6 +236,7 @@ void ViewportWindow::setScene(kaira::shared::Scene *scene)
     }
     m_scene = scene;
     m_selectedEntityId = kaira::shared::kInvalidEntityId;
+    m_animPreview = {};
     m_hoveredHandle = GizmoHandle::None;
     instantiateCurrentScene();
 }
@@ -650,6 +652,46 @@ kaira::runtime::NativeWindowHandle ViewportWindow::nativeHandle() const
     return handle;
 }
 
+void ViewportWindow::setPropertyAnimationPreview(kaira::shared::EntityId ownerEntityId, const QString &clipName, double time)
+{
+    if (ownerEntityId == kaira::shared::kInvalidEntityId || clipName.isEmpty()) {
+        clearPropertyAnimationPreview();
+        return;
+    }
+    m_animPreview.active = true;
+    m_animPreview.ownerEntityId = ownerEntityId;
+    m_animPreview.clipName = clipName.toStdString();
+    m_animPreview.time = std::max(0.0, time);
+    requestUpdate();
+}
+
+void ViewportWindow::clearPropertyAnimationPreview()
+{
+    if (!m_animPreview.active) {
+        return;
+    }
+    m_animPreview = {};
+    requestUpdate();
+}
+
+void ViewportWindow::applyPropertyAnimationPreview()
+{
+    if (!m_animPreview.active || m_scene == nullptr) {
+        return;
+    }
+    auto &runtimeScene = m_engine.runtimeScene();
+    const entt::entity runtimeEntity = runtimeScene.findEntity(m_animPreview.ownerEntityId);
+    if (runtimeEntity == entt::null || !runtimeScene.registry().valid(runtimeEntity)) {
+        return;
+    }
+    auto *player = runtimeScene.registry().try_get<kaira::runtime::AnimationPlayerComponent>(runtimeEntity);
+    if (player == nullptr) {
+        return;
+    }
+    player->currentClip = m_animPreview.clipName;
+    kaira::runtime::seekPropertyAnimation(runtimeScene, runtimeEntity, m_animPreview.time);
+}
+
 void ViewportWindow::renderNow()
 {
     if (!isExposed() || !m_engine.isInitialized()) {
@@ -657,18 +699,22 @@ void ViewportWindow::renderNow()
     }
 
     instantiateCurrentScene();
+    applyPropertyAnimationPreview();
     m_engine.clearOverlays();
     if (m_scene != nullptr) {
         if (m_collisionDebugOptions.enabled) {
             m_engine.physics().syncFromScene(m_engine.runtimeScene(), &m_engine.resources());
             m_engine.drawCollisionDebugOverlays();
         }
-        ViewportTools::drawSelectionAndGizmo(m_engine,
-                                             m_activeTool,
-                                             *m_scene,
-                                             m_selectedEntityId,
-                                             m_hoveredHandle,
-                                             m_isDraggingGizmo ? m_dragState.handle : GizmoHandle::None);
+        // hide selection/gizmos during active property animation preview so they do not lag at the rest transform
+        if (!m_animPreview.active) {
+            ViewportTools::drawSelectionAndGizmo(m_engine,
+                                                 m_activeTool,
+                                                 *m_scene,
+                                                 m_selectedEntityId,
+                                                 m_hoveredHandle,
+                                                 m_isDraggingGizmo ? m_dragState.handle : GizmoHandle::None);
+        }
     }
     m_engine.renderFrame();
     m_engine.pollEvents();

@@ -36,6 +36,7 @@ add_executable(kaira_editor
     src/viewportwindow.cpp
     src/scenehierarchywidget.cpp
     src/inspectorwidget.cpp
+    src/animationtimelinewidget.cpp
     src/filesystemwidget.cpp
     src/jobmanager.cpp
     src/thumbnailprovider.cpp

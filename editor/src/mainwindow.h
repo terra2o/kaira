@@ -12,6 +12,7 @@
 class QWidget;
 class QVBoxLayout;
 
+class AnimationTimelineWidget;
 class FileSystemWidget;
 class InspectorWidget;
 class JobManager;
@@ -133,8 +134,10 @@ private:
     QDockWidget *m_inspectorDock = nullptr;
     QDockWidget *m_assetBrowserDock = nullptr;
     QDockWidget *m_outputDock = nullptr;
+    QDockWidget *m_animationDock = nullptr;
     SceneHierarchyWidget *m_hierarchyWidget = nullptr;
     InspectorWidget *m_inspectorWidget = nullptr;
+    AnimationTimelineWidget *m_animationWidget = nullptr;
     FileSystemWidget *m_fileSystemWidget = nullptr;
     OutputLogWidget *m_outputWidget = nullptr;
 };

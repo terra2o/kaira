@@ -270,6 +270,61 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_animPreviewTimer->setSingleShot(false);
     componentsLayout->addWidget(m_animSpriteGroup);
 
+    // animation player section
+    m_animPlayerGroup = new QGroupBox(i18n("Animation Player"), m_componentsContainer);
+    auto *apOuterLayout = new QVBoxLayout(m_animPlayerGroup);
+    auto *apHeaderLayout = new QHBoxLayout();
+    apHeaderLayout->addStretch();
+    apHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Animation Player"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::AnimationPlayerComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::AnimationPlayerComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::AnimationPlayerComponent>(m_scene,
+                                                                                               m_entityId,
+                                                                                               oldVal,
+                                                                                               std::nullopt,
+                                                                                               i18n("Remove Animation Player"),
+                                                                                               [this](kaira::shared::EntityId targetId) {
+                                                                                                   refreshEntity(targetId);
+                                                                                                   Q_EMIT sceneModified();
+                                                                                               }));
+        } else {
+            entity->removeComponent<kaira::shared::AnimationPlayerComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    apOuterLayout->addLayout(apHeaderLayout);
+
+    auto *apForm = new QFormLayout();
+    m_animPlayerAutoplay = new QCheckBox(i18n("Autoplay"), m_animPlayerGroup);
+    apForm->addRow(QString(), m_animPlayerAutoplay);
+    m_animPlayerDefaultClip = new QComboBox(m_animPlayerGroup);
+    apForm->addRow(i18n("Default Clip"), m_animPlayerDefaultClip);
+    m_animPlayerClipCount = new QLabel(QStringLiteral("0"), m_animPlayerGroup);
+    apForm->addRow(i18n("Clips"), m_animPlayerClipCount);
+    apOuterLayout->addLayout(apForm);
+
+    auto *openTimelineBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("view-media-playlist")), i18n("Open Timeline"), m_animPlayerGroup);
+    connect(openTimelineBtn, &QPushButton::clicked, this, [this]() {
+        const QString clipName = m_animPlayerDefaultClip->currentData().toString();
+        Q_EMIT openAnimationTimelineRequested(clipName);
+    });
+    apOuterLayout->addWidget(openTimelineBtn);
+    connect(m_animPlayerAutoplay, &QCheckBox::toggled, this, &InspectorWidget::onAnimationPlayerEdited);
+    connect(m_animPlayerDefaultClip, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onAnimationPlayerEdited);
+    componentsLayout->addWidget(m_animPlayerGroup);
+
     // camera 2d section
     m_cameraGroup = new QGroupBox(i18n("Camera 2D"), m_componentsContainer);
     auto *camForm = new QFormLayout(m_cameraGroup);
@@ -1288,6 +1343,7 @@ void InspectorWidget::populateAddComponentMenu(QMenu *menu)
 
     addAction.template operator()<kaira::shared::SpriteComponent>(i18n("Sprite"));
     addAction.template operator()<kaira::shared::AnimatedSprite2DComponent>(i18n("Animated Sprite 2D"));
+    addAction.template operator()<kaira::shared::AnimationPlayerComponent>(i18n("Animation Player"));
     addAction.template operator()<kaira::shared::Camera2DComponent>(i18n("Camera 2D"));
     addAction.template operator()<kaira::shared::AudioSourceComponent>(i18n("Audio Source"));
     addAction.template operator()<kaira::shared::TilemapComponent>(i18n("Tilemap"));
@@ -1319,6 +1375,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         stopPreviewTimer();
         m_spriteGroup->setVisible(false);
         m_animSpriteGroup->setVisible(false);
+        m_animPlayerGroup->setVisible(false);
         m_cameraGroup->setVisible(false);
         m_colliderGroup->setVisible(false);
         m_areaGroup->setVisible(false);
@@ -1352,6 +1409,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
     }
 
     updateAnimatedSpriteSection(entity);
+    updateAnimationPlayerSection(entity);
 
     const auto *camera = entity->getComponent<kaira::shared::Camera2DComponent>();
     m_cameraGroup->setVisible(camera != nullptr);
@@ -2388,6 +2446,68 @@ void InspectorWidget::updateAnimatedSpriteSection(const kaira::shared::Entity *e
     syncPreviewClipSelector(*anim);
     rebuildAnimationClipsList(*anim);
     updatePreviewFrame();
+}
+
+void InspectorWidget::updateAnimationPlayerSection(const kaira::shared::Entity *entity)
+{
+    const auto *player = entity ? entity->getComponent<kaira::shared::AnimationPlayerComponent>() : nullptr;
+    m_animPlayerGroup->setVisible(player != nullptr);
+    if (player == nullptr) {
+        return;
+    }
+
+    m_animPlayerAutoplay->setChecked(player->autoplay);
+    m_animPlayerClipCount->setText(QString::number(player->clips.size()));
+    m_animPlayerDefaultClip->clear();
+    m_animPlayerDefaultClip->addItem(i18n("None"), QString());
+    int selectedIdx = 0;
+    for (std::size_t i = 0; i < player->clips.size(); ++i) {
+        const QString name = QString::fromStdString(player->clips[i].name);
+        m_animPlayerDefaultClip->addItem(name, name);
+        if (player->clips[i].name == player->defaultClip) {
+            selectedIdx = static_cast<int>(i) + 1;
+        }
+    }
+    m_animPlayerDefaultClip->setCurrentIndex(selectedIdx);
+}
+
+void InspectorWidget::onAnimationPlayerEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::AnimationPlayerComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::AnimationPlayerComponent oldVal = *existing;
+    kaira::shared::AnimationPlayerComponent newVal = *existing;
+    newVal.autoplay = m_animPlayerAutoplay->isChecked();
+    newVal.defaultClip = m_animPlayerDefaultClip->currentData().toString().toStdString();
+    if (newVal.autoplay == oldVal.autoplay && newVal.defaultClip == oldVal.defaultClip) {
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::AnimationPlayerComponent>(m_scene,
+                                                                                           m_entityId,
+                                                                                           oldVal,
+                                                                                           newVal,
+                                                                                           i18n("Edit Animation Player"),
+                                                                                           [this](kaira::shared::EntityId targetId) {
+                                                                                               refreshEntity(targetId);
+                                                                                               Q_EMIT sceneModified();
+                                                                                           }));
+        return;
+    }
+
+    entity->setComponent(newVal);
+    Q_EMIT sceneModified();
 }
 
 void InspectorWidget::onAnimatedSpriteEdited()

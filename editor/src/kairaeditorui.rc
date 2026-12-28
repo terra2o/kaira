@@ -43,6 +43,7 @@
       <Action name="view_inspector"/>
       <Action name="view_asset_browser"/>
       <Action name="view_output_log"/>
+      <Action name="view_animation_timeline"/>
     </Menu>
     <Menu name="settings">
       <Action name="options_configure"/>

@@ -36,6 +36,6 @@ bool seekPropertyAnimation(RuntimeScene &scene, entt::entity entity, double time
 void initializePropertyAnimations(RuntimeScene &scene, ScriptEngine *scripts = nullptr);
 
 /// advances all playing `AnimationPlayerComponent` instances by `deltaTime` seconds and emits `"property_animation_finished"` on one-shot completion
-void updatePropertyAnimations(RuntimeScene &scene, double deltaTime, ScriptEngine *scripts = nullptr, SignalDispatcher *signals = nullptr);
+void updatePropertyAnimations(RuntimeScene &scene, double deltaTime, ScriptEngine *scripts = nullptr, SignalDispatcher *signalDispatcher = nullptr);
 
 } // namespace kaira::runtime

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mainwindow.h"
+#include "animationtimelinewidget.h"
 #include "filesystemwidget.h"
 #include "inspectorwidget.h"
 #include "jobmanager.h"
@@ -301,15 +302,44 @@ void MainWindow::setupDocks()
     m_outputDock->setWidget(m_outputWidget);
     addDockWidget(Qt::BottomDockWidgetArea, m_outputDock);
 
+    m_animationDock = new QDockWidget(i18n("Animation Timeline"), this);
+    m_animationDock->setObjectName(QStringLiteral("AnimationTimelineDock"));
+    m_animationDock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    m_animationWidget = new AnimationTimelineWidget(&m_scene, m_undoStack, m_animationDock);
+    m_animationDock->setWidget(m_animationWidget);
+    addDockWidget(Qt::BottomDockWidgetArea, m_animationDock);
+    tabifyDockWidget(m_outputDock, m_animationDock);
+    m_outputDock->raise();
+
     splitDockWidget(m_sceneHierarchyDock, m_assetBrowserDock, Qt::Vertical);
 
     connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_inspectorWidget, &InspectorWidget::setEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_animationWidget, &AnimationTimelineWidget::setEntity);
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneSelected, m_inspectorWidget, &InspectorWidget::setSceneSelected);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneSelected, m_animationWidget, [this]() {
+        m_animationWidget->setEntity(kaira::shared::kInvalidEntityId);
+    });
     connect(m_hierarchyWidget, &SceneHierarchyWidget::entityChanged, m_inspectorWidget, &InspectorWidget::refreshEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entityChanged, m_animationWidget, &AnimationTimelineWidget::refreshEntity);
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_inspectorWidget, &InspectorWidget::entityRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshEntityName);
     connect(m_inspectorWidget, &InspectorWidget::sceneRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshSceneName);
     connect(m_inspectorWidget, &InspectorWidget::sceneModified, this, &MainWindow::onSceneModified);
+    connect(m_inspectorWidget, &InspectorWidget::openAnimationTimelineRequested, this, [this](const QString &clipName) {
+        m_animationDock->show();
+        m_animationDock->raise();
+        if (!clipName.isEmpty()) {
+            m_animationWidget->focusClip(clipName);
+        }
+    });
+    connect(m_animationWidget, &AnimationTimelineWidget::sceneModified, this, [this]() {
+        m_inspectorWidget->refresh();
+        onSceneModified();
+    });
+    if (m_viewportWindow != nullptr) {
+        connect(m_animationWidget, &AnimationTimelineWidget::previewChanged, m_viewportWindow, &ViewportWindow::setPropertyAnimationPreview);
+        connect(m_animationWidget, &AnimationTimelineWidget::previewCleared, m_viewportWindow, &ViewportWindow::clearPropertyAnimationPreview);
+    }
     connect(m_inspectorWidget, &InspectorWidget::addChildColliderRequested, m_hierarchyWidget, &SceneHierarchyWidget::addChildCollider);
     connect(m_inspectorWidget, &InspectorWidget::openScriptRequested, this, [this](const QString &scriptPath) {
         const QString resolved = QFileInfo(scriptPath).isAbsolute() ? scriptPath : QDir(projectDir()).filePath(scriptPath);
@@ -421,6 +451,10 @@ void MainWindow::setupDockToggleActions()
     auto *toggleOutput = m_outputDock->toggleViewAction();
     toggleOutput->setIcon(QIcon::fromTheme(QStringLiteral("utilities-log-viewer")));
     actions->addAction(QStringLiteral("view_output_log"), toggleOutput);
+
+    auto *toggleAnimation = m_animationDock->toggleViewAction();
+    toggleAnimation->setIcon(QIcon::fromTheme(QStringLiteral("view-media-playlist")));
+    actions->addAction(QStringLiteral("view_animation_timeline"), toggleAnimation);
 
     actions->addAction(QStringLiteral("view_mode_2d"), m_view2DAction);
     actions->addAction(QStringLiteral("view_mode_script"), m_viewScriptAction);
@@ -994,6 +1028,9 @@ void MainWindow::resetSceneView()
     }
     if (m_inspectorWidget != nullptr) {
         m_inspectorWidget->setEntity(kaira::shared::kInvalidEntityId);
+    }
+    if (m_animationWidget != nullptr) {
+        m_animationWidget->setScene(&m_scene);
     }
 }
 

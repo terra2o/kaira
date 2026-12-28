@@ -43,6 +43,10 @@ public Q_SLOTS:
     void setSelectedEntity(kaira::shared::EntityId id);
     /// switches the active viewport manipulation tool
     void setActiveTool(ViewportTool tool);
+    /// applies a non-destructive property animation preview pose on top of the rendered runtime scene
+    void setPropertyAnimationPreview(kaira::shared::EntityId ownerEntityId, const QString &clipName, double time);
+    /// clears any active property animation preview pose
+    void clearPropertyAnimationPreview();
 
 Q_SIGNALS:
     /// emitted when the user clicks an entity in the viewport, or `kInvalidEntityId` on empty space
@@ -76,7 +80,15 @@ private:
     void commitGizmoDrag();
     void updateHoverCursor();
     void onWatchedFileChanged(const QString &path);
+    void applyPropertyAnimationPreview();
     kaira::shared::EntityId pickEntityAt(const QPointF &pixelPos) const;
+
+    struct PropertyAnimationPreviewState {
+        bool active = false;
+        kaira::shared::EntityId ownerEntityId = kaira::shared::kInvalidEntityId;
+        std::string clipName;
+        double time = 0.0;
+    };
 
     kaira::runtime::Engine m_engine;
     kaira::shared::Scene *m_scene = nullptr;
@@ -86,6 +98,7 @@ private:
     kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
     kaira::runtime::CollisionDebugOptions m_collisionDebugOptions{};
     kaira::shared::EntityId m_selectedEntityId = kaira::shared::kInvalidEntityId;
+    PropertyAnimationPreviewState m_animPreview{};
     ViewportTool m_activeTool = ViewportTool::Select;
     GizmoHandle m_hoveredHandle = GizmoHandle::None;
     GizmoDragState m_dragState{};

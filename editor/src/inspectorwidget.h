@@ -42,6 +42,7 @@ Q_SIGNALS:
     void openScriptRequested(const QString &scriptPath);
     void openSceneRequested(const QString &scenePath);
     void addChildColliderRequested(kaira::shared::EntityId parentId);
+    void openAnimationTimelineRequested(const QString &clipName);
 
 private Q_SLOTS:
     void onNameEdited();
@@ -65,6 +66,7 @@ private Q_SLOTS:
     void onOpenTilemapInTiled();
     void onSpriteEdited();
     void onAnimatedSpriteEdited();
+    void onAnimationPlayerEdited();
     void onAddAnimationClip();
     void onPreviewPlayPause();
     void onPreviewStop();
@@ -89,6 +91,7 @@ private:
     void addComponentToSelected(const QString &label);
     void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
     void updateAnimatedSpriteSection(const kaira::shared::Entity *entity);
+    void updateAnimationPlayerSection(const kaira::shared::Entity *entity);
     void rebuildAnimationClipsList(const kaira::shared::AnimatedSprite2DComponent &anim);
     void removeAnimationClipAt(std::size_t index);
     void applyAnimatedSpriteValue(const kaira::shared::AnimatedSprite2DComponent &oldVal,
@@ -168,6 +171,12 @@ private:
     QTimer *m_animPreviewTimer = nullptr;
     int m_animPreviewFrame = 0;
     bool m_animPreviewPlaying = false;
+
+    // animation player section
+    QGroupBox *m_animPlayerGroup = nullptr;
+    QCheckBox *m_animPlayerAutoplay = nullptr;
+    QComboBox *m_animPlayerDefaultClip = nullptr;
+    QLabel *m_animPlayerClipCount = nullptr;
 
     // camera 2d section
     QGroupBox *m_cameraGroup = nullptr;
