@@ -7,8 +7,11 @@
 #include "kaira/shared/scene_resolver.hpp"
 #include "kaira/shared/scene_serializer.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <queue>
+#include <unordered_set>
 #include <variant>
 
 namespace kaira::runtime
@@ -187,6 +190,38 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                        });
 }
 
+bool loadAndResolveScene(const std::string &path, shared::Scene &outScene, std::string *outError)
+{
+    shared::Scene loaded;
+    const auto result = shared::loadScene(path, loaded);
+    if (!result.ok) {
+        if (outError != nullptr) {
+            *outError = result.error;
+        }
+        return false;
+    }
+
+    const std::filesystem::path baseDir = std::filesystem::path(path).parent_path();
+    const auto loader = [&baseDir](const std::string &scenePath, shared::Scene &childScene) -> shared::SceneIoResult {
+        std::filesystem::path resolvedPath(scenePath);
+        if (resolvedPath.is_relative()) {
+            resolvedPath = baseDir / resolvedPath;
+        }
+        return shared::loadScene(resolvedPath.string(), childScene);
+    };
+
+    const auto resolveResult = shared::resolveScene(loaded, loader, path);
+    if (!resolveResult.ok) {
+        if (outError != nullptr) {
+            *outError = resolveResult.error;
+        }
+        return false;
+    }
+
+    outScene = std::move(resolveResult.resolved.scene);
+    return true;
+}
+
 bool hasParentCycle(entt::registry &registry,
                     entt::entity entity,
                     shared::EntityId entityId,
@@ -241,6 +276,7 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
         }
 
         m_idToEntity.emplace(src.id, handle);
+        m_nextEntityId = std::max(m_nextEntityId, src.id + 1);
     }
 
     // pass 2: drop missing parent links and guard against cycles
@@ -262,33 +298,213 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
 
 bool RuntimeScene::loadFromFile(const std::string &path, std::string *outError)
 {
-    shared::Scene loaded;
-    const auto result = shared::loadScene(path, loaded);
-    if (!result.ok) {
-        if (outError != nullptr) {
-            *outError = result.error;
-        }
+    shared::Scene resolved;
+    if (!loadAndResolveScene(path, resolved, outError)) {
         return false;
     }
+    return instantiate(resolved);
+}
 
-    const std::filesystem::path baseDir = std::filesystem::path(path).parent_path();
-    const auto loader = [&baseDir](const std::string &scenePath, shared::Scene &outScene) -> shared::SceneIoResult {
-        std::filesystem::path resolvedPath(scenePath);
-        if (resolvedPath.is_relative()) {
-            resolvedPath = baseDir / resolvedPath;
-        }
-        return shared::loadScene(resolvedPath.string(), outScene);
-    };
+shared::EntityId RuntimeScene::allocateEntityId()
+{
+    while (m_nextEntityId == shared::kInvalidEntityId || m_idToEntity.contains(m_nextEntityId)) {
+        ++m_nextEntityId;
+    }
+    return m_nextEntityId++;
+}
 
-    const auto resolveResult = shared::resolveScene(loaded, loader, path);
-    if (!resolveResult.ok) {
-        if (outError != nullptr) {
-            *outError = resolveResult.error;
-        }
-        return false;
+SpawnResult
+RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Transform &rootTransform, bool applyRootTransform, shared::EntityId parentId)
+{
+    SpawnResult result;
+    if (prefab.entities.empty()) {
+        return result;
     }
 
-    return instantiate(resolveResult.resolved.scene);
+    const shared::EntityId validatedParent = (parentId != shared::kInvalidEntityId && m_idToEntity.contains(parentId)) ? parentId : shared::kInvalidEntityId;
+
+    std::unordered_map<shared::EntityId, shared::EntityId> localToNewId;
+    localToNewId.reserve(prefab.entities.size());
+    result.entities.reserve(prefab.entities.size());
+
+    // pass 1: allocate fresh ids and create entities before remapping links
+    for (const auto &src : prefab.entities) {
+        if (src.id == shared::kInvalidEntityId || localToNewId.contains(src.id)) {
+            continue;
+        }
+        const shared::EntityId newId = allocateEntityId();
+        localToNewId.emplace(src.id, newId);
+
+        const entt::entity handle = m_registry.create();
+        shared::Transform transform = src.transform;
+        if (applyRootTransform && src.parent == shared::kInvalidEntityId) {
+            transform.position = rootTransform.position;
+            transform.rotation = rootTransform.rotation;
+        }
+
+        m_registry.emplace<IdComponent>(handle, newId);
+        m_registry.emplace<NameComponent>(handle, src.name);
+        m_registry.emplace<TransformComponent>(handle, transform);
+        m_registry.emplace<HierarchyComponent>(handle, shared::kInvalidEntityId);
+        m_registry.emplace<WorldTransformComponent>(handle, shared::Mat3(1.0f));
+
+        for (const auto &comp : src.components) {
+            std::visit(
+                [this, handle](const auto &c) {
+                    emplaceComponent(m_registry, handle, c);
+                },
+                comp);
+        }
+
+        if (!src.signalConnections.empty()) {
+            m_registry.emplace<SignalConnectionsComponent>(handle, src.signalConnections);
+        }
+
+        m_idToEntity.emplace(newId, handle);
+        result.entities.push_back(handle);
+        if (src.parent == shared::kInvalidEntityId && result.root == entt::null) {
+            result.root = handle;
+        }
+    }
+
+    if (result.root == entt::null && !result.entities.empty()) {
+        result.root = result.entities.front();
+    }
+
+    // pass 2: remap parent links, signal targets, and animation track targets
+    for (const auto &src : prefab.entities) {
+        const auto mappedIt = localToNewId.find(src.id);
+        if (mappedIt == localToNewId.end()) {
+            continue;
+        }
+        const entt::entity handle = findEntity(mappedIt->second);
+        if (handle == entt::null) {
+            continue;
+        }
+
+        auto &hierarchy = m_registry.get<HierarchyComponent>(handle);
+        if (src.parent == shared::kInvalidEntityId) {
+            hierarchy.parent = validatedParent;
+        } else {
+            const auto parentIt = localToNewId.find(src.parent);
+            hierarchy.parent = (parentIt != localToNewId.end()) ? parentIt->second : validatedParent;
+        }
+
+        if (auto *sigComp = m_registry.try_get<SignalConnectionsComponent>(handle)) {
+            std::erase_if(sigComp->connections, [&localToNewId](shared::SignalConnection &conn) {
+                const auto targetIt = localToNewId.find(conn.target);
+                if (targetIt == localToNewId.end()) {
+                    return true;
+                }
+                conn.target = targetIt->second;
+                return false;
+            });
+            if (sigComp->connections.empty()) {
+                m_registry.remove<SignalConnectionsComponent>(handle);
+            }
+        }
+
+        if (auto *player = m_registry.try_get<AnimationPlayerComponent>(handle)) {
+            for (auto &clip : player->clips) {
+                std::erase_if(clip.tracks, [&localToNewId](shared::PropertyAnimationTrack &track) {
+                    if (track.targetEntityId == shared::kInvalidEntityId) {
+                        return false;
+                    }
+                    const auto targetIt = localToNewId.find(track.targetEntityId);
+                    if (targetIt == localToNewId.end()) {
+                        return true;
+                    }
+                    track.targetEntityId = targetIt->second;
+                    return false;
+                });
+            }
+        }
+    }
+
+    updateWorldTransforms();
+    return result;
+}
+
+SpawnResult RuntimeScene::instantiatePrefabFromFile(const std::string &path,
+                                                    const shared::Transform &rootTransform,
+                                                    bool applyRootTransform,
+                                                    shared::EntityId parentId,
+                                                    std::string *outError)
+{
+    shared::Scene resolved;
+    if (!loadAndResolveScene(path, resolved, outError)) {
+        return {};
+    }
+    return instantiatePrefab(resolved, rootTransform, applyRootTransform, parentId);
+}
+
+std::vector<entt::entity> RuntimeScene::collectSubtree(entt::entity root) const
+{
+    std::vector<entt::entity> result;
+    if (root == entt::null || !m_registry.valid(root)) {
+        return result;
+    }
+
+    std::unordered_map<shared::EntityId, std::vector<entt::entity>> childrenByParent;
+    const auto view = m_registry.view<HierarchyComponent>();
+    for (const entt::entity entity : view) {
+        const shared::EntityId parent = view.get<HierarchyComponent>(entity).parent;
+        if (parent != shared::kInvalidEntityId) {
+            childrenByParent[parent].push_back(entity);
+        }
+    }
+
+    std::unordered_set<entt::entity> visited;
+    std::queue<entt::entity> pending;
+    pending.push(root);
+    visited.insert(root);
+
+    while (!pending.empty()) {
+        const entt::entity current = pending.front();
+        pending.pop();
+        result.push_back(current);
+
+        const auto *idComp = m_registry.try_get<IdComponent>(current);
+        if (!idComp) {
+            continue;
+        }
+        const auto childrenIt = childrenByParent.find(idComp->id);
+        if (childrenIt == childrenByParent.end()) {
+            continue;
+        }
+        for (const entt::entity child : childrenIt->second) {
+            if (visited.insert(child).second) {
+                pending.push(child);
+            }
+        }
+    }
+
+    return result;
+}
+
+std::vector<shared::EntityId> RuntimeScene::destroyEntities(std::span<const entt::entity> entities)
+{
+    std::vector<shared::EntityId> removedIds;
+    removedIds.reserve(entities.size());
+
+    for (const entt::entity entity : entities) {
+        if (entity == entt::null || !m_registry.valid(entity)) {
+            continue;
+        }
+        if (const auto *idComp = m_registry.try_get<IdComponent>(entity)) {
+            removedIds.push_back(idComp->id);
+            m_idToEntity.erase(idComp->id);
+        }
+        m_registry.destroy(entity);
+    }
+
+    return removedIds;
+}
+
+std::vector<shared::EntityId> RuntimeScene::destroyEntitySubtree(entt::entity root)
+{
+    const std::vector<entt::entity> subtree = collectSubtree(root);
+    return destroyEntities(subtree);
 }
 
 void RuntimeScene::clear()
@@ -296,6 +512,7 @@ void RuntimeScene::clear()
     m_name.clear();
     m_registry.clear();
     m_idToEntity.clear();
+    m_nextEntityId = 1;
 }
 
 void RuntimeScene::updateWorldTransforms()

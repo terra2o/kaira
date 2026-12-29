@@ -10,9 +10,12 @@
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira/runtime/sprite_animation.hpp"
 #include "kaira/runtime/tween.hpp"
+#include "kaira/shared/scene_serializer.hpp"
 
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <set>
 #include <string>
@@ -776,6 +779,149 @@ end
         check(sawConv, "lua audio conversion helpers compute linear/dB accurately");
         scripts.clearScene();
         scripts.setAudioEngine(nullptr);
+    }
+
+    // scene.spawn / scene.destroy / node:destroy / node:isValid / node:getParent
+    {
+        namespace fs = std::filesystem;
+        const fs::path tempDir = fs::temp_directory_path() / "kaira_test_lua_spawn";
+        std::error_code ec;
+        fs::remove_all(tempDir, ec);
+        fs::create_directories(tempDir, ec);
+
+        {
+            std::ofstream out(tempDir / "spawned.lua");
+            out << R"lua(
+exports({
+    tag = "default",
+})
+function onReady()
+    log("spawn_ready:" .. node:getName() .. ":" .. tostring(props.tag))
+end
+function onDestroy()
+    log("spawn_destroy:" .. node:getName())
+end
+)lua";
+        }
+
+        kaira::shared::Scene prefab;
+        auto &root = prefab.createEntity("Bullet");
+        kaira::shared::ScriptComponent sc;
+        sc.scriptPath = "spawned.lua";
+        sc.properties.push_back({"tag", std::string("player_shot")});
+        root.setComponent(sc);
+        kaira::shared::RigidBody2DComponent rb;
+        rb.mass = 1.0f;
+        root.setComponent(rb);
+        kaira::shared::Collider2DComponent col;
+        col.shape = kaira::shared::Collider2DShape::Circle;
+        col.radius = 0.25f;
+        root.setComponent(col);
+        auto &child = prefab.createEntity("Trail", root.id);
+        child.transform.position = {-1.0f, 0.0f};
+        check(kaira::shared::saveScene(prefab, (tempDir / "bullet.kscene").string()).ok, "save bullet prefab");
+
+        kaira::shared::Scene hostShared;
+        auto &spawner = hostShared.createEntity("Spawner");
+        const auto spawnerId = spawner.id;
+        kaira::runtime::RuntimeScene spawnScene;
+        check(spawnScene.instantiate(hostShared), "instantiate host scene for spawn test");
+        const entt::entity spawnerEntity = spawnScene.findEntity(spawnerId);
+
+        kaira::runtime::PhysicsWorld2D spawnPhysics;
+        check(spawnPhysics.init({0.0f, 0.0f}), "init spawn physics");
+        kaira::runtime::SignalDispatcher spawnSignals;
+        scripts.setPhysics(&spawnPhysics);
+        scripts.setSignalDispatcher(&spawnSignals);
+        scripts.setBasePath(tempDir.string());
+        logs.clear();
+        errors.clear();
+
+        check(scripts.loadScriptString(spawnScene,
+                                       spawnerEntity,
+                                       R"lua(
+spawned = nil
+destroyedDuringUpdate = false
+function onReady()
+    local bad = scene.spawn("missing.kscene")
+    log("bad_nil:" .. tostring(bad == nil))
+    spawned = scene.spawn("bullet.kscene", 7.0, 3.0, 0.5, node)
+    if spawned then
+        local x, y = spawned:getPosition()
+        local parent = spawned:getParent()
+        log("spawn_pos:" .. string.format("%.1f:%.1f:%.1f:%s", x, y, spawned:getRotation(), parent and parent:getName() or "none"))
+        log("valid_before:" .. tostring(spawned:isValid()))
+        spawned:connect("ping", function() log("ping_fired") end)
+    end
+end
+function onUpdate(dt)
+    if spawned and not destroyedDuringUpdate then
+        destroyedDuringUpdate = true
+        local ok = spawned:destroy()
+        log("destroy_queued:" .. tostring(ok) .. ":" .. tostring(spawned:isValid()))
+    end
+end
+)lua",
+                                       "spawner.lua"),
+              "load spawner script");
+
+        bool sawBadNil = false;
+        bool sawReady = false;
+        bool sawPos = false;
+        bool sawValidBefore = false;
+        for (const auto &entry : logs) {
+            if (entry == "bad_nil:true") {
+                sawBadNil = true;
+            } else if (entry == "spawn_ready:Bullet:player_shot") {
+                sawReady = true;
+            } else if (entry == "spawn_pos:7.0:3.0:0.5:Spawner") {
+                sawPos = true;
+            } else if (entry == "valid_before:true") {
+                sawValidBefore = true;
+            }
+        }
+        check(sawBadNil, "scene.spawn returns nil for missing prefab");
+        check(!errors.empty(), "scene.spawn logs error for missing prefab");
+        check(sawReady, "spawned prefab script runs onReady with props override");
+        check(sawPos, "scene.spawn applies position, rotation, and parent");
+        check(sawValidBefore, "spawned node reports valid before destroy");
+        check(spawnScene.registry().storage<entt::entity>().free_list() == 3, "spawned root + child exist alongside spawner");
+
+        // find the spawned bullet entity id to verify physics body creation & removal
+        kaira::shared::EntityId bulletId = kaira::shared::kInvalidEntityId;
+        const auto nameView = spawnScene.registry().view<kaira::runtime::IdComponent, kaira::runtime::NameComponent>();
+        for (const entt::entity e : nameView) {
+            if (nameView.get<kaira::runtime::NameComponent>(e).name == "Bullet") {
+                bulletId = nameView.get<kaira::runtime::IdComponent>(e).id;
+                break;
+            }
+        }
+        check(bulletId != kaira::shared::kInvalidEntityId && spawnPhysics.hasBody(bulletId), "spawned prefab created physics body");
+
+        scripts.update(0.016);
+
+        bool sawQueued = false;
+        bool sawDestroy = false;
+        for (const auto &entry : logs) {
+            if (entry == "destroy_queued:true:false") {
+                sawQueued = true;
+            } else if (entry == "spawn_destroy:Bullet") {
+                sawDestroy = true;
+            }
+        }
+        check(sawQueued, "node:destroy queues teardown and immediately marks node invalid");
+        check(sawDestroy, "deferred destroy invokes onDestroy at end of update");
+        check(spawnScene.findEntity(bulletId) == entt::null, "destroyed prefab root removed from scene");
+        check(spawnScene.registry().storage<entt::entity>().free_list() == 1, "destroyed prefab subtree removes children");
+        check(!spawnPhysics.hasBody(bulletId), "destroyed prefab physics body removed");
+        check(spawnSignals.connectionCount() == 0, "destroyed prefab signals disconnected");
+
+        scripts.clearScene();
+        scripts.setSignalDispatcher(nullptr);
+        scripts.setPhysics(nullptr);
+        scripts.setBasePath({});
+        spawnPhysics.shutdown();
+        fs::remove_all(tempDir, ec);
     }
 
     // scriptApiSymbols must have no duplicates and match the live Lua VM surface

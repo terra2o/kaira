@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -116,7 +117,7 @@ public:
     /// binds the optional audio engine exposed to Lua's `audio` module
     void setAudioEngine(AudioEngine *audio);
     /// binds the optional resource manager used to resolve relative asset paths in Lua modules
-    void setResourceManager(const ResourceManager *resources);
+    void setResourceManager(ResourceManager *resources);
     /// sets the project root directory used to resolve relative `ScriptComponent::scriptPath` values
     void setBasePath(std::string basePath);
     /// returns the current project root directory for relative script paths
@@ -129,6 +130,17 @@ public:
     void bindScene(RuntimeScene &scene);
     /// binds all authored `SignalConnectionsComponent` entries in `scene` into the active `SignalDispatcher`
     void bindSignalConnections(RuntimeScene &scene);
+    /// spawns a `.kscene` prefab into the active scene, initializes its physics/animations/scripts/signals, and calls `onReady()`
+    entt::entity spawnPrefab(const std::string &path,
+                             const shared::Transform &rootTransform = {},
+                             bool applyRootTransform = false,
+                             shared::EntityId parentId = shared::kInvalidEntityId);
+    /// queues `entity` and its descendant subtree for deferred destruction at the end of the current tick
+    void queueDestroy(entt::entity entity);
+    /// destroys all queued entities, invoking `onDestroy()`, disconnecting signals, and removing physics bodies
+    void flushPendingDestroys();
+    /// returns true when `entity` is currently queued for deferred destruction
+    [[nodiscard]] bool isPendingDestroy(entt::entity entity) const;
     /// calls `onDestroy()` on all active script instances and releases their Lua references
     void clearScene();
 
@@ -160,6 +172,9 @@ private:
     void disconnectLuaSignals();
     void releaseLuaTweenCallbacks();
     void releaseLuaUiListeners();
+    [[nodiscard]] std::string resolvePrefabPath(const std::string &path) const;
+    void bindSignalConnectionsForEntities(RuntimeScene &scene, std::span<const entt::entity> entities);
+    void bindSpawnedEntities(RuntimeScene &scene, std::span<const entt::entity> entities);
     int createEntityEnvironment(RuntimeScene &scene, entt::entity entity, const std::vector<shared::ScriptProperty> *overrides = nullptr);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
     bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef, bool invokeReady = true);
@@ -172,13 +187,15 @@ private:
     TweenManager *m_tweens = nullptr;
     UiContext *m_ui = nullptr;
     AudioEngine *m_audio = nullptr;
-    const ResourceManager *m_resources = nullptr;
+    ResourceManager *m_resources = nullptr;
     std::string m_basePath;
     LogCallback m_logCallback;
     std::unordered_map<entt::entity, ScriptInstance> m_instances;
     std::unordered_set<std::uint64_t> m_luaSignalConnections;
     std::unordered_set<int> m_luaTweenRefs;
     std::unordered_map<std::uint64_t, int> m_luaUiEventRefs;
+    std::vector<entt::entity> m_pendingDestroys;
+    std::unordered_set<entt::entity> m_pendingDestroySet;
 };
 
 } // namespace kaira::runtime

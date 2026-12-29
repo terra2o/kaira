@@ -622,6 +622,8 @@ uint32_t Engine::update()
         m_impl->physics.syncToScene(m_impl->runtimeScene);
         if (m_impl->scriptsEnabled) {
             m_impl->scripts.fixedUpdate(fixedDt);
+        } else {
+            m_impl->scripts.flushPendingDestroys();
         }
         if (m_impl->fixedUpdateCallback) {
             m_impl->fixedUpdateCallback(fixedDt);
@@ -632,11 +634,15 @@ uint32_t Engine::update()
         updateSpriteAnimations(m_impl->runtimeScene, dt, &m_impl->signals);
         updatePropertyAnimations(m_impl->runtimeScene, dt, &m_impl->scripts, &m_impl->signals);
         m_impl->tweens.update(dt);
+        m_impl->scripts.flushPendingDestroys();
     }
     if (m_impl->updateCallback) {
         m_impl->updateCallback(dt);
     }
     UiContextInternal::update(m_impl->ui);
+    if (m_impl->scriptsEnabled) {
+        m_impl->scripts.flushPendingDestroys();
+    }
     m_impl->runtimeScene.updateWorldTransforms();
     m_impl->physics.syncAnimatableBodies(m_impl->runtimeScene);
     return steps;

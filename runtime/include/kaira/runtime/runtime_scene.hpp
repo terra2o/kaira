@@ -11,6 +11,7 @@
 #include <entt.hpp>
 
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -190,6 +191,12 @@ struct TilemapComponent {
     shared::TextureFilterOverride textureFilter = shared::TextureFilterOverride::Inherit; ///< sampling filter override
 };
 
+/// outcome of instantiating a prefab into an existing `RuntimeScene`
+struct SpawnResult {
+    entt::entity root = entt::null; ///< first root entity created from the prefab, or `entt::null` on failure
+    std::vector<entt::entity> entities; ///< all entities created from the prefab in creation order
+};
+
 /// EnTT-backed runtime scene used for both simulation and rendering
 class RuntimeScene
 {
@@ -200,6 +207,25 @@ public:
     bool instantiate(const shared::Scene &scene);
     /// loads a `.kscene` file from disk and instantiates it into this runtime scene
     bool loadFromFile(const std::string &path, std::string *outError = nullptr);
+    /// allocates a fresh `EntityId` unused in this scene
+    [[nodiscard]] shared::EntityId allocateEntityId();
+    /// appends all entities from `prefab` into this scene with remapped ids, parents, signal targets, and animation track targets
+    SpawnResult instantiatePrefab(const shared::Scene &prefab,
+                                  const shared::Transform &rootTransform = {},
+                                  bool applyRootTransform = false,
+                                  shared::EntityId parentId = shared::kInvalidEntityId);
+    /// loads and resolves a `.kscene` prefab from disk and appends it into this scene
+    SpawnResult instantiatePrefabFromFile(const std::string &path,
+                                          const shared::Transform &rootTransform = {},
+                                          bool applyRootTransform = false,
+                                          shared::EntityId parentId = shared::kInvalidEntityId,
+                                          std::string *outError = nullptr);
+    /// collects `root` and all of its descendants in breadth-first order
+    [[nodiscard]] std::vector<entt::entity> collectSubtree(entt::entity root) const;
+    /// removes the given entities from the registry and id lookup map, returning their `EntityId`s
+    std::vector<shared::EntityId> destroyEntities(std::span<const entt::entity> entities);
+    /// removes `root` and all of its descendants from the registry and id lookup map, returning their `EntityId`s
+    std::vector<shared::EntityId> destroyEntitySubtree(entt::entity root);
     /// removes all entities and clears the id lookup map
     void clear();
     /// recomputes world-space transform matrices for all entities in the hierarchy
@@ -236,6 +262,7 @@ private:
     std::string m_name;
     entt::registry m_registry;
     std::unordered_map<shared::EntityId, entt::entity> m_idToEntity;
+    shared::EntityId m_nextEntityId = 1;
 };
 
 } // namespace kaira::runtime

@@ -165,6 +165,8 @@ public:
 
     /// creates bodies for entities in `scene`, including tilemap colliders when `resources` is provided
     void syncFromScene(const RuntimeScene &scene, ResourceManager *resources = nullptr);
+    /// creates bodies and attaches child colliders for a subset of entities without clearing existing bodies
+    void syncEntitiesFromScene(const RuntimeScene &scene, std::span<const shared::EntityId> entityIds, ResourceManager *resources = nullptr);
     /// pushes transforms from `AnimatableBody2DComponent` (with `syncToPhysics`) and `Area2DComponent` entities into their Box2D bodies
     void syncAnimatableBodies(const RuntimeScene &scene);
     /// writes simulated body positions and rotations back into `scene` transforms

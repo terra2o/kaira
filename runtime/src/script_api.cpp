@@ -36,6 +36,8 @@ constexpr std::array kScriptApiSymbols = std::to_array<ScriptApiSymbol>({
     // scene module
     {"scene", "findNode", "(id)", "Node|nil", "find a node by numeric entity id", ScriptApiSymbolKind::Function},
     {"scene", "findNodeByName", "(name)", "Node|nil", "find the first node matching name", ScriptApiSymbolKind::Function},
+    {"scene", "spawn", "(path, x?, y?, rotation?, parent?)", "Node|nil", "instantiate a .kscene prefab into the active scene", ScriptApiSymbolKind::Function},
+    {"scene", "destroy", "(node)", "bool", "queue node and its descendants for deferred destruction", ScriptApiSymbolKind::Function},
 
     // input module
     {"input", "isKeyDown", "(key)", "bool", "return true while key is held down", ScriptApiSymbolKind::Function},
@@ -167,6 +169,9 @@ constexpr std::array kScriptApiSymbols = std::to_array<ScriptApiSymbol>({
     {"Node", "connect", "(signal, fn)", "int", "connect a Lua callback to a signal on this node", ScriptApiSymbolKind::Method},
     {"Node", "disconnect", "(connectionId)", "bool", "disconnect a signal connection by id", ScriptApiSymbolKind::Method},
     {"Node", "emit", "(signal, ...)", "", "emit a named signal from this node", ScriptApiSymbolKind::Method},
+    {"Node", "destroy", "()", "bool", "queue this node and its descendants for deferred destruction", ScriptApiSymbolKind::Method},
+    {"Node", "isValid", "()", "bool", "return true when the node is alive and not queued for destruction", ScriptApiSymbolKind::Method},
+    {"Node", "getParent", "()", "Node|nil", "return the parent node or nil for root nodes", ScriptApiSymbolKind::Method},
 
     // Tween methods
     {"Tween", "property", "(node, path, target, duration, ease?)", "Tween", "animate a property on node toward target", ScriptApiSymbolKind::Method},

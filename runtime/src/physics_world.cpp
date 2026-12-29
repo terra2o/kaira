@@ -1212,6 +1212,227 @@ bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId, const shared::
     return true;
 }
 
+namespace
+{
+
+template<typename BodyComp, typename SharedBodyComp>
+void createBodyIfPresent(PhysicsWorld2D &world,
+                         const entt::registry &registry,
+                         entt::entity entity,
+                         shared::EntityId id,
+                         const shared::Transform &localTransform,
+                         const BodyComp &bodyComp,
+                         const SharedBodyComp &sharedBody,
+                         bool forceSensor = false)
+{
+    const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, localTransform);
+    if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
+        const shared::Collider2DComponent sharedCollider{
+            .shape = colliderComp->shape,
+            .offset = colliderComp->offset,
+            .size = colliderComp->size,
+            .radius = colliderComp->radius,
+            .isTrigger = forceSensor ? true : colliderComp->isTrigger,
+            .hasDebugColor = colliderComp->hasDebugColor,
+            .debugColor = colliderComp->debugColor,
+        };
+        world.createBodyForEntity(id, worldTransform, sharedBody, &sharedCollider);
+    } else {
+        world.createBodyForEntity(id, worldTransform, sharedBody, nullptr);
+    }
+}
+
+void syncEntityBodies(PhysicsWorld2D &world,
+                      const RuntimeScene &scene,
+                      std::span<const entt::entity> entities,
+                      std::unordered_map<shared::EntityId, b2BodyId> &entityBodies,
+                      const std::function<void(b2ShapeId, const shared::Collider2DComponent &)> &recordDebugColor,
+                      ResourceManager *resources)
+{
+    const auto &registry = scene.registry();
+
+    // pass 1: create body entities
+    for (const entt::entity entity : entities) {
+        if (entity == entt::null || !registry.valid(entity)) {
+            continue;
+        }
+        const auto *idComp = registry.try_get<IdComponent>(entity);
+        const auto *transformComp = registry.try_get<TransformComponent>(entity);
+        if (!idComp || !transformComp) {
+            continue;
+        }
+
+        if (const auto *areaComp = registry.try_get<Area2DComponent>(entity)) {
+            const shared::Area2DComponent sharedArea{
+                .monitoring = areaComp->monitoring,
+                .monitorable = areaComp->monitorable,
+                .collisionLayer = areaComp->collisionLayer,
+                .collisionMask = areaComp->collisionMask,
+            };
+            createBodyIfPresent(world, registry, entity, idComp->id, transformComp->local, *areaComp, sharedArea, true);
+        } else if (const auto *charComp = registry.try_get<CharacterBody2DComponent>(entity)) {
+            const shared::CharacterBody2DComponent sharedBody{
+                .motionMode = charComp->motionMode,
+                .upDirection = charComp->upDirection,
+                .floorMaxAngle = charComp->floorMaxAngle,
+                .floorSnapLength = charComp->floorSnapLength,
+                .floorStopOnSlope = charComp->floorStopOnSlope,
+                .slideOnCeiling = charComp->slideOnCeiling,
+                .wallMinSlideAngle = charComp->wallMinSlideAngle,
+                .safeMargin = charComp->safeMargin,
+                .collisionLayer = charComp->collisionLayer,
+                .collisionMask = charComp->collisionMask,
+            };
+            createBodyIfPresent(world, registry, entity, idComp->id, transformComp->local, *charComp, sharedBody);
+        } else if (const auto *staticComp = registry.try_get<StaticBody2DComponent>(entity)) {
+            const shared::StaticBody2DComponent sharedBody{
+                .friction = staticComp->friction,
+                .restitution = staticComp->restitution,
+                .constantLinearVelocity = staticComp->constantLinearVelocity,
+                .constantAngularVelocity = staticComp->constantAngularVelocity,
+                .collisionLayer = staticComp->collisionLayer,
+                .collisionMask = staticComp->collisionMask,
+            };
+            createBodyIfPresent(world, registry, entity, idComp->id, transformComp->local, *staticComp, sharedBody);
+        } else if (const auto *animComp = registry.try_get<AnimatableBody2DComponent>(entity)) {
+            const shared::AnimatableBody2DComponent sharedBody{
+                .friction = animComp->friction,
+                .restitution = animComp->restitution,
+                .syncToPhysics = animComp->syncToPhysics,
+                .collisionLayer = animComp->collisionLayer,
+                .collisionMask = animComp->collisionMask,
+            };
+            createBodyIfPresent(world, registry, entity, idComp->id, transformComp->local, *animComp, sharedBody);
+        } else if (const auto *rigidComp = registry.try_get<RigidBody2DComponent>(entity)) {
+            const shared::RigidBody2DComponent sharedBody{
+                .gravityScale = rigidComp->gravityScale,
+                .mass = rigidComp->mass,
+                .linearDamping = rigidComp->linearDamping,
+                .angularDamping = rigidComp->angularDamping,
+                .friction = rigidComp->friction,
+                .restitution = rigidComp->restitution,
+                .fixedRotation = rigidComp->fixedRotation,
+                .canSleep = rigidComp->canSleep,
+                .continuousCollision = rigidComp->continuousCollision,
+                .inertia = rigidComp->inertia,
+                .collisionLayer = rigidComp->collisionLayer,
+                .collisionMask = rigidComp->collisionMask,
+            };
+            createBodyIfPresent(world, registry, entity, idComp->id, transformComp->local, *rigidComp, sharedBody);
+        }
+    }
+
+    // pass 2: attach standalone child colliders to their direct parent body
+    for (const entt::entity entity : entities) {
+        if (entity == entt::null || !registry.valid(entity)) {
+            continue;
+        }
+        if (registry.any_of<Area2DComponent, CharacterBody2DComponent, StaticBody2DComponent, AnimatableBody2DComponent, RigidBody2DComponent>(entity)) {
+            continue;
+        }
+        const auto *idComp = registry.try_get<IdComponent>(entity);
+        const auto *transformComp = registry.try_get<TransformComponent>(entity);
+        const auto *colliderComp = registry.try_get<Collider2DComponent>(entity);
+        if (!idComp || !transformComp || !colliderComp) {
+            continue;
+        }
+
+        const auto *hierarchy = registry.try_get<HierarchyComponent>(entity);
+        if (hierarchy == nullptr || hierarchy->parent == shared::kInvalidEntityId) {
+            continue;
+        }
+        const entt::entity parentEntity = scene.findEntity(hierarchy->parent);
+        if (parentEntity == entt::null) {
+            continue;
+        }
+        const auto bodyIt = entityBodies.find(hierarchy->parent);
+        if (bodyIt == entityBodies.end() || !b2Body_IsValid(bodyIt->second)) {
+            continue;
+        }
+
+        PhysicsMaterial2D material;
+        bool hasParentBody = false;
+        bool forceSensor = false;
+        if (const auto *parentArea = registry.try_get<Area2DComponent>(parentEntity)) {
+            material.density = 0.0f;
+            material.friction = 0.0f;
+            material.restitution = 0.0f;
+            material.collisionLayer = parentArea->collisionLayer;
+            material.collisionMask = parentArea->monitoring ? parentArea->collisionMask : 0u;
+            forceSensor = true;
+            hasParentBody = true;
+        } else if (const auto *parentChar = registry.try_get<CharacterBody2DComponent>(parentEntity)) {
+            material.density = 0.0f;
+            material.friction = 0.0f;
+            material.restitution = 0.0f;
+            material.collisionLayer = parentChar->collisionLayer;
+            material.collisionMask = parentChar->collisionMask;
+            hasParentBody = true;
+        } else if (const auto *parentBody = registry.try_get<RigidBody2DComponent>(parentEntity)) {
+            material.density = parentBody->mass > 0.0f ? parentBody->mass : 1.0f;
+            material.friction = parentBody->friction;
+            material.restitution = parentBody->restitution;
+            material.collisionLayer = parentBody->collisionLayer;
+            material.collisionMask = parentBody->collisionMask;
+            hasParentBody = true;
+        } else if (const auto *parentStatic = registry.try_get<StaticBody2DComponent>(parentEntity)) {
+            material.density = 0.0f;
+            material.friction = parentStatic->friction;
+            material.restitution = parentStatic->restitution;
+            material.collisionLayer = parentStatic->collisionLayer;
+            material.collisionMask = parentStatic->collisionMask;
+            hasParentBody = true;
+        } else if (const auto *parentAnim = registry.try_get<AnimatableBody2DComponent>(parentEntity)) {
+            material.density = 0.0f;
+            material.friction = parentAnim->friction;
+            material.restitution = parentAnim->restitution;
+            material.collisionLayer = parentAnim->collisionLayer;
+            material.collisionMask = parentAnim->collisionMask;
+            hasParentBody = true;
+        }
+
+        if (hasParentBody) {
+            const shared::Collider2DComponent sharedCollider{
+                .shape = colliderComp->shape,
+                .offset = colliderComp->offset + transformComp->local.position,
+                .size = colliderComp->size,
+                .radius = colliderComp->radius,
+                .isTrigger = forceSensor ? true : colliderComp->isTrigger,
+                .hasDebugColor = colliderComp->hasDebugColor,
+                .debugColor = colliderComp->debugColor,
+            };
+            const b2ShapeId shapeId = attachColliderShape(bodyIt->second, idComp->id, transformComp->local, sharedCollider, material);
+            recordDebugColor(shapeId, sharedCollider);
+        }
+    }
+
+    if (resources != nullptr) {
+        for (const entt::entity entity : entities) {
+            if (entity == entt::null || !registry.valid(entity)) {
+                continue;
+            }
+            const auto *tilemapComp = registry.try_get<TilemapComponent>(entity);
+            if (!tilemapComp || !tilemapComp->generateCollision || tilemapComp->mapPath.empty()) {
+                continue;
+            }
+            const auto *idComp = registry.try_get<IdComponent>(entity);
+            const auto *transformComp = registry.try_get<TransformComponent>(entity);
+            if (!idComp || !transformComp) {
+                continue;
+            }
+            const TilemapHandle handle = resources->loadTilemap(tilemapComp->mapPath);
+            const TilemapResource *res = resources->getTilemap(handle);
+            if (res == nullptr) {
+                continue;
+            }
+            const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp->local);
+            world.createTilemapBody(idComp->id, worldTransform, res->data, tilemapComp->pixelsPerUnit);
+        }
+    }
+}
+
+} // namespace
+
 void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *resources)
 {
     if (!isInitialized()) {
@@ -1219,275 +1440,47 @@ void PhysicsWorld2D::syncFromScene(const RuntimeScene &scene, ResourceManager *r
     }
     clearBodies();
 
-    const auto &registry = scene.registry();
+    std::vector<entt::entity> entities;
+    const auto view = scene.registry().view<IdComponent, TransformComponent>();
+    for (const entt::entity entity : view) {
+        entities.push_back(entity);
+    }
 
-    const auto areaView = registry.view<IdComponent, TransformComponent, Area2DComponent>();
-    for (const entt::entity entity : areaView) {
-        const auto &idComp = areaView.get<IdComponent>(entity);
-        const auto &transformComp = areaView.get<TransformComponent>(entity);
-        const auto &areaComp = areaView.get<Area2DComponent>(entity);
+    syncEntityBodies(
+        *this,
+        scene,
+        entities,
+        m_impl->entityBodies,
+        [this](b2ShapeId shapeId, const shared::Collider2DComponent &collider) {
+            m_impl->recordShapeDebugColor(shapeId, collider);
+        },
+        resources);
+}
 
-        const shared::Area2DComponent sharedArea{
-            .monitoring = areaComp.monitoring,
-            .monitorable = areaComp.monitorable,
-            .collisionLayer = areaComp.collisionLayer,
-            .collisionMask = areaComp.collisionMask,
-        };
+void PhysicsWorld2D::syncEntitiesFromScene(const RuntimeScene &scene, std::span<const shared::EntityId> entityIds, ResourceManager *resources)
+{
+    if (!isInitialized() || entityIds.empty()) {
+        return;
+    }
 
-        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
-        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
-            const shared::Collider2DComponent sharedCollider{
-                .shape = colliderComp->shape,
-                .offset = colliderComp->offset,
-                .size = colliderComp->size,
-                .radius = colliderComp->radius,
-                .isTrigger = true,
-                .hasDebugColor = colliderComp->hasDebugColor,
-                .debugColor = colliderComp->debugColor,
-            };
-            createBodyForEntity(idComp.id, worldTransform, sharedArea, &sharedCollider);
-        } else {
-            createBodyForEntity(idComp.id, worldTransform, sharedArea, nullptr);
+    std::vector<entt::entity> entities;
+    entities.reserve(entityIds.size());
+    for (const shared::EntityId id : entityIds) {
+        const entt::entity entity = scene.findEntity(id);
+        if (entity != entt::null) {
+            entities.push_back(entity);
         }
     }
 
-    const auto characterBodyView = registry.view<IdComponent, TransformComponent, CharacterBody2DComponent>(entt::exclude<Area2DComponent>);
-    for (const entt::entity entity : characterBodyView) {
-        const auto &idComp = characterBodyView.get<IdComponent>(entity);
-        const auto &transformComp = characterBodyView.get<TransformComponent>(entity);
-        const auto &bodyComp = characterBodyView.get<CharacterBody2DComponent>(entity);
-
-        const shared::CharacterBody2DComponent sharedBody{
-            .motionMode = bodyComp.motionMode,
-            .upDirection = bodyComp.upDirection,
-            .floorMaxAngle = bodyComp.floorMaxAngle,
-            .floorSnapLength = bodyComp.floorSnapLength,
-            .floorStopOnSlope = bodyComp.floorStopOnSlope,
-            .slideOnCeiling = bodyComp.slideOnCeiling,
-            .wallMinSlideAngle = bodyComp.wallMinSlideAngle,
-            .safeMargin = bodyComp.safeMargin,
-            .collisionLayer = bodyComp.collisionLayer,
-            .collisionMask = bodyComp.collisionMask,
-        };
-
-        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
-        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
-            const shared::Collider2DComponent sharedCollider{
-                .shape = colliderComp->shape,
-                .offset = colliderComp->offset,
-                .size = colliderComp->size,
-                .radius = colliderComp->radius,
-                .isTrigger = colliderComp->isTrigger,
-                .hasDebugColor = colliderComp->hasDebugColor,
-                .debugColor = colliderComp->debugColor,
-            };
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
-        } else {
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
-        }
-    }
-
-    const auto staticBodyView = registry.view<IdComponent, TransformComponent, StaticBody2DComponent>(entt::exclude<Area2DComponent, CharacterBody2DComponent>);
-    for (const entt::entity entity : staticBodyView) {
-        const auto &idComp = staticBodyView.get<IdComponent>(entity);
-        const auto &transformComp = staticBodyView.get<TransformComponent>(entity);
-        const auto &bodyComp = staticBodyView.get<StaticBody2DComponent>(entity);
-
-        const shared::StaticBody2DComponent sharedBody{
-            .friction = bodyComp.friction,
-            .restitution = bodyComp.restitution,
-            .constantLinearVelocity = bodyComp.constantLinearVelocity,
-            .constantAngularVelocity = bodyComp.constantAngularVelocity,
-            .collisionLayer = bodyComp.collisionLayer,
-            .collisionMask = bodyComp.collisionMask,
-        };
-
-        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
-        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
-            const shared::Collider2DComponent sharedCollider{
-                .shape = colliderComp->shape,
-                .offset = colliderComp->offset,
-                .size = colliderComp->size,
-                .radius = colliderComp->radius,
-                .isTrigger = colliderComp->isTrigger,
-                .hasDebugColor = colliderComp->hasDebugColor,
-                .debugColor = colliderComp->debugColor,
-            };
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
-        } else {
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
-        }
-    }
-
-    const auto animatableBodyView = registry.view<IdComponent, TransformComponent, AnimatableBody2DComponent>(entt::exclude<StaticBody2DComponent>);
-    for (const entt::entity entity : animatableBodyView) {
-        const auto &idComp = animatableBodyView.get<IdComponent>(entity);
-        const auto &transformComp = animatableBodyView.get<TransformComponent>(entity);
-        const auto &bodyComp = animatableBodyView.get<AnimatableBody2DComponent>(entity);
-
-        const shared::AnimatableBody2DComponent sharedBody{
-            .friction = bodyComp.friction,
-            .restitution = bodyComp.restitution,
-            .syncToPhysics = bodyComp.syncToPhysics,
-            .collisionLayer = bodyComp.collisionLayer,
-            .collisionMask = bodyComp.collisionMask,
-        };
-
-        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
-        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
-            const shared::Collider2DComponent sharedCollider{
-                .shape = colliderComp->shape,
-                .offset = colliderComp->offset,
-                .size = colliderComp->size,
-                .radius = colliderComp->radius,
-                .isTrigger = colliderComp->isTrigger,
-                .hasDebugColor = colliderComp->hasDebugColor,
-                .debugColor = colliderComp->debugColor,
-            };
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
-        } else {
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
-        }
-    }
-
-    const auto rigidBodyView =
-        registry.view<IdComponent, TransformComponent, RigidBody2DComponent>(entt::exclude<StaticBody2DComponent, AnimatableBody2DComponent>);
-    for (const entt::entity entity : rigidBodyView) {
-        const auto &idComp = rigidBodyView.get<IdComponent>(entity);
-        const auto &transformComp = rigidBodyView.get<TransformComponent>(entity);
-        const auto &bodyComp = rigidBodyView.get<RigidBody2DComponent>(entity);
-
-        const shared::RigidBody2DComponent sharedBody{
-            .gravityScale = bodyComp.gravityScale,
-            .mass = bodyComp.mass,
-            .linearDamping = bodyComp.linearDamping,
-            .angularDamping = bodyComp.angularDamping,
-            .friction = bodyComp.friction,
-            .restitution = bodyComp.restitution,
-            .fixedRotation = bodyComp.fixedRotation,
-            .canSleep = bodyComp.canSleep,
-            .continuousCollision = bodyComp.continuousCollision,
-            .inertia = bodyComp.inertia,
-            .collisionLayer = bodyComp.collisionLayer,
-            .collisionMask = bodyComp.collisionMask,
-        };
-
-        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
-        if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
-            const shared::Collider2DComponent sharedCollider{
-                .shape = colliderComp->shape,
-                .offset = colliderComp->offset,
-                .size = colliderComp->size,
-                .radius = colliderComp->radius,
-                .isTrigger = colliderComp->isTrigger,
-                .hasDebugColor = colliderComp->hasDebugColor,
-                .debugColor = colliderComp->debugColor,
-            };
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, &sharedCollider);
-        } else {
-            createBodyForEntity(idComp.id, worldTransform, sharedBody, nullptr);
-        }
-    }
-
-    const auto colliderView = registry.view<IdComponent, TransformComponent, Collider2DComponent>(
-        entt::exclude<Area2DComponent, CharacterBody2DComponent, StaticBody2DComponent, AnimatableBody2DComponent, RigidBody2DComponent>);
-    for (const entt::entity entity : colliderView) {
-        const auto &idComp = colliderView.get<IdComponent>(entity);
-        const auto &transformComp = colliderView.get<TransformComponent>(entity);
-        const auto &colliderComp = colliderView.get<Collider2DComponent>(entity);
-
-        const shared::Collider2DComponent sharedCollider{
-            .shape = colliderComp.shape,
-            .offset = colliderComp.offset,
-            .size = colliderComp.size,
-            .radius = colliderComp.radius,
-            .isTrigger = colliderComp.isTrigger,
-            .hasDebugColor = colliderComp.hasDebugColor,
-            .debugColor = colliderComp.debugColor,
-        };
-
-        // colliders only attach to a direct parent body and do nothing on their own
-        if (const auto *hierarchy = registry.try_get<HierarchyComponent>(entity); hierarchy != nullptr && hierarchy->parent != shared::kInvalidEntityId) {
-            const entt::entity parentEntity = scene.findEntity(hierarchy->parent);
-            if (parentEntity == entt::null) {
-                continue;
-            }
-            const auto bodyIt = m_impl->entityBodies.find(hierarchy->parent);
-            if (bodyIt == m_impl->entityBodies.end() || !b2Body_IsValid(bodyIt->second)) {
-                continue;
-            }
-
-            PhysicsMaterial2D material;
-            bool hasParentBody = false;
-            bool forceSensor = false;
-            if (const auto *parentArea = registry.try_get<Area2DComponent>(parentEntity)) {
-                material.density = 0.0f;
-                material.friction = 0.0f;
-                material.restitution = 0.0f;
-                material.collisionLayer = parentArea->collisionLayer;
-                material.collisionMask = parentArea->monitoring ? parentArea->collisionMask : 0u;
-                forceSensor = true;
-                hasParentBody = true;
-            } else if (const auto *parentChar = registry.try_get<CharacterBody2DComponent>(parentEntity)) {
-                material.density = 0.0f;
-                material.friction = 0.0f;
-                material.restitution = 0.0f;
-                material.collisionLayer = parentChar->collisionLayer;
-                material.collisionMask = parentChar->collisionMask;
-                hasParentBody = true;
-            } else if (const auto *parentBody = registry.try_get<RigidBody2DComponent>(parentEntity)) {
-                material.density = parentBody->mass > 0.0f ? parentBody->mass : 1.0f;
-                material.friction = parentBody->friction;
-                material.restitution = parentBody->restitution;
-                material.collisionLayer = parentBody->collisionLayer;
-                material.collisionMask = parentBody->collisionMask;
-                hasParentBody = true;
-            } else if (const auto *parentStatic = registry.try_get<StaticBody2DComponent>(parentEntity)) {
-                material.density = 0.0f;
-                material.friction = parentStatic->friction;
-                material.restitution = parentStatic->restitution;
-                material.collisionLayer = parentStatic->collisionLayer;
-                material.collisionMask = parentStatic->collisionMask;
-                hasParentBody = true;
-            } else if (const auto *parentAnim = registry.try_get<AnimatableBody2DComponent>(parentEntity)) {
-                material.density = 0.0f;
-                material.friction = parentAnim->friction;
-                material.restitution = parentAnim->restitution;
-                material.collisionLayer = parentAnim->collisionLayer;
-                material.collisionMask = parentAnim->collisionMask;
-                hasParentBody = true;
-            }
-
-            if (hasParentBody) {
-                shared::Collider2DComponent offsetCollider = sharedCollider;
-                offsetCollider.offset = offsetCollider.offset + transformComp.local.position;
-                if (forceSensor) {
-                    offsetCollider.isTrigger = true;
-                }
-                const b2ShapeId shapeId = attachColliderShape(bodyIt->second, idComp.id, transformComp.local, offsetCollider, material);
-                m_impl->recordShapeDebugColor(shapeId, offsetCollider);
-            }
-        }
-    }
-
-    if (resources != nullptr) {
-        const auto tilemapView = registry.view<IdComponent, TransformComponent, TilemapComponent>();
-        for (const entt::entity entity : tilemapView) {
-            const auto &tilemapComp = tilemapView.get<TilemapComponent>(entity);
-            if (!tilemapComp.generateCollision || tilemapComp.mapPath.empty()) {
-                continue;
-            }
-            const TilemapHandle handle = resources->loadTilemap(tilemapComp.mapPath);
-            const TilemapResource *res = resources->getTilemap(handle);
-            if (res == nullptr) {
-                continue;
-            }
-            const auto &idComp = tilemapView.get<IdComponent>(entity);
-            const auto &transformComp = tilemapView.get<TransformComponent>(entity);
-            const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
-            createTilemapBody(idComp.id, worldTransform, res->data, tilemapComp.pixelsPerUnit);
-        }
-    }
+    syncEntityBodies(
+        *this,
+        scene,
+        entities,
+        m_impl->entityBodies,
+        [this](b2ShapeId shapeId, const shared::Collider2DComponent &collider) {
+            m_impl->recordShapeDebugColor(shapeId, collider);
+        },
+        resources);
 }
 
 void PhysicsWorld2D::syncAnimatableBodies(const RuntimeScene &scene)

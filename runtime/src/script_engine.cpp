@@ -432,7 +432,7 @@ struct EngineBridge {
     TweenManager **tweens = nullptr;
     UiContext **ui = nullptr;
     AudioEngine **audio = nullptr;
-    const ResourceManager **resources = nullptr;
+    ResourceManager **resources = nullptr;
     std::unordered_set<std::uint64_t> *luaConnections = nullptr;
     std::unordered_set<int> *luaTweenRefs = nullptr;
     std::unordered_map<std::uint64_t, int> *luaUiEventRefs = nullptr;
@@ -1918,6 +1918,104 @@ int sceneFindNodeByName(lua_State *L)
     return 1;
 }
 
+int sceneSpawn(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const char *path = luaL_checkstring(L, 1);
+    if (!bridge || !bridge->self || !bridge->scene || !*bridge->scene) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    shared::Transform rootTransform{};
+    bool applyRootTransform = false;
+    if (lua_isnumber(L, 2) && lua_isnumber(L, 3)) {
+        rootTransform.position.x = static_cast<float>(lua_tonumber(L, 2));
+        rootTransform.position.y = static_cast<float>(lua_tonumber(L, 3));
+        applyRootTransform = true;
+    }
+    if (lua_isnumber(L, 4)) {
+        rootTransform.rotation = static_cast<float>(lua_tonumber(L, 4));
+        applyRootTransform = true;
+    }
+
+    shared::EntityId parentId = shared::kInvalidEntityId;
+    if (!lua_isnoneornil(L, 5)) {
+        if (const auto *parentNode = static_cast<NodeUserdata *>(luaL_testudata(L, 5, kNodeMetatable))) {
+            if (parentNode->scene && parentNode->scene->registry().valid(parentNode->entity)) {
+                if (const auto *idComp = parentNode->scene->registry().try_get<IdComponent>(parentNode->entity)) {
+                    parentId = idComp->id;
+                }
+            }
+        }
+    }
+
+    const entt::entity spawned = bridge->self->spawnPrefab(path, rootTransform, applyRootTransform, parentId);
+    if (spawned == entt::null) {
+        lua_pushnil(L);
+        return 1;
+    }
+
+    pushNode(L, *bridge->scene, spawned);
+    return 1;
+}
+
+int sceneDestroy(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const auto *node = static_cast<NodeUserdata *>(luaL_testudata(L, 1, kNodeMetatable));
+    if (!bridge || !bridge->self || !node || !node->scene || !node->scene->registry().valid(node->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (bridge->self->isPendingDestroy(node->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    bridge->self->queueDestroy(node->entity);
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+int nodeDestroy(lua_State *L)
+{
+    return sceneDestroy(L);
+}
+
+int nodeIsValid(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const auto *node = static_cast<NodeUserdata *>(luaL_testudata(L, 1, kNodeMetatable));
+    if (!node || !node->scene || !node->scene->registry().valid(node->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const bool pending = (bridge && bridge->self) ? bridge->self->isPendingDestroy(node->entity) : false;
+    lua_pushboolean(L, pending ? 0 : 1);
+    return 1;
+}
+
+int nodeGetParent(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (!node->scene || !node->scene->registry().valid(node->entity)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const auto *hierarchy = node->scene->registry().try_get<HierarchyComponent>(node->entity);
+    if (!hierarchy || hierarchy->parent == shared::kInvalidEntityId) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const entt::entity parent = node->scene->findEntity(hierarchy->parent);
+    if (parent == entt::null || !node->scene->registry().valid(parent)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    pushNode(L, node->scene, parent);
+    return 1;
+}
+
 void pushSignalArg(lua_State *L, RuntimeScene *scene, const SignalArg &arg)
 {
     std::visit(
@@ -2159,12 +2257,17 @@ const luaL_Reg kNodeMethods[] = {
     {"connect", nodeConnectSignal},
     {"disconnect", nodeDisconnectSignal},
     {"emit", nodeEmitSignal},
+    {"destroy", nodeDestroy},
+    {"isValid", nodeIsValid},
+    {"getParent", nodeGetParent},
     {nullptr, nullptr},
 };
 
 const luaL_Reg kSceneFunctions[] = {
     {"findNode", sceneFindNode},
     {"findNodeByName", sceneFindNodeByName},
+    {"spawn", sceneSpawn},
+    {"destroy", sceneDestroy},
     {nullptr, nullptr},
 };
 
@@ -2362,7 +2465,7 @@ void ScriptEngine::setAudioEngine(AudioEngine *audio)
     m_audio = audio;
 }
 
-void ScriptEngine::setResourceManager(const ResourceManager *resources)
+void ScriptEngine::setResourceManager(ResourceManager *resources)
 {
     m_resources = resources;
 }
@@ -2448,10 +2551,35 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
 
     bindSignalConnections(scene);
 
-    for (auto &[entity, instance] : m_instances) {
-        (void)entity;
-        instance.readyCalled = callLifecycle(instance, "onReady", 0);
+    std::vector<entt::entity> readyEntities;
+    readyEntities.reserve(m_instances.size());
+    for (const auto &[entity, instance] : m_instances) {
+        (void)instance;
+        readyEntities.push_back(entity);
     }
+    for (const entt::entity entity : readyEntities) {
+        const auto it = m_instances.find(entity);
+        if (it == m_instances.end()) {
+            continue;
+        }
+        it->second.readyCalled = callLifecycle(it->second, "onReady", 0);
+    }
+    flushPendingDestroys();
+}
+
+std::string ScriptEngine::resolvePrefabPath(const std::string &path) const
+{
+    if (path.empty()) {
+        return {};
+    }
+    if (m_resources != nullptr) {
+        return m_resources->resolveAssetPath(path);
+    }
+    std::filesystem::path resolvedPath(path);
+    if (resolvedPath.is_relative() && !m_basePath.empty()) {
+        resolvedPath = std::filesystem::path(m_basePath) / resolvedPath;
+    }
+    return resolvedPath.lexically_normal().string();
 }
 
 void ScriptEngine::bindSignalConnections(RuntimeScene &scene)
@@ -2460,12 +2588,32 @@ void ScriptEngine::bindSignalConnections(RuntimeScene &scene)
         return;
     }
 
-    auto view = scene.registry().view<IdComponent, SignalConnectionsComponent>();
+    std::vector<entt::entity> entities;
+    const auto view = scene.registry().view<IdComponent, SignalConnectionsComponent>();
     for (const entt::entity emitterEntity : view) {
-        const auto &emitterId = view.get<IdComponent>(emitterEntity);
-        const auto &connComp = view.get<SignalConnectionsComponent>(emitterEntity);
+        entities.push_back(emitterEntity);
+    }
+    bindSignalConnectionsForEntities(scene, entities);
+}
 
-        for (const auto &conn : connComp.connections) {
+void ScriptEngine::bindSignalConnectionsForEntities(RuntimeScene &scene, std::span<const entt::entity> entities)
+{
+    if (!m_lua || !m_signals) {
+        return;
+    }
+
+    auto &registry = scene.registry();
+    for (const entt::entity emitterEntity : entities) {
+        if (emitterEntity == entt::null || !registry.valid(emitterEntity)) {
+            continue;
+        }
+        const auto *emitterId = registry.try_get<IdComponent>(emitterEntity);
+        const auto *connComp = registry.try_get<SignalConnectionsComponent>(emitterEntity);
+        if (!emitterId || !connComp) {
+            continue;
+        }
+
+        for (const auto &conn : connComp->connections) {
             if (conn.signal.empty() || conn.target == shared::kInvalidEntityId || conn.method.empty()) {
                 continue;
             }
@@ -2485,7 +2633,7 @@ void ScriptEngine::bindSignalConnections(RuntimeScene &scene)
             auto connIdPtr = std::make_shared<SignalConnectionId>(kInvalidSignalConnectionId);
 
             const SignalConnectionId id = m_signals->connect(
-                emitterId.id,
+                emitterId->id,
                 signalName,
                 [this, envRef, method, signalName, oneShot, connIdPtr](std::span<const SignalArg> args) {
                     if (!m_lua) {
@@ -2516,8 +2664,189 @@ void ScriptEngine::bindSignalConnections(RuntimeScene &scene)
     }
 }
 
+void ScriptEngine::bindSpawnedEntities(RuntimeScene &scene, std::span<const entt::entity> entities)
+{
+    auto &registry = scene.registry();
+
+    if (m_physics != nullptr) {
+        std::vector<shared::EntityId> entityIds;
+        entityIds.reserve(entities.size());
+        for (const entt::entity entity : entities) {
+            if (const auto *idComp = registry.try_get<IdComponent>(entity)) {
+                entityIds.push_back(idComp->id);
+            }
+        }
+        m_physics->syncEntitiesFromScene(scene, entityIds, m_resources);
+    }
+
+    for (const entt::entity entity : entities) {
+        if (const auto *anim = registry.try_get<AnimatedSprite2DComponent>(entity)) {
+            if (anim->autoplay && !anim->defaultClip.empty()) {
+                playSpriteAnimation(scene, entity, anim->defaultClip, true);
+            }
+        }
+    }
+
+    std::vector<entt::entity> newScriptEntities;
+    if (m_lua) {
+        for (const entt::entity entity : entities) {
+            const auto *script = registry.try_get<ScriptComponent>(entity);
+            if (!script || script->scriptPath.empty()) {
+                continue;
+            }
+
+            std::filesystem::path resolvedPath(script->scriptPath);
+            if (resolvedPath.is_relative() && !m_basePath.empty()) {
+                resolvedPath = std::filesystem::path(m_basePath) / resolvedPath;
+            }
+
+            const int envRef = createEntityEnvironment(scene, entity, &script->properties);
+            if (luaL_loadfile(m_lua, resolvedPath.string().c_str()) != LUA_OK) {
+                logMessage(ScriptLogLevel::Error, "lua load error (" + script->scriptPath + "): " + lua_tostring(m_lua, -1));
+                lua_pop(m_lua, 1);
+                luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
+                continue;
+            }
+
+            if (!createInstanceFromResult(scene, entity, envRef, false)) {
+                luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
+                continue;
+            }
+            newScriptEntities.push_back(entity);
+        }
+    }
+
+    bindSignalConnectionsForEntities(scene, entities);
+
+    for (const entt::entity entity : entities) {
+        if (const auto *player = registry.try_get<AnimationPlayerComponent>(entity)) {
+            if (player->autoplay && !player->defaultClip.empty()) {
+                playPropertyAnimation(scene, entity, player->defaultClip, true, this);
+            }
+        }
+    }
+
+    if (m_audio && m_audio->isInitialized()) {
+        for (const entt::entity entity : entities) {
+            const auto *source = registry.try_get<AudioSourceComponent>(entity);
+            if (!source || !source->playOnStart || source->audioPath.empty()) {
+                continue;
+            }
+            const std::string resolvedAudio = resolvePrefabPath(source->audioPath);
+            m_audio->playSource(resolvedAudio, source->volume, source->pitch, source->loop);
+        }
+    }
+
+    for (const entt::entity entity : newScriptEntities) {
+        const auto it = m_instances.find(entity);
+        if (it == m_instances.end()) {
+            continue;
+        }
+        it->second.readyCalled = callLifecycle(it->second, "onReady", 0);
+    }
+}
+
+entt::entity ScriptEngine::spawnPrefab(const std::string &path, const shared::Transform &rootTransform, bool applyRootTransform, shared::EntityId parentId)
+{
+    if (!m_scene) {
+        logMessage(ScriptLogLevel::Error, "cannot spawn prefab '" + path + "': no active scene");
+        return entt::null;
+    }
+
+    const std::string resolvedPath = resolvePrefabPath(path);
+    std::string error;
+    const SpawnResult spawned = m_scene->instantiatePrefabFromFile(resolvedPath, rootTransform, applyRootTransform, parentId, &error);
+    if (spawned.root == entt::null) {
+        logMessage(ScriptLogLevel::Error, "failed to spawn prefab '" + path + "': " + (error.empty() ? "empty or invalid scene" : error));
+        return entt::null;
+    }
+
+    bindSpawnedEntities(*m_scene, spawned.entities);
+    return spawned.root;
+}
+
+void ScriptEngine::queueDestroy(entt::entity entity)
+{
+    if (!m_scene || entity == entt::null || !m_scene->registry().valid(entity)) {
+        return;
+    }
+    if (m_pendingDestroySet.insert(entity).second) {
+        m_pendingDestroys.push_back(entity);
+    }
+}
+
+bool ScriptEngine::isPendingDestroy(entt::entity entity) const
+{
+    return m_pendingDestroySet.contains(entity);
+}
+
+void ScriptEngine::flushPendingDestroys()
+{
+    if (m_pendingDestroys.empty()) {
+        return;
+    }
+    if (!m_scene) {
+        m_pendingDestroys.clear();
+        m_pendingDestroySet.clear();
+        return;
+    }
+
+    // swap out before invoking onDestroy so callbacks can safely queue more destroys
+    std::vector<entt::entity> roots;
+    roots.swap(m_pendingDestroys);
+    m_pendingDestroySet.clear();
+
+    std::vector<entt::entity> toDestroy;
+    std::unordered_set<entt::entity> seen;
+    for (const entt::entity root : roots) {
+        if (!m_scene->registry().valid(root)) {
+            continue;
+        }
+        const std::vector<entt::entity> subtree = m_scene->collectSubtree(root);
+        for (const entt::entity entity : subtree) {
+            if (seen.insert(entity).second) {
+                toDestroy.push_back(entity);
+            }
+        }
+    }
+
+    if (toDestroy.empty()) {
+        return;
+    }
+
+    for (const entt::entity entity : toDestroy) {
+        const auto instIt = m_instances.find(entity);
+        if (instIt != m_instances.end()) {
+            const ScriptInstance instance = instIt->second;
+            m_instances.erase(instIt);
+            if (m_lua) {
+                callLifecycle(instance, "onDestroy", 0);
+                luaL_unref(m_lua, LUA_REGISTRYINDEX, instance.envRef);
+            }
+        }
+
+        if (const auto *idComp = m_scene->registry().try_get<IdComponent>(entity)) {
+            if (m_signals) {
+                m_signals->disconnectAllForEntity(idComp->id);
+            }
+            if (m_physics) {
+                m_physics->destroyBodyForEntity(idComp->id);
+            }
+        }
+    }
+
+    m_scene->destroyEntities(toDestroy);
+    m_scene->updateWorldTransforms();
+
+    if (!m_pendingDestroys.empty()) {
+        flushPendingDestroys();
+    }
+}
+
 void ScriptEngine::clearScene()
 {
+    m_pendingDestroys.clear();
+    m_pendingDestroySet.clear();
     disconnectLuaSignals();
     releaseLuaTweenCallbacks();
     releaseLuaUiListeners();
@@ -2597,10 +2926,23 @@ void ScriptEngine::update(double deltaTime)
     if (!m_lua) {
         return;
     }
+    std::vector<entt::entity> entities;
+    entities.reserve(m_instances.size());
     for (const auto &[entity, instance] : m_instances) {
-        (void)entity;
-        callLifecycle(instance, "onUpdate", 1, deltaTime);
+        (void)instance;
+        entities.push_back(entity);
     }
+    for (const entt::entity entity : entities) {
+        if (m_pendingDestroySet.contains(entity)) {
+            continue;
+        }
+        const auto it = m_instances.find(entity);
+        if (it == m_instances.end()) {
+            continue;
+        }
+        callLifecycle(it->second, "onUpdate", 1, deltaTime);
+    }
+    flushPendingDestroys();
 }
 
 void ScriptEngine::fixedUpdate(double fixedDeltaTime)
@@ -2608,10 +2950,23 @@ void ScriptEngine::fixedUpdate(double fixedDeltaTime)
     if (!m_lua) {
         return;
     }
+    std::vector<entt::entity> entities;
+    entities.reserve(m_instances.size());
     for (const auto &[entity, instance] : m_instances) {
-        (void)entity;
-        callLifecycle(instance, "onFixedUpdate", 1, fixedDeltaTime);
+        (void)instance;
+        entities.push_back(entity);
     }
+    for (const entt::entity entity : entities) {
+        if (m_pendingDestroySet.contains(entity)) {
+            continue;
+        }
+        const auto it = m_instances.find(entity);
+        if (it == m_instances.end()) {
+            continue;
+        }
+        callLifecycle(it->second, "onFixedUpdate", 1, fixedDeltaTime);
+    }
+    flushPendingDestroys();
 }
 
 void ScriptEngine::logMessage(ScriptLogLevel level, const std::string &message) const

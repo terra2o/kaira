@@ -54,6 +54,9 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
 | `node:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
 | `node:isGrounded([distance=0.1], [maxSlopeDegrees=60])` | `boolean` | Checks three downward rays (left, center, right) below the entity's solid collider bounds, ignoring sensors and its own body. Returns `true` if any ray hits a surface within `distance` no steeper than `maxSlopeDegrees`. |
+| `node:destroy()` | `boolean` | Queues this node and its descendants for deferred destruction at the end of the current tick. |
+| `node:isValid()` | `boolean` | Returns `true` when the entity is alive and not queued for destruction. |
+| `node:getParent()` | `kaira.Node` or `nil` | Returns the parent node, or `nil` for root entities. |
 
 When a non-looping clip reaches its `endFrame`, the entity emits the `"animation_finished"` signal with the finished clip name as its string argument.
 When a non-looping property animation clip reaches its `duration`, the entity emits `"property_animation_finished"` with the finished clip name as its string argument.
@@ -63,6 +66,9 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 | Function | Returns | Description |
 | --- | --- | --- |
 | `scene.findNode(id)` | `kaira.Node` or `nil` | Looks up an entity by numeric `EntityId`. |
+| `scene.findNodeByName(name)` | `kaira.Node` or `nil` | Returns the first entity matching `name`, or `nil`. |
+| `scene.spawn(path, [x], [y], [rotation], [parent])` | `kaira.Node` or `nil` | Loads and resolves a `.kscene` prefab relative to `project.kaira`, appends it to the active scene, initializes physics, animations, scripts, and signals, calls `onReady()`, and returns the first root node (or `nil` on failure). |
+| `scene.destroy(node)` | `boolean` | Queues `node` and its descendants for deferred destruction at the end of the current tick; returns `false` if invalid or already queued. |
 
 ## `input` Module
 

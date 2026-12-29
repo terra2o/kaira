@@ -27,6 +27,10 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `kaira::shared::Scene` is the serialized authoring format used for `.kscene` I/O and editor editing.
 - `kaira::runtime::RuntimeScene` (`runtime/include/kaira/runtime/runtime_scene.hpp`) is the EnTT-backed runtime scene used for both simulation and rendering.
 - `RuntimeScene::instantiate()` creates entities in two passes so parent order in `.kscene` files never matters, drops missing or cyclic parent links, and computes initial `WorldTransformComponent` matrices.
+- `RuntimeScene::instantiatePrefab()` and `instantiatePrefabFromFile()` append resolved `.kscene` prefabs into an active scene with freshly allocated `EntityId` values and remapped parent links, `SignalConnectionsComponent` targets, and `AnimationPlayerComponent` track targets.
+- `PhysicsWorld2D::syncEntitiesFromScene()` creates bodies and child collider shapes for a subset of entities without clearing existing bodies.
+- `ScriptEngine::spawnPrefab()` resolves a prefab path, instantiates it, syncs physics, initializes sprite/property animations, loads scripts, binds authored signal connections, optionally starts `playOnStart` audio sources, and calls `onReady()`.
+- `ScriptEngine::queueDestroy()` / `flushPendingDestroys()` defer subtree teardown until the end of `ScriptEngine::update()`, `ScriptEngine::fixedUpdate()`, `ScriptEngine::bindScene()`, and `Engine::update()`. Each entity in the subtree runs `onDestroy()`, disconnects signals, destroys its physics body, and is removed from `RuntimeScene`.
 - `Engine` owns a single `RuntimeScene` exposed via `loadScene()`, `instantiateScene()`, and `runtimeScene()`. `VulkanRenderer` reads `WorldTransformComponent` directly from that registry.
 
 ## Timing and Update Loop
