@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
+#include "kaira/runtime/audio_engine.hpp"
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
@@ -692,6 +693,91 @@ end
     check(sawUiAbsent, "lua ui module safely no-ops without a UiContext");
     scripts.clearScene();
 
+    // lua audio module must gracefully handle an unset AudioEngine
+    logs.clear();
+    check(scripts.loadScriptString(tpRuntime,
+                                   tpHandle,
+                                   R"lua(
+function onReady()
+    local s = audio.playSound("sfx/jump.wav")
+    local m = audio.playMusic("music/theme.ogg")
+    local p = audio.isMusicPlaying()
+    local b = audio.addBus("SFX")
+    local names = audio.getBusNames()
+    local db = audio.getBusVolumeDb("Master")
+    local lin = audio.dbToLinear(-80)
+    local back = audio.linearToDb(0)
+    log("audio_absent:" .. tostring(s) .. ":" .. tostring(m) .. ":" .. tostring(p) .. ":" .. tostring(b) .. ":" .. tostring(#names) .. ":" .. tostring(db) .. ":" .. tostring(lin) .. ":" .. tostring(back))
+    audio.stopAllSources()
+    audio.stopMusic()
+    audio.pauseMusic()
+    audio.resumeMusic()
+    audio.setBusVolumeDb("Master", -6)
+    audio.setBusMuted("Master", true)
+    audio.setBusSolo("Master", true)
+end
+)lua",
+                                   "audio_absent.lua"),
+          "load audio absent script");
+    bool sawAudioAbsent = false;
+    for (const auto &entry : logs) {
+        if (entry == "audio_absent:false:false:false:false:0:0.0:0.0:-80.0") {
+            sawAudioAbsent = true;
+        }
+    }
+    check(sawAudioAbsent, "lua audio module safely no-ops without an AudioEngine");
+    scripts.clearScene();
+
+    // lua audio module bus controls work even without an initialized audio device
+    {
+        kaira::runtime::AudioEngine audioEngine;
+        scripts.setAudioEngine(&audioEngine);
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+function onReady()
+    local a1 = audio.addBus("Music")
+    local a2 = audio.addBus("SFX")
+    local dup = audio.addBus("SFX")
+    local s1 = audio.setBusSend("SFX", "Music")
+    local parent = audio.getBusSend("SFX")
+    local cyc = audio.setBusSend("Music", "SFX")
+    audio.setBusVolumeDb("SFX", -6.0)
+    local db = audio.getBusVolumeDb("SFX")
+    audio.setBusMuted("SFX", true)
+    local muted = audio.isBusMuted("SFX")
+    audio.setBusSolo("Music", true)
+    local solo = audio.isBusSolo("Music")
+    local names = audio.getBusNames()
+    local removed = audio.removeBus("SFX")
+    local stillHas = audio.hasBus("SFX")
+    local playOk = audio.playSound("sfx/nope.wav")
+    local musicOk = audio.playMusic("music/nope.ogg")
+    local half = audio.linearToDb(0.5)
+    local unity = audio.dbToLinear(0.0)
+    log("audio_bus:" .. tostring(a1) .. ":" .. tostring(a2) .. ":" .. tostring(dup) .. ":" .. tostring(s1) .. ":" .. parent .. ":" .. tostring(cyc) .. ":" .. tostring(db) .. ":" .. tostring(muted) .. ":" .. tostring(solo) .. ":" .. tostring(#names) .. ":" .. tostring(removed) .. ":" .. tostring(stillHas) .. ":" .. tostring(playOk) .. ":" .. tostring(musicOk))
+    log("audio_conv:" .. string.format("%.2f:%.2f", half, unity))
+end
+)lua",
+                                       "audio_bus.lua"),
+              "load audio bus script");
+        bool sawBus = false;
+        bool sawConv = false;
+        for (const auto &entry : logs) {
+            if (entry == "audio_bus:true:true:false:true:Music:false:-6.0:true:true:3:true:false:false:false") {
+                sawBus = true;
+            }
+            if (entry == "audio_conv:-6.02:1.00") {
+                sawConv = true;
+            }
+        }
+        check(sawBus, "lua audio module manages buses, routing, volume, mute, and solo");
+        check(sawConv, "lua audio conversion helpers compute linear/dB accurately");
+        scripts.clearScene();
+        scripts.setAudioEngine(nullptr);
+    }
+
     // scriptApiSymbols must have no duplicates and match the live Lua VM surface
     {
         const auto symbols = kaira::runtime::scriptApiSymbols();
@@ -728,6 +814,7 @@ function onReady()
     dumpTable("physics", physics)
     dumpTable("tween", tween)
     dumpTable("ui", ui)
+    dumpTable("audio", audio)
     dumpTable("Ease", Ease)
     dumpTable("Key", Key)
     local nodeMt = getmetatable(node)

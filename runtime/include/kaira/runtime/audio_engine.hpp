@@ -79,6 +79,11 @@ public:
     /// returns true if a music track is currently loaded and playing
     [[nodiscard]] bool isMusicPlaying() const;
 
+    /// converts decibels to linear gain (values <= -80 dB return 0.0)
+    [[nodiscard]] static float dbToLinear(float db);
+    /// converts linear gain to decibels (values <= 0.0 return -80.0)
+    [[nodiscard]] static float linearToDb(float linear);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> m_impl;

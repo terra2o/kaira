@@ -21,14 +21,6 @@ namespace
 constexpr std::string_view kMasterBusName = "Master";
 constexpr float kSilenceDb = -80.0f;
 
-float dbToLinear(float db)
-{
-    if (db <= kSilenceDb) {
-        return 0.0f;
-    }
-    return std::pow(10.0f, db / 20.0f);
-}
-
 } // namespace
 
 struct AudioBusState {
@@ -144,7 +136,7 @@ struct AudioEngine::Impl {
         for (AudioBusState &bus : buses) {
             const bool isMaster = (bus.name == kMasterBusName);
             const bool silencedBySolo = soloActive && !isMaster && !bus.solo;
-            const float gain = (bus.muted || silencedBySolo) ? 0.0f : dbToLinear(bus.volumeDb);
+            const float gain = (bus.muted || silencedBySolo) ? 0.0f : AudioEngine::dbToLinear(bus.volumeDb);
             if (isMaster) {
                 ma_engine_set_volume(&engine, gain);
             } else if (bus.groupInitialized && bus.group) {
@@ -405,7 +397,6 @@ bool AudioEngine::playMusic(const std::string &path, bool loop, std::string_view
         return false;
     }
 
-    m_impl->uninitSources();
     m_impl->uninitMusic();
 
     ma_sound_group *group = m_impl->groupForBus(bus);
@@ -435,7 +426,6 @@ void AudioEngine::stopMusic()
         return;
     }
 
-    m_impl->uninitSources();
     m_impl->uninitMusic();
 }
 
@@ -464,6 +454,23 @@ bool AudioEngine::isMusicPlaying() const
     }
 
     return ma_sound_is_playing(&m_impl->music) == MA_TRUE;
+}
+
+float AudioEngine::dbToLinear(float db)
+{
+    if (db <= kSilenceDb) {
+        return 0.0f;
+    }
+    return std::pow(10.0f, db / 20.0f);
+}
+
+float AudioEngine::linearToDb(float linear)
+{
+    if (linear <= 0.0f) {
+        return kSilenceDb;
+    }
+    const float db = 20.0f * std::log10(linear);
+    return (db <= kSilenceDb) ? kSilenceDb : db;
 }
 
 } // namespace kaira::runtime

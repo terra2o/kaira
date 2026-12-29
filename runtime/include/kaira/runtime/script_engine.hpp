@@ -20,8 +20,10 @@ struct lua_State;
 namespace kaira::runtime
 {
 
+class AudioEngine;
 class Input;
 class PhysicsWorld2D;
+class ResourceManager;
 class RuntimeScene;
 class SignalDispatcher;
 class TweenManager;
@@ -88,7 +90,7 @@ public:
     ScriptEngine(const ScriptEngine &) = delete;
     ScriptEngine &operator=(const ScriptEngine &) = delete;
 
-    /// initializes the Lua VM and registers core `scene`, `input`, `physics`, and `log` modules
+    /// initializes the Lua VM and registers core `scene`, `input`, `physics`, `tween`, `ui`, `audio`, and `log` modules
     bool init();
     /// tears down all script instances and closes the Lua VM
     void shutdown();
@@ -111,6 +113,10 @@ public:
     void setTweenManager(TweenManager *tweens);
     /// binds the optional UI context exposed to Lua's `ui` module
     void setUiContext(UiContext *ui);
+    /// binds the optional audio engine exposed to Lua's `audio` module
+    void setAudioEngine(AudioEngine *audio);
+    /// binds the optional resource manager used to resolve relative asset paths in Lua modules
+    void setResourceManager(const ResourceManager *resources);
     /// sets the project root directory used to resolve relative `ScriptComponent::scriptPath` values
     void setBasePath(std::string basePath);
     /// returns the current project root directory for relative script paths
@@ -165,6 +171,8 @@ private:
     SignalDispatcher *m_signals = nullptr;
     TweenManager *m_tweens = nullptr;
     UiContext *m_ui = nullptr;
+    AudioEngine *m_audio = nullptr;
+    const ResourceManager *m_resources = nullptr;
     std::string m_basePath;
     LogCallback m_logCallback;
     std::unordered_map<entt::entity, ScriptInstance> m_instances;

@@ -153,6 +153,8 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->ui.setSignalDispatcher(&m_impl->signals);
     m_impl->ui.setResourceManager(&m_impl->resources);
     m_impl->scripts.setUiContext(&m_impl->ui);
+    m_impl->scripts.setAudioEngine(&m_impl->audio);
+    m_impl->scripts.setResourceManager(&m_impl->resources);
     bindSensorSignals();
     return true;
 }
@@ -245,6 +247,8 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->ui.setSignalDispatcher(&m_impl->signals);
     m_impl->ui.setResourceManager(&m_impl->resources);
     m_impl->scripts.setUiContext(&m_impl->ui);
+    m_impl->scripts.setAudioEngine(&m_impl->audio);
+    m_impl->scripts.setResourceManager(&m_impl->resources);
     bindSensorSignals();
     return true;
 }

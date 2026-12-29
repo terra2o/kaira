@@ -69,7 +69,8 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `Engine` owns an `AudioEngine` exposed via `audio()`, initializes it with soft-fail semantics in both `init()` and `initEmbedded()` (so headless/no-audio environments keep running), and shuts it down in `Engine::shutdown()`.
 - Dynamic named audio buses are backed by `ma_sound_group` nodes with a default `"Master"` bus, cycle-checked send routing (`addBus()`, `removeBus()`, `setBusSend()`), decibel volume controls (`setBusVolumeDb()`, where `<= -80 dB` is silence), and per-bus `mute` / `solo` state.
 - `playSound()` triggers one-shot sound effects on a target bus via `ma_engine_play_sound`, while `playMusic()` streams a single active track using `MA_SOUND_FLAG_STREAM` with `stopMusic()`, `pauseMusic()`, `resumeMusic()`, and `isMusicPlaying()`. Callers resolve relative asset paths via `ResourceManager::resolveAssetPath()`.
-- `AudioEngine::stopAllSources()` stops active playback when reloading or switching scenes so sources from the previous scene do not keep playing.
+- `AudioEngine::stopAllSources()` stops active playback when reloading or switching scenes so sources from the previous scene do not keep playing. `playMusic()` and `stopMusic()` only manage the active music stream and leave `playSource()` instances running.
+- `ScriptEngine::setAudioEngine()` and `ScriptEngine::setResourceManager()` expose the Lua `audio` module (`playSound`, `playSource`, `stopAllSources`, `playMusic`, `stopMusic`, `pauseMusic`, `resumeMusic`, `isMusicPlaying`, bus creation/routing/volume/mute/solo controls, and `dbToLinear`/`linearToDb` helpers) with project-relative asset path resolution.
 
 ## Signals
 
