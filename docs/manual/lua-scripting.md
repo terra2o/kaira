@@ -33,6 +33,16 @@ Define any of these global functions inside your script file; Kaira calls them a
 - `onFixedUpdate(fixedDt)`: called on each fixed simulation step (default `1/60s`).
 - `onDestroy()`: called when the scene is cleared or the script is unloaded/replaced.
 
+### `onUpdate(dt)` vs `onFixedUpdate(fixedDt)`
+
+`onUpdate(dt)` runs once per rendered frame, so `dt` varies with frame rate. Use it for frame-tied logic such as edge-triggered input (`input.isKeyPressed`, `input.isMouseButtonPressed`), UI updates, visual effects, and non-physics animation.
+
+`onFixedUpdate(fixedDt)` runs on a fixed timestep accumulator (default `1/60s`, capped at `8` steps per frame) alongside Box2D physics. On a high-refresh display it may run 0 times on a given frame; after a slow frame it may run multiple times with the same `fixedDt`. Use it for physics calls such as `node:setVelocity`, `node:applyForce`, `node:applyImpulse`, and `node:moveAndSlide` so simulation behaves consistently across frame rates.
+
+Because `onFixedUpdate` can be skipped on fast frames, do not put edge-triggered press or release checks (`isKeyPressed`, `isMouseButtonPressed`, `isMouseButtonReleased`) exclusively inside it, or inputs can be missed. Held-state checks (`isKeyDown`, `isMouseButtonDown`) are safe in `onFixedUpdate`; for one-shot actions, read the press in `onUpdate` into a flag and consume that flag in `onFixedUpdate`.
+
+For `RigidBody2D` entities, prefer driving motion with `setVelocity`, `applyForce`, or `applyImpulse` instead of calling `setPosition` every frame. `setPosition` teleports the body without updating linear velocity, so releasing the body drops it straight down instead of carrying momentum.
+
 ## Exported Properties (`exports` and `props`)
 
 Call `exports { ... }` at the top level of your script to expose tweakable properties in the **Inspector**. Each entry can be either a plain default value (type inferred automatically) or a descriptor table with metadata:
