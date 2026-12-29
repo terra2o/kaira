@@ -2684,6 +2684,10 @@ void ScriptEngine::bindSignalConnectionsForEntities(RuntimeScene &scene, std::sp
                         m_signals->disconnect(*connIdPtr);
                     }
                     lua_rawgeti(m_lua, LUA_REGISTRYINDEX, envRef);
+                    if (!lua_istable(m_lua, -1)) {
+                        lua_pop(m_lua, 1);
+                        return;
+                    }
                     lua_getfield(m_lua, -1, method.c_str());
                     if (!lua_isfunction(m_lua, -1)) {
                         lua_pop(m_lua, 2);
@@ -2699,8 +2703,14 @@ void ScriptEngine::bindSignalConnectionsForEntities(RuntimeScene &scene, std::sp
                     }
                     lua_pop(m_lua, 1);
                 },
-                conn.target);
+                conn.target,
+                [this](SignalConnectionId removedId) {
+                    m_luaSignalConnections.erase(removedId);
+                });
             *connIdPtr = id;
+            if (id != kInvalidSignalConnectionId) {
+                m_luaSignalConnections.insert(id);
+            }
         }
     }
 }

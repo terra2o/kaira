@@ -762,6 +762,58 @@ void testArea2DSyncToPhysics()
     CHECK(beginCount == 1);
 }
 
+void testCharacterBodyDepenetratesRisingPlatform()
+{
+    kaira::shared::Scene scene;
+    auto &plat = scene.createEntity("Platform");
+    plat.transform.position = {0.0f, 0.0f};
+    plat.setComponent(kaira::shared::AnimatableBody2DComponent{});
+    const kaira::shared::EntityId platId = plat.id;
+    auto &platCol = scene.createEntity("PlatformShape", platId);
+    kaira::shared::Collider2DComponent pShape;
+    pShape.shape = kaira::shared::Collider2DShape::Box;
+    pShape.size = {4.0f, 0.6f};
+    platCol.setComponent(pShape);
+
+    auto &player = scene.createEntity("Player");
+    // resting on top of the platform (0.3 + 0.5 = 0.8)
+    player.transform.position = {0.0f, 0.8f};
+    kaira::shared::CharacterBody2DComponent charComp;
+    charComp.motionMode = kaira::shared::CharacterBody2DMotionMode::Grounded;
+    player.setComponent(charComp);
+    const kaira::shared::EntityId playerId = player.id;
+    auto &playerCol = scene.createEntity("PlayerShape", player.id);
+    kaira::shared::Collider2DComponent cShape;
+    cShape.shape = kaira::shared::Collider2DShape::Box;
+    cShape.size = {0.8f, 1.0f};
+    playerCol.setComponent(cShape);
+
+    kaira::runtime::RuntimeScene runtimeScene;
+    CHECK(runtimeScene.instantiate(scene));
+
+    kaira::runtime::PhysicsWorld2D world;
+    CHECK(world.init({0.0f, -20.0f}));
+    world.syncFromScene(runtimeScene);
+
+    // rise the platform upward into the player across several frames
+    const entt::entity platHandle = runtimeScene.findEntity(platId);
+    float lastPlayerY = 0.8f;
+    for (int i = 1; i <= 15; ++i) {
+        const float platY = 0.08f * static_cast<float>(i);
+        runtimeScene.registry().get<kaira::runtime::TransformComponent>(platHandle).local.position = {0.0f, platY};
+        runtimeScene.updateWorldTransforms();
+        world.syncAnimatableBodies(runtimeScene);
+        world.step(1.0f / 60.0f);
+
+        const auto moveRes = world.moveAndSlide(playerId, {0.0f, -4.0f}, 1.0f / 60.0f, charComp);
+        CHECK(moveRes.onFloor);
+        // player bottom (y - 0.5) must stay at or above platform top (platY + 0.3)
+        CHECK(moveRes.position.y >= platY + 0.8f - 0.01f);
+        lastPlayerY = moveRes.position.y;
+    }
+    CHECK(lastPlayerY >= 1.99f);
+}
+
 } // namespace
 
 int main()
@@ -781,5 +833,6 @@ int main()
     testCharacterBody2DMoveAndSlide();
     testAnimatableBodySyncToPhysics();
     testArea2DSyncToPhysics();
+    testCharacterBodyDepenetratesRisingPlatform();
     return g_failures == 0 ? 0 : 1;
 }

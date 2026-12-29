@@ -1681,9 +1681,40 @@ PhysicsWorld2D::moveAndSlide(shared::EntityId entityId, shared::Vec2 velocity, f
         b2BodyId selfBody;
         b2ShapeId selfShape;
         b2Transform selfXf;
+        const std::function<b2Manifold(b2ShapeId, b2Transform, b2ShapeId, b2Transform)> *manifoldFn = nullptr;
         bool hit = false;
         float fraction = 1.0f;
         b2Vec2 normal{0.0f, 0.0f};
+    };
+
+    const std::function<b2Manifold(b2ShapeId, b2Transform, b2ShapeId, b2Transform)> computeManifold =
+        [](b2ShapeId otherShape, b2Transform otherXf, b2ShapeId selfShapeArg, b2Transform selfXfArg) -> b2Manifold {
+        const b2ShapeType selfType = b2Shape_GetType(selfShapeArg);
+        const b2ShapeType otherType = b2Shape_GetType(otherShape);
+        b2Manifold manifold{};
+        if (selfType == b2_polygonShape && otherType == b2_polygonShape) {
+            const b2Polygon otherPoly = b2Shape_GetPolygon(otherShape);
+            const b2Polygon selfPoly = b2Shape_GetPolygon(selfShapeArg);
+            manifold = b2CollidePolygons(&otherPoly, otherXf, &selfPoly, selfXfArg);
+        } else if (selfType == b2_polygonShape && otherType == b2_chainSegmentShape) {
+            const b2ChainSegment otherSeg = b2Shape_GetChainSegment(otherShape);
+            const b2Polygon selfPoly = b2Shape_GetPolygon(selfShapeArg);
+            b2SimplexCache cache = b2_emptySimplexCache;
+            manifold = b2CollideChainSegmentAndPolygon(&otherSeg, otherXf, &selfPoly, selfXfArg, &cache);
+        } else if (selfType == b2_circleShape && otherType == b2_polygonShape) {
+            const b2Polygon otherPoly = b2Shape_GetPolygon(otherShape);
+            const b2Circle selfCircle = b2Shape_GetCircle(selfShapeArg);
+            manifold = b2CollidePolygonAndCircle(&otherPoly, otherXf, &selfCircle, selfXfArg);
+        } else if (selfType == b2_circleShape && otherType == b2_chainSegmentShape) {
+            const b2ChainSegment otherSeg = b2Shape_GetChainSegment(otherShape);
+            const b2Circle selfCircle = b2Shape_GetCircle(selfShapeArg);
+            manifold = b2CollideChainSegmentAndCircle(&otherSeg, otherXf, &selfCircle, selfXfArg);
+        } else if (selfType == b2_circleShape && otherType == b2_circleShape) {
+            const b2Circle otherCircle = b2Shape_GetCircle(otherShape);
+            const b2Circle selfCircle = b2Shape_GetCircle(selfShapeArg);
+            manifold = b2CollideCircles(&otherCircle, otherXf, &selfCircle, selfXfArg);
+        }
+        return manifold;
     };
 
     const auto castCallback = [](b2ShapeId shapeId, b2Vec2, b2Vec2 normal, float fraction, void *context) -> float {
@@ -1698,27 +1729,7 @@ PhysicsWorld2D::moveAndSlide(shared::EntityId entityId, shared::Vec2 velocity, f
         // when starting in contact, Box2D reports fraction=0 and a zero normal; compute the real normal from a manifold
         if (b2LengthSquared(normal) < 1e-6f) {
             const b2Transform otherXf = b2Body_GetTransform(hitBody);
-            const b2ShapeType selfType = b2Shape_GetType(ctx->selfShape);
-            const b2ShapeType otherType = b2Shape_GetType(shapeId);
-            b2Manifold manifold{};
-            if (selfType == b2_polygonShape && otherType == b2_polygonShape) {
-                const b2Polygon otherPoly = b2Shape_GetPolygon(shapeId);
-                const b2Polygon selfPoly = b2Shape_GetPolygon(ctx->selfShape);
-                manifold = b2CollidePolygons(&otherPoly, otherXf, &selfPoly, ctx->selfXf);
-            } else if (selfType == b2_polygonShape && otherType == b2_chainSegmentShape) {
-                const b2ChainSegment otherSeg = b2Shape_GetChainSegment(shapeId);
-                const b2Polygon selfPoly = b2Shape_GetPolygon(ctx->selfShape);
-                b2SimplexCache cache = b2_emptySimplexCache;
-                manifold = b2CollideChainSegmentAndPolygon(&otherSeg, otherXf, &selfPoly, ctx->selfXf, &cache);
-            } else if (selfType == b2_circleShape && otherType == b2_polygonShape) {
-                const b2Polygon otherPoly = b2Shape_GetPolygon(shapeId);
-                const b2Circle selfCircle = b2Shape_GetCircle(ctx->selfShape);
-                manifold = b2CollidePolygonAndCircle(&otherPoly, otherXf, &selfCircle, ctx->selfXf);
-            } else if (selfType == b2_circleShape && otherType == b2_chainSegmentShape) {
-                const b2ChainSegment otherSeg = b2Shape_GetChainSegment(shapeId);
-                const b2Circle selfCircle = b2Shape_GetCircle(ctx->selfShape);
-                manifold = b2CollideChainSegmentAndCircle(&otherSeg, otherXf, &selfCircle, ctx->selfXf);
-            }
+            const b2Manifold manifold = (*ctx->manifoldFn)(shapeId, otherXf, ctx->selfShape, ctx->selfXf);
             if (manifold.pointCount == 0 || b2LengthSquared(manifold.normal) < 1e-6f) {
                 return -1.0f;
             }
@@ -1747,6 +1758,83 @@ PhysicsWorld2D::moveAndSlide(shared::EntityId entityId, shared::Vec2 velocity, f
     shared::Vec2 remainingMotion = velocity * deltaTime;
     shared::Vec2 currentVel = velocity;
 
+    // depenetrate before casting so moving animatable platforms that stepped into the character push it out cleanly
+    const auto computeLocalAABB = [&]() -> b2AABB {
+        const b2Transform xf{toB2(currentPos), startXf.q};
+        if (shapeType == b2_circleShape) {
+            const b2Circle localCircle = b2Shape_GetCircle(selfShape);
+            return b2ComputeCircleAABB(&localCircle, xf);
+        }
+        const b2Polygon localPoly = b2Shape_GetPolygon(selfShape);
+        return b2ComputePolygonAABB(&localPoly, xf);
+    };
+
+    struct OverlapDepenContext {
+        b2BodyId selfBody;
+        b2ShapeId selfShape;
+        b2Transform selfXf;
+        const decltype(computeManifold) *manifoldFn;
+        bool hasOverlap = false;
+        float deepestDepth = 0.0f;
+        b2Vec2 pushNormal{0.0f, 0.0f};
+    };
+
+    const auto depenCallback = [](b2ShapeId shapeId, void *context) -> bool {
+        auto *ctx = static_cast<OverlapDepenContext *>(context);
+        if (!b2Shape_IsValid(shapeId) || b2Shape_IsSensor(shapeId)) {
+            return true;
+        }
+        const b2BodyId hitBody = b2Shape_GetBody(shapeId);
+        if (B2_ID_EQUALS(hitBody, ctx->selfBody)) {
+            return true;
+        }
+        const b2Transform otherXf = b2Body_GetTransform(hitBody);
+        const b2Manifold manifold = (*ctx->manifoldFn)(shapeId, otherXf, ctx->selfShape, ctx->selfXf);
+        if (manifold.pointCount == 0 || b2LengthSquared(manifold.normal) < 1e-6f) {
+            return true;
+        }
+        float minSep = 0.0f;
+        for (int p = 0; p < manifold.pointCount; ++p) {
+            minSep = std::min(minSep, manifold.points[p].separation);
+        }
+        if (minSep < 0.0f) {
+            const float depth = -minSep;
+            if (depth > ctx->deepestDepth) {
+                ctx->hasOverlap = true;
+                ctx->deepestDepth = depth;
+                ctx->pushNormal = manifold.normal;
+            }
+        }
+        return true;
+    };
+
+    constexpr int kMaxDepenIterations = 4;
+    for (int d = 0; d < kMaxDepenIterations; ++d) {
+        OverlapDepenContext depenCtx;
+        depenCtx.selfBody = bodyId;
+        depenCtx.selfShape = selfShape;
+        depenCtx.selfXf = {toB2(currentPos), startXf.q};
+        depenCtx.manifoldFn = &computeManifold;
+        b2World_OverlapAABB(m_impl->worldId, computeLocalAABB(), queryFilter, depenCallback, &depenCtx);
+        if (!depenCtx.hasOverlap) {
+            break;
+        }
+        const shared::Vec2 normal = fromB2(depenCtx.pushNormal);
+        currentPos = currentPos + normal * (depenCtx.deepestDepth + margin);
+        if (config.motionMode == shared::CharacterBody2DMotionMode::Grounded) {
+            const float upDot = normal.x * up.x + normal.y * up.y;
+            if (upDot >= floorCos) {
+                result.onFloor = true;
+                result.floorNormal = normal;
+                const float upVel = currentVel.x * up.x + currentVel.y * up.y;
+                if (upVel < 0.0f) {
+                    currentVel = currentVel - up * upVel;
+                    remainingMotion = remainingMotion - up * (remainingMotion.x * up.x + remainingMotion.y * up.y);
+                }
+            }
+        }
+    }
+
     const int iterations = std::max(1, maxSlides);
     for (int i = 0; i < iterations; ++i) {
         const float motionLen = std::hypot(remainingMotion.x, remainingMotion.y);
@@ -1773,6 +1861,7 @@ PhysicsWorld2D::moveAndSlide(shared::EntityId entityId, shared::Vec2 velocity, f
         ctx.selfBody = bodyId;
         ctx.selfShape = selfShape;
         ctx.selfXf = stepXf;
+        ctx.manifoldFn = &computeManifold;
         b2World_CastShape(m_impl->worldId, &proxy, toB2(remainingMotion), queryFilter, castCallback, &ctx);
 
         if (!ctx.hit) {
@@ -1863,6 +1952,7 @@ PhysicsWorld2D::moveAndSlide(shared::EntityId entityId, shared::Vec2 velocity, f
             probeCtx.selfBody = bodyId;
             probeCtx.selfShape = selfShape;
             probeCtx.selfXf = probeXf;
+            probeCtx.manifoldFn = &computeManifold;
             b2World_CastShape(m_impl->worldId, &probeProxy, toB2(probeMotion), queryFilter, castCallback, &probeCtx);
             if (probeCtx.hit) {
                 const shared::Vec2 normal = fromB2(probeCtx.normal);
