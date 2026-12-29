@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "kaira/shared/camera2d.hpp"
 #include "kaira/shared/components.hpp"
 #include "kaira/shared/scene.hpp"
 
@@ -86,6 +87,8 @@ public:
     using LogCallback = std::function<void(ScriptLogLevel level, const std::string &message)>;
     /// callback invoked when a Lua script flushes a queued scene switch or reload
     using SceneChangeHandler = std::function<bool(const std::string &resolvedPath, bool stopMusic, std::string *outError)>;
+    /// callback returning the active 2D camera used to convert screen coordinates to world coordinates
+    using CameraProvider = std::function<shared::Camera2D()>;
 
     ScriptEngine();
     ~ScriptEngine();
@@ -108,6 +111,8 @@ public:
     void setLogCallback(LogCallback callback);
     /// binds the optional read-only input view exposed to Lua scripts
     void setInput(const Input *input);
+    /// binds the optional active camera provider used by `input.getMouseWorldPosition()`
+    void setCameraProvider(CameraProvider provider);
     /// binds the optional physics world exposed to Lua scripts and node velocity methods
     void setPhysics(PhysicsWorld2D *physics);
     /// binds the optional signal dispatcher exposed to Lua `node:connect`, `node:disconnect`, and `node:emit`
@@ -205,6 +210,7 @@ private:
     ResourceManager *m_resources = nullptr;
     std::string m_basePath;
     LogCallback m_logCallback;
+    CameraProvider m_cameraProvider;
     std::unordered_map<entt::entity, ScriptInstance> m_instances;
     std::unordered_set<std::uint64_t> m_luaSignalConnections;
     std::unordered_set<int> m_luaTweenRefs;

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
+#include "input_state.hpp"
 #include "kaira/runtime/audio_engine.hpp"
+#include "kaira/runtime/input.hpp"
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
@@ -1124,6 +1126,181 @@ log("mem_reload:" .. tostring(scene.reload()))
         fs::remove_all(tempDir, ec);
     }
 
+    // mouse, scroll, and gamepad input bindings
+    {
+        scripts.setInput(nullptr);
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+function onReady()
+    local mx, my = input.getMousePosition()
+    local dx, dy = input.getMouseDelta()
+    local sx, sy = input.getScrollDelta()
+    log("null_pos:" .. mx .. "," .. my)
+    log("null_delta:" .. dx .. "," .. dy)
+    log("null_scroll:" .. sx .. "," .. sy)
+    log("null_btn:" .. tostring(input.isMouseButtonDown(MouseButton.Left)))
+    log("null_pad_count:" .. tostring(input.getGamepadCount()))
+    log("null_pad_conn:" .. tostring(input.isGamepadConnected(0)))
+    log("null_pad_axis:" .. tostring(input.getGamepadAxis(0, GamepadAxis.LeftX)))
+end
+)lua",
+                                       "input_null.lua"),
+              "load null input script");
+
+        auto hasLog = [&logs](const std::string &expected) {
+            for (const auto &entry : logs) {
+                if (entry == expected) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        check(hasLog("null_pos:0.0,0.0") || hasLog("null_pos:0,0"), "null input mousePosition returns 0,0");
+        check(hasLog("null_delta:0.0,0.0") || hasLog("null_delta:0,0"), "null input mouseDelta returns 0,0");
+        check(hasLog("null_scroll:0.0,0.0") || hasLog("null_scroll:0,0"), "null input scrollDelta returns 0,0");
+        check(hasLog("null_btn:false"), "null input mouse button returns false");
+        check(hasLog("null_pad_count:0"), "null input gamepadCount returns 0");
+        check(hasLog("null_pad_conn:false"), "null input isGamepadConnected returns false");
+        check(hasLog("null_pad_axis:0.0") || hasLog("null_pad_axis:0"), "null input gamepadAxis returns 0");
+
+        kaira::runtime::InputState state;
+        state.addMouseMotion(120.5f, 64.25f, 3.0f, -2.0f);
+        state.setMouseButtonState(SDL_BUTTON_LEFT, true, 120.5f, 64.25f);
+        state.addScroll(0.5f, -1.5f);
+
+        kaira::runtime::GamepadState pad;
+        pad.id = 1;
+        kaira::runtime::InputState::updateButtonState(pad.buttonsDown,
+                                                      pad.buttonsPressed,
+                                                      pad.buttonsReleased,
+                                                      static_cast<std::size_t>(SDL_GAMEPAD_BUTTON_SOUTH),
+                                                      true);
+        pad.axes[SDL_GAMEPAD_AXIS_LEFTX] = 0.75f;
+        pad.axes[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] = 0.5f;
+        state.gamepads.push_back(pad);
+
+        kaira::runtime::Input input(&state);
+        scripts.setInput(&input);
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+local function logState(prefix)
+    local mx, my = input.getMousePosition()
+    local dx, dy = input.getMouseDelta()
+    local sx, sy = input.getScrollDelta()
+    log(prefix .. "_pos:" .. mx .. "," .. my)
+    log(prefix .. "_delta:" .. dx .. "," .. dy)
+    log(prefix .. "_scroll:" .. sx .. "," .. sy)
+    log(prefix .. "_mb:" .. tostring(input.isMouseButtonDown(MouseButton.Left)) .. ","
+        .. tostring(input.isMouseButtonPressed(MouseButton.Left)) .. ","
+        .. tostring(input.isMouseButtonReleased(MouseButton.Left)))
+    log(prefix .. "_pad:" .. tostring(input.getGamepadCount()) .. ","
+        .. tostring(input.isGamepadConnected(0)) .. ","
+        .. tostring(input.isGamepadConnected(1)) .. ","
+        .. tostring(input.isGamepadConnected(-1)))
+    log(prefix .. "_gb:" .. tostring(input.isGamepadButtonDown(0, GamepadButton.South)) .. ","
+        .. tostring(input.isGamepadButtonPressed(0, GamepadButton.South)) .. ","
+        .. tostring(input.isGamepadButtonReleased(0, GamepadButton.South)))
+    log(prefix .. "_ga:" .. tostring(input.getGamepadAxis(0, GamepadAxis.LeftX)) .. ","
+        .. tostring(input.getGamepadAxis(0, GamepadAxis.RightTrigger)) .. ","
+        .. tostring(input.getGamepadAxis(1, GamepadAxis.LeftX)) .. ","
+        .. tostring(input.getGamepadAxis(-1, GamepadAxis.LeftX)))
+end
+
+function onReady()
+    logState("f1")
+end
+
+function onUpdate(dt)
+    logState("f2")
+end
+)lua",
+                                       "input_state.lua"),
+              "load input state script");
+
+        check(hasLog("f1_pos:120.5,64.25"), "frame 1 mouse position");
+        check(hasLog("f1_delta:3.0,-2.0") || hasLog("f1_delta:3,-2"), "frame 1 mouse delta");
+        check(hasLog("f1_scroll:0.5,-1.5"), "frame 1 scroll delta");
+        check(hasLog("f1_mb:true,true,false"), "frame 1 mouse button down/pressed/released");
+        check(hasLog("f1_pad:1,true,false,false"), "frame 1 gamepad count and connection checks");
+        check(hasLog("f1_gb:true,true,false"), "frame 1 gamepad button down/pressed/released");
+        check(hasLog("f1_ga:0.75,0.5,0.0,0.0") || hasLog("f1_ga:0.75,0.5,0,0"), "frame 1 gamepad axes and bounds");
+
+        // advance to frame 2 and release mouse button and gamepad button
+        state.beginFrame();
+        state.setMouseButtonState(SDL_BUTTON_LEFT, false, 120.5f, 64.25f);
+        kaira::runtime::InputState::updateButtonState(state.gamepads[0].buttonsDown,
+                                                      state.gamepads[0].buttonsPressed,
+                                                      state.gamepads[0].buttonsReleased,
+                                                      static_cast<std::size_t>(SDL_GAMEPAD_BUTTON_SOUTH),
+                                                      false);
+        logs.clear();
+        scripts.update(0.016);
+        check(hasLog("f2_delta:0.0,0.0") || hasLog("f2_delta:0,0"), "frame 2 mouse delta cleared");
+        check(hasLog("f2_scroll:0.0,0.0") || hasLog("f2_scroll:0,0"), "frame 2 scroll delta cleared");
+        check(hasLog("f2_mb:false,false,true"), "frame 2 mouse button released transition");
+        check(hasLog("f2_gb:false,false,true"), "frame 2 gamepad button released transition");
+
+        // getMouseWorldPosition without camera provider returns 0,0
+        scripts.setCameraProvider({});
+        state.addMouseMotion(640.0f, 360.0f, 0.0f, 0.0f);
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+function onReady()
+    local wx, wy = input.getMouseWorldPosition()
+    log("world:" .. wx .. "," .. wy)
+end
+)lua",
+                                       "mouse_world_null.lua"),
+              "load mouse_world_null.lua");
+        check(hasLog("world:0.0,0.0") || hasLog("world:0,0"), "getMouseWorldPosition returns 0,0 without camera provider");
+
+        // getMouseWorldPosition with active camera provider
+        kaira::shared::Camera2D cam;
+        cam.position = {10.0f, -5.0f};
+        cam.zoom = 2.0f;
+        cam.setViewportSize(1280.0f, 720.0f);
+        scripts.setCameraProvider([&cam]() {
+            return cam;
+        });
+
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+function onReady()
+    local wx, wy = input.getMouseWorldPosition()
+    log("world:" .. wx .. "," .. wy)
+end
+)lua",
+                                       "mouse_world_center.lua"),
+              "load mouse_world_center.lua");
+        check(hasLog("world:10.0,-5.0") || hasLog("world:10,-5"), "screen center maps to camera position");
+
+        state.addMouseMotion(1280.0f, 0.0f, 0.0f, 0.0f);
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+function onReady()
+    local wx, wy = input.getMouseWorldPosition()
+    log("world:" .. wx .. "," .. wy)
+end
+)lua",
+                                       "mouse_world_corner.lua"),
+              "load mouse_world_corner.lua");
+        check(hasLog("world:330.0,175.0") || hasLog("world:330,175"), "screen top-right maps with y-up and zoom");
+
+        scripts.clearScene();
+        scripts.setCameraProvider({});
+        scripts.setInput(nullptr);
+    }
+
     // scriptApiSymbols must have no duplicates and match the live Lua VM surface
     {
         const auto symbols = kaira::runtime::scriptApiSymbols();
@@ -1163,6 +1340,9 @@ function onReady()
     dumpTable("audio", audio)
     dumpTable("Ease", Ease)
     dumpTable("Key", Key)
+    dumpTable("MouseButton", MouseButton)
+    dumpTable("GamepadButton", GamepadButton)
+    dumpTable("GamepadAxis", GamepadAxis)
     local nodeMt = getmetatable(node)
     dumpTable("Node", nodeMt and nodeMt.__index or nil)
     local tw = tween.create()

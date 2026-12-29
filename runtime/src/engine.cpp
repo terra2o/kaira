@@ -147,6 +147,9 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->physics.init();
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
+    m_impl->scripts.setCameraProvider([this]() {
+        return m_impl->renderer.resolveActiveCamera();
+    });
     m_impl->scripts.setPhysics(&m_impl->physics);
     m_impl->scripts.setSignalDispatcher(&m_impl->signals);
     m_impl->scripts.setTweenManager(&m_impl->tweens);
@@ -244,6 +247,9 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->physics.init();
     m_impl->scripts.init();
     m_impl->scripts.setInput(&m_impl->input);
+    m_impl->scripts.setCameraProvider([this]() {
+        return m_impl->renderer.resolveActiveCamera();
+    });
     m_impl->scripts.setPhysics(&m_impl->physics);
     m_impl->scripts.setSignalDispatcher(&m_impl->signals);
     m_impl->scripts.setTweenManager(&m_impl->tweens);

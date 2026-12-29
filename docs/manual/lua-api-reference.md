@@ -19,10 +19,13 @@ Each entity script environment provides:
 | `log(...)` | Joins all arguments with tabs and emits an info message to the runtime log / Output panel. |
 | `print(...)` | Alias for `log(...)`. |
 | `scene` | Global module for querying the active scene. |
-| `input` | Global module for querying keyboard state. |
+| `input` | Global module for querying keyboard, mouse, scroll, and gamepad state. |
 | `physics` | Global module for 2D physics queries and gravity control. |
 | `ui` | Global module for in-game RmlUi documents, data models, and named UI events. |
 | `Key` | Table of integer key codes for `input.*`. |
+| `MouseButton` | Table of integer mouse button codes for `input.*`. |
+| `GamepadButton` | Table of integer gamepad button codes for `input.*`. |
+| `GamepadAxis` | Table of integer gamepad axis codes for `input.*`. |
 
 ## Node Handle
 
@@ -79,6 +82,19 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 | --- | --- | --- |
 | `input.isKeyDown(key)` | `boolean` | Returns `true` while the key is held down. |
 | `input.isKeyPressed(key)` | `boolean` | Returns `true` on the frame the key was pressed. |
+| `input.isMouseButtonDown(button)` | `boolean` | Returns `true` while the mouse button is held down. |
+| `input.isMouseButtonPressed(button)` | `boolean` | Returns `true` on the frame the mouse button was pressed. |
+| `input.isMouseButtonReleased(button)` | `boolean` | Returns `true` on the frame the mouse button was released. |
+| `input.getMousePosition()` | `number, number` | Returns the current pointer position `x, y` in window coordinates. |
+| `input.getMouseWorldPosition()` | `number, number` | Returns the current pointer position `x, y` in 2D world coordinates using the active camera. |
+| `input.getMouseDelta()` | `number, number` | Returns accumulated pointer movement `dx, dy` for the current frame. |
+| `input.getScrollDelta()` | `number, number` | Returns accumulated mouse wheel scroll offset `dx, dy` for the current frame. |
+| `input.getGamepadCount()` | `integer` | Returns the number of currently connected gamepads. |
+| `input.isGamepadConnected(index)` | `boolean` | Returns `true` if a gamepad is connected at 0-based `index`. |
+| `input.isGamepadButtonDown(index, button)` | `boolean` | Returns `true` while `button` is held on the gamepad at 0-based `index`. |
+| `input.isGamepadButtonPressed(index, button)` | `boolean` | Returns `true` on the frame `button` was pressed on the gamepad at 0-based `index`. |
+| `input.isGamepadButtonReleased(index, button)` | `boolean` | Returns `true` on the frame `button` was released on the gamepad at 0-based `index`. |
+| `input.getGamepadAxis(index, axis)` | `number` | Returns the normalized axis value in `[-1, 1]` for the gamepad at 0-based `index` (`0` if disconnected). |
 
 ### `Key` Constants
 
@@ -87,6 +103,20 @@ Currently bound keys:
 - Letters: `Key.A`, `Key.D`, `Key.E`, `Key.Q`, `Key.R`, `Key.S`, `Key.W`
 - Arrows: `Key.Up`, `Key.Down`, `Key.Left`, `Key.Right`
 - Actions / Modifiers: `Key.Space`, `Key.Enter`, `Key.Escape`, `Key.LShift`, `Key.RShift`
+
+### `MouseButton` Constants
+
+`MouseButton.Left`, `MouseButton.Middle`, `MouseButton.Right`, `MouseButton.X1`, `MouseButton.X2`
+
+### `GamepadButton` Constants
+
+`GamepadButton.South`, `GamepadButton.East`, `GamepadButton.West`, `GamepadButton.North`, `GamepadButton.Back`, `GamepadButton.Guide`, `GamepadButton.Start`, `GamepadButton.LeftStick`, `GamepadButton.RightStick`, `GamepadButton.LeftShoulder`, `GamepadButton.RightShoulder`, `GamepadButton.DPadUp`, `GamepadButton.DPadDown`, `GamepadButton.DPadLeft`, `GamepadButton.DPadRight`
+
+### `GamepadAxis` Constants
+
+`GamepadAxis.LeftX`, `GamepadAxis.LeftY`, `GamepadAxis.RightX`, `GamepadAxis.RightY`, `GamepadAxis.LeftTrigger`, `GamepadAxis.RightTrigger`
+
+Gamepad slot indices are 0-based (`0` through `input.getGamepadCount() - 1`). Negative or out-of-range indices return `false` for connection/button queries and `0` for axis queries.
 
 ## `physics` Module
 

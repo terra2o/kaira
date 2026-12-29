@@ -37,8 +37,13 @@ add_executable(test_physics_world runtime/test_physics_world.cpp)
 target_link_libraries(test_physics_world PRIVATE kaira::runtime)
 add_test(NAME runtime.physics_world COMMAND test_physics_world)
 
+find_package(SDL3 REQUIRED)
+
 add_executable(test_script_engine runtime/test_script_engine.cpp)
-target_link_libraries(test_script_engine PRIVATE kaira::runtime)
+target_include_directories(test_script_engine PRIVATE
+    ${CMAKE_SOURCE_DIR}/runtime/src
+)
+target_link_libraries(test_script_engine PRIVATE kaira::runtime SDL3::SDL3)
 add_test(NAME runtime.script_engine COMMAND test_script_engine)
 
 add_executable(test_signals runtime/test_signals.cpp)

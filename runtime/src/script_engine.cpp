@@ -437,6 +437,7 @@ struct EngineBridge {
     std::unordered_set<int> *luaTweenRefs = nullptr;
     std::unordered_map<std::uint64_t, int> *luaUiEventRefs = nullptr;
     ScriptEngine::LogCallback *log = nullptr;
+    ScriptEngine::CameraProvider *cameraProvider = nullptr;
 };
 
 struct TweenUserdata {
@@ -2242,21 +2243,148 @@ int nodeEmitSignal(lua_State *L)
     return 0;
 }
 
+const Input *getInput(EngineBridge *bridge)
+{
+    return (bridge && bridge->input) ? *bridge->input : nullptr;
+}
+
 int inputIsKeyDown(lua_State *L)
 {
-    EngineBridge *bridge = getBridge(L);
+    const Input *input = getInput(getBridge(L));
     const auto key = static_cast<KeyCode>(luaL_checkinteger(L, 1));
-    const bool down = (bridge && bridge->input && *bridge->input) ? (*bridge->input)->isKeyDown(key) : false;
-    lua_pushboolean(L, down ? 1 : 0);
+    lua_pushboolean(L, (input && input->isKeyDown(key)) ? 1 : 0);
     return 1;
 }
 
 int inputIsKeyPressed(lua_State *L)
 {
-    EngineBridge *bridge = getBridge(L);
+    const Input *input = getInput(getBridge(L));
     const auto key = static_cast<KeyCode>(luaL_checkinteger(L, 1));
-    const bool pressed = (bridge && bridge->input && *bridge->input) ? (*bridge->input)->isKeyPressed(key) : false;
+    lua_pushboolean(L, (input && input->isKeyPressed(key)) ? 1 : 0);
+    return 1;
+}
+
+int inputIsMouseButtonDown(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const auto button = static_cast<MouseButton>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, (input && input->isMouseButtonDown(button)) ? 1 : 0);
+    return 1;
+}
+
+int inputIsMouseButtonPressed(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const auto button = static_cast<MouseButton>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, (input && input->isMouseButtonPressed(button)) ? 1 : 0);
+    return 1;
+}
+
+int inputIsMouseButtonReleased(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const auto button = static_cast<MouseButton>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, (input && input->isMouseButtonReleased(button)) ? 1 : 0);
+    return 1;
+}
+
+int inputGetMousePosition(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const glm::vec2 pos = input ? input->mousePosition() : glm::vec2{0.0f, 0.0f};
+    lua_pushnumber(L, static_cast<lua_Number>(pos.x));
+    lua_pushnumber(L, static_cast<lua_Number>(pos.y));
+    return 2;
+}
+
+int inputGetMouseWorldPosition(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const Input *input = getInput(bridge);
+    if (!input || !bridge || !bridge->cameraProvider || !(*bridge->cameraProvider)) {
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        return 2;
+    }
+    const shared::Camera2D cam = (*bridge->cameraProvider)();
+    const glm::vec2 screenPos = input->mousePosition();
+    const shared::Vec2 worldPos = cam.screenToWorld(shared::Vec2{screenPos.x, screenPos.y});
+    lua_pushnumber(L, static_cast<lua_Number>(worldPos.x));
+    lua_pushnumber(L, static_cast<lua_Number>(worldPos.y));
+    return 2;
+}
+
+int inputGetMouseDelta(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const glm::vec2 delta = input ? input->mouseDelta() : glm::vec2{0.0f, 0.0f};
+    lua_pushnumber(L, static_cast<lua_Number>(delta.x));
+    lua_pushnumber(L, static_cast<lua_Number>(delta.y));
+    return 2;
+}
+
+int inputGetScrollDelta(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const glm::vec2 scroll = input ? input->scrollDelta() : glm::vec2{0.0f, 0.0f};
+    lua_pushnumber(L, static_cast<lua_Number>(scroll.x));
+    lua_pushnumber(L, static_cast<lua_Number>(scroll.y));
+    return 2;
+}
+
+int inputGetGamepadCount(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    lua_pushinteger(L, input ? static_cast<lua_Integer>(input->gamepadCount()) : 0);
+    return 1;
+}
+
+int inputIsGamepadConnected(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const lua_Integer index = luaL_checkinteger(L, 1);
+    const bool connected = input && index >= 0 && input->isGamepadConnected(static_cast<std::size_t>(index));
+    lua_pushboolean(L, connected ? 1 : 0);
+    return 1;
+}
+
+int inputIsGamepadButtonDown(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const lua_Integer index = luaL_checkinteger(L, 1);
+    const auto button = static_cast<GamepadButton>(luaL_checkinteger(L, 2));
+    const bool down = input && index >= 0 && input->isGamepadButtonDown(static_cast<std::size_t>(index), button);
+    lua_pushboolean(L, down ? 1 : 0);
+    return 1;
+}
+
+int inputIsGamepadButtonPressed(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const lua_Integer index = luaL_checkinteger(L, 1);
+    const auto button = static_cast<GamepadButton>(luaL_checkinteger(L, 2));
+    const bool pressed = input && index >= 0 && input->isGamepadButtonPressed(static_cast<std::size_t>(index), button);
     lua_pushboolean(L, pressed ? 1 : 0);
+    return 1;
+}
+
+int inputIsGamepadButtonReleased(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const lua_Integer index = luaL_checkinteger(L, 1);
+    const auto button = static_cast<GamepadButton>(luaL_checkinteger(L, 2));
+    const bool released = input && index >= 0 && input->isGamepadButtonReleased(static_cast<std::size_t>(index), button);
+    lua_pushboolean(L, released ? 1 : 0);
+    return 1;
+}
+
+int inputGetGamepadAxis(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const lua_Integer index = luaL_checkinteger(L, 1);
+    const auto axis = static_cast<GamepadAxis>(luaL_checkinteger(L, 2));
+    const float value = (input && index >= 0) ? input->gamepadAxis(static_cast<std::size_t>(index), axis) : 0.0f;
+    lua_pushnumber(L, static_cast<lua_Number>(value));
     return 1;
 }
 
@@ -2314,6 +2442,19 @@ const luaL_Reg kSceneFunctions[] = {
 const luaL_Reg kInputFunctions[] = {
     {"isKeyDown", inputIsKeyDown},
     {"isKeyPressed", inputIsKeyPressed},
+    {"isMouseButtonDown", inputIsMouseButtonDown},
+    {"isMouseButtonPressed", inputIsMouseButtonPressed},
+    {"isMouseButtonReleased", inputIsMouseButtonReleased},
+    {"getMousePosition", inputGetMousePosition},
+    {"getMouseWorldPosition", inputGetMouseWorldPosition},
+    {"getMouseDelta", inputGetMouseDelta},
+    {"getScrollDelta", inputGetScrollDelta},
+    {"getGamepadCount", inputGetGamepadCount},
+    {"isGamepadConnected", inputIsGamepadConnected},
+    {"isGamepadButtonDown", inputIsGamepadButtonDown},
+    {"isGamepadButtonPressed", inputIsGamepadButtonPressed},
+    {"isGamepadButtonReleased", inputIsGamepadButtonReleased},
+    {"getGamepadAxis", inputGetGamepadAxis},
     {nullptr, nullptr},
 };
 
@@ -2360,6 +2501,7 @@ bool ScriptEngine::init()
     bridge->luaTweenRefs = &m_luaTweenRefs;
     bridge->luaUiEventRefs = &m_luaUiEventRefs;
     bridge->log = &m_logCallback;
+    bridge->cameraProvider = &m_cameraProvider;
     lua_setfield(m_lua, LUA_REGISTRYINDEX, kEngineRegistryKey);
 
     luaL_newmetatable(m_lua, kNodeMetatable);
@@ -2448,6 +2590,53 @@ bool ScriptEngine::init()
     bindKey("RShift", KeyCode::RShift);
     lua_setglobal(m_lua, "Key");
 
+    lua_newtable(m_lua);
+    const auto bindMouseButton = [this](const char *name, MouseButton button) {
+        lua_pushinteger(m_lua, static_cast<lua_Integer>(button));
+        lua_setfield(m_lua, -2, name);
+    };
+    bindMouseButton("Left", MouseButton::Left);
+    bindMouseButton("Middle", MouseButton::Middle);
+    bindMouseButton("Right", MouseButton::Right);
+    bindMouseButton("X1", MouseButton::X1);
+    bindMouseButton("X2", MouseButton::X2);
+    lua_setglobal(m_lua, "MouseButton");
+
+    lua_newtable(m_lua);
+    const auto bindGamepadButton = [this](const char *name, GamepadButton button) {
+        lua_pushinteger(m_lua, static_cast<lua_Integer>(button));
+        lua_setfield(m_lua, -2, name);
+    };
+    bindGamepadButton("South", GamepadButton::South);
+    bindGamepadButton("East", GamepadButton::East);
+    bindGamepadButton("West", GamepadButton::West);
+    bindGamepadButton("North", GamepadButton::North);
+    bindGamepadButton("Back", GamepadButton::Back);
+    bindGamepadButton("Guide", GamepadButton::Guide);
+    bindGamepadButton("Start", GamepadButton::Start);
+    bindGamepadButton("LeftStick", GamepadButton::LeftStick);
+    bindGamepadButton("RightStick", GamepadButton::RightStick);
+    bindGamepadButton("LeftShoulder", GamepadButton::LeftShoulder);
+    bindGamepadButton("RightShoulder", GamepadButton::RightShoulder);
+    bindGamepadButton("DPadUp", GamepadButton::DPadUp);
+    bindGamepadButton("DPadDown", GamepadButton::DPadDown);
+    bindGamepadButton("DPadLeft", GamepadButton::DPadLeft);
+    bindGamepadButton("DPadRight", GamepadButton::DPadRight);
+    lua_setglobal(m_lua, "GamepadButton");
+
+    lua_newtable(m_lua);
+    const auto bindGamepadAxis = [this](const char *name, GamepadAxis axis) {
+        lua_pushinteger(m_lua, static_cast<lua_Integer>(axis));
+        lua_setfield(m_lua, -2, name);
+    };
+    bindGamepadAxis("LeftX", GamepadAxis::LeftX);
+    bindGamepadAxis("LeftY", GamepadAxis::LeftY);
+    bindGamepadAxis("RightX", GamepadAxis::RightX);
+    bindGamepadAxis("RightY", GamepadAxis::RightY);
+    bindGamepadAxis("LeftTrigger", GamepadAxis::LeftTrigger);
+    bindGamepadAxis("RightTrigger", GamepadAxis::RightTrigger);
+    lua_setglobal(m_lua, "GamepadAxis");
+
     return true;
 }
 
@@ -2470,6 +2659,11 @@ void ScriptEngine::setLogCallback(LogCallback callback)
 void ScriptEngine::setInput(const Input *input)
 {
     m_input = input;
+}
+
+void ScriptEngine::setCameraProvider(CameraProvider provider)
+{
+    m_cameraProvider = std::move(provider);
 }
 
 void ScriptEngine::setPhysics(PhysicsWorld2D *physics)
