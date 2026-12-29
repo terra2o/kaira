@@ -155,6 +155,9 @@ bool Engine::init(const char *title, int width, int height)
     m_impl->scripts.setUiContext(&m_impl->ui);
     m_impl->scripts.setAudioEngine(&m_impl->audio);
     m_impl->scripts.setResourceManager(&m_impl->resources);
+    m_impl->scripts.setSceneChangeHandler([this](const std::string &resolvedPath, bool stopMusic, std::string *outError) {
+        return loadScene(resolvedPath, outError, {.stopMusic = stopMusic});
+    });
     bindSensorSignals();
     return true;
 }
@@ -249,6 +252,9 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
     m_impl->scripts.setUiContext(&m_impl->ui);
     m_impl->scripts.setAudioEngine(&m_impl->audio);
     m_impl->scripts.setResourceManager(&m_impl->resources);
+    m_impl->scripts.setSceneChangeHandler([this](const std::string &resolvedPath, bool stopMusic, std::string *outError) {
+        return loadScene(resolvedPath, outError, {.stopMusic = stopMusic});
+    });
     bindSensorSignals();
     return true;
 }
@@ -363,14 +369,21 @@ void startSceneAudioSources(const RuntimeScene &scene, const ResourceManager &re
 }
 } // namespace
 
-bool Engine::loadScene(const std::string &path, std::string *outError)
+bool Engine::loadScene(const std::string &path, std::string *outError, const SceneLoadOptions &options)
 {
+    shared::Scene resolved;
+    if (!RuntimeScene::loadResolvedFromFile(path, resolved, outError)) {
+        return false;
+    }
+
     m_impl->scripts.clearScene();
     m_impl->tweens.clear();
     m_impl->physics.clearBodies();
     m_impl->audio.stopAllSources();
-    m_impl->audio.stopMusic();
-    const bool ok = m_impl->runtimeScene.loadFromFile(path, outError);
+    if (options.stopMusic) {
+        m_impl->audio.stopMusic();
+    }
+    const bool ok = m_impl->runtimeScene.instantiate(resolved, path);
     if (ok && m_impl->scriptsEnabled) {
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
         initializeSpriteAnimations(m_impl->runtimeScene);
@@ -642,6 +655,7 @@ uint32_t Engine::update()
     UiContextInternal::update(m_impl->ui);
     if (m_impl->scriptsEnabled) {
         m_impl->scripts.flushPendingDestroys();
+        m_impl->scripts.flushPendingSceneChange();
     }
     m_impl->runtimeScene.updateWorldTransforms();
     m_impl->physics.syncAnimatableBodies(m_impl->runtimeScene);

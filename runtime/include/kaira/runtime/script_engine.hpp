@@ -84,6 +84,8 @@ class ScriptEngine
 public:
     /// callback receiving script log output and runtime error messages
     using LogCallback = std::function<void(ScriptLogLevel level, const std::string &message)>;
+    /// callback invoked when a Lua script flushes a queued scene switch or reload
+    using SceneChangeHandler = std::function<bool(const std::string &resolvedPath, bool stopMusic, std::string *outError)>;
 
     ScriptEngine();
     ~ScriptEngine();
@@ -118,6 +120,8 @@ public:
     void setAudioEngine(AudioEngine *audio);
     /// binds the optional resource manager used to resolve relative asset paths in Lua modules
     void setResourceManager(ResourceManager *resources);
+    /// binds the optional handler used by `scene.change()` and `scene.reload()` (defaults to `RuntimeScene::loadFromFile`)
+    void setSceneChangeHandler(SceneChangeHandler handler);
     /// sets the project root directory used to resolve relative `ScriptComponent::scriptPath` values
     void setBasePath(std::string basePath);
     /// returns the current project root directory for relative script paths
@@ -141,6 +145,17 @@ public:
     void flushPendingDestroys();
     /// returns true when `entity` is currently queued for deferred destruction
     [[nodiscard]] bool isPendingDestroy(entt::entity entity) const;
+    /// queues switching to `path` (resolved against `ResourceManager` or `basePath`) at the end of the current tick
+    bool requestSceneChange(const std::string &path, bool stopMusic = true);
+    /// queues reloading the active scene from `RuntimeScene::sourcePath()` at the end of the current tick
+    bool requestSceneReload(bool stopMusic = true);
+    /// executes a queued scene change or reload if one is pending
+    void flushPendingSceneChange();
+    /// returns true when a scene change or reload is currently queued
+    [[nodiscard]] bool hasPendingSceneChange() const
+    {
+        return !m_pendingScenePath.empty();
+    }
     /// calls `onDestroy()` on all active script instances and releases their Lua references
     void clearScene();
 
@@ -196,6 +211,10 @@ private:
     std::unordered_map<std::uint64_t, int> m_luaUiEventRefs;
     std::vector<entt::entity> m_pendingDestroys;
     std::unordered_set<entt::entity> m_pendingDestroySet;
+    SceneChangeHandler m_sceneChangeHandler;
+    std::string m_pendingScenePath;
+    bool m_pendingSceneStopMusic = true;
+    int m_sceneChangeDepth = 0;
 };
 
 } // namespace kaira::runtime

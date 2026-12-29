@@ -69,6 +69,9 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 | `scene.findNodeByName(name)` | `kaira.Node` or `nil` | Returns the first entity matching `name`, or `nil`. |
 | `scene.spawn(path, [x], [y], [rotation], [parent])` | `kaira.Node` or `nil` | Loads and resolves a `.kscene` prefab relative to `project.kaira`, appends it to the active scene, initializes physics, animations, scripts, and signals, calls `onReady()`, and returns the first root node (or `nil` on failure). |
 | `scene.destroy(node)` | `boolean` | Queues `node` and its descendants for deferred destruction at the end of the current tick; returns `false` if invalid or already queued. |
+| `scene.change(path, [stopMusic])` | `boolean` | Queues switching to a `.kscene` file resolved relative to `project.kaira` at the end of the current tick. `stopMusic` defaults to `true`; pass `false` to keep the active music stream playing. Returns `false` if the file does not exist or no scene is active. |
+| `scene.reload([stopMusic])` | `boolean` | Queues reloading the active scene from disk at the end of the current tick. `stopMusic` defaults to `true`; pass `false` to keep the active music stream playing. Returns `false` for in-memory scenes with no source file path. |
+| `scene.getCurrentPath()` | `string` or `nil` | Returns the `.kscene` file path of the active scene, or `nil` if empty or instantiated only in memory. |
 
 ## `input` Module
 

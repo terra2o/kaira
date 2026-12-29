@@ -190,7 +190,31 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                        });
 }
 
-bool loadAndResolveScene(const std::string &path, shared::Scene &outScene, std::string *outError)
+bool hasParentCycle(entt::registry &registry,
+                    entt::entity entity,
+                    shared::EntityId entityId,
+                    const std::unordered_map<shared::EntityId, entt::entity> &idToEntity)
+{
+    shared::EntityId current = registry.get<HierarchyComponent>(entity).parent;
+    std::size_t remaining = idToEntity.size();
+
+    while (current != shared::kInvalidEntityId && remaining > 0) {
+        if (current == entityId) {
+            return true;
+        }
+        const auto it = idToEntity.find(current);
+        if (it == idToEntity.end()) {
+            return false;
+        }
+        current = registry.get<HierarchyComponent>(it->second).parent;
+        --remaining;
+    }
+    return false;
+}
+
+} // namespace
+
+bool RuntimeScene::loadResolvedFromFile(const std::string &path, shared::Scene &outScene, std::string *outError)
 {
     shared::Scene loaded;
     const auto result = shared::loadScene(path, loaded);
@@ -222,34 +246,16 @@ bool loadAndResolveScene(const std::string &path, shared::Scene &outScene, std::
     return true;
 }
 
-bool hasParentCycle(entt::registry &registry,
-                    entt::entity entity,
-                    shared::EntityId entityId,
-                    const std::unordered_map<shared::EntityId, entt::entity> &idToEntity)
+bool RuntimeScene::instantiate(const shared::Scene &scene)
 {
-    shared::EntityId current = registry.get<HierarchyComponent>(entity).parent;
-    std::size_t remaining = idToEntity.size();
-
-    while (current != shared::kInvalidEntityId && remaining > 0) {
-        if (current == entityId) {
-            return true;
-        }
-        const auto it = idToEntity.find(current);
-        if (it == idToEntity.end()) {
-            return false;
-        }
-        current = registry.get<HierarchyComponent>(it->second).parent;
-        --remaining;
-    }
-    return false;
+    return instantiate(scene, {});
 }
 
-} // namespace
-
-bool RuntimeScene::instantiate(const shared::Scene &scene)
+bool RuntimeScene::instantiate(const shared::Scene &scene, std::string sourcePath)
 {
     clear();
     m_name = scene.name;
+    m_sourcePath = std::move(sourcePath);
 
     // pass 1: create every entity and populate the id lookup map so order never matters
     for (const auto &src : scene.entities) {
@@ -299,10 +305,10 @@ bool RuntimeScene::instantiate(const shared::Scene &scene)
 bool RuntimeScene::loadFromFile(const std::string &path, std::string *outError)
 {
     shared::Scene resolved;
-    if (!loadAndResolveScene(path, resolved, outError)) {
+    if (!loadResolvedFromFile(path, resolved, outError)) {
         return false;
     }
-    return instantiate(resolved);
+    return instantiate(resolved, path);
 }
 
 shared::EntityId RuntimeScene::allocateEntityId()
@@ -432,7 +438,7 @@ SpawnResult RuntimeScene::instantiatePrefabFromFile(const std::string &path,
                                                     std::string *outError)
 {
     shared::Scene resolved;
-    if (!loadAndResolveScene(path, resolved, outError)) {
+    if (!loadResolvedFromFile(path, resolved, outError)) {
         return {};
     }
     return instantiatePrefab(resolved, rootTransform, applyRootTransform, parentId);
@@ -510,6 +516,7 @@ std::vector<shared::EntityId> RuntimeScene::destroyEntitySubtree(entt::entity ro
 void RuntimeScene::clear()
 {
     m_name.clear();
+    m_sourcePath.clear();
     m_registry.clear();
     m_idToEntity.clear();
     m_nextEntityId = 1;

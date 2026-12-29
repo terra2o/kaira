@@ -924,6 +924,206 @@ end
         fs::remove_all(tempDir, ec);
     }
 
+    // scene.change / scene.reload / scene.getCurrentPath
+    {
+        namespace fs = std::filesystem;
+        const fs::path tempDir = fs::temp_directory_path() / "kaira_test_scene_switch";
+        std::error_code ec;
+        fs::remove_all(tempDir, ec);
+        fs::create_directories(tempDir, ec);
+
+        auto writeText = [](const fs::path &path, const std::string &content) {
+            std::ofstream out(path);
+            out << content;
+        };
+
+        writeText(tempDir / "scene_a.lua", R"lua(
+function onReady()
+    log("a_ready:" .. tostring(scene.getCurrentPath()))
+end
+
+function onUpdate(dt)
+    local missing = scene.change("does_not_exist.kscene")
+    log("a_missing:" .. tostring(missing))
+    -- last write wins: reload is superseded by change to scene_b with stopMusic=false
+    local r1 = scene.reload(true)
+    local r2 = scene.change("scene_b.kscene", false)
+    log("a_queued:" .. tostring(r1) .. ":" .. tostring(r2))
+    -- current scene is still active until end of tick
+    log("a_still_here:" .. tostring(scene.findNodeByName("NodeA") ~= nil))
+end
+
+function onDestroy()
+    log("a_destroy")
+end
+)lua");
+
+        writeText(tempDir / "scene_b.lua", R"lua(
+function onReady()
+    log("b_ready:" .. tostring(scene.findNodeByName("NodeB") ~= nil))
+end
+
+function onUpdate(dt)
+    local ok = scene.reload(false)
+    log("b_reload:" .. tostring(ok))
+end
+)lua");
+
+        writeText(tempDir / "loop.lua", R"lua(
+function onReady()
+    log("loop_ready")
+    scene.reload()
+end
+)lua");
+
+        const fs::path sceneAPath = tempDir / "scene_a.kscene";
+        const fs::path sceneBPath = tempDir / "scene_b.kscene";
+        const fs::path loopPath = tempDir / "loop.kscene";
+
+        kaira::shared::Scene sceneAData;
+        sceneAData.name = "SceneA";
+        kaira::shared::Entity nodeA;
+        nodeA.id = 1;
+        nodeA.name = "NodeA";
+        kaira::shared::ScriptComponent scriptA;
+        scriptA.scriptPath = "scene_a.lua";
+        nodeA.components.push_back(scriptA);
+        sceneAData.entities.push_back(nodeA);
+        check(kaira::shared::saveScene(sceneAData, sceneAPath.string()).ok, "save scene_a.kscene");
+
+        kaira::shared::Scene sceneBData;
+        sceneBData.name = "SceneB";
+        kaira::shared::Entity nodeB;
+        nodeB.id = 1;
+        nodeB.name = "NodeB";
+        kaira::shared::ScriptComponent scriptB;
+        scriptB.scriptPath = "scene_b.lua";
+        nodeB.components.push_back(scriptB);
+        sceneBData.entities.push_back(nodeB);
+        check(kaira::shared::saveScene(sceneBData, sceneBPath.string()).ok, "save scene_b.kscene");
+
+        kaira::shared::Scene loopData;
+        loopData.name = "Loop";
+        kaira::shared::Entity loopNode;
+        loopNode.id = 1;
+        loopNode.name = "LoopNode";
+        kaira::shared::ScriptComponent loopScript;
+        loopScript.scriptPath = "loop.lua";
+        loopNode.components.push_back(loopScript);
+        loopData.entities.push_back(loopNode);
+        check(kaira::shared::saveScene(loopData, loopPath.string()).ok, "save loop.kscene");
+
+        logs.clear();
+        errors.clear();
+        scripts.setBasePath(tempDir.string());
+        scripts.setSceneChangeHandler({});
+
+        // in-memory scene has no sourcePath so scene.reload() must return false and getCurrentPath() is nil
+        kaira::runtime::RuntimeScene memScene;
+        check(memScene.instantiate(sceneAData), "instantiate in-memory scene");
+        scripts.bindScene(memScene);
+        check(scripts.loadScriptString(memScene,
+                                       memScene.findEntity(1),
+                                       R"lua(
+log("mem_path:" .. tostring(scene.getCurrentPath()))
+log("mem_reload:" .. tostring(scene.reload()))
+)lua",
+                                       "mem_test.lua"),
+              "run in-memory scene path/reload check");
+        bool sawMemPathNil = false;
+        bool sawMemReloadFalse = false;
+        for (const auto &entry : logs) {
+            if (entry == "mem_path:nil") {
+                sawMemPathNil = true;
+            } else if (entry == "mem_reload:false") {
+                sawMemReloadFalse = true;
+            }
+        }
+        check(sawMemPathNil, "scene.getCurrentPath returns nil for in-memory scenes");
+        check(sawMemReloadFalse, "scene.reload returns false for in-memory scenes");
+
+        // custom handler verifies deferred switch, last-write-wins, and stopMusic forwarding
+        logs.clear();
+        errors.clear();
+        kaira::runtime::RuntimeScene activeScene;
+        check(activeScene.loadFromFile(sceneAPath.string()), "load scene_a.kscene");
+        check(activeScene.sourcePath() == sceneAPath.string(), "RuntimeScene tracks sourcePath");
+
+        std::string capturedPath;
+        bool capturedStopMusic = true;
+        int handlerCalls = 0;
+        scripts.setSceneChangeHandler([&](const std::string &resolvedPath, bool stopMusic, std::string *outError) {
+            ++handlerCalls;
+            capturedPath = resolvedPath;
+            capturedStopMusic = stopMusic;
+            if (!activeScene.loadFromFile(resolvedPath, outError)) {
+                return false;
+            }
+            scripts.clearScene();
+            scripts.bindScene(activeScene);
+            return true;
+        });
+
+        scripts.bindScene(activeScene);
+        check(handlerCalls == 0, "no scene change queued on bind");
+        scripts.update(0.016);
+
+        bool sawMissingFalse = false;
+        bool sawQueuedTrue = false;
+        bool sawStillHere = false;
+        bool sawADestroy = false;
+        bool sawBReady = false;
+        for (const auto &entry : logs) {
+            if (entry == "a_missing:false") {
+                sawMissingFalse = true;
+            } else if (entry == "a_queued:true:true") {
+                sawQueuedTrue = true;
+            } else if (entry == "a_still_here:true") {
+                sawStillHere = true;
+            } else if (entry == "a_destroy") {
+                sawADestroy = true;
+            } else if (entry == "b_ready:true") {
+                sawBReady = true;
+            }
+        }
+        check(sawMissingFalse, "scene.change returns false for missing file");
+        check(sawQueuedTrue, "scene.reload and scene.change return true for existing file");
+        check(sawStillHere, "scene.change defers teardown until end of tick");
+        check(sawADestroy, "previous scene runs onDestroy on deferred switch");
+        check(sawBReady, "target scene loads and runs onReady");
+        check(handlerCalls == 1, "last-write-wins coalesces multiple scene change calls per tick");
+        check(fs::path(capturedPath).lexically_normal() == sceneBPath.lexically_normal(), "handler receives resolved target scene path");
+        check(!capturedStopMusic, "scene.change forwards stopMusic=false to handler");
+
+        // reload scene_b with stopMusic=false
+        handlerCalls = 0;
+        capturedStopMusic = true;
+        scripts.update(0.016);
+        check(handlerCalls == 1, "scene.reload triggers handler on flush");
+        check(fs::path(capturedPath).lexically_normal() == sceneBPath.lexically_normal(), "scene.reload targets current sourcePath");
+        check(!capturedStopMusic, "scene.reload forwards stopMusic=false to handler");
+
+        // fallback path without custom handler still guards against unconditional onReady reload loops
+        logs.clear();
+        errors.clear();
+        scripts.setSceneChangeHandler({});
+        kaira::runtime::RuntimeScene loopScene;
+        check(loopScene.loadFromFile(loopPath.string()), "load loop.kscene");
+        scripts.bindScene(loopScene);
+        bool sawRecursionError = false;
+        for (const auto &err : errors) {
+            if (err.find("recursion limit") != std::string::npos) {
+                sawRecursionError = true;
+            }
+        }
+        check(sawRecursionError, "onReady reload loop stops at recursion depth guard");
+
+        scripts.clearScene();
+        scripts.setSceneChangeHandler({});
+        scripts.setBasePath({});
+        fs::remove_all(tempDir, ec);
+    }
+
     // scriptApiSymbols must have no duplicates and match the live Lua VM surface
     {
         const auto symbols = kaira::runtime::scriptApiSymbols();

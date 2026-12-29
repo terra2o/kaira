@@ -31,6 +31,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `PhysicsWorld2D::syncEntitiesFromScene()` creates bodies and child collider shapes for a subset of entities without clearing existing bodies.
 - `ScriptEngine::spawnPrefab()` resolves a prefab path, instantiates it, syncs physics, initializes sprite/property animations, loads scripts, binds authored signal connections, optionally starts `playOnStart` audio sources, and calls `onReady()`.
 - `ScriptEngine::queueDestroy()` / `flushPendingDestroys()` defer subtree teardown until the end of `ScriptEngine::update()`, `ScriptEngine::fixedUpdate()`, `ScriptEngine::bindScene()`, and `Engine::update()`. Each entity in the subtree runs `onDestroy()`, disconnects signals, destroys its physics body, and is removed from `RuntimeScene`.
+- `RuntimeScene::sourcePath()` tracks the `.kscene` file a scene was loaded from. `Engine::loadScene()` validates and resolves the target file via `RuntimeScene::loadResolvedFromFile()` before tearing down the running scene, and takes `SceneLoadOptions` (`stopMusic = true` by default). `ScriptEngine::setSceneChangeHandler()` connects Lua `scene.change(path, stopMusic?)` and `scene.reload(stopMusic?)` to deferred transitions flushed after `flushPendingDestroys()`, guarded by a recursion limit (`kMaxSceneChangeDepth = 8`).
 - `Engine` owns a single `RuntimeScene` exposed via `loadScene()`, `instantiateScene()`, and `runtimeScene()`. `VulkanRenderer` reads `WorldTransformComponent` directly from that registry.
 
 ## Timing and Update Loop

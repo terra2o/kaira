@@ -1977,6 +1977,43 @@ int sceneDestroy(lua_State *L)
     return 1;
 }
 
+int sceneChange(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const char *path = luaL_checkstring(L, 1);
+    if (!bridge || !bridge->self) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const bool stopMusic = lua_isnoneornil(L, 2) ? true : (lua_toboolean(L, 2) != 0);
+    lua_pushboolean(L, bridge->self->requestSceneChange(path, stopMusic) ? 1 : 0);
+    return 1;
+}
+
+int sceneReload(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->self) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    const bool stopMusic = lua_isnoneornil(L, 1) ? true : (lua_toboolean(L, 1) != 0);
+    lua_pushboolean(L, bridge->self->requestSceneReload(stopMusic) ? 1 : 0);
+    return 1;
+}
+
+int sceneGetCurrentPath(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->scene || !*bridge->scene || (*bridge->scene)->sourcePath().empty()) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const std::string &path = (*bridge->scene)->sourcePath();
+    lua_pushlstring(L, path.data(), path.size());
+    return 1;
+}
+
 int nodeDestroy(lua_State *L)
 {
     return sceneDestroy(L);
@@ -2268,6 +2305,9 @@ const luaL_Reg kSceneFunctions[] = {
     {"findNodeByName", sceneFindNodeByName},
     {"spawn", sceneSpawn},
     {"destroy", sceneDestroy},
+    {"change", sceneChange},
+    {"reload", sceneReload},
+    {"getCurrentPath", sceneGetCurrentPath},
     {nullptr, nullptr},
 };
 
@@ -2565,6 +2605,7 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
         it->second.readyCalled = callLifecycle(it->second, "onReady", 0);
     }
     flushPendingDestroys();
+    flushPendingSceneChange();
 }
 
 std::string ScriptEngine::resolvePrefabPath(const std::string &path) const
@@ -2843,10 +2884,112 @@ void ScriptEngine::flushPendingDestroys()
     }
 }
 
+void ScriptEngine::setSceneChangeHandler(SceneChangeHandler handler)
+{
+    m_sceneChangeHandler = std::move(handler);
+}
+
+bool ScriptEngine::requestSceneChange(const std::string &path, bool stopMusic)
+{
+    if (!m_scene) {
+        logMessage(ScriptLogLevel::Error, "cannot change scene to '" + path + "': no active scene");
+        return false;
+    }
+    if (path.empty()) {
+        logMessage(ScriptLogLevel::Error, "cannot change scene: empty path");
+        return false;
+    }
+
+    const std::string resolvedPath = resolvePrefabPath(path);
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(resolvedPath, ec) || ec) {
+        logMessage(ScriptLogLevel::Error, "cannot change scene to '" + path + "': file not found");
+        return false;
+    }
+
+    m_pendingScenePath = resolvedPath;
+    m_pendingSceneStopMusic = stopMusic;
+    return true;
+}
+
+bool ScriptEngine::requestSceneReload(bool stopMusic)
+{
+    if (!m_scene) {
+        logMessage(ScriptLogLevel::Error, "cannot reload scene: no active scene");
+        return false;
+    }
+    if (m_scene->sourcePath().empty()) {
+        logMessage(ScriptLogLevel::Error, "cannot reload scene: current scene has no source file path");
+        return false;
+    }
+    return requestSceneChange(m_scene->sourcePath(), stopMusic);
+}
+
+void ScriptEngine::flushPendingSceneChange()
+{
+    if (m_pendingScenePath.empty()) {
+        return;
+    }
+
+    constexpr int kMaxSceneChangeDepth = 8;
+    if (m_sceneChangeDepth >= kMaxSceneChangeDepth) {
+        logMessage(ScriptLogLevel::Error, "scene change recursion limit exceeded; dropping pending change to '" + m_pendingScenePath + "'");
+        m_pendingScenePath.clear();
+        m_pendingSceneStopMusic = true;
+        return;
+    }
+
+    if (!m_scene) {
+        m_pendingScenePath.clear();
+        m_pendingSceneStopMusic = true;
+        return;
+    }
+
+    // swap out before switching so onReady/onDestroy callbacks can safely queue another transition
+    std::string targetPath;
+    targetPath.swap(m_pendingScenePath);
+    const bool stopMusic = m_pendingSceneStopMusic;
+    m_pendingSceneStopMusic = true;
+
+    struct DepthGuard {
+        int &depth;
+        explicit DepthGuard(int &d)
+            : depth(d)
+        {
+            ++depth;
+        }
+        ~DepthGuard()
+        {
+            --depth;
+        }
+    } guard(m_sceneChangeDepth);
+
+    std::string error;
+    if (m_sceneChangeHandler) {
+        if (!m_sceneChangeHandler(targetPath, stopMusic, &error)) {
+            logMessage(ScriptLogLevel::Error, "failed to change scene to '" + targetPath + "': " + (error.empty() ? "load failed" : error));
+        }
+        return;
+    }
+
+    shared::Scene resolved;
+    if (!RuntimeScene::loadResolvedFromFile(targetPath, resolved, &error)) {
+        logMessage(ScriptLogLevel::Error, "failed to change scene to '" + targetPath + "': " + (error.empty() ? "invalid scene" : error));
+        return;
+    }
+
+    RuntimeScene *targetScene = m_scene;
+    clearScene();
+    targetScene->instantiate(resolved, targetPath);
+    bindScene(*targetScene);
+}
+
 void ScriptEngine::clearScene()
 {
     m_pendingDestroys.clear();
     m_pendingDestroySet.clear();
+    m_pendingScenePath.clear();
+    m_pendingSceneStopMusic = true;
     disconnectLuaSignals();
     releaseLuaTweenCallbacks();
     releaseLuaUiListeners();
@@ -2943,6 +3086,7 @@ void ScriptEngine::update(double deltaTime)
         callLifecycle(it->second, "onUpdate", 1, deltaTime);
     }
     flushPendingDestroys();
+    flushPendingSceneChange();
 }
 
 void ScriptEngine::fixedUpdate(double fixedDeltaTime)
@@ -2967,6 +3111,7 @@ void ScriptEngine::fixedUpdate(double fixedDeltaTime)
         callLifecycle(it->second, "onFixedUpdate", 1, fixedDeltaTime);
     }
     flushPendingDestroys();
+    flushPendingSceneChange();
 }
 
 void ScriptEngine::logMessage(ScriptLogLevel level, const std::string &message) const

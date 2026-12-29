@@ -44,6 +44,11 @@ struct NativeWindowHandle {
     uint32_t height = 0; ///< initial viewport height in pixels
 };
 
+/// options controlling what persists when loading a new scene
+struct SceneLoadOptions {
+    bool stopMusic = true; ///< stop the active music stream before loading the new scene
+};
+
 /// main entry point for the Kaira 2D game runtime (pure C++20, no Qt/KF)
 class Engine
 {
@@ -71,7 +76,7 @@ public:
     /// returns true when the renderer uses the scene's primary `Camera2DComponent` if present
     [[nodiscard]] bool useSceneCamera() const;
     /// loads a `.kscene` file and instantiates it as the active runtime scene
-    bool loadScene(const std::string &path, std::string *outError = nullptr);
+    bool loadScene(const std::string &path, std::string *outError = nullptr, const SceneLoadOptions &options = {});
     /// instantiates an in-memory `kaira::shared::Scene` as the active runtime scene
     bool instantiateScene(const shared::Scene &scene);
     /// returns the active runtime scene

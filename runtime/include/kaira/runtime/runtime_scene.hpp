@@ -203,8 +203,12 @@ class RuntimeScene
 public:
     RuntimeScene() = default;
 
+    /// loads and resolves a `.kscene` file into `outScene` without modifying the active registry
+    static bool loadResolvedFromFile(const std::string &path, shared::Scene &outScene, std::string *outError = nullptr);
     /// clears the current registry and instantiates all entities from `scene`
     bool instantiate(const shared::Scene &scene);
+    /// clears the current registry, instantiates all entities from `scene`, and records `sourcePath`
+    bool instantiate(const shared::Scene &scene, std::string sourcePath);
     /// loads a `.kscene` file from disk and instantiates it into this runtime scene
     bool loadFromFile(const std::string &path, std::string *outError = nullptr);
     /// allocates a fresh `EntityId` unused in this scene
@@ -242,6 +246,11 @@ public:
     {
         return m_name;
     }
+    /// returns the `.kscene` file path this scene was loaded from, or empty for in-memory scenes
+    [[nodiscard]] const std::string &sourcePath() const
+    {
+        return m_sourcePath;
+    }
     /// returns true when no entities are present
     [[nodiscard]] bool empty() const
     {
@@ -260,6 +269,7 @@ public:
 
 private:
     std::string m_name;
+    std::string m_sourcePath;
     entt::registry m_registry;
     std::unordered_map<shared::EntityId, entt::entity> m_idToEntity;
     shared::EntityId m_nextEntityId = 1;
