@@ -6,11 +6,15 @@
 #include "kaira/runtime/resource_manager.hpp"
 #include "kaira/runtime/signal_dispatcher.hpp"
 #include "kaira_default_theme_rcss.hpp"
+#include "kaira_fallback_font.hpp"
 #include "rmlui_file_interface.hpp"
 #include "rmlui_input.hpp"
 #include "rmlui_system_interface.hpp"
 #include "rmlui_vulkan_backend.hpp"
+#include "system_font.hpp"
 #include "ui_context_internal.hpp"
+
+#include <SDL3/SDL_log.h>
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
@@ -36,8 +40,22 @@ namespace
 constexpr int kMaxUiEventEmitDepth = 32;
 
 int g_rmlRefCount = 0;
+bool g_fallbackFontLoaded = false;
 RmlSystemInterface *g_systemInterface = nullptr;
 RmlFileInterface *g_fileInterface = nullptr;
+
+bool loadBundledFallbackFont()
+{
+    const Rml::Span<const Rml::byte> bytes(ui_theme::kKairaFallbackFontBytes.data(), ui_theme::kKairaFallbackFontBytes.size());
+    const bool loadedPrimary = Rml::LoadFontFace(bytes, "Cantarell", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Auto, false);
+    // register the generic alias as the fallback face so kaira_default.rcss resolves without duplicating the fallback entry
+    const bool loadedAlias = Rml::LoadFontFace(bytes, "sans-serif", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Auto, true);
+    if (!loadedPrimary || !loadedAlias) {
+        SDL_Log("warning: failed to register bundled fallback UI font");
+        return false;
+    }
+    return true;
+}
 
 class NullRenderInterface final : public Rml::RenderInterface
 {
@@ -424,6 +442,24 @@ bool UiContext::loadFontFaceFromFile(const std::string &path, bool fallbackFace)
     return Rml::LoadFontFace(resolvedPath, fallbackFace);
 }
 
+bool UiContext::loadSystemFallbackFont(bool fallbackFace)
+{
+    if (!m_impl->initialized) {
+        return false;
+    }
+    const std::string systemFont = findSystemSansFont();
+    if (systemFont.empty()) {
+        return false;
+    }
+    ScopedUiInterfaces guard(m_impl->activeRenderInterface, &m_impl->systemInterface, &m_impl->fileInterface);
+    return Rml::LoadFontFace(systemFont, fallbackFace);
+}
+
+bool UiContext::hasFallbackFont() const
+{
+    return m_impl->initialized && g_fallbackFontLoaded;
+}
+
 bool UiContext::createDataModel(const std::string &name)
 {
     if (!m_impl->initialized || m_impl->context == nullptr || name.empty()) {
@@ -728,6 +764,7 @@ bool createContextWithInterface(UiContext &ui,
             g_systemInterface = nullptr;
             return false;
         }
+        g_fallbackFontLoaded = loadBundledFallbackFont();
     } else {
         Rml::SetRenderInterface(renderInterface);
     }
@@ -742,6 +779,7 @@ bool createContextWithInterface(UiContext &ui,
         --g_rmlRefCount;
         if (g_rmlRefCount == 0) {
             Rml::Shutdown();
+            g_fallbackFontLoaded = false;
             g_fileInterface = nullptr;
             g_systemInterface = nullptr;
         }
@@ -868,6 +906,7 @@ void UiContextInternal::shutdown(UiContext &ui)
         --g_rmlRefCount;
         if (g_rmlRefCount == 0) {
             Rml::Shutdown();
+            g_fallbackFontLoaded = false;
             g_fileInterface = nullptr;
             g_systemInterface = nullptr;
         }

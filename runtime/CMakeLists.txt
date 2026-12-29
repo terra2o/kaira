@@ -80,7 +80,24 @@ function(kaira_embed_ui_text INPUT_PATH HEADER_FILE SYMBOL_NAME)
     set(KAIRA_GENERATED_UI_HEADERS "${KAIRA_GENERATED_UI_HEADERS};${HEADER_OUT}" PARENT_SCOPE)
 endfunction()
 
+function(kaira_embed_ui_binary INPUT_PATH HEADER_FILE SYMBOL_NAME)
+    set(HEADER_OUT "${KAIRA_UI_THEME_HEADER_DIR}/${HEADER_FILE}")
+    add_custom_command(
+        OUTPUT "${HEADER_OUT}"
+        COMMAND ${CMAKE_COMMAND}
+            -DINPUT_FILE=${INPUT_PATH}
+            -DOUTPUT_HPP=${HEADER_OUT}
+            -DSYMBOL_NAME=${SYMBOL_NAME}
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinary.cmake"
+        DEPENDS "${INPUT_PATH}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinary.cmake"
+        COMMENT "Embedding RmlUi binary asset ${HEADER_FILE}"
+        VERBATIM
+    )
+    set(KAIRA_GENERATED_UI_HEADERS "${KAIRA_GENERATED_UI_HEADERS};${HEADER_OUT}" PARENT_SCOPE)
+endfunction()
+
 kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/kaira_default.rcss" kaira_default_theme_rcss.hpp kKairaDefaultThemeRcss)
+kaira_embed_ui_binary("${CMAKE_CURRENT_SOURCE_DIR}/ui/fonts/Cantarell-Regular.otf" kaira_fallback_font.hpp kKairaFallbackFontBytes)
 kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/dialog.rml" kaira_template_dialog_rml.hpp kKairaTemplateDialogRml)
 kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/confirm_modal.rml" kaira_template_confirm_modal_rml.hpp kKairaTemplateConfirmModalRml)
 kaira_embed_ui_text("${CMAKE_CURRENT_SOURCE_DIR}/ui/templates/card.rml" kaira_template_card_rml.hpp kKairaTemplateCardRml)
@@ -139,6 +156,7 @@ add_library(kaira_runtime STATIC
     src/signal_dispatcher.cpp
     src/sprite_animation.cpp
     src/sprite_batch.cpp
+    src/system_font.cpp
     src/tilemap_loader.cpp
     src/tween.cpp
     src/ui_context.cpp

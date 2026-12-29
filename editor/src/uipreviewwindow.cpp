@@ -508,38 +508,12 @@ void UiPreviewWindow::rebuildPreview()
 
 void UiPreviewWindow::applyFonts()
 {
-    bool loadedAny = false;
     for (const UiPreviewFontEntry &entry : m_previewFonts) {
         if (entry.path.trimmed().isEmpty()) {
             continue;
         }
-        if (m_engine.ui().loadFontFaceFromFile(entry.path.toStdString(), entry.fallback)) {
-            loadedAny = true;
-        } else {
+        if (!m_engine.ui().loadFontFaceFromFile(entry.path.toStdString(), entry.fallback)) {
             Q_EMIT previewError(i18n("Failed to load preview font: %1", entry.path));
-        }
-    }
-
-    if (!loadedAny) {
-        loadFallbackSystemFont();
-    }
-}
-
-void UiPreviewWindow::loadFallbackSystemFont()
-{
-    static constexpr std::array<const char *, 5> kCandidates = {
-        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/TTF/DejaVuSans.ttf",
-        "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf",
-        "/usr/share/fonts/abattis-cantarell-fonts/Cantarell-Regular.otf",
-    };
-
-    for (const char *candidate : kCandidates) {
-        if (QFileInfo::exists(QString::fromLatin1(candidate))) {
-            if (m_engine.ui().loadFontFaceFromFile(candidate, true)) {
-                return;
-            }
         }
     }
 }

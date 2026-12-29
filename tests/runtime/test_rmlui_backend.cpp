@@ -42,6 +42,8 @@ void testUiContextDefaults()
     assert(!ui.unloadDocument(UiDocumentHandle{}));
     assert(!ui.setDocumentVisible(UiDocumentHandle{}, true));
     assert(!ui.loadFontFaceFromFile("missing.ttf"));
+    assert(!ui.loadSystemFallbackFont());
+    assert(!ui.hasFallbackFont());
     assert(!ui.createDataModel("hud"));
     assert(!ui.hasDataModel("hud"));
     assert(!ui.setDataModelValue("hud", "score", std::int64_t{10}));
@@ -838,6 +840,30 @@ void testBuiltinTemplateInstantiationAndOverride()
     UiContextInternal::shutdown(ui);
 }
 
+void testBundledFallbackFontAndAlias()
+{
+    UiContext ui;
+    assert(UiContextInternal::initHeadless(ui, 800, 600));
+    assert(ui.hasFallbackFont());
+
+    const UiDocumentHandle doc = ui.loadDocumentFromMemory("<rml><body><p id=\"msg\">Hello fallback</p></body></rml>", "fallback_test.rml");
+    assert(doc.isValid());
+    UiContextInternal::update(ui);
+
+    Rml::ElementDocument *rawDoc = UiContextInternal::rawContext(ui)->GetDocument(0);
+    assert(rawDoc != nullptr);
+    Rml::Element *msg = rawDoc->GetElementById("msg");
+    assert(msg != nullptr);
+    assert(msg->GetFontFaceHandle() != 0);
+
+    // optional system font discovery returns cleanly whether or not a host font is installed
+    (void)ui.loadSystemFallbackFont(true);
+
+    ui.clearDocuments();
+    UiContextInternal::shutdown(ui);
+    assert(!ui.hasFallbackFont());
+}
+
 } // namespace
 
 int main()
@@ -855,5 +881,6 @@ int main()
     testBuiltinTemplatesRegistryAndFileInterface();
     testLayoutAndComponentClasses();
     testBuiltinTemplateInstantiationAndOverride();
+    testBundledFallbackFontAndAlias();
     return 0;
 }

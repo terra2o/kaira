@@ -96,7 +96,6 @@ private:
     bool tryInitEngine();
     void rebuildPreview();
     void applyFonts();
-    void loadFallbackSystemFont();
     void applyDataModels();
     void loadActiveDocument();
     void loadActiveFontSpecimen();

@@ -97,6 +97,10 @@ public:
     bool loadFontFaceFromMemory(std::span<const uint8_t> data, std::string_view family, bool fallbackFace = false);
     /// registers a font face from a font file on disk (relative paths resolve against `project.kaira` when a `ResourceManager` is attached)
     bool loadFontFaceFromFile(const std::string &path, bool fallbackFace = false);
+    /// discovers and registers a sans-serif font from the host system as an optional override or fallback
+    bool loadSystemFallbackFont(bool fallbackFace = true);
+    /// returns true when the built-in fallback font face has been registered in RmlUi
+    [[nodiscard]] bool hasFallbackFont() const;
 
     /// creates a named data model for `data-model` RML bindings; returns false if uninitialized, empty, or already exists
     bool createDataModel(const std::string &name);
