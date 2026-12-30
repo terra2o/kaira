@@ -1504,6 +1504,129 @@ int nodeSetVisible(lua_State *L)
     return 0;
 }
 
+int nodeGetShader(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            if (!sprite->shaderPath.empty()) {
+                lua_pushlstring(L, sprite->shaderPath.data(), sprite->shaderPath.size());
+                return 1;
+            }
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeSetShader(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    std::string shaderPath;
+    if (!lua_isnoneornil(L, 2)) {
+        shaderPath = luaL_checkstring(L, 2);
+    }
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->shaderPath = std::move(shaderPath);
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeSetShaderParam(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const char *name = luaL_checkstring(L, 2);
+    const int valueArgs = lua_gettop(L) - 2;
+
+    shared::SpriteShaderValue value;
+    if (valueArgs == 1) {
+        value = static_cast<float>(luaL_checknumber(L, 3));
+    } else if (valueArgs == 2) {
+        value = shared::Vec2{
+            static_cast<float>(luaL_checknumber(L, 3)),
+            static_cast<float>(luaL_checknumber(L, 4)),
+        };
+    } else if (valueArgs == 4) {
+        value = shared::Vec4{
+            static_cast<float>(luaL_checknumber(L, 3)),
+            static_cast<float>(luaL_checknumber(L, 4)),
+            static_cast<float>(luaL_checknumber(L, 5)),
+            static_cast<float>(luaL_checknumber(L, 6)),
+        };
+    } else {
+        return luaL_error(L, "setShaderParam expects 1 (float), 2 (vec2), or 4 (vec4) numeric values");
+    }
+
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            for (auto &param : sprite->shaderParams) {
+                if (param.name == name) {
+                    param.value = value;
+                    lua_pushboolean(L, 1);
+                    return 1;
+                }
+            }
+            sprite->shaderParams.push_back({name, value});
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetShaderParam(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const char *name = luaL_checkstring(L, 2);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            for (const auto &param : sprite->shaderParams) {
+                if (param.name != name) {
+                    continue;
+                }
+                return std::visit(
+                    [L](const auto &v) -> int {
+                        using T = std::decay_t<decltype(v)>;
+                        if constexpr (std::is_same_v<T, float>) {
+                            lua_pushnumber(L, v);
+                            return 1;
+                        } else if constexpr (std::is_same_v<T, shared::Vec2>) {
+                            lua_pushnumber(L, v.x);
+                            lua_pushnumber(L, v.y);
+                            return 2;
+                        } else {
+                            lua_pushnumber(L, v.x);
+                            lua_pushnumber(L, v.y);
+                            lua_pushnumber(L, v.z);
+                            lua_pushnumber(L, v.w);
+                            return 4;
+                        }
+                    },
+                    param.value);
+            }
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeClearShaderParams(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->shaderParams.clear();
+        }
+    }
+    return 0;
+}
+
 int nodePlayAnimation(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -2435,6 +2558,11 @@ const luaL_Reg kNodeMethods[] = {
     {"setScale", nodeSetScale},
     {"setColor", nodeSetColor},
     {"setVisible", nodeSetVisible},
+    {"getShader", nodeGetShader},
+    {"setShader", nodeSetShader},
+    {"getShaderParam", nodeGetShaderParam},
+    {"setShaderParam", nodeSetShaderParam},
+    {"clearShaderParams", nodeClearShaderParams},
     {"playAnimation", nodePlayAnimation},
     {"stopAnimation", nodeStopAnimation},
     {"pauseAnimation", nodePauseAnimation},

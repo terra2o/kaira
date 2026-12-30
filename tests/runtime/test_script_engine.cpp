@@ -1378,6 +1378,108 @@ end
         scripts.setInput(nullptr);
     }
 
+    // custom sprite shader bindings on Node
+    {
+        kaira::shared::Scene shaderScene;
+        shaderScene.name = "ShaderBindings";
+        auto &spriteEntity = shaderScene.createEntity("SpriteNode");
+        spriteEntity.setComponent(kaira::shared::SpriteComponent{});
+        const auto spriteId = spriteEntity.id;
+        auto &plainEntity = shaderScene.createEntity("PlainNode");
+        const auto plainId = plainEntity.id;
+
+        kaira::runtime::RuntimeScene runtimeShaderScene;
+        check(runtimeShaderScene.instantiate(shaderScene), "instantiate shader test scene");
+        const entt::entity spriteHandle = runtimeShaderScene.findEntity(spriteId);
+        const entt::entity plainHandle = runtimeShaderScene.findEntity(plainId);
+
+        logs.clear();
+        scripts.bindScene(runtimeShaderScene);
+        check(scripts.loadScriptString(runtimeShaderScene,
+                                       spriteHandle,
+                                       R"lua(
+function onReady()
+    log("initial:" .. tostring(node:getShader()))
+    log("set:" .. tostring(node:setShader("shaders/pulse.spv")))
+    log("after:" .. tostring(node:getShader()))
+
+    log("p_miss:" .. tostring(node:getShaderParam("missing")))
+    log("p_f:" .. tostring(node:setShaderParam("intensity", 1.5)))
+    log("p_f_upd:" .. tostring(node:setShaderParam("intensity", 2.25)))
+    log("p_f_get:" .. tostring(node:getShaderParam("intensity")))
+
+    log("p_v2:" .. tostring(node:setShaderParam("offset", 0.25, -0.5)))
+    local ox, oy = node:getShaderParam("offset")
+    log("p_v2_get:" .. tostring(ox) .. "," .. tostring(oy))
+
+    log("p_v4:" .. tostring(node:setShaderParam("tint", 1.0, 0.5, 0.25, 0.75)))
+    local r, g, b, a = node:getShaderParam("tint")
+    log("p_v4_get:" .. tostring(r) .. "," .. tostring(g) .. "," .. tostring(b) .. "," .. tostring(a))
+
+    local okBad = pcall(function() node:setShaderParam("bad", 1, 2, 3) end)
+    log("p_bad:" .. tostring(okBad))
+    local okEmpty = pcall(function() node:setShaderParam("bad") end)
+    log("p_empty:" .. tostring(okEmpty))
+
+    node:clearShaderParams()
+    log("p_cleared:" .. tostring(node:getShaderParam("intensity")))
+
+    node:setShader(nil)
+    log("cleared_nil:" .. tostring(node:getShader()))
+    node:setShader("shaders/other.spv")
+    node:setShader("")
+    log("cleared_empty:" .. tostring(node:getShader()))
+end
+)lua",
+                                       "sprite_shader.lua"),
+              "load sprite shader script");
+
+        check(scripts.loadScriptString(runtimeShaderScene,
+                                       plainHandle,
+                                       R"lua(
+function onReady()
+    log("plain_get:" .. tostring(node:getShader()))
+    log("plain_set:" .. tostring(node:setShader("shaders/pulse.spv")))
+    log("plain_pset:" .. tostring(node:setShaderParam("x", 1.0)))
+    log("plain_pget:" .. tostring(node:getShaderParam("x")))
+    node:clearShaderParams()
+end
+)lua",
+                                       "plain_shader.lua"),
+              "load plain node shader script");
+
+        auto hasLog = [&logs](const std::string &expected) {
+            return std::find(logs.begin(), logs.end(), expected) != logs.end();
+        };
+
+        check(hasLog("initial:nil"), "node:getShader returns nil initially");
+        check(hasLog("set:true"), "node:setShader returns true on sprite");
+        check(hasLog("after:shaders/pulse.spv"), "node:getShader returns updated shader path");
+        check(hasLog("p_miss:nil"), "node:getShaderParam returns nil for unknown parameter");
+        check(hasLog("p_f:true"), "node:setShaderParam accepts float");
+        check(hasLog("p_f_upd:true"), "node:setShaderParam updates existing float");
+        check(hasLog("p_f_get:2.25"), "node:getShaderParam returns updated float");
+        check(hasLog("p_v2:true"), "node:setShaderParam accepts vec2");
+        check(hasLog("p_v2_get:0.25,-0.5"), "node:getShaderParam returns unpacked vec2");
+        check(hasLog("p_v4:true"), "node:setShaderParam accepts vec4");
+        check(hasLog("p_v4_get:1.0,0.5,0.25,0.75"), "node:getShaderParam returns unpacked vec4");
+        check(hasLog("p_bad:false"), "node:setShaderParam rejects 3 numeric arguments");
+        check(hasLog("p_empty:false"), "node:setShaderParam rejects 0 numeric arguments");
+        check(hasLog("p_cleared:nil"), "node:clearShaderParams removes all parameters");
+        check(hasLog("cleared_nil:nil"), "node:setShader(nil) clears shaderPath");
+        check(hasLog("cleared_empty:nil"), "node:setShader(\"\") clears shaderPath");
+
+        check(hasLog("plain_get:nil"), "node:getShader returns nil without sprite");
+        check(hasLog("plain_set:false"), "node:setShader returns false without sprite");
+        check(hasLog("plain_pset:false"), "node:setShaderParam returns false without sprite");
+        check(hasLog("plain_pget:nil"), "node:getShaderParam returns nil without sprite");
+
+        const auto *sprite = runtimeShaderScene.registry().try_get<kaira::runtime::SpriteComponent>(spriteHandle);
+        check(sprite != nullptr && sprite->shaderPath.empty() && sprite->shaderParams.empty(), "cleared shader path and params reflected on SpriteComponent");
+
+        scripts.clearScene();
+    }
+
     // scriptApiSymbols must have no duplicates and match the live Lua VM surface
     {
         const auto symbols = kaira::runtime::scriptApiSymbols();

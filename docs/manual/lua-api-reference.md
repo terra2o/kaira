@@ -44,6 +44,11 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:setScale(x, y)` | none | Sets local `x, y` scale. |
 | `node:setColor(r, g, b, [a=1.0])` | none | Sets the entity's `Sprite` RGBA tint color (no-op if no sprite). |
 | `node:setVisible(visible)` | none | Sets the entity's `Sprite` visibility boolean (no-op if no sprite). |
+| `node:getShader()` | `string \| nil` | Returns the sprite's custom SPIR-V fragment shader path, or `nil` when using the default shader or when no sprite is present. |
+| `node:setShader(path)` | `boolean` | Sets the sprite's custom `.spv` fragment shader path (`nil` or `""` resets to the default shader). Returns `false` if no sprite is present. |
+| `node:getShaderParam(name)` | `number \| x, y \| x, y, z, w \| nil` | Returns unpacked numeric values for the named sprite shader parameter, or `nil` if unset or no sprite is present. |
+| `node:setShaderParam(name, ...)` | `boolean` | Sets or updates a named sprite shader parameter using 1 (`float`), 2 (`vec2`), or 4 (`vec4`) numeric arguments. Returns `false` if no sprite is present. |
+| `node:clearShaderParams()` | none | Clears all custom sprite shader parameters (no-op if no sprite). |
 | `node:playAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimatedSprite2D` component; returns `false` if missing. |
 | `node:stopAnimation()` | none | Stops playback and resets the current clip to its `startFrame`. |
 | `node:pauseAnimation()` | none | Pauses playback while keeping the current clip and frame. |
