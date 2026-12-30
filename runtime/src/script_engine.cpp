@@ -889,6 +889,14 @@ int luaUiRemoveModel(lua_State *L)
     return 1;
 }
 
+int luaUiHasModel(lua_State *L)
+{
+    const char *name = luaL_checkstring(L, 1);
+    UiContext *ui = getUiContext(L);
+    lua_pushboolean(L, (ui && ui->hasDataModel(name)) ? 1 : 0);
+    return 1;
+}
+
 int luaUiSet(lua_State *L)
 {
     const char *modelName = luaL_checkstring(L, 1);
@@ -1021,6 +1029,7 @@ const luaL_Reg kUiFunctions[] = {
     {"setDefaultTheme", luaUiSetDefaultTheme},
     {"createModel", luaUiCreateModel},
     {"removeModel", luaUiRemoveModel},
+    {"hasModel", luaUiHasModel},
     {"set", luaUiSet},
     {"get", luaUiGet},
     {"bindEvent", luaUiBindEvent},

@@ -680,9 +680,10 @@ function onReady()
     local h = ui.loadMemory("<rml><body>x</body></rml>")
     local sub = ui.on("evt", function() end)
     local created = ui.createModel("m")
+    local exists = ui.hasModel("m")
     local setOk = ui.set("m", "k", 1)
     local val = ui.get("m", "k")
-    log("ui:" .. tostring(h) .. ":" .. tostring(sub) .. ":" .. tostring(created) .. ":" .. tostring(setOk) .. ":" .. tostring(val))
+    log("ui:" .. tostring(h) .. ":" .. tostring(sub) .. ":" .. tostring(created) .. ":" .. tostring(exists) .. ":" .. tostring(setOk) .. ":" .. tostring(val))
     ui.off(sub)
     ui.emit("evt")
 end
@@ -691,7 +692,7 @@ end
           "load ui absent script");
     bool sawUiAbsent = false;
     for (const auto &entry : logs) {
-        if (entry == "ui:0:0:false:false:nil") {
+        if (entry == "ui:0:0:false:false:false:nil") {
             sawUiAbsent = true;
         }
     }

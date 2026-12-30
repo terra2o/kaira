@@ -123,6 +123,7 @@ constexpr std::array kScriptApiSymbols = std::to_array<ScriptApiSymbol>({
     {"ui", "setDefaultTheme", "(enabled)", "", "enable or disable the embedded default RCSS theme", ScriptApiSymbolKind::Function},
     {"ui", "createModel", "(name)", "bool", "create a named UI data model", ScriptApiSymbolKind::Function},
     {"ui", "removeModel", "(name)", "bool", "remove a named UI data model", ScriptApiSymbolKind::Function},
+    {"ui", "hasModel", "(name)", "bool", "return true if a named UI data model exists", ScriptApiSymbolKind::Function},
     {"ui", "set", "(modelName, key, value)", "bool", "set a scalar value in a UI data model", ScriptApiSymbolKind::Function},
     {"ui", "get", "(modelName, key)", "any", "get a value from a UI data model", ScriptApiSymbolKind::Function},
     {"ui", "bindEvent", "(modelName, eventName)", "bool", "bind a UI data model event name", ScriptApiSymbolKind::Function},

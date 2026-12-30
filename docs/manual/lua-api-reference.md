@@ -145,6 +145,7 @@ Gamepad slot indices are 0-based (`0` through `input.getGamepadCount() - 1`). Ne
 | `ui.setDefaultTheme(enabled)` | none | Enables or disables Kaira's built-in default RCSS theme for newly loaded documents (enabled by default). |
 | `ui.createModel(name)` | `boolean` | Creates a named RmlUi data model for `data-model` bindings. |
 | `ui.removeModel(name)` | `boolean` | Removes a named data model. |
+| `ui.hasModel(name)` | `boolean` | Returns `true` when a data model with `name` exists. |
 | `ui.set(model, key, value)` | `boolean` | Sets a dynamic value (`nil`, `boolean`, `integer`, `number`, or `string`) on `model` and marks it dirty. |
 | `ui.get(model, key)` | value or `nil` | Returns the current value stored for `key` on `model`. |
 | `ui.bindEvent(model, eventName)` | `boolean` | Binds a named RmlUi data-model event so firing it notifies `ui.on` listeners and forwards to `SignalDispatcher`. |

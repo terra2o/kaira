@@ -150,6 +150,7 @@ local subId = 0
 function onReady()
     ui.set("hud", "score", 99)
     local cur = ui.get("hud", "score")
+    log("has_model:" .. tostring(ui.hasModel("hud")) .. ":" .. tostring(ui.hasModel("missing")))
     log("initial:" .. tostring(cur))
     subId = ui.on("start_game", function(points, tag)
         log("lua_event:" .. tostring(points) .. ":" .. tostring(tag))
@@ -196,9 +197,13 @@ end
     assert(std::get<std::int64_t>(*ui.getDataModelValue("hud", "score")) == 100);
     assert(scoreEl->GetInnerRML() == "100");
 
+    bool sawHasModel = false;
     bool sawInitial = false;
     bool sawEvent = false;
     for (const auto &entry : logs) {
+        if (entry == "has_model:true:false") {
+            sawHasModel = true;
+        }
         if (entry == "initial:99") {
             sawInitial = true;
         }
@@ -206,6 +211,7 @@ end
             sawEvent = true;
         }
     }
+    assert(sawHasModel);
     assert(sawInitial);
     assert(sawEvent);
 
