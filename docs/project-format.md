@@ -34,7 +34,7 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `10` (`kSceneFormatVersion`).
+Current format version: `11` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
@@ -66,11 +66,13 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `8` (v5, v6, and v7 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `11` (v5 through v10 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
+- `sprite_shader "<shader_path>"`: optional project-relative SPIR-V fragment shader path belonging to the preceding `sprite`
+- `sprite_param "<name>" <float|vec2|vec4> <value...>`: optional named fragment push-constant parameter belonging to the preceding `sprite`
 - `camera2d <zoom> <near> <far> <primary> [ignoreRotation]`: optional 2D orthographic camera component
 - `collider2d <box|circle> <ox> <oy> <w> <h> <radius> <isTrigger>`: optional 2D collider component
 - `area2d <monitoring> <monitorable> [collisionLayer collisionMask]`: optional 2D sensor/trigger area component
