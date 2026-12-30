@@ -347,7 +347,7 @@ When a scene is cleared (`ScriptEngine::clearScene()`), Kaira automatically remo
 `ui.loadMemory(rml, [sourceUrl])` accepts a `sourceUrl` (default `"memory.rml"`) resolved relative to `project.kaira`, so linked `.rcss` files and templates still resolve cleanly:
 
 ```lua
-local banner = ui.loadMemory([[
+local rml = [[
 <rml>
 <head>
     <link type="text/template" href="?kaira/templates/toast.rml" />
@@ -356,7 +356,9 @@ local banner = ui.loadMemory([[
     <template src="kaira-toast">Saved!</template>
 </body>
 </rml>
-]], "ui/banner.rml")
+]]
+
+local banner = ui.loadMemory(rml, "ui/banner.rml")
 ```
 
 ## Rendering Constraints
