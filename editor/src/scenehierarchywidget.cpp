@@ -291,7 +291,14 @@ void SceneHierarchyWidget::rebuild()
                 item->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(kaira::shared::kInvalidEntityId));
             } else {
                 const bool isInstanceRoot = entity.hasComponent<kaira::shared::SceneInstanceComponent>();
-                item->setIcon(0, QIcon::fromTheme(isInstanceRoot ? QStringLiteral("insert-link") : QStringLiteral("draw-cuboid")));
+                const bool isParticleEmitter = entity.hasComponent<kaira::shared::ParticleEmitter2DComponent>();
+                QString iconName = QStringLiteral("draw-cuboid");
+                if (isInstanceRoot) {
+                    iconName = QStringLiteral("insert-link");
+                } else if (isParticleEmitter) {
+                    iconName = QStringLiteral("preferences-desktop-effects");
+                }
+                item->setIcon(0, QIcon::fromTheme(iconName));
                 item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
                 item->setData(0, kEntityIdRole, QVariant::fromValue<qulonglong>(entity.id));
             }
@@ -580,6 +587,7 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
     addPreset(i18n("Audio Source"), {kaira::shared::AudioSourceComponent{}});
     addPreset(i18n("Scene Instance"), {kaira::shared::SceneInstanceComponent{}});
     addPreset(i18n("Tilemap"), {kaira::shared::TilemapComponent{}});
+    addPreset(i18n("Particle Emitter 2D"), {kaira::shared::ParticleEmitter2DComponent{}});
 }
 
 void SceneHierarchyWidget::addChildCollider(kaira::shared::EntityId parentId)

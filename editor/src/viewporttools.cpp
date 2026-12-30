@@ -27,6 +27,9 @@ const kaira::shared::Vec4 kColorY{0.25f, 0.85f, 0.35f, 1.0f};
 const kaira::shared::Vec4 kColorXY{0.95f, 0.82f, 0.2f, 0.85f};
 const kaira::shared::Vec4 kColorRotate{0.95f, 0.78f, 0.2f, 0.95f};
 const kaira::shared::Vec4 kColorHighlight{1.0f, 1.0f, 0.55f, 1.0f};
+const kaira::shared::Vec4 kColorParticleGizmo{1.0f, 0.65f, 0.2f, 0.85f};
+const kaira::shared::Vec4 kColorParticleCone{0.4f, 0.85f, 1.0f, 0.65f};
+constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 
 float screenUnit(const kaira::shared::Camera2D &camera)
 {
@@ -403,10 +406,49 @@ void drawSelectionAndGizmo(kaira::runtime::Engine &engine,
             const float radius = collider->radius * std::hypot(world[0][0], world[0][1]);
             engine.addOverlayCircleOutline(center, radius, 1.5f * unit, kColorSelection, 48);
         }
-    } else {
+    } else if (!entity->hasComponent<kaira::shared::ParticleEmitter2DComponent>()) {
         const float cross = 8.0f * unit;
         engine.addOverlayLine({origin.x - cross, origin.y}, {origin.x + cross, origin.y}, 1.5f * unit, kColorSelection);
         engine.addOverlayLine({origin.x, origin.y - cross}, {origin.x, origin.y + cross}, 1.5f * unit, kColorSelection);
+    }
+
+    if (const auto *emitter = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>()) {
+        const kaira::shared::Vec2 spawnCenter = transformPoint(world, emitter->spawnOffset);
+        if (emitter->spawnArea.x > 0.0f || emitter->spawnArea.y > 0.0f) {
+            drawBoxOutline(engine, world, emitter->spawnOffset, emitter->spawnArea, 1.5f * unit, kColorParticleGizmo);
+        } else {
+            const float cross = 7.0f * unit;
+            engine.addOverlayLine({spawnCenter.x - cross, spawnCenter.y}, {spawnCenter.x + cross, spawnCenter.y}, 1.5f * unit, kColorParticleGizmo);
+            engine.addOverlayLine({spawnCenter.x, spawnCenter.y - cross}, {spawnCenter.x, spawnCenter.y + cross}, 1.5f * unit, kColorParticleGizmo);
+        }
+
+        const float worldRot = std::atan2(world[0][1], world[0][0]);
+        const float dirRad = worldRot + emitter->directionAngle * kDegToRad;
+        const float avgSpeed = std::max(0.0f, (emitter->speedMin + emitter->speedMax) * 0.5f);
+        const float coneLen = std::clamp(avgSpeed * 0.5f, 0.75f, 3.0f);
+
+        const kaira::shared::Vec2 tip{spawnCenter.x + std::cos(dirRad) * coneLen, spawnCenter.y + std::sin(dirRad) * coneLen};
+        engine.addOverlayLine(spawnCenter, tip, 1.8f * unit, kColorParticleGizmo);
+
+        // arrowhead wings on the direction vector
+        const float headLen = 0.2f * coneLen;
+        const float wingOffset = 25.0f * kDegToRad;
+        const kaira::shared::Vec2 leftWing{tip.x - std::cos(dirRad - wingOffset) * headLen, tip.y - std::sin(dirRad - wingOffset) * headLen};
+        const kaira::shared::Vec2 rightWing{tip.x - std::cos(dirRad + wingOffset) * headLen, tip.y - std::sin(dirRad + wingOffset) * headLen};
+        engine.addOverlayLine(tip, leftWing, 1.5f * unit, kColorParticleGizmo);
+        engine.addOverlayLine(tip, rightWing, 1.5f * unit, kColorParticleGizmo);
+
+        if (emitter->spreadAngle >= 359.0f) {
+            engine.addOverlayCircleOutline(spawnCenter, coneLen, 1.2f * unit, kColorParticleCone, 48);
+        } else if (emitter->spreadAngle > 0.5f) {
+            const float halfSpreadRad = (emitter->spreadAngle * 0.5f) * kDegToRad;
+            const kaira::shared::Vec2 leftEnd{spawnCenter.x + std::cos(dirRad + halfSpreadRad) * coneLen,
+                                              spawnCenter.y + std::sin(dirRad + halfSpreadRad) * coneLen};
+            const kaira::shared::Vec2 rightEnd{spawnCenter.x + std::cos(dirRad - halfSpreadRad) * coneLen,
+                                               spawnCenter.y + std::sin(dirRad - halfSpreadRad) * coneLen};
+            engine.addOverlayLine(spawnCenter, leftEnd, 1.2f * unit, kColorParticleCone);
+            engine.addOverlayLine(spawnCenter, rightEnd, 1.2f * unit, kColorParticleCone);
+        }
     }
 
     if (tool == ViewportTool::Move) {

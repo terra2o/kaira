@@ -64,13 +64,13 @@ void ensureSeeded(const entt::registry &registry, entt::entity entity, ParticleE
     }
 }
 
-void emitFinishedSignal(const entt::registry &registry, entt::entity entity, SignalDispatcher *signals)
+void emitFinishedSignal(const entt::registry &registry, entt::entity entity, SignalDispatcher *dispatcher)
 {
-    if (signals == nullptr) {
+    if (dispatcher == nullptr) {
         return;
     }
     if (const auto *idComp = registry.try_get<IdComponent>(entity)) {
-        signals->emitSignal(idComp->id, "particles_finished", {});
+        dispatcher->emitSignal(idComp->id, "particles_finished", {});
     }
 }
 
@@ -160,7 +160,7 @@ void initializeParticleEmitters(RuntimeScene &scene)
     }
 }
 
-void updateParticleEmitters(RuntimeScene &scene, double deltaTime, SignalDispatcher *signals)
+void updateParticleEmitters(RuntimeScene &scene, double deltaTime, SignalDispatcher *dispatcher)
 {
     if (deltaTime <= 0.0) {
         return;
@@ -216,7 +216,7 @@ void updateParticleEmitters(RuntimeScene &scene, double deltaTime, SignalDispatc
 
         if (emitter->oneShot && !emitter->emitting && emitter->particles.empty() && !emitter->finishedEmitted) {
             emitter->finishedEmitted = true;
-            emitFinishedSignal(registry, entity, signals);
+            emitFinishedSignal(registry, entity, dispatcher);
         }
     }
 }

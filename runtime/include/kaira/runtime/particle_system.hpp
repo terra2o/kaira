@@ -15,7 +15,7 @@ class SignalDispatcher;
 void initializeParticleEmitters(RuntimeScene &scene);
 
 /// advances all `ParticleEmitter2DComponent` instances by `deltaTime` seconds and emits `"particles_finished"` when one-shot emitters finish
-void updateParticleEmitters(RuntimeScene &scene, double deltaTime, SignalDispatcher *signals = nullptr);
+void updateParticleEmitters(RuntimeScene &scene, double deltaTime, SignalDispatcher *dispatcher = nullptr);
 
 /// enables emission on `entity` (and fires its `burstCount` when `oneShot` is true)
 bool startParticleEmitter(RuntimeScene &scene, entt::entity entity);

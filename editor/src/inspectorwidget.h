@@ -44,6 +44,10 @@ Q_SIGNALS:
     void openSceneRequested(const QString &scenePath);
     void addChildColliderRequested(kaira::shared::EntityId parentId);
     void openAnimationTimelineRequested(const QString &clipName);
+    void particlePreviewChanged(kaira::shared::EntityId entityId, bool active);
+    void particlePreviewRestartRequested(kaira::shared::EntityId entityId);
+    void particlePreviewBurstRequested(kaira::shared::EntityId entityId);
+    void particlePreviewCleared();
 
 private Q_SLOTS:
     void onNameEdited();
@@ -65,6 +69,14 @@ private Q_SLOTS:
     void onTilemapEdited();
     void onBrowseTilemap();
     void onOpenTilemapInTiled();
+    void onParticleEmitterEdited();
+    void onBrowseParticleTexture();
+    void onClearParticleTexture();
+    void onApplyParticlePreset(int presetId);
+    void onParticlePreviewToggled(bool active);
+    void onParticlePreviewRestart();
+    void onParticlePreviewBurst();
+    void onParticlePreviewClear();
     void onSpriteEdited();
     void onBrowseShader();
     void onClearShader();
@@ -106,6 +118,7 @@ private:
     void syncPreviewClipSelector(const kaira::shared::AnimatedSprite2DComponent &anim);
     void updatePreviewFrame();
     void stopPreviewTimer();
+    void stopParticlePreview();
     void updateSignalsSection(const kaira::shared::Entity *entity);
     void disconnectSignalAt(std::size_t index);
     void updateSceneInstanceScriptOverrides(const kaira::shared::SceneInstanceComponent &sceneInstance, QStringList &outWatchPaths);
@@ -286,6 +299,41 @@ private:
     QDoubleSpinBox *m_tilemapTintB = nullptr;
     QDoubleSpinBox *m_tilemapTintA = nullptr;
     QComboBox *m_tilemapTextureFilter = nullptr;
+
+    // particle emitter section
+    QGroupBox *m_particleGroup = nullptr;
+    QPushButton *m_particlePreviewToggle = nullptr;
+    QCheckBox *m_particleEmitting = nullptr;
+    QCheckBox *m_particleOneShot = nullptr;
+    QCheckBox *m_particleLocalSpace = nullptr;
+    QCheckBox *m_particleAdditive = nullptr;
+    QSpinBox *m_particleMaxParticles = nullptr;
+    QDoubleSpinBox *m_particleEmissionRate = nullptr;
+    QSpinBox *m_particleBurstCount = nullptr;
+    QDoubleSpinBox *m_particleLifetimeMin = nullptr;
+    QDoubleSpinBox *m_particleLifetimeMax = nullptr;
+    QDoubleSpinBox *m_particleOffsetX = nullptr;
+    QDoubleSpinBox *m_particleOffsetY = nullptr;
+    QDoubleSpinBox *m_particleAreaX = nullptr;
+    QDoubleSpinBox *m_particleAreaY = nullptr;
+    QDoubleSpinBox *m_particleDirection = nullptr;
+    QDoubleSpinBox *m_particleSpread = nullptr;
+    QDoubleSpinBox *m_particleSpeedMin = nullptr;
+    QDoubleSpinBox *m_particleSpeedMax = nullptr;
+    QDoubleSpinBox *m_particleGravityX = nullptr;
+    QDoubleSpinBox *m_particleGravityY = nullptr;
+    QDoubleSpinBox *m_particleDamping = nullptr;
+    QDoubleSpinBox *m_particleRotationMin = nullptr;
+    QDoubleSpinBox *m_particleRotationMax = nullptr;
+    QDoubleSpinBox *m_particleAngVelMin = nullptr;
+    QDoubleSpinBox *m_particleAngVelMax = nullptr;
+    QDoubleSpinBox *m_particleSizeStart = nullptr;
+    QDoubleSpinBox *m_particleSizeEnd = nullptr;
+    KColorButton *m_particleColorStart = nullptr;
+    KColorButton *m_particleColorEnd = nullptr;
+    QSpinBox *m_particleLayer = nullptr;
+    QLineEdit *m_particleTextureEdit = nullptr;
+    bool m_particlePreviewActive = false;
 
     // script properties section
     QGroupBox *m_scriptPropsGroup = nullptr;

@@ -6,6 +6,7 @@
 #include "nativewindowhandle.h"
 #include "undocommands.h"
 
+#include <kaira/runtime/particle_system.hpp>
 #include <kaira/runtime/property_animation.hpp>
 #include <kaira/shared/scene_resolver.hpp>
 #include <kaira/shared/scene_serializer.hpp>
@@ -180,6 +181,160 @@ void ViewportWindow::reloadShader(const QString &spvPath)
     if (m_engine.resources().reloadShader(spvPath.toStdString()) && isExposed()) {
         renderNow();
     }
+}
+
+namespace
+{
+
+void syncAuthoredToParticlePreview(const kaira::shared::ParticleEmitter2DComponent &authored, kaira::runtime::ParticleEmitter2DComponent &sim)
+{
+    // preserve live emitting state for one-shot emitters that already fired their burst
+    if (!authored.oneShot) {
+        sim.emitting = authored.emitting;
+    }
+    sim.oneShot = authored.oneShot;
+    sim.localSpace = authored.localSpace;
+    sim.maxParticles = authored.maxParticles;
+    sim.emissionRate = authored.emissionRate;
+    sim.burstCount = authored.burstCount;
+    sim.lifetimeMin = authored.lifetimeMin;
+    sim.lifetimeMax = authored.lifetimeMax;
+    sim.spawnOffset = authored.spawnOffset;
+    sim.spawnArea = authored.spawnArea;
+    sim.directionAngle = authored.directionAngle;
+    sim.spreadAngle = authored.spreadAngle;
+    sim.speedMin = authored.speedMin;
+    sim.speedMax = authored.speedMax;
+    sim.gravity = authored.gravity;
+    sim.damping = authored.damping;
+    sim.rotationMin = authored.rotationMin;
+    sim.rotationMax = authored.rotationMax;
+    sim.angularVelocityMin = authored.angularVelocityMin;
+    sim.angularVelocityMax = authored.angularVelocityMax;
+    sim.sizeStart = authored.sizeStart;
+    sim.sizeEnd = authored.sizeEnd;
+    sim.colorStart = authored.colorStart;
+    sim.colorEnd = authored.colorEnd;
+    sim.texturePath = authored.texturePath;
+    sim.layer = authored.layer;
+    sim.additive = authored.additive;
+
+    if (sim.maxParticles >= 0 && sim.particles.size() > static_cast<std::size_t>(sim.maxParticles)) {
+        sim.particles.resize(static_cast<std::size_t>(sim.maxParticles));
+    }
+}
+
+} // namespace
+
+void ViewportWindow::setParticlePreviewActive(kaira::shared::EntityId entityId, bool active)
+{
+    if (!active || entityId == kaira::shared::kInvalidEntityId) {
+        clearParticlePreview();
+        return;
+    }
+    if (!m_particlePreview.active || m_particlePreview.entityId != entityId) {
+        m_particlePreview = {};
+        m_particlePreview.active = true;
+        m_particlePreview.entityId = entityId;
+        m_particlePreview.timer.start();
+    }
+    if (isExposed() && m_engine.isInitialized()) {
+        renderNow();
+    }
+}
+
+void ViewportWindow::restartParticlePreview(kaira::shared::EntityId entityId)
+{
+    if (entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    if (!m_particlePreview.active || m_particlePreview.entityId != entityId) {
+        m_particlePreview = {};
+        m_particlePreview.active = true;
+        m_particlePreview.entityId = entityId;
+        m_particlePreview.timer.start();
+    }
+    m_particlePreview.restartPending = true;
+    if (isExposed() && m_engine.isInitialized()) {
+        renderNow();
+    }
+}
+
+void ViewportWindow::burstParticlePreview(kaira::shared::EntityId entityId)
+{
+    if (entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    if (!m_particlePreview.active || m_particlePreview.entityId != entityId) {
+        m_particlePreview = {};
+        m_particlePreview.active = true;
+        m_particlePreview.entityId = entityId;
+        m_particlePreview.timer.start();
+    }
+    m_particlePreview.burstPending = true;
+    if (isExposed() && m_engine.isInitialized()) {
+        renderNow();
+    }
+}
+
+void ViewportWindow::clearParticlePreview()
+{
+    m_particlePreview = {};
+    if (isExposed() && m_engine.isInitialized()) {
+        renderNow();
+    }
+}
+
+void ViewportWindow::applyParticlePreview()
+{
+    if (!m_particlePreview.active || m_scene == nullptr) {
+        return;
+    }
+
+    const auto *authoredEntity = m_scene->findEntity(m_particlePreview.entityId);
+    const auto *authoredEmitter = authoredEntity ? authoredEntity->getComponent<kaira::shared::ParticleEmitter2DComponent>() : nullptr;
+    auto &runtimeScene = m_engine.runtimeScene();
+    const entt::entity handle = runtimeScene.findEntity(m_particlePreview.entityId);
+    if (authoredEmitter == nullptr || handle == entt::null || !runtimeScene.registry().valid(handle)) {
+        m_particlePreview = {};
+        return;
+    }
+
+    auto *runtimeEmitter = runtimeScene.registry().try_get<kaira::runtime::ParticleEmitter2DComponent>(handle);
+    if (runtimeEmitter == nullptr) {
+        m_particlePreview = {};
+        return;
+    }
+
+    if (!m_particlePreview.initialized) {
+        m_particlePreview.simState = *runtimeEmitter;
+        syncAuthoredToParticlePreview(*authoredEmitter, m_particlePreview.simState);
+        *runtimeEmitter = m_particlePreview.simState;
+        kaira::runtime::initializeParticleEmitters(runtimeScene);
+        m_particlePreview.simState = *runtimeEmitter;
+        m_particlePreview.initialized = true;
+        m_particlePreview.timer.restart();
+    } else {
+        syncAuthoredToParticlePreview(*authoredEmitter, m_particlePreview.simState);
+        *runtimeEmitter = m_particlePreview.simState;
+    }
+
+    if (m_particlePreview.restartPending) {
+        m_particlePreview.restartPending = false;
+        runtimeEmitter->emitting = true;
+        kaira::runtime::restartParticleEmitter(runtimeScene, handle);
+    }
+    if (m_particlePreview.burstPending) {
+        m_particlePreview.burstPending = false;
+        const int count = (runtimeEmitter->burstCount > 0) ? runtimeEmitter->burstCount : 10;
+        kaira::runtime::emitParticleBurst(runtimeScene, handle, count);
+    }
+
+    const double dt = std::min(static_cast<double>(m_particlePreview.timer.restart()) / 1000.0, 0.05);
+    if (dt > 0.0) {
+        kaira::runtime::updateParticleEmitters(runtimeScene, dt, nullptr);
+    }
+    m_particlePreview.simState = *runtimeEmitter;
 }
 
 void ViewportWindow::exposeEvent(QExposeEvent * /*event*/)
@@ -524,6 +679,7 @@ void ViewportWindow::renderNow()
 
     instantiateCurrentScene();
     applyPropertyAnimationPreview();
+    applyParticlePreview();
     m_engine.clearOverlays();
     if (m_scene != nullptr) {
         if (m_collisionDebugOptions.enabled) {

@@ -1023,6 +1023,238 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     tilemapOuterLayout->addLayout(tilemapForm);
     componentsLayout->addWidget(m_tilemapGroup);
 
+    // particle emitter section
+    m_particleGroup = new QGroupBox(i18n("Particle Emitter 2D"), m_componentsContainer);
+    auto *particleOuterLayout = new QVBoxLayout(m_particleGroup);
+    auto *particleHeaderLayout = new QHBoxLayout();
+
+    auto *particlePresetButton = new QToolButton(m_particleGroup);
+    particlePresetButton->setText(i18n("Presets"));
+    particlePresetButton->setIcon(QIcon::fromTheme(QStringLiteral("preferences-desktop-effects")));
+    particlePresetButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    particlePresetButton->setPopupMode(QToolButton::InstantPopup);
+    auto *presetMenu = new QMenu(particlePresetButton);
+    presetMenu->addAction(i18n("Fire"), this, [this]() {
+        onApplyParticlePreset(0);
+    });
+    presetMenu->addAction(i18n("Smoke"), this, [this]() {
+        onApplyParticlePreset(1);
+    });
+    presetMenu->addAction(i18n("Sparks"), this, [this]() {
+        onApplyParticlePreset(2);
+    });
+    presetMenu->addAction(i18n("Rain"), this, [this]() {
+        onApplyParticlePreset(3);
+    });
+    presetMenu->addAction(i18n("Snow"), this, [this]() {
+        onApplyParticlePreset(4);
+    });
+    presetMenu->addAction(i18n("Explosion"), this, [this]() {
+        onApplyParticlePreset(5);
+    });
+    particlePresetButton->setMenu(presetMenu);
+    particleHeaderLayout->addWidget(particlePresetButton);
+    particleHeaderLayout->addStretch();
+
+    auto *removeParticleButton = new QToolButton(m_particleGroup);
+    removeParticleButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-delete")));
+    removeParticleButton->setToolTip(i18n("Remove Particle Emitter 2D component"));
+    particleHeaderLayout->addWidget(removeParticleButton);
+    connect(removeParticleButton, &QToolButton::clicked, this, [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (entity == nullptr) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>();
+        if (existing == nullptr) {
+            return;
+        }
+        stopParticlePreview();
+        const kaira::shared::ParticleEmitter2DComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::ParticleEmitter2DComponent>(m_scene,
+                                                                                                 m_entityId,
+                                                                                                 oldVal,
+                                                                                                 std::nullopt,
+                                                                                                 i18n("Remove Particle Emitter 2D"),
+                                                                                                 [this](kaira::shared::EntityId id) {
+                                                                                                     refreshEntity(id);
+                                                                                                     Q_EMIT sceneModified();
+                                                                                                 }));
+        } else {
+            entity->removeComponent<kaira::shared::ParticleEmitter2DComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    });
+    particleOuterLayout->addLayout(particleHeaderLayout);
+
+    // live preview toolbar
+    auto *previewBar = new QHBoxLayout();
+    m_particlePreviewToggle = new QPushButton(QIcon::fromTheme(QStringLiteral("media-playback-start")), i18n("Preview"), m_particleGroup);
+    m_particlePreviewToggle->setCheckable(true);
+    auto *particleRestartBtn = new QToolButton(m_particleGroup);
+    particleRestartBtn->setIcon(QIcon::fromTheme(QStringLiteral("view-refresh")));
+    particleRestartBtn->setToolTip(i18n("Restart preview"));
+    auto *particleBurstBtn = new QToolButton(m_particleGroup);
+    particleBurstBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-seek-forward")));
+    particleBurstBtn->setToolTip(i18n("Emit burst"));
+    auto *particleStopBtn = new QToolButton(m_particleGroup);
+    particleStopBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-stop")));
+    particleStopBtn->setToolTip(i18n("Stop and clear preview"));
+    previewBar->addWidget(m_particlePreviewToggle);
+    previewBar->addWidget(particleRestartBtn);
+    previewBar->addWidget(particleBurstBtn);
+    previewBar->addWidget(particleStopBtn);
+    previewBar->addStretch();
+    particleOuterLayout->addLayout(previewBar);
+
+    auto makeParticlePair = [this](QDoubleSpinBox *&a, QDoubleSpinBox *&b, double defA, double defB, double step, const QString &suffix = QString()) {
+        auto *row = new QWidget(m_particleGroup);
+        auto *layout = new QHBoxLayout(row);
+        layout->setContentsMargins(0, 0, 0, 0);
+        a = createSpinBox(defA, step);
+        b = createSpinBox(defB, step);
+        if (!suffix.isEmpty()) {
+            a->setSuffix(suffix);
+            b->setSuffix(suffix);
+        }
+        layout->addWidget(a);
+        layout->addWidget(b);
+        return row;
+    };
+
+    // emission subgroup
+    auto *emissionGroup = new QGroupBox(i18n("Emission"), m_particleGroup);
+    auto *emissionForm = new QFormLayout(emissionGroup);
+    auto *flagsRow = new QWidget(emissionGroup);
+    auto *flagsLayout = new QHBoxLayout(flagsRow);
+    flagsLayout->setContentsMargins(0, 0, 0, 0);
+    m_particleEmitting = new QCheckBox(i18n("Emitting"), flagsRow);
+    m_particleOneShot = new QCheckBox(i18n("One-Shot"), flagsRow);
+    flagsLayout->addWidget(m_particleEmitting);
+    flagsLayout->addWidget(m_particleOneShot);
+    emissionForm->addRow(flagsRow);
+
+    auto *spaceRow = new QWidget(emissionGroup);
+    auto *spaceLayout = new QHBoxLayout(spaceRow);
+    spaceLayout->setContentsMargins(0, 0, 0, 0);
+    m_particleLocalSpace = new QCheckBox(i18n("Local Space"), spaceRow);
+    m_particleAdditive = new QCheckBox(i18n("Additive"), spaceRow);
+    spaceLayout->addWidget(m_particleLocalSpace);
+    spaceLayout->addWidget(m_particleAdditive);
+    emissionForm->addRow(spaceRow);
+
+    m_particleMaxParticles = new QSpinBox(emissionGroup);
+    m_particleMaxParticles->setRange(0, 4096);
+    m_particleMaxParticles->setValue(256);
+    emissionForm->addRow(i18n("Max Particles"), m_particleMaxParticles);
+
+    m_particleEmissionRate = createSpinBox(20.0, 1.0);
+    m_particleEmissionRate->setRange(0.0, 2000.0);
+    emissionForm->addRow(i18n("Emission Rate"), m_particleEmissionRate);
+
+    m_particleBurstCount = new QSpinBox(emissionGroup);
+    m_particleBurstCount->setRange(0, 4096);
+    emissionForm->addRow(i18n("Burst Count"), m_particleBurstCount);
+
+    emissionForm->addRow(i18n("Lifetime (min/max)"), makeParticlePair(m_particleLifetimeMin, m_particleLifetimeMax, 0.5, 1.0, 0.05, i18n(" s")));
+    m_particleLifetimeMin->setRange(0.01, 60.0);
+    m_particleLifetimeMax->setRange(0.01, 60.0);
+    particleOuterLayout->addWidget(emissionGroup);
+
+    // spawn & motion subgroup
+    auto *motionGroup = new QGroupBox(i18n("Spawn & Motion"), m_particleGroup);
+    auto *motionForm = new QFormLayout(motionGroup);
+    motionForm->addRow(i18n("Offset (X/Y)"), makeParticlePair(m_particleOffsetX, m_particleOffsetY, 0.0, 0.0, 0.1));
+    motionForm->addRow(i18n("Area (W/H)"), makeParticlePair(m_particleAreaX, m_particleAreaY, 0.0, 0.0, 0.1));
+    m_particleAreaX->setRange(0.0, 1000.0);
+    m_particleAreaY->setRange(0.0, 1000.0);
+
+    m_particleDirection = createSpinBox(90.0, 5.0);
+    m_particleDirection->setRange(-360.0, 360.0);
+    m_particleDirection->setSuffix(QStringLiteral("°"));
+    motionForm->addRow(i18n("Direction Angle"), m_particleDirection);
+
+    m_particleSpread = createSpinBox(45.0, 5.0);
+    m_particleSpread->setRange(0.0, 360.0);
+    m_particleSpread->setSuffix(QStringLiteral("°"));
+    motionForm->addRow(i18n("Spread Angle"), m_particleSpread);
+
+    motionForm->addRow(i18n("Speed (min/max)"), makeParticlePair(m_particleSpeedMin, m_particleSpeedMax, 1.0, 3.0, 0.1));
+    motionForm->addRow(i18n("Gravity (X/Y)"), makeParticlePair(m_particleGravityX, m_particleGravityY, 0.0, 0.0, 0.5));
+
+    m_particleDamping = createSpinBox(0.0, 0.1);
+    m_particleDamping->setRange(0.0, 50.0);
+    motionForm->addRow(i18n("Damping"), m_particleDamping);
+
+    motionForm->addRow(i18n("Rotation (min/max)"), makeParticlePair(m_particleRotationMin, m_particleRotationMax, 0.0, 0.0, 5.0, QStringLiteral("°")));
+    motionForm->addRow(i18n("Ang. Vel (min/max)"), makeParticlePair(m_particleAngVelMin, m_particleAngVelMax, 0.0, 0.0, 5.0, QStringLiteral("°/s")));
+    particleOuterLayout->addWidget(motionGroup);
+
+    // appearance subgroup
+    auto *appearanceGroup = new QGroupBox(i18n("Appearance"), m_particleGroup);
+    auto *appearanceForm = new QFormLayout(appearanceGroup);
+    appearanceForm->addRow(i18n("Size (start/end)"), makeParticlePair(m_particleSizeStart, m_particleSizeEnd, 0.25, 0.0, 0.05));
+    m_particleSizeStart->setRange(0.0, 100.0);
+    m_particleSizeEnd->setRange(0.0, 100.0);
+
+    m_particleColorStart = new KColorButton(QColor(255, 255, 255, 255), appearanceGroup);
+    m_particleColorStart->setAlphaChannelEnabled(true);
+    appearanceForm->addRow(i18n("Color Start"), m_particleColorStart);
+
+    m_particleColorEnd = new KColorButton(QColor(255, 255, 255, 0), appearanceGroup);
+    m_particleColorEnd->setAlphaChannelEnabled(true);
+    appearanceForm->addRow(i18n("Color End"), m_particleColorEnd);
+
+    m_particleLayer = new QSpinBox(appearanceGroup);
+    m_particleLayer->setRange(-10000, 10000);
+    appearanceForm->addRow(i18n("Layer"), m_particleLayer);
+
+    auto *particleTexRow = new QWidget(appearanceGroup);
+    auto *particleTexLayout = new QHBoxLayout(particleTexRow);
+    particleTexLayout->setContentsMargins(0, 0, 0, 0);
+    m_particleTextureEdit = new QLineEdit(particleTexRow);
+    m_particleTextureEdit->setPlaceholderText(i18n("Project-relative path (empty = solid quad)"));
+    auto *browseParticleTexBtn = new QToolButton(particleTexRow);
+    browseParticleTexBtn->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
+    browseParticleTexBtn->setToolTip(i18n("Browse particle texture"));
+    auto *clearParticleTexBtn = new QToolButton(particleTexRow);
+    clearParticleTexBtn->setIcon(QIcon::fromTheme(QStringLiteral("edit-clear")));
+    clearParticleTexBtn->setToolTip(i18n("Clear texture"));
+    particleTexLayout->addWidget(m_particleTextureEdit, 1);
+    particleTexLayout->addWidget(browseParticleTexBtn);
+    particleTexLayout->addWidget(clearParticleTexBtn);
+    appearanceForm->addRow(i18n("Texture"), particleTexRow);
+    particleOuterLayout->addWidget(appearanceGroup);
+
+    componentsLayout->addWidget(m_particleGroup);
+
+    connect(m_particlePreviewToggle, &QPushButton::toggled, this, &InspectorWidget::onParticlePreviewToggled);
+    connect(particleRestartBtn, &QToolButton::clicked, this, &InspectorWidget::onParticlePreviewRestart);
+    connect(particleBurstBtn, &QToolButton::clicked, this, &InspectorWidget::onParticlePreviewBurst);
+    connect(particleStopBtn, &QToolButton::clicked, this, &InspectorWidget::onParticlePreviewClear);
+    connect(browseParticleTexBtn, &QToolButton::clicked, this, &InspectorWidget::onBrowseParticleTexture);
+    connect(clearParticleTexBtn, &QToolButton::clicked, this, &InspectorWidget::onClearParticleTexture);
+    connect(m_particleTextureEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onParticleEmitterEdited);
+    for (QCheckBox *box : {m_particleEmitting, m_particleOneShot, m_particleLocalSpace, m_particleAdditive}) {
+        connect(box, &QCheckBox::toggled, this, &InspectorWidget::onParticleEmitterEdited);
+    }
+    for (QSpinBox *box : {m_particleMaxParticles, m_particleBurstCount, m_particleLayer}) {
+        connect(box, qOverload<int>(&QSpinBox::valueChanged), this, &InspectorWidget::onParticleEmitterEdited);
+    }
+    for (QDoubleSpinBox *box :
+         {m_particleEmissionRate, m_particleLifetimeMin, m_particleLifetimeMax, m_particleOffsetX,   m_particleOffsetY,   m_particleAreaX,    m_particleAreaY,
+          m_particleDirection,    m_particleSpread,      m_particleSpeedMin,    m_particleSpeedMax,  m_particleGravityX,  m_particleGravityY, m_particleDamping,
+          m_particleRotationMin,  m_particleRotationMax, m_particleAngVelMin,   m_particleAngVelMax, m_particleSizeStart, m_particleSizeEnd}) {
+        connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onParticleEmitterEdited);
+    }
+    connect(m_particleColorStart, &KColorButton::changed, this, &InspectorWidget::onParticleEmitterEdited);
+    connect(m_particleColorEnd, &KColorButton::changed, this, &InspectorWidget::onParticleEmitterEdited);
+
     // script properties section
     m_scriptPropsGroup = new QGroupBox(i18n("Script Properties"), m_componentsContainer);
     auto *scriptPropsOuterLayout = new QVBoxLayout(m_scriptPropsGroup);
@@ -1268,6 +1500,9 @@ void InspectorWidget::setProjectRoot(const QString &path)
 
 void InspectorWidget::setEntity(kaira::shared::EntityId id)
 {
+    if (m_entityId != id) {
+        stopParticlePreview();
+    }
     m_entityId = id;
     if (m_scene == nullptr || id == kaira::shared::kInvalidEntityId) {
         applyMode(Mode::None);
@@ -1380,6 +1615,7 @@ void InspectorWidget::populateAddComponentMenu(QMenu *menu)
     addAction.template operator()<kaira::shared::Camera2DComponent>(i18n("Camera 2D"));
     addAction.template operator()<kaira::shared::AudioSourceComponent>(i18n("Audio Source"));
     addAction.template operator()<kaira::shared::TilemapComponent>(i18n("Tilemap"));
+    addAction.template operator()<kaira::shared::ParticleEmitter2DComponent>(i18n("Particle Emitter 2D"));
 
     menu->addSeparator();
 
@@ -1598,6 +1834,47 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         const int filterIdx = m_tilemapTextureFilter->findData(static_cast<int>(tilemap->textureFilter));
         m_tilemapTextureFilter->setCurrentIndex(filterIdx >= 0 ? filterIdx : 0);
     }
+
+    const auto *emitter = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>();
+    m_particleGroup->setVisible(emitter != nullptr);
+    if (emitter != nullptr) {
+        m_particleEmitting->setChecked(emitter->emitting);
+        m_particleOneShot->setChecked(emitter->oneShot);
+        m_particleLocalSpace->setChecked(emitter->localSpace);
+        m_particleAdditive->setChecked(emitter->additive);
+        m_particleMaxParticles->setValue(emitter->maxParticles);
+        m_particleEmissionRate->setValue(emitter->emissionRate);
+        m_particleBurstCount->setValue(emitter->burstCount);
+        m_particleLifetimeMin->setValue(emitter->lifetimeMin);
+        m_particleLifetimeMax->setValue(emitter->lifetimeMax);
+        m_particleOffsetX->setValue(emitter->spawnOffset.x);
+        m_particleOffsetY->setValue(emitter->spawnOffset.y);
+        m_particleAreaX->setValue(emitter->spawnArea.x);
+        m_particleAreaY->setValue(emitter->spawnArea.y);
+        m_particleDirection->setValue(emitter->directionAngle);
+        m_particleSpread->setValue(emitter->spreadAngle);
+        m_particleSpeedMin->setValue(emitter->speedMin);
+        m_particleSpeedMax->setValue(emitter->speedMax);
+        m_particleGravityX->setValue(emitter->gravity.x);
+        m_particleGravityY->setValue(emitter->gravity.y);
+        m_particleDamping->setValue(emitter->damping);
+        m_particleRotationMin->setValue(emitter->rotationMin);
+        m_particleRotationMax->setValue(emitter->rotationMax);
+        m_particleAngVelMin->setValue(emitter->angularVelocityMin);
+        m_particleAngVelMax->setValue(emitter->angularVelocityMax);
+        m_particleSizeStart->setValue(emitter->sizeStart);
+        m_particleSizeEnd->setValue(emitter->sizeEnd);
+        m_particleColorStart->setColor(QColor::fromRgbF(std::clamp(emitter->colorStart.x, 0.0f, 1.0f),
+                                                        std::clamp(emitter->colorStart.y, 0.0f, 1.0f),
+                                                        std::clamp(emitter->colorStart.z, 0.0f, 1.0f),
+                                                        std::clamp(emitter->colorStart.w, 0.0f, 1.0f)));
+        m_particleColorEnd->setColor(QColor::fromRgbF(std::clamp(emitter->colorEnd.x, 0.0f, 1.0f),
+                                                      std::clamp(emitter->colorEnd.y, 0.0f, 1.0f),
+                                                      std::clamp(emitter->colorEnd.z, 0.0f, 1.0f),
+                                                      std::clamp(emitter->colorEnd.w, 0.0f, 1.0f)));
+        m_particleLayer->setValue(emitter->layer);
+        m_particleTextureEdit->setText(QString::fromStdString(emitter->texturePath));
+    }
     setWatchedFiles(watchPaths);
 }
 
@@ -1694,6 +1971,7 @@ void InspectorWidget::revertSceneInstanceOverride(std::size_t overrideIndex, std
 
 void InspectorWidget::setSceneSelected()
 {
+    stopParticlePreview();
     m_entityId = kaira::shared::kInvalidEntityId;
     if (m_scene == nullptr) {
         applyMode(Mode::None);
@@ -3918,6 +4196,9 @@ QStringList availableSignalsForEntity(const kaira::shared::Entity *entity)
     if (entity->hasComponent<kaira::shared::Area2DComponent>()) {
         signalsList << QStringLiteral("body_entered") << QStringLiteral("body_exited") << QStringLiteral("area_entered") << QStringLiteral("area_exited");
     }
+    if (entity->hasComponent<kaira::shared::ParticleEmitter2DComponent>()) {
+        signalsList << QStringLiteral("particles_finished");
+    }
     return signalsList;
 }
 
@@ -4217,4 +4498,375 @@ void InspectorWidget::disconnectSignalAt(std::size_t index)
                                                           refreshEntity(id);
                                                           Q_EMIT sceneModified();
                                                       }));
+}
+
+namespace
+{
+
+kaira::shared::ParticleEmitter2DComponent makeParticlePreset(int presetId, const kaira::shared::ParticleEmitter2DComponent &current)
+{
+    kaira::shared::ParticleEmitter2DComponent p;
+    p.layer = current.layer;
+    p.texturePath = current.texturePath;
+
+    switch (presetId) {
+    case 0: // Fire
+        p.emitting = true;
+        p.oneShot = false;
+        p.localSpace = false;
+        p.additive = true;
+        p.maxParticles = 180;
+        p.emissionRate = 60.0f;
+        p.burstCount = 0;
+        p.lifetimeMin = 0.35f;
+        p.lifetimeMax = 0.8f;
+        p.spawnArea = {0.6f, 0.1f};
+        p.directionAngle = 90.0f;
+        p.spreadAngle = 28.0f;
+        p.speedMin = 1.5f;
+        p.speedMax = 3.2f;
+        p.gravity = {0.0f, 1.8f};
+        p.damping = 0.4f;
+        p.rotationMin = -25.0f;
+        p.rotationMax = 25.0f;
+        p.angularVelocityMin = -45.0f;
+        p.angularVelocityMax = 45.0f;
+        p.sizeStart = 0.45f;
+        p.sizeEnd = 0.05f;
+        p.colorStart = {1.0f, 0.65f, 0.15f, 0.95f};
+        p.colorEnd = {0.9f, 0.1f, 0.02f, 0.0f};
+        break;
+    case 1: // Smoke
+        p.emitting = true;
+        p.oneShot = false;
+        p.localSpace = false;
+        p.additive = false;
+        p.maxParticles = 120;
+        p.emissionRate = 18.0f;
+        p.burstCount = 0;
+        p.lifetimeMin = 1.2f;
+        p.lifetimeMax = 2.4f;
+        p.spawnArea = {0.5f, 0.2f};
+        p.directionAngle = 90.0f;
+        p.spreadAngle = 36.0f;
+        p.speedMin = 0.5f;
+        p.speedMax = 1.2f;
+        p.gravity = {0.2f, 0.5f};
+        p.damping = 0.2f;
+        p.rotationMin = -180.0f;
+        p.rotationMax = 180.0f;
+        p.angularVelocityMin = -30.0f;
+        p.angularVelocityMax = 30.0f;
+        p.sizeStart = 0.35f;
+        p.sizeEnd = 1.1f;
+        p.colorStart = {0.55f, 0.55f, 0.58f, 0.55f};
+        p.colorEnd = {0.3f, 0.3f, 0.34f, 0.0f};
+        break;
+    case 2: // Sparks
+        p.emitting = true;
+        p.oneShot = false;
+        p.localSpace = false;
+        p.additive = true;
+        p.maxParticles = 200;
+        p.emissionRate = 45.0f;
+        p.burstCount = 24;
+        p.lifetimeMin = 0.25f;
+        p.lifetimeMax = 0.7f;
+        p.spawnArea = {0.0f, 0.0f};
+        p.directionAngle = 90.0f;
+        p.spreadAngle = 140.0f;
+        p.speedMin = 3.0f;
+        p.speedMax = 7.5f;
+        p.gravity = {0.0f, -11.0f};
+        p.damping = 0.5f;
+        p.rotationMin = 0.0f;
+        p.rotationMax = 360.0f;
+        p.angularVelocityMin = -180.0f;
+        p.angularVelocityMax = 180.0f;
+        p.sizeStart = 0.14f;
+        p.sizeEnd = 0.02f;
+        p.colorStart = {1.0f, 0.92f, 0.5f, 1.0f};
+        p.colorEnd = {1.0f, 0.3f, 0.05f, 0.0f};
+        break;
+    case 3: // Rain
+        p.emitting = true;
+        p.oneShot = false;
+        p.localSpace = false;
+        p.additive = false;
+        p.maxParticles = 400;
+        p.emissionRate = 120.0f;
+        p.burstCount = 0;
+        p.lifetimeMin = 1.0f;
+        p.lifetimeMax = 1.6f;
+        p.spawnArea = {14.0f, 0.2f};
+        p.directionAngle = -80.0f;
+        p.spreadAngle = 6.0f;
+        p.speedMin = 8.0f;
+        p.speedMax = 11.0f;
+        p.gravity = {0.0f, -4.0f};
+        p.damping = 0.0f;
+        p.sizeStart = 0.09f;
+        p.sizeEnd = 0.09f;
+        p.colorStart = {0.55f, 0.78f, 1.0f, 0.75f};
+        p.colorEnd = {0.55f, 0.78f, 1.0f, 0.1f};
+        break;
+    case 4: // Snow
+        p.emitting = true;
+        p.oneShot = false;
+        p.localSpace = false;
+        p.additive = false;
+        p.maxParticles = 300;
+        p.emissionRate = 40.0f;
+        p.burstCount = 0;
+        p.lifetimeMin = 3.0f;
+        p.lifetimeMax = 5.0f;
+        p.spawnArea = {14.0f, 0.4f};
+        p.directionAngle = -90.0f;
+        p.spreadAngle = 35.0f;
+        p.speedMin = 0.6f;
+        p.speedMax = 1.4f;
+        p.gravity = {0.15f, -0.35f};
+        p.damping = 0.15f;
+        p.rotationMin = 0.0f;
+        p.rotationMax = 360.0f;
+        p.angularVelocityMin = -40.0f;
+        p.angularVelocityMax = 40.0f;
+        p.sizeStart = 0.16f;
+        p.sizeEnd = 0.12f;
+        p.colorStart = {0.95f, 0.97f, 1.0f, 0.9f};
+        p.colorEnd = {0.95f, 0.97f, 1.0f, 0.0f};
+        break;
+    case 5: // Explosion
+        p.emitting = true;
+        p.oneShot = true;
+        p.localSpace = false;
+        p.additive = true;
+        p.maxParticles = 256;
+        p.emissionRate = 0.0f;
+        p.burstCount = 64;
+        p.lifetimeMin = 0.35f;
+        p.lifetimeMax = 0.95f;
+        p.spawnArea = {0.2f, 0.2f};
+        p.directionAngle = 0.0f;
+        p.spreadAngle = 360.0f;
+        p.speedMin = 2.0f;
+        p.speedMax = 8.0f;
+        p.gravity = {0.0f, -6.0f};
+        p.damping = 1.6f;
+        p.rotationMin = 0.0f;
+        p.rotationMax = 360.0f;
+        p.angularVelocityMin = -240.0f;
+        p.angularVelocityMax = 240.0f;
+        p.sizeStart = 0.45f;
+        p.sizeEnd = 0.02f;
+        p.colorStart = {1.0f, 0.85f, 0.3f, 1.0f};
+        p.colorEnd = {0.85f, 0.12f, 0.05f, 0.0f};
+        break;
+    default:
+        break;
+    }
+    return p;
+}
+
+} // namespace
+
+void InspectorWidget::onParticleEmitterEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::ParticleEmitter2DComponent oldVal = *existing;
+    kaira::shared::ParticleEmitter2DComponent newVal;
+    newVal.emitting = m_particleEmitting->isChecked();
+    newVal.oneShot = m_particleOneShot->isChecked();
+    newVal.localSpace = m_particleLocalSpace->isChecked();
+    newVal.additive = m_particleAdditive->isChecked();
+    newVal.maxParticles = m_particleMaxParticles->value();
+    newVal.emissionRate = static_cast<float>(m_particleEmissionRate->value());
+    newVal.burstCount = m_particleBurstCount->value();
+    newVal.lifetimeMin = static_cast<float>(m_particleLifetimeMin->value());
+    newVal.lifetimeMax = static_cast<float>(m_particleLifetimeMax->value());
+    newVal.spawnOffset = {static_cast<float>(m_particleOffsetX->value()), static_cast<float>(m_particleOffsetY->value())};
+    newVal.spawnArea = {static_cast<float>(m_particleAreaX->value()), static_cast<float>(m_particleAreaY->value())};
+    newVal.directionAngle = static_cast<float>(m_particleDirection->value());
+    newVal.spreadAngle = static_cast<float>(m_particleSpread->value());
+    newVal.speedMin = static_cast<float>(m_particleSpeedMin->value());
+    newVal.speedMax = static_cast<float>(m_particleSpeedMax->value());
+    newVal.gravity = {static_cast<float>(m_particleGravityX->value()), static_cast<float>(m_particleGravityY->value())};
+    newVal.damping = static_cast<float>(m_particleDamping->value());
+    newVal.rotationMin = static_cast<float>(m_particleRotationMin->value());
+    newVal.rotationMax = static_cast<float>(m_particleRotationMax->value());
+    newVal.angularVelocityMin = static_cast<float>(m_particleAngVelMin->value());
+    newVal.angularVelocityMax = static_cast<float>(m_particleAngVelMax->value());
+    newVal.sizeStart = static_cast<float>(m_particleSizeStart->value());
+    newVal.sizeEnd = static_cast<float>(m_particleSizeEnd->value());
+
+    const QColor cStart = m_particleColorStart->color();
+    const QColor cEnd = m_particleColorEnd->color();
+    newVal.colorStart = {
+        static_cast<float>(cStart.redF()),
+        static_cast<float>(cStart.greenF()),
+        static_cast<float>(cStart.blueF()),
+        static_cast<float>(cStart.alphaF()),
+    };
+    newVal.colorEnd = {
+        static_cast<float>(cEnd.redF()),
+        static_cast<float>(cEnd.greenF()),
+        static_cast<float>(cEnd.blueF()),
+        static_cast<float>(cEnd.alphaF()),
+    };
+    newVal.layer = m_particleLayer->value();
+    newVal.texturePath = m_particleTextureEdit->text().trimmed().toStdString();
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::ParticleEmitter2DComponent>(m_scene,
+                                                                                             m_entityId,
+                                                                                             oldVal,
+                                                                                             newVal,
+                                                                                             i18n("Edit Particle Emitter 2D"),
+                                                                                             [this](kaira::shared::EntityId id) {
+                                                                                                 refreshEntity(id);
+                                                                                                 Q_EMIT sceneModified();
+                                                                                             }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onBrowseParticleTexture()
+{
+    if (m_scene == nullptr || m_mode != Mode::Entity) {
+        return;
+    }
+    const QString startDir = m_projectRoot.isEmpty() ? QDir::homePath() : m_projectRoot;
+    const QString chosen = QFileDialog::getOpenFileName(this, i18n("Select Particle Texture"), startDir, i18n("Images (*.png *.jpg *.jpeg *.bmp *.webp)"));
+    if (chosen.isEmpty()) {
+        return;
+    }
+
+    QString relativePath = chosen;
+    if (!m_projectRoot.isEmpty()) {
+        const QString rel = QDir(m_projectRoot).relativeFilePath(chosen);
+        if (rel.startsWith(QStringLiteral("..")) || QDir::isAbsolutePath(rel)) {
+            KMessageBox::error(this, i18n("Texture files must be located inside the current project folder."), i18n("Select Particle Texture"));
+            return;
+        }
+        relativePath = QDir::cleanPath(rel);
+    }
+    m_particleTextureEdit->setText(relativePath);
+    onParticleEmitterEdited();
+}
+
+void InspectorWidget::onClearParticleTexture()
+{
+    m_particleTextureEdit->clear();
+    onParticleEmitterEdited();
+}
+
+void InspectorWidget::onApplyParticlePreset(int presetId)
+{
+    if (m_scene == nullptr || m_mode != Mode::Entity) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const kaira::shared::ParticleEmitter2DComponent oldVal = *existing;
+    const kaira::shared::ParticleEmitter2DComponent newVal = makeParticlePreset(presetId, oldVal);
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::ParticleEmitter2DComponent>(m_scene,
+                                                                                             m_entityId,
+                                                                                             oldVal,
+                                                                                             newVal,
+                                                                                             i18n("Apply Particle Preset"),
+                                                                                             [this](kaira::shared::EntityId id) {
+                                                                                                 refreshEntity(id);
+                                                                                                 Q_EMIT sceneModified();
+                                                                                             }));
+    } else {
+        entity->setComponent(newVal);
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+    if (m_particlePreviewActive) {
+        Q_EMIT particlePreviewRestartRequested(m_entityId);
+    }
+}
+
+void InspectorWidget::onParticlePreviewToggled(bool active)
+{
+    if (m_entityId == kaira::shared::kInvalidEntityId) {
+        stopParticlePreview();
+        return;
+    }
+    m_particlePreviewActive = active;
+    m_particlePreviewToggle->setIcon(QIcon::fromTheme(active ? QStringLiteral("media-playback-pause") : QStringLiteral("media-playback-start")));
+    m_particlePreviewToggle->setText(active ? i18n("Previewing") : i18n("Preview"));
+    Q_EMIT particlePreviewChanged(m_entityId, active);
+}
+
+void InspectorWidget::onParticlePreviewRestart()
+{
+    if (m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    if (!m_particlePreviewActive) {
+        QSignalBlocker blocker(m_particlePreviewToggle);
+        m_particlePreviewActive = true;
+        m_particlePreviewToggle->setChecked(true);
+        m_particlePreviewToggle->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-pause")));
+        m_particlePreviewToggle->setText(i18n("Previewing"));
+    }
+    Q_EMIT particlePreviewRestartRequested(m_entityId);
+}
+
+void InspectorWidget::onParticlePreviewBurst()
+{
+    if (m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    if (!m_particlePreviewActive) {
+        QSignalBlocker blocker(m_particlePreviewToggle);
+        m_particlePreviewActive = true;
+        m_particlePreviewToggle->setChecked(true);
+        m_particlePreviewToggle->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-pause")));
+        m_particlePreviewToggle->setText(i18n("Previewing"));
+    }
+    Q_EMIT particlePreviewBurstRequested(m_entityId);
+}
+
+void InspectorWidget::onParticlePreviewClear()
+{
+    stopParticlePreview();
+}
+
+void InspectorWidget::stopParticlePreview()
+{
+    const bool wasActive = m_particlePreviewActive;
+    m_particlePreviewActive = false;
+    if (m_particlePreviewToggle != nullptr) {
+        QSignalBlocker blocker(m_particlePreviewToggle);
+        m_particlePreviewToggle->setChecked(false);
+        m_particlePreviewToggle->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-start")));
+        m_particlePreviewToggle->setText(i18n("Preview"));
+    }
+    if (wasActive) {
+        Q_EMIT particlePreviewCleared();
+    }
 }

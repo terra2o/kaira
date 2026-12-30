@@ -8,6 +8,7 @@
 #include <kaira/runtime/engine.hpp>
 #include <kaira/shared/scene.hpp>
 
+#include <QElapsedTimer>
 #include <QPointF>
 #include <QString>
 #include <QWindow>
@@ -47,6 +48,14 @@ public Q_SLOTS:
     void setPropertyAnimationPreview(kaira::shared::EntityId ownerEntityId, const QString &clipName, double time);
     /// clears any active property animation preview pose
     void clearPropertyAnimationPreview();
+    /// toggles live non-destructive simulation preview for a `ParticleEmitter2DComponent` entity
+    void setParticlePreviewActive(kaira::shared::EntityId entityId, bool active);
+    /// clears live particles and restarts the particle preview on `entityId`
+    void restartParticlePreview(kaira::shared::EntityId entityId);
+    /// fires an immediate burst in the particle preview on `entityId`
+    void burstParticlePreview(kaira::shared::EntityId entityId);
+    /// clears live particles and disables particle preview
+    void clearParticlePreview();
     /// reloads a compiled SPIR-V shader in place and redraws the viewport
     void reloadShader(const QString &spvPath);
 
@@ -83,6 +92,7 @@ private:
     void updateHoverCursor();
     void onWatchedFileChanged(const QString &path);
     void applyPropertyAnimationPreview();
+    void applyParticlePreview();
     kaira::shared::EntityId pickEntityAt(const QPointF &pixelPos) const;
 
     struct PropertyAnimationPreviewState {
@@ -90,6 +100,16 @@ private:
         kaira::shared::EntityId ownerEntityId = kaira::shared::kInvalidEntityId;
         std::string clipName;
         double time = 0.0;
+    };
+
+    struct ParticlePreviewState {
+        bool active = false;
+        kaira::shared::EntityId entityId = kaira::shared::kInvalidEntityId;
+        kaira::runtime::ParticleEmitter2DComponent simState{};
+        bool initialized = false;
+        bool restartPending = false;
+        bool burstPending = false;
+        QElapsedTimer timer;
     };
 
     kaira::runtime::Engine m_engine;
@@ -101,6 +121,7 @@ private:
     kaira::runtime::CollisionDebugOptions m_collisionDebugOptions{};
     kaira::shared::EntityId m_selectedEntityId = kaira::shared::kInvalidEntityId;
     PropertyAnimationPreviewState m_animPreview{};
+    ParticlePreviewState m_particlePreview{};
     ViewportTool m_activeTool = ViewportTool::Select;
     GizmoHandle m_hoveredHandle = GizmoHandle::None;
     GizmoDragState m_dragState{};

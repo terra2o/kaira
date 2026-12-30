@@ -364,6 +364,10 @@ void MainWindow::setupDocks()
     if (m_viewportWindow != nullptr) {
         connect(m_animationWidget, &AnimationTimelineWidget::previewChanged, m_viewportWindow, &ViewportWindow::setPropertyAnimationPreview);
         connect(m_animationWidget, &AnimationTimelineWidget::previewCleared, m_viewportWindow, &ViewportWindow::clearPropertyAnimationPreview);
+        connect(m_inspectorWidget, &InspectorWidget::particlePreviewChanged, m_viewportWindow, &ViewportWindow::setParticlePreviewActive);
+        connect(m_inspectorWidget, &InspectorWidget::particlePreviewRestartRequested, m_viewportWindow, &ViewportWindow::restartParticlePreview);
+        connect(m_inspectorWidget, &InspectorWidget::particlePreviewBurstRequested, m_viewportWindow, &ViewportWindow::burstParticlePreview);
+        connect(m_inspectorWidget, &InspectorWidget::particlePreviewCleared, m_viewportWindow, &ViewportWindow::clearParticlePreview);
     }
     connect(m_inspectorWidget, &InspectorWidget::addChildColliderRequested, m_hierarchyWidget, &SceneHierarchyWidget::addChildCollider);
     connect(m_inspectorWidget, &InspectorWidget::openScriptRequested, this, [this](const QString &scriptPath) {
