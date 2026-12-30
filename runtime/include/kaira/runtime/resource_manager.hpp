@@ -49,9 +49,15 @@ struct AudioClipResource {
     std::string path; ///< source path or cache key
 };
 
-/// metadata placeholder for a loaded shader resource
+/// loaded SPIR-V shader resource validated from disk
 struct ShaderResource {
-    std::string path; ///< source path or cache key
+    std::string path; ///< resolved source path or cache key
+    uint32_t spirvVersion = 0; ///< SPIR-V version word from header
+    uint32_t generator = 0; ///< SPIR-V generator magic word from header
+    uint32_t bound = 0; ///< SPIR-V id bound from header
+    uint64_t version = 1; ///< incremented on reload so renderer caches can detect changes
+    std::vector<uint32_t> code; ///< validated SPIR-V bytecode words
+    void *backend = nullptr; ///< opaque renderer-owned handle (e.g. `VulkanSpritePipeline*`)
 };
 
 /// loaded 2D tilemap resource parsed into engine-owned `shared::TilemapData`
@@ -69,6 +75,14 @@ struct TextureBackend {
     std::function<void(TextureResource &resource)> destroy;
 };
 
+/// backend hooks used by `ResourceManager` to create and destroy GPU shader pipelines
+struct ShaderBackend {
+    /// creates renderer-owned state for `resource`; returns false on failure
+    std::function<bool(ShaderResource &resource, std::string *outError)> create;
+    /// releases renderer-owned state associated with `resource`
+    std::function<void(ShaderResource &resource)> destroy;
+};
+
 /// centralized runtime cache for textures, fonts, audio clips, and shaders with explicit lifetime management
 class ResourceManager
 {
@@ -81,6 +95,8 @@ public:
 
     /// installs the texture backend callbacks (must outlive any loaded textures)
     void setTextureBackend(TextureBackend backend);
+    /// installs the shader backend callbacks (must outlive any loaded shaders)
+    void setShaderBackend(ShaderBackend backend);
 
     /// sets the base directory (typically the folder containing `project.kaira`) used to resolve relative asset paths
     void setProjectRoot(std::filesystem::path root);
@@ -103,6 +119,8 @@ public:
     AudioClipHandle loadAudioClip(const std::string &path, std::string *outError = nullptr);
     /// loads (or returns the cached handle for) a shader at `path`
     ShaderHandle loadShader(const std::string &path, std::string *outError = nullptr);
+    /// reloads a cached SPIR-V shader from disk in place (preserving its handle when already loaded)
+    bool reloadShader(const std::string &path, std::string *outError = nullptr);
     /// loads (or returns the cached handle for) a Tiled `.tmx` tilemap at `path`
     TilemapHandle loadTilemap(const std::string &path, std::string *outError = nullptr);
     /// reloads a cached tilemap from disk in place (preserving its handle when already loaded)
@@ -152,6 +170,7 @@ private:
     std::filesystem::path m_projectRoot;
     shared::TextureFilter m_defaultTextureFilter = shared::TextureFilter::Linear;
     TextureBackend m_textureBackend;
+    ShaderBackend m_shaderBackend;
     std::unique_ptr<FontLoader> m_fontLoader;
     ResourceCache<TextureResource, TextureTag> m_textures;
     ResourceCache<FontResource, FontTag> m_fonts;

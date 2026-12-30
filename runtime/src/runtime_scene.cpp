@@ -31,6 +31,10 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                           sprite.flipX,
                                           sprite.flipY,
                                           sprite.visible,
+                                          {0.0f, 0.0f},
+                                          {1.0f, 1.0f},
+                                          sprite.shaderPath,
+                                          sprite.shaderParams,
                                       });
 }
 

@@ -55,6 +55,8 @@ struct SpriteComponent {
     bool visible = true; ///< whether the sprite is rendered
     shared::Vec2 uvMin{0.0f, 0.0f}; ///< normalized top-left UV corner (0..1)
     shared::Vec2 uvMax{1.0f, 1.0f}; ///< normalized bottom-right UV corner (0..1)
+    std::string shaderPath; ///< project-relative SPIR-V fragment shader path, or empty for the default sprite shader
+    std::vector<shared::SpriteShaderParam> shaderParams; ///< optional parameters packed into fragment push constants
 };
 
 /// runtime sprite sheet flipbook animation component and playback state

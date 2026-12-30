@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 10;
+inline constexpr int kSceneFormatVersion = 11;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -55,7 +55,7 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 9 && version != 8 && version != 7 && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 10 && version != 9 && version != 8 && version != 7 && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -91,6 +91,58 @@ inline SceneIoResult parseSpriteLine(std::istringstream &iss, std::size_t lineNu
     sprite.visible = intToBool(visible);
     entity.setComponent(std::move(sprite));
     return {true, {}};
+}
+
+inline SceneIoResult parseSpriteShaderLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *sprite = entity.getComponent<SpriteComponent>();
+    if (sprite == nullptr) {
+        return {false, "sprite_shader without sprite on line " + std::to_string(lineNumber)};
+    }
+    if (!(iss >> std::quoted(sprite->shaderPath))) {
+        return {false, "invalid sprite_shader on line " + std::to_string(lineNumber)};
+    }
+    return {true, {}};
+}
+
+inline SceneIoResult parseSpriteParamLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *sprite = entity.getComponent<SpriteComponent>();
+    if (sprite == nullptr) {
+        return {false, "sprite_param without sprite on line " + std::to_string(lineNumber)};
+    }
+
+    std::string name;
+    std::string type;
+    if (!(iss >> std::quoted(name) >> type)) {
+        return {false, "invalid sprite_param on line " + std::to_string(lineNumber)};
+    }
+
+    if (type == "float") {
+        float value = 0.0f;
+        if (!(iss >> value)) {
+            return {false, "invalid float sprite_param on line " + std::to_string(lineNumber)};
+        }
+        sprite->shaderParams.push_back({std::move(name), value});
+        return {true, {}};
+    }
+    if (type == "vec2") {
+        Vec2 value{};
+        if (!(iss >> value.x >> value.y)) {
+            return {false, "invalid vec2 sprite_param on line " + std::to_string(lineNumber)};
+        }
+        sprite->shaderParams.push_back({std::move(name), value});
+        return {true, {}};
+    }
+    if (type == "vec4") {
+        Vec4 value{};
+        if (!(iss >> value.x >> value.y >> value.z >> value.w)) {
+            return {false, "invalid vec4 sprite_param on line " + std::to_string(lineNumber)};
+        }
+        sprite->shaderParams.push_back({std::move(name), value});
+        return {true, {}};
+    }
+    return {false, "unsupported sprite_param type '" + type + "' on line " + std::to_string(lineNumber)};
 }
 
 inline SceneIoResult parseAnimatedSprite2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
@@ -679,6 +731,10 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         }
     } else if (keyword == "sprite") {
         return parseSpriteLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "sprite_shader") {
+        return parseSpriteShaderLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "sprite_param") {
+        return parseSpriteParamLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "animated_sprite2d") {
         return parseAnimatedSprite2DLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "anim_clip") {
@@ -729,6 +785,25 @@ inline void writeComponent(std::ostream &out, const SpriteComponent &sprite)
     out << "  sprite" << ' ' << std::quoted(sprite.texturePath) << ' ' << sprite.color.x << ' ' << sprite.color.y << ' ' << sprite.color.z << ' '
         << sprite.color.w << ' ' << sprite.size.x << ' ' << sprite.size.y << ' ' << sprite.layer << ' ' << boolToInt(sprite.flipX) << ' '
         << boolToInt(sprite.flipY) << ' ' << boolToInt(sprite.visible) << '\n';
+    if (!sprite.shaderPath.empty()) {
+        out << "  sprite_shader " << std::quoted(sprite.shaderPath) << '\n';
+    }
+    for (const auto &param : sprite.shaderParams) {
+        out << "  sprite_param " << std::quoted(param.name) << ' ';
+        std::visit(
+            [&out](const auto &v) {
+                using T = std::decay_t<decltype(v)>;
+                if constexpr (std::is_same_v<T, float>) {
+                    out << "float " << v;
+                } else if constexpr (std::is_same_v<T, Vec2>) {
+                    out << "vec2 " << v.x << ' ' << v.y;
+                } else if constexpr (std::is_same_v<T, Vec4>) {
+                    out << "vec4 " << v.x << ' ' << v.y << ' ' << v.z << ' ' << v.w;
+                }
+            },
+            param.value);
+        out << '\n';
+    }
 }
 
 inline void writeComponent(std::ostream &out, const AnimatedSprite2DComponent &anim)

@@ -111,6 +111,11 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 sprite->visible = *v;
                 return true;
             }
+        } else if (key == "sprite.shaderPath") {
+            if (const auto *v = std::get_if<std::string>(&prop.value)) {
+                sprite->shaderPath = *v;
+                return true;
+            }
         }
     }
 

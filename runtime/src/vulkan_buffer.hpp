@@ -33,6 +33,20 @@ struct SpritePushConstants {
     shared::Mat4 viewProj;
 };
 
+struct SpriteMaterialPushConstants {
+    float time = 0.0f;
+    float pad0 = 0.0f;
+    float pad1 = 0.0f;
+    float pad2 = 0.0f;
+    shared::Vec4 params[3]{};
+
+    bool operator==(const SpriteMaterialPushConstants &other) const = default;
+};
+
+static_assert(sizeof(SpritePushConstants) == 64, "vertex push constants must be 64 bytes");
+static_assert(sizeof(SpriteMaterialPushConstants) == 64, "fragment push constants must be 64 bytes");
+static_assert(sizeof(SpritePushConstants) + sizeof(SpriteMaterialPushConstants) <= 128, "push constants must fit in Vulkan guaranteed 128-byte limit");
+
 uint32_t findMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeFilter, VkMemoryPropertyFlags properties);
 
 bool createBuffer(VkPhysicalDevice physicalDevice,

@@ -463,7 +463,7 @@ void testAnimationPlayerRoundTrip()
     std::ifstream raw(tmp.path);
     std::string headerLine;
     std::getline(raw, headerLine);
-    check(headerLine == "kaira_scene 10", "saveScene writes version 10 header", __LINE__);
+    check(headerLine == "kaira_scene " + std::to_string(kaira::shared::kSceneFormatVersion), "saveScene writes current version header", __LINE__);
 
     kaira::shared::Scene loaded;
     const auto loadRes = kaira::shared::loadScene(tmp.string(), loaded);
@@ -652,6 +652,65 @@ void testAnimatedSprite2DRoundTripAndV8Migration()
     CHECK(!kaira::shared::loadScene(tmpBad.string(), loadedBad).ok);
 }
 
+void testSpriteShaderRoundTripAndV10Migration()
+{
+    TempFile tmp("kaira_test_sprite_shader.kscene");
+    kaira::shared::Scene saved;
+    saved.name = "ShaderScene";
+
+    auto &e = saved.createEntity("GlowingSprite");
+    kaira::shared::SpriteComponent sprite;
+    sprite.texturePath = "textures/hero.png";
+    sprite.shaderPath = "shaders/pulse.spv";
+    sprite.shaderParams.push_back({"speed", 3.5f});
+    sprite.shaderParams.push_back({"offset", kaira::shared::Vec2{0.25f, -0.5f}});
+    sprite.shaderParams.push_back({"tint", kaira::shared::Vec4{1.0f, 0.4f, 0.2f, 0.9f}});
+    e.setComponent(sprite);
+
+    const auto saveRes = kaira::shared::saveScene(saved, tmp.string());
+    CHECK(saveRes.ok);
+
+    kaira::shared::Scene loaded;
+    const auto loadRes = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(loadRes.ok);
+    CHECK(!loadRes.migrated);
+    CHECK(loadRes.loadedVersion == kaira::shared::kSceneFormatVersion);
+    CHECK(loaded.entities.size() == 1);
+
+    const auto *loadedSprite = loaded.entities[0].getComponent<kaira::shared::SpriteComponent>();
+    CHECK(loadedSprite != nullptr);
+    CHECK(loadedSprite->shaderPath == "shaders/pulse.spv");
+    CHECK(loadedSprite->shaderParams.size() == 3);
+    CHECK(loadedSprite->shaderParams[0].name == "speed");
+    CHECK(approxEqual(std::get<float>(loadedSprite->shaderParams[0].value), 3.5f));
+    CHECK(loadedSprite->shaderParams[1].name == "offset");
+    CHECK(approxEqual(std::get<kaira::shared::Vec2>(loadedSprite->shaderParams[1].value).x, 0.25f));
+    CHECK(approxEqual(std::get<kaira::shared::Vec2>(loadedSprite->shaderParams[1].value).y, -0.5f));
+    CHECK(loadedSprite->shaderParams[2].name == "tint");
+    CHECK(approxEqual(std::get<kaira::shared::Vec4>(loadedSprite->shaderParams[2].value).x, 1.0f));
+    CHECK(approxEqual(std::get<kaira::shared::Vec4>(loadedSprite->shaderParams[2].value).w, 0.9f));
+
+    // v10 scene without sprite_shader / sprite_param still loads cleanly
+    TempFile tmpV10("kaira_test_scene_v10.kscene");
+    writeText(tmpV10.path,
+              "kaira_scene 10\n"
+              "name \"LegacyV10\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  pos 0 0\n"
+              "  rot 0\n"
+              "  scale 1 1\n"
+              "  sprite \"textures/a.png\" 1 1 1 1 1 1 0 0 0 1\n");
+    kaira::shared::Scene loadedV10;
+    const auto resV10 = kaira::shared::loadScene(tmpV10.string(), loadedV10);
+    CHECK(resV10.ok);
+    CHECK(resV10.migrated);
+    CHECK(resV10.loadedVersion == 10);
+    const auto *v10Sprite = loadedV10.entities[0].getComponent<kaira::shared::SpriteComponent>();
+    CHECK(v10Sprite != nullptr);
+    CHECK(v10Sprite->shaderPath.empty());
+    CHECK(v10Sprite->shaderParams.empty());
+}
+
 } // namespace
 
 int main()
@@ -663,6 +722,7 @@ int main()
     testSignalConnectionsRoundTripAndV7Migration();
     testAnimatedSprite2DRoundTripAndV8Migration();
     testAnimationPlayerRoundTrip();
+    testSpriteShaderRoundTripAndV10Migration();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

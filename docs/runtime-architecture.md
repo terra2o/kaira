@@ -47,7 +47,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `runtime/cmake/EmbedSpirv.cmake` compiles shaders to SPIR-V and embeds them into the runtime build.
 - Buffer management lives in `runtime/src/vulkan_buffer.hpp` and `runtime/src/vulkan_buffer.cpp`.
 - 2D sprite/quad batching lives in `runtime/src/sprite_batch.hpp` and `runtime/src/sprite_batch.cpp`, merging consecutive quads that share a texture descriptor set into a single indexed draw call.
-- `VulkanRenderer` owns the swapchain image views, render pass, framebuffers, and 2D alpha-blended graphics pipeline with dynamic viewport/scissor state and vertex push constants (`SpritePushConstants`).
+- `VulkanRenderer` owns the swapchain image views, render pass, framebuffers, and 2D alpha-blended graphics pipeline with dynamic viewport/scissor state and a 128-byte push constant layout (`SpritePushConstants` at offset 0 for vertex `viewProj`, `SpriteMaterialPushConstants` at offset 64 for fragment `time` and `params[3]`). Custom sprite fragment shaders share `sprite.vert`, batch by `(pipeline, textureSet, materialConstants)` in `SpriteBatch`, rebuild automatically when the swapchain format changes, and fall back to `sprite.frag` on load or pipeline errors.
 
 ## In-Game UI (RmlUi)
 
@@ -66,8 +66,8 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 
 - `ResourceHandle<Tag>` (`runtime/include/kaira/runtime/resource_handle.hpp`) provides typed 8-byte generational handles (`TextureHandle`, `FontHandle`, `AudioClipHandle`, `ShaderHandle`).
 - `ResourceCache<T, Tag>` (`runtime/include/kaira/runtime/resource_cache.hpp`) is a slot-vector pool with free-list reuse, generation checks for stale handles, and path-based deduplication.
-- `ResourceManager` (`runtime/include/kaira/runtime/resource_manager.hpp`) owns caches for textures, fonts, audio clips, and shaders with explicit `unload*()` and `clear()` lifetime management. `Engine` exposes it via `resources()`, binds its `TextureBackend` to `VulkanRenderer` on init, and clears it before `VulkanRenderer::shutdown()`.
-- Fonts are loaded and validated with FreeType via a private `FontLoader` (`runtime/src/font_loader.hpp`) owned lazily by `ResourceManager`, populating `FontResource` metrics and retaining raw file bytes in memory for future UI/asset-packing consumers. Audio clip and shader entries still store metadata placeholders.
+- `ResourceManager` (`runtime/include/kaira/runtime/resource_manager.hpp`) owns caches for textures, fonts, audio clips, and shaders with explicit `unload*()` and `clear()` lifetime management. `Engine` exposes it via `resources()`, binds its `TextureBackend` and `ShaderBackend` to `VulkanRenderer` on init, and clears it before `VulkanRenderer::shutdown()`.
+- Fonts are loaded and validated with FreeType via a private `FontLoader` (`runtime/src/font_loader.hpp`) owned lazily by `ResourceManager`, populating `FontResource` metrics and retaining raw file bytes in memory for future UI/asset-packing consumers. Shaders are loaded and validated as precompiled SPIR-V binaries via `shader_loader.hpp` (`parseSpirvBytes()` / `loadSpirvShader()`), populating `ShaderResource` header metadata and word buffers with `reloadShader()` support. Audio clip entries still store metadata placeholders.
 
 ## Audio
 

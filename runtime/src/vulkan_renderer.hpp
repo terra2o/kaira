@@ -16,6 +16,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 struct SDL_Window;
@@ -31,6 +33,7 @@ public:
     void drawFrame();
     void onResize();
     void setSize(uint32_t width, uint32_t height);
+    void setElapsedTime(float seconds);
     void setCamera(const shared::Camera2D &camera);
     void setUseSceneCamera(bool enabled);
     [[nodiscard]] bool useSceneCamera() const;
@@ -43,6 +46,8 @@ public:
     [[nodiscard]] shared::Camera2D resolveActiveCamera() const;
     VulkanTexture *loadTexture(const std::string &path, shared::TextureFilter filter = shared::TextureFilter::Linear);
     void destroyLoadedTexture(VulkanTexture *texture);
+    bool createCustomSpritePipeline(ShaderResource &resource, std::string *outError = nullptr);
+    void destroyCustomSpritePipeline(ShaderResource &resource);
     [[nodiscard]] shared::Camera2D &camera();
     [[nodiscard]] const shared::Camera2D &camera() const;
     [[nodiscard]] RmlVulkanContextInfo uiContextInfo() const;
@@ -69,7 +74,9 @@ private:
     bool allocateTextureDescriptorSet(VulkanTexture &texture);
     bool createDefaultTexture();
     bool createGraphicsPipeline();
+    bool createSpritePipelineFromModules(VkShaderModule vertModule, VkShaderModule fragModule, VkPipeline &outPipeline);
     bool createPipelineLayout();
+    void rebuildCustomSpritePipelines();
     bool createFramebuffers();
     bool createCommandPoolAndBuffer();
     bool createSyncObjects();
@@ -124,10 +131,20 @@ private:
 
     bool m_validationEnabled = false;
     bool m_needsResize = false;
+    float m_elapsedTime = 0.0f;
     shared::Camera2D m_camera{};
     bool m_useSceneCamera = true;
     const RuntimeScene *m_scene = nullptr;
     ResourceManager *m_resources = nullptr;
+
+    struct VulkanSpritePipeline {
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        std::vector<uint32_t> fragCode;
+    };
+
+    std::vector<VulkanSpritePipeline *> m_customPipelines;
+    std::unordered_set<std::string> m_failedShaderPaths;
+    bool m_warnedMaterialParamOverflow = false;
 
     struct OverlayLine {
         shared::Vec2 start{0.0f, 0.0f};

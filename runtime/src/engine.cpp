@@ -74,6 +74,7 @@ bool Engine::init(const char *title, int width, int height)
         m_impl->audio.shutdown();
         m_impl->resources.clear();
         m_impl->resources.setTextureBackend({});
+        m_impl->resources.setShaderBackend({});
         m_impl->renderer.shutdown();
         SDL_DestroyWindow(m_impl->window);
         m_impl->window = nullptr;
@@ -134,6 +135,16 @@ bool Engine::init(const char *title, int width, int height)
                 m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
             },
     });
+    m_impl->resources.setShaderBackend({
+        .create =
+            [this](ShaderResource &resource, std::string *outError) {
+                return m_impl->renderer.createCustomSpritePipeline(resource, outError);
+            },
+        .destroy =
+            [this](ShaderResource &resource) {
+                m_impl->renderer.destroyCustomSpritePipeline(resource);
+            },
+    });
     m_impl->frameTimer.reset();
     m_impl->fixedTimestep.reset();
     m_impl->inputState.reset();
@@ -180,6 +191,7 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
         m_impl->audio.shutdown();
         m_impl->resources.clear();
         m_impl->resources.setTextureBackend({});
+        m_impl->resources.setShaderBackend({});
         m_impl->renderer.shutdown();
         return false;
     }
@@ -235,6 +247,16 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
         .destroy =
             [this](TextureResource &resource) {
                 m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
+            },
+    });
+    m_impl->resources.setShaderBackend({
+        .create =
+            [this](ShaderResource &resource, std::string *outError) {
+                return m_impl->renderer.createCustomSpritePipeline(resource, outError);
+            },
+        .destroy =
+            [this](ShaderResource &resource) {
+                m_impl->renderer.destroyCustomSpritePipeline(resource);
             },
     });
     m_impl->frameTimer.reset();
@@ -683,6 +705,7 @@ void Engine::renderFrame()
             clearOverlays();
             drawCollisionDebugOverlays();
         }
+        m_impl->renderer.setElapsedTime(static_cast<float>(m_impl->frameTimer.elapsedTime()));
         m_impl->renderer.drawFrame();
     }
 }
@@ -903,6 +926,7 @@ void Engine::shutdown()
     m_impl->ui.setResourceManager(nullptr);
     m_impl->resources.clear();
     m_impl->resources.setTextureBackend({});
+    m_impl->resources.setShaderBackend({});
     m_impl->renderer.shutdown();
     m_impl->inputState.reset();
 

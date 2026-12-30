@@ -74,13 +74,15 @@ void SpriteBatch::shutdown(VkDevice device)
     m_vertices.clear();
     m_drawCalls.clear();
     m_defaultTextureSet = VK_NULL_HANDLE;
+    m_defaultPipeline = VK_NULL_HANDLE;
     m_quadCount = 0;
     m_warnedOverflow = false;
 }
 
-void SpriteBatch::begin(VkDescriptorSet defaultTextureSet)
+void SpriteBatch::begin(VkDescriptorSet defaultTextureSet, VkPipeline defaultPipeline)
 {
     m_defaultTextureSet = defaultTextureSet;
+    m_defaultPipeline = defaultPipeline;
     m_vertices.clear();
     m_drawCalls.clear();
     m_quadCount = 0;
@@ -106,7 +108,10 @@ bool SpriteBatch::drawQuad(const SpriteQuadParams &params)
     return drawQuadVertices(vertices, params.textureSet);
 }
 
-bool SpriteBatch::drawQuadVertices(const SpriteVertex (&vertices)[4], VkDescriptorSet textureSet)
+bool SpriteBatch::drawQuadVertices(const SpriteVertex (&vertices)[4],
+                                   VkDescriptorSet textureSet,
+                                   VkPipeline pipeline,
+                                   const SpriteMaterialPushConstants *materialConstants)
 {
     if (m_quadCount >= kMaxQuads) {
         if (!m_warnedOverflow) {
@@ -117,16 +122,25 @@ bool SpriteBatch::drawQuadVertices(const SpriteVertex (&vertices)[4], VkDescript
     }
 
     const VkDescriptorSet resolvedSet = (textureSet != VK_NULL_HANDLE) ? textureSet : m_defaultTextureSet;
+    const VkPipeline resolvedPipeline = (pipeline != VK_NULL_HANDLE) ? pipeline : m_defaultPipeline;
+    const bool hasCustomMaterial = (materialConstants != nullptr);
+    const SpriteMaterialPushConstants resolvedConstants = hasCustomMaterial ? *materialConstants : SpriteMaterialPushConstants{};
     const uint32_t firstIndex = m_quadCount * 6;
 
     m_vertices.insert(m_vertices.end(), vertices, vertices + 4);
 
-    if (!m_drawCalls.empty() && m_drawCalls.back().textureSet == resolvedSet) {
-        m_drawCalls.back().indexCount += 6;
-    } else {
-        m_drawCalls.push_back(BatchDrawCall{resolvedSet, firstIndex, 6});
+    if (!m_drawCalls.empty()) {
+        BatchDrawCall &last = m_drawCalls.back();
+        const bool sameState = last.textureSet == resolvedSet && last.pipeline == resolvedPipeline && last.hasCustomMaterial == hasCustomMaterial
+            && (!hasCustomMaterial || last.materialConstants == resolvedConstants);
+        if (sameState) {
+            last.indexCount += 6;
+            ++m_quadCount;
+            return true;
+        }
     }
 
+    m_drawCalls.push_back(BatchDrawCall{resolvedSet, resolvedPipeline, hasCustomMaterial, resolvedConstants, firstIndex, 6});
     ++m_quadCount;
     return true;
 }
@@ -147,11 +161,28 @@ void SpriteBatch::flush(VkDevice device, VkCommandBuffer commandBuffer, VkPipeli
     vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
     vkCmdBindIndexBuffer(commandBuffer, m_indexBuffer.buffer, 0, VK_INDEX_TYPE_UINT32);
 
+    VkPipeline boundPipeline = m_defaultPipeline;
     VkDescriptorSet boundSet = VK_NULL_HANDLE;
+    bool hasBoundMaterial = false;
+    SpriteMaterialPushConstants boundMaterial{};
     for (const auto &call : m_drawCalls) {
+        if (call.pipeline != VK_NULL_HANDLE && call.pipeline != boundPipeline) {
+            vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, call.pipeline);
+            boundPipeline = call.pipeline;
+        }
         if (call.textureSet != boundSet && call.textureSet != VK_NULL_HANDLE) {
             vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &call.textureSet, 0, nullptr);
             boundSet = call.textureSet;
+        }
+        if (call.hasCustomMaterial && (!hasBoundMaterial || !(call.materialConstants == boundMaterial))) {
+            vkCmdPushConstants(commandBuffer,
+                               pipelineLayout,
+                               VK_SHADER_STAGE_FRAGMENT_BIT,
+                               sizeof(SpritePushConstants),
+                               sizeof(SpriteMaterialPushConstants),
+                               &call.materialConstants);
+            boundMaterial = call.materialConstants;
+            hasBoundMaterial = true;
         }
         vkCmdDrawIndexed(commandBuffer, call.indexCount, 1, call.firstIndex, 0, 0);
     }

@@ -153,6 +153,7 @@ add_library(kaira_runtime STATIC
     src/runtime_scene.cpp
     src/script_api.cpp
     src/script_engine.cpp
+    src/shader_loader.cpp
     src/signal_dispatcher.cpp
     src/sprite_animation.cpp
     src/sprite_batch.cpp

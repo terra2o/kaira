@@ -596,6 +596,7 @@ bool VulkanRenderer::recreateSwapchain()
         if (!createRenderPass() || !createGraphicsPipeline()) {
             return false;
         }
+        rebuildCustomSpritePipelines();
         if (m_onUiRecreatePipeline && !m_onUiRecreatePipeline(m_renderPass)) {
             return false;
         }
@@ -776,6 +777,100 @@ void VulkanRenderer::destroyLoadedTexture(VulkanTexture *texture)
     delete texture;
 }
 
+bool VulkanRenderer::createCustomSpritePipeline(ShaderResource &resource, std::string *outError)
+{
+    if (m_device == VK_NULL_HANDLE || m_renderPass == VK_NULL_HANDLE || m_pipelineLayout == VK_NULL_HANDLE) {
+        if (outError) {
+            *outError = "renderer is not initialized for custom sprite pipelines";
+        }
+        return false;
+    }
+    if (resource.code.empty()) {
+        if (outError) {
+            *outError = "shader resource has empty SPIR-V code: " + resource.path;
+        }
+        return false;
+    }
+
+    VkShaderModule vertModule = createShaderModule(shaders::kSpriteVertSpv.data(), shaders::kSpriteVertSpv.size() * sizeof(uint32_t));
+    VkShaderModule fragModule = createShaderModule(resource.code.data(), resource.code.size() * sizeof(uint32_t));
+    if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
+        if (vertModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, vertModule, nullptr);
+        }
+        if (fragModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, fragModule, nullptr);
+        }
+        if (outError) {
+            *outError = "failed to create Vulkan shader module for: " + resource.path;
+        }
+        return false;
+    }
+
+    VkPipeline pipeline = VK_NULL_HANDLE;
+    const bool created = createSpritePipelineFromModules(vertModule, fragModule, pipeline);
+    vkDestroyShaderModule(m_device, fragModule, nullptr);
+    vkDestroyShaderModule(m_device, vertModule, nullptr);
+
+    if (!created) {
+        if (outError) {
+            *outError = "failed to create custom sprite pipeline for: " + resource.path;
+        }
+        return false;
+    }
+
+    auto *handle = new VulkanSpritePipeline();
+    handle->pipeline = pipeline;
+    handle->fragCode = resource.code;
+    resource.backend = handle;
+    m_customPipelines.push_back(handle);
+    m_failedShaderPaths.erase(resource.path);
+    return true;
+}
+
+void VulkanRenderer::destroyCustomSpritePipeline(ShaderResource &resource)
+{
+    auto *handle = static_cast<VulkanSpritePipeline *>(resource.backend);
+    if (!handle) {
+        return;
+    }
+
+    std::erase(m_customPipelines, handle);
+    if (m_device != VK_NULL_HANDLE && handle->pipeline != VK_NULL_HANDLE) {
+        vkDeviceWaitIdle(m_device);
+        vkDestroyPipeline(m_device, handle->pipeline, nullptr);
+    }
+    delete handle;
+    resource.backend = nullptr;
+}
+
+void VulkanRenderer::rebuildCustomSpritePipelines()
+{
+    if (m_customPipelines.empty()) {
+        return;
+    }
+
+    VkShaderModule vertModule = createShaderModule(shaders::kSpriteVertSpv.data(), shaders::kSpriteVertSpv.size() * sizeof(uint32_t));
+    if (vertModule == VK_NULL_HANDLE) {
+        return;
+    }
+
+    for (VulkanSpritePipeline *entry : m_customPipelines) {
+        if (entry->pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(m_device, entry->pipeline, nullptr);
+            entry->pipeline = VK_NULL_HANDLE;
+        }
+        VkShaderModule fragModule = createShaderModule(entry->fragCode.data(), entry->fragCode.size() * sizeof(uint32_t));
+        if (fragModule == VK_NULL_HANDLE) {
+            continue;
+        }
+        createSpritePipelineFromModules(vertModule, fragModule, entry->pipeline);
+        vkDestroyShaderModule(m_device, fragModule, nullptr);
+    }
+
+    vkDestroyShaderModule(m_device, vertModule, nullptr);
+}
+
 VkShaderModule VulkanRenderer::createShaderModule(const uint32_t *code, size_t sizeInBytes)
 {
     VkShaderModuleCreateInfo createInfo{};
@@ -793,17 +888,21 @@ VkShaderModule VulkanRenderer::createShaderModule(const uint32_t *code, size_t s
 
 bool VulkanRenderer::createPipelineLayout()
 {
-    VkPushConstantRange pushConstant{};
-    pushConstant.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    pushConstant.offset = 0;
-    pushConstant.size = sizeof(SpritePushConstants);
+    VkPushConstantRange pushConstants[2]{};
+    pushConstants[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    pushConstants[0].offset = 0;
+    pushConstants[0].size = sizeof(SpritePushConstants);
+
+    pushConstants[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    pushConstants[1].offset = sizeof(SpritePushConstants);
+    pushConstants[1].size = sizeof(SpriteMaterialPushConstants);
 
     VkPipelineLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layoutInfo.setLayoutCount = 1;
     layoutInfo.pSetLayouts = &m_descriptorSetLayout;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &pushConstant;
+    layoutInfo.pushConstantRangeCount = 2;
+    layoutInfo.pPushConstantRanges = pushConstants;
 
     if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_pipelineLayout) != VK_SUCCESS) {
         SDL_Log("failed to create Vulkan pipeline layout");
@@ -812,20 +911,8 @@ bool VulkanRenderer::createPipelineLayout()
     return true;
 }
 
-bool VulkanRenderer::createGraphicsPipeline()
+bool VulkanRenderer::createSpritePipelineFromModules(VkShaderModule vertModule, VkShaderModule fragModule, VkPipeline &outPipeline)
 {
-    VkShaderModule vertModule = createShaderModule(shaders::kSpriteVertSpv.data(), shaders::kSpriteVertSpv.size() * sizeof(uint32_t));
-    VkShaderModule fragModule = createShaderModule(shaders::kSpriteFragSpv.data(), shaders::kSpriteFragSpv.size() * sizeof(uint32_t));
-    if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
-        if (vertModule != VK_NULL_HANDLE) {
-            vkDestroyShaderModule(m_device, vertModule, nullptr);
-        }
-        if (fragModule != VK_NULL_HANDLE) {
-            vkDestroyShaderModule(m_device, fragModule, nullptr);
-        }
-        return false;
-    }
-
     VkPipelineShaderStageCreateInfo vertStage{};
     vertStage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     vertStage.stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -900,12 +987,6 @@ bool VulkanRenderer::createGraphicsPipeline()
     dynamicState.dynamicStateCount = 2;
     dynamicState.pDynamicStates = dynamicStates;
 
-    if (!createPipelineLayout()) {
-        vkDestroyShaderModule(m_device, fragModule, nullptr);
-        vkDestroyShaderModule(m_device, vertModule, nullptr);
-        return false;
-    }
-
     VkGraphicsPipelineCreateInfo pipelineInfo{};
     pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     pipelineInfo.stageCount = 2;
@@ -921,17 +1002,37 @@ bool VulkanRenderer::createGraphicsPipeline()
     pipelineInfo.renderPass = m_renderPass;
     pipelineInfo.subpass = 0;
 
-    const VkResult result = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_graphicsPipeline);
-
-    vkDestroyShaderModule(m_device, fragModule, nullptr);
-    vkDestroyShaderModule(m_device, vertModule, nullptr);
-
+    const VkResult result = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &outPipeline);
     if (result != VK_SUCCESS) {
         SDL_Log("failed to create Vulkan graphics pipeline (VkResult=%d)", static_cast<int>(result));
+        outPipeline = VK_NULL_HANDLE;
+        return false;
+    }
+    return true;
+}
+
+bool VulkanRenderer::createGraphicsPipeline()
+{
+    if (!createPipelineLayout()) {
         return false;
     }
 
-    return true;
+    VkShaderModule vertModule = createShaderModule(shaders::kSpriteVertSpv.data(), shaders::kSpriteVertSpv.size() * sizeof(uint32_t));
+    VkShaderModule fragModule = createShaderModule(shaders::kSpriteFragSpv.data(), shaders::kSpriteFragSpv.size() * sizeof(uint32_t));
+    if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
+        if (vertModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, vertModule, nullptr);
+        }
+        if (fragModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, fragModule, nullptr);
+        }
+        return false;
+    }
+
+    const bool created = createSpritePipelineFromModules(vertModule, fragModule, m_graphicsPipeline);
+    vkDestroyShaderModule(m_device, fragModule, nullptr);
+    vkDestroyShaderModule(m_device, vertModule, nullptr);
+    return created;
 }
 
 bool VulkanRenderer::createFramebuffers()
@@ -1017,6 +1118,11 @@ void VulkanRenderer::setSize(uint32_t width, uint32_t height)
     m_width = width;
     m_height = height;
     m_needsResize = true;
+}
+
+void VulkanRenderer::setElapsedTime(float seconds)
+{
+    m_elapsedTime = seconds;
 }
 
 void VulkanRenderer::setCamera(const shared::Camera2D &camera)
@@ -1149,10 +1255,55 @@ TileUvQuad computeTileUvs(const shared::TilesetInfo &tileset, std::uint32_t loca
 
 void VulkanRenderer::submitSceneSprites()
 {
-    m_spriteBatch.begin(m_whiteTexture.descriptorSet);
+    m_spriteBatch.begin(m_whiteTexture.descriptorSet, m_graphicsPipeline);
     if (m_scene == nullptr) {
         return;
     }
+
+    auto packMaterialParams = [this](const std::vector<shared::SpriteShaderParam> &params) {
+        SpriteMaterialPushConstants out{};
+        out.time = m_elapsedTime;
+        constexpr size_t kMaxFloats = 12;
+        float packed[kMaxFloats]{};
+        size_t cursor = 0;
+        for (const auto &param : params) {
+            std::visit(
+                [&](const auto &v) {
+                    using T = std::decay_t<decltype(v)>;
+                    if constexpr (std::is_same_v<T, float>) {
+                        if (cursor + 1 <= kMaxFloats) {
+                            packed[cursor++] = v;
+                        } else if (!m_warnedMaterialParamOverflow) {
+                            SDL_Log("sprite shader params overflow: truncated beyond 12 floats");
+                            m_warnedMaterialParamOverflow = true;
+                        }
+                    } else if constexpr (std::is_same_v<T, shared::Vec2>) {
+                        if (cursor + 2 <= kMaxFloats) {
+                            packed[cursor++] = v.x;
+                            packed[cursor++] = v.y;
+                        } else if (!m_warnedMaterialParamOverflow) {
+                            SDL_Log("sprite shader params overflow: truncated beyond 12 floats");
+                            m_warnedMaterialParamOverflow = true;
+                        }
+                    } else if constexpr (std::is_same_v<T, shared::Vec4>) {
+                        if (cursor + 4 <= kMaxFloats) {
+                            packed[cursor++] = v.x;
+                            packed[cursor++] = v.y;
+                            packed[cursor++] = v.z;
+                            packed[cursor++] = v.w;
+                        } else if (!m_warnedMaterialParamOverflow) {
+                            SDL_Log("sprite shader params overflow: truncated beyond 12 floats");
+                            m_warnedMaterialParamOverflow = true;
+                        }
+                    }
+                },
+                param.value);
+        }
+        for (int i = 0; i < 3; ++i) {
+            out.params[i] = {packed[i * 4 + 0], packed[i * 4 + 1], packed[i * 4 + 2], packed[i * 4 + 3]};
+        }
+        return out;
+    };
 
     struct DrawItem {
         enum class Kind {
@@ -1170,6 +1321,9 @@ void VulkanRenderer::submitSceneSprites()
         bool flipX = false;
         bool flipY = false;
         VkDescriptorSet textureSet = VK_NULL_HANDLE;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        bool hasCustomMaterial = false;
+        SpriteMaterialPushConstants materialConstants{};
         // tile layer fields
         const shared::TilemapData *tilemap = nullptr;
         const shared::TileLayer *tileLayer = nullptr;
@@ -1193,6 +1347,25 @@ void VulkanRenderer::submitSceneSprites()
                     }
                 }
             }
+            VkPipeline pipeline = m_graphicsPipeline;
+            bool hasCustomMaterial = false;
+            SpriteMaterialPushConstants materialConstants{};
+            if (!sprite->shaderPath.empty() && m_resources != nullptr) {
+                std::string shaderError;
+                const ShaderHandle shaderHandle = m_resources->loadShader(sprite->shaderPath, &shaderError);
+                if (const ShaderResource *shaderRes = m_resources->getShader(shaderHandle); shaderRes && shaderRes->backend) {
+                    const auto *custom = static_cast<const VulkanSpritePipeline *>(shaderRes->backend);
+                    if (custom->pipeline != VK_NULL_HANDLE) {
+                        pipeline = custom->pipeline;
+                        hasCustomMaterial = true;
+                        materialConstants = packMaterialParams(sprite->shaderParams);
+                    }
+                } else if (m_failedShaderPaths.insert(sprite->shaderPath).second) {
+                    SDL_Log("custom sprite shader '%s' failed (%s); falling back to default shader",
+                            sprite->shaderPath.c_str(),
+                            shaderError.empty() ? "unknown error" : shaderError.c_str());
+                }
+            }
             DrawItem item;
             item.kind = DrawItem::Kind::Sprite;
             item.layer = sprite->layer;
@@ -1204,6 +1377,9 @@ void VulkanRenderer::submitSceneSprites()
             item.flipX = sprite->flipX;
             item.flipY = sprite->flipY;
             item.textureSet = textureSet;
+            item.pipeline = pipeline;
+            item.hasCustomMaterial = hasCustomMaterial;
+            item.materialConstants = materialConstants;
             items.push_back(item);
         }
 
@@ -1270,7 +1446,7 @@ void VulkanRenderer::submitSceneSprites()
                 vertices[i].uv = uvs[i];
                 vertices[i].color = item.color;
             }
-            if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet)) {
+            if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet, item.pipeline, item.hasCustomMaterial ? &item.materialConstants : nullptr)) {
                 break;
             }
             continue;
@@ -1609,6 +1785,15 @@ void VulkanRenderer::shutdown()
     }
 
     destroySwapchain();
+
+    for (VulkanSpritePipeline *entry : m_customPipelines) {
+        if (m_device != VK_NULL_HANDLE && entry->pipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(m_device, entry->pipeline, nullptr);
+        }
+        delete entry;
+    }
+    m_customPipelines.clear();
+    m_failedShaderPaths.clear();
 
     if (m_graphicsPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(m_device, m_graphicsPipeline, nullptr);

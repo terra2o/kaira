@@ -13,6 +13,15 @@
 namespace kaira::shared
 {
 
+/// supported scalar and vector values for custom sprite fragment shader parameters
+using SpriteShaderValue = std::variant<float, Vec2, Vec4>;
+
+/// single named parameter passed to a custom sprite fragment shader
+struct SpriteShaderParam {
+    std::string name; ///< parameter identifier
+    SpriteShaderValue value; ///< packed parameter value (`float`, `Vec2`, or `Vec4`)
+};
+
 /// authored 2D sprite component describing visual appearance and layering
 struct SpriteComponent {
     std::string texturePath; ///< project-relative texture path, or empty for a solid quad
@@ -22,6 +31,8 @@ struct SpriteComponent {
     bool flipX = false; ///< mirror horizontally when true
     bool flipY = false; ///< mirror vertically when true
     bool visible = true; ///< whether the sprite is rendered
+    std::string shaderPath; ///< project-relative SPIR-V fragment shader path, or empty for the default sprite shader
+    std::vector<SpriteShaderParam> shaderParams; ///< optional parameters packed into fragment push constants
 };
 
 /// single named frame-range clip inside an `AnimatedSprite2DComponent`

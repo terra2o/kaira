@@ -4,6 +4,7 @@
 #include "kaira/runtime/resource_manager.hpp"
 #include "font_loader.hpp"
 #include "kaira/runtime/tilemap_loader.hpp"
+#include "shader_loader.hpp"
 
 namespace kaira::runtime
 {
@@ -30,6 +31,11 @@ ResourceManager::~ResourceManager()
 void ResourceManager::setTextureBackend(TextureBackend backend)
 {
     m_textureBackend = std::move(backend);
+}
+
+void ResourceManager::setShaderBackend(ShaderBackend backend)
+{
+    m_shaderBackend = std::move(backend);
 }
 
 void ResourceManager::setProjectRoot(std::filesystem::path root)
@@ -166,8 +172,51 @@ ShaderHandle ResourceManager::loadShader(const std::string &path, std::string *o
     }
 
     ShaderResource resource;
-    resource.path = resolvedPath;
+    if (!loadSpirvShader(resolvedPath, resource, outError)) {
+        return {};
+    }
+
+    if (m_shaderBackend.create && !m_shaderBackend.create(resource, outError)) {
+        return {};
+    }
+
     return m_shaders.insert(resolvedPath, std::move(resource));
+}
+
+bool ResourceManager::reloadShader(const std::string &path, std::string *outError)
+{
+    if (path.empty()) {
+        setError(outError, "shader path is empty");
+        return false;
+    }
+
+    const std::string resolvedPath = resolveAssetPath(path);
+    const ShaderHandle cached = m_shaders.find(resolvedPath);
+    if (!cached) {
+        return loadShader(path, outError).isValid();
+    }
+
+    ShaderResource fresh;
+    if (!loadSpirvShader(resolvedPath, fresh, outError)) {
+        return false;
+    }
+
+    ShaderResource *resource = m_shaders.get(cached);
+    if (resource == nullptr) {
+        return false;
+    }
+
+    fresh.version = resource->version + 1;
+    if (m_shaderBackend.create && !m_shaderBackend.create(fresh, outError)) {
+        return false;
+    }
+
+    if (m_shaderBackend.destroy && resource->backend) {
+        m_shaderBackend.destroy(*resource);
+    }
+    resource->backend = nullptr;
+    *resource = std::move(fresh);
+    return true;
 }
 
 TilemapHandle ResourceManager::loadTilemap(const std::string &path, std::string *outError)
@@ -309,7 +358,12 @@ bool ResourceManager::unloadAudioClip(AudioClipHandle handle)
 
 bool ResourceManager::unloadShader(ShaderHandle handle)
 {
-    return m_shaders.release(handle);
+    return m_shaders.release(handle, [this](ShaderResource &resource) {
+        if (m_shaderBackend.destroy && resource.backend) {
+            m_shaderBackend.destroy(resource);
+        }
+        resource.backend = nullptr;
+    });
 }
 
 bool ResourceManager::unloadTilemap(TilemapHandle handle)
@@ -327,7 +381,12 @@ void ResourceManager::clear()
     });
     m_fonts.clear();
     m_audioClips.clear();
-    m_shaders.clear();
+    m_shaders.clear([this](ShaderResource &resource) {
+        if (m_shaderBackend.destroy && resource.backend) {
+            m_shaderBackend.destroy(resource);
+        }
+        resource.backend = nullptr;
+    });
     m_tilemaps.clear();
 }
 

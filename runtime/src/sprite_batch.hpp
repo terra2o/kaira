@@ -34,9 +34,12 @@ public:
     bool init(VkPhysicalDevice physicalDevice, VkDevice device, VkCommandPool commandPool, VkQueue queue);
     void shutdown(VkDevice device);
 
-    void begin(VkDescriptorSet defaultTextureSet);
+    void begin(VkDescriptorSet defaultTextureSet, VkPipeline defaultPipeline = VK_NULL_HANDLE);
     bool drawQuad(const SpriteQuadParams &params);
-    bool drawQuadVertices(const SpriteVertex (&vertices)[4], VkDescriptorSet textureSet);
+    bool drawQuadVertices(const SpriteVertex (&vertices)[4],
+                          VkDescriptorSet textureSet,
+                          VkPipeline pipeline = VK_NULL_HANDLE,
+                          const SpriteMaterialPushConstants *materialConstants = nullptr);
     void flush(VkDevice device, VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout);
 
     [[nodiscard]] uint32_t quadCount() const;
@@ -45,6 +48,9 @@ public:
 private:
     struct BatchDrawCall {
         VkDescriptorSet textureSet = VK_NULL_HANDLE;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        bool hasCustomMaterial = false;
+        SpriteMaterialPushConstants materialConstants{};
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;
     };
@@ -52,6 +58,7 @@ private:
     VulkanBuffer m_vertexBuffer{};
     VulkanBuffer m_indexBuffer{};
     VkDescriptorSet m_defaultTextureSet = VK_NULL_HANDLE;
+    VkPipeline m_defaultPipeline = VK_NULL_HANDLE;
     std::vector<SpriteVertex> m_vertices;
     std::vector<BatchDrawCall> m_drawCalls;
     uint32_t m_quadCount = 0;
