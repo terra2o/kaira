@@ -74,7 +74,7 @@ private:
     bool allocateTextureDescriptorSet(VulkanTexture &texture);
     bool createDefaultTexture();
     bool createGraphicsPipeline();
-    bool createSpritePipelineFromModules(VkShaderModule vertModule, VkShaderModule fragModule, VkPipeline &outPipeline);
+    bool createSpritePipelineFromModules(VkShaderModule vertModule, VkShaderModule fragModule, VkPipeline &outPipeline, bool additive = false);
     bool createPipelineLayout();
     void rebuildCustomSpritePipelines();
     bool createFramebuffers();
@@ -118,6 +118,7 @@ private:
     VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
     VkPipelineLayout m_pipelineLayout = VK_NULL_HANDLE;
     VkPipeline m_graphicsPipeline = VK_NULL_HANDLE;
+    VkPipeline m_additiveGraphicsPipeline = VK_NULL_HANDLE;
 
     VkCommandPool m_commandPool = VK_NULL_HANDLE;
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;

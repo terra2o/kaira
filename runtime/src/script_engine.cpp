@@ -5,6 +5,7 @@
 
 #include "kaira/runtime/audio_engine.hpp"
 #include "kaira/runtime/input.hpp"
+#include "kaira/runtime/particle_system.hpp"
 #include "kaira/runtime/physics_world.hpp"
 #include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/resource_manager.hpp"
@@ -1710,6 +1711,88 @@ int nodeIsAnimationPlaying(lua_State *L)
     return 1;
 }
 
+int nodeStartParticles(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        ok = startParticleEmitter(*node->scene, node->entity);
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeStopParticles(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        ok = stopParticleEmitter(*node->scene, node->entity);
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeRestartParticles(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        ok = restartParticleEmitter(*node->scene, node->entity);
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeEmitBurst(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const int count = lua_isnoneornil(L, 2) ? -1 : static_cast<int>(luaL_checkinteger(L, 2));
+    int spawned = 0;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        spawned = emitParticleBurst(*node->scene, node->entity, count);
+    }
+    lua_pushinteger(L, spawned);
+    return 1;
+}
+
+int nodeClearParticles(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        ok = clearParticleEmitter(*node->scene, node->entity);
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeIsParticlesEmitting(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool emitting = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *emitter = node->scene->registry().try_get<ParticleEmitter2DComponent>(node->entity)) {
+            emitting = emitter->emitting;
+        }
+    }
+    lua_pushboolean(L, emitting ? 1 : 0);
+    return 1;
+}
+
+int nodeGetParticleCount(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    lua_Integer count = 0;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *emitter = node->scene->registry().try_get<ParticleEmitter2DComponent>(node->entity)) {
+            count = static_cast<lua_Integer>(emitter->particles.size());
+        }
+    }
+    lua_pushinteger(L, count);
+    return 1;
+}
+
 int nodePlayPropertyAnimation(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -2583,6 +2666,13 @@ const luaL_Reg kNodeMethods[] = {
     {"setAnimationFrame", nodeSetAnimationFrame},
     {"getAnimation", nodeGetAnimation},
     {"isAnimationPlaying", nodeIsAnimationPlaying},
+    {"startParticles", nodeStartParticles},
+    {"stopParticles", nodeStopParticles},
+    {"restartParticles", nodeRestartParticles},
+    {"emitBurst", nodeEmitBurst},
+    {"clearParticles", nodeClearParticles},
+    {"isParticlesEmitting", nodeIsParticlesEmitting},
+    {"getParticleCount", nodeGetParticleCount},
     {"playPropertyAnimation", nodePlayPropertyAnimation},
     {"pausePropertyAnimation", nodePausePropertyAnimation},
     {"stopPropertyAnimation", nodeStopPropertyAnimation},

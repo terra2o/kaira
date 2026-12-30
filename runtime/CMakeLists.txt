@@ -141,6 +141,7 @@ add_library(kaira_runtime STATIC
     src/font_loader.cpp
     src/frame_timer.cpp
     src/input.cpp
+    src/particle_system.cpp
     src/physics_world.cpp
     src/property_animation.cpp
     src/resource_manager.cpp

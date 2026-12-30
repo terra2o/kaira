@@ -1480,6 +1480,64 @@ end
         scripts.clearScene();
     }
 
+    // particle emitter Lua Node methods
+    {
+        kaira::shared::Scene particleScene;
+        auto &emitterEntity = particleScene.createEntity("Emitter");
+        kaira::shared::ParticleEmitter2DComponent em;
+        em.emitting = false;
+        em.oneShot = false;
+        em.maxParticles = 10;
+        em.burstCount = 3;
+        emitterEntity.setComponent(em);
+
+        kaira::runtime::RuntimeScene runtimeParticleScene;
+        runtimeParticleScene.instantiate(particleScene);
+        const entt::entity emitterHandle = runtimeParticleScene.findEntity(emitterEntity.id);
+        logs.clear();
+
+        check(scripts.loadScriptString(runtimeParticleScene,
+                                       emitterHandle,
+                                       R"lua(
+function onReady()
+    log("init_emit:" .. tostring(node:isParticlesEmitting()))
+    log("init_count:" .. tostring(node:getParticleCount()))
+    log("burst_default:" .. tostring(node:emitBurst()))
+    log("after_burst:" .. tostring(node:getParticleCount()))
+    log("burst_5:" .. tostring(node:emitBurst(5)))
+    log("start:" .. tostring(node:startParticles()))
+    log("emitting_now:" .. tostring(node:isParticlesEmitting()))
+    log("stop:" .. tostring(node:stopParticles()))
+    log("emitting_stopped:" .. tostring(node:isParticlesEmitting()))
+    log("clear:" .. tostring(node:clearParticles()))
+    log("after_clear:" .. tostring(node:getParticleCount()))
+    log("restart:" .. tostring(node:restartParticles()))
+    log("after_restart:" .. tostring(node:getParticleCount()))
+end
+)lua",
+                                       "particles.lua"),
+              "load particle script");
+
+        auto hasLog = [&logs](const std::string &expected) {
+            return std::find(logs.begin(), logs.end(), expected) != logs.end();
+        };
+        check(hasLog("init_emit:false"), "isParticlesEmitting reflects initial false");
+        check(hasLog("init_count:0"), "getParticleCount starts at 0");
+        check(hasLog("burst_default:3"), "emitBurst() uses burstCount");
+        check(hasLog("after_burst:3"), "getParticleCount updated after burst");
+        check(hasLog("burst_5:5"), "emitBurst(5) spawns 5 particles");
+        check(hasLog("start:true"), "startParticles succeeds");
+        check(hasLog("emitting_now:true"), "isParticlesEmitting true after start");
+        check(hasLog("stop:true"), "stopParticles succeeds");
+        check(hasLog("emitting_stopped:false"), "isParticlesEmitting false after stop");
+        check(hasLog("clear:true"), "clearParticles succeeds");
+        check(hasLog("after_clear:0"), "getParticleCount is 0 after clear");
+        check(hasLog("restart:true"), "restartParticles succeeds");
+        check(hasLog("after_restart:3"), "restartParticles spawns burstCount");
+
+        scripts.clearScene();
+    }
+
     // scriptApiSymbols must have no duplicates and match the live Lua VM surface
     {
         const auto symbols = kaira::runtime::scriptApiSymbols();

@@ -34,7 +34,7 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `11` (`kSceneFormatVersion`).
+Current format version: `12` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
@@ -66,7 +66,7 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `11` (v5 through v10 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `12` (v5 through v11 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
@@ -93,5 +93,8 @@ Lines:
 - `prop_anim_track <target_id> "<propertyPath>" <step|linear>`: property track belonging to the preceding `prop_anim_clip` (`target_id` of `0` targets the owning entity; non-zero ids target another entity in the scene and are remapped during sub-scene expansion)
 - `prop_anim_key <time> <bool|int|float|vec2|vec4|string> <value...>`: timestamped keyframe belonging to the preceding `prop_anim_track`
 - `tilemap "<map_path>" <pixelsPerUnit> <baseLayer> <generateCollision> <visible> <r> <g> <b> <a> [inherit|linear|nearest]`: optional 2D Tiled map (`.tmx`) component (`pixelsPerUnit` of `0` uses the map's `tileWidth`; trailing texture filter defaults to `inherit`)
+- `particle_emitter2d <emitting> <oneShot> <localSpace> <maxParticles> <emissionRate> <burstCount> <lifetimeMin> <lifetimeMax> <layer> <additive> "<texturePath>"`: optional 2D CPU particle emitter component (booleans stored as `0`/`1`)
+- `particle_motion <offsetX> <offsetY> <areaX> <areaY> <directionAngle> <spreadAngle> <speedMin> <speedMax> <gravityX> <gravityY> <damping> <rotMin> <rotMax> <angVelMin> <angVelMax>`: spawn area, velocity, gravity, damping, and rotation ranges belonging to the preceding `particle_emitter2d`
+- `particle_visual <sizeStart> <sizeEnd> <r0> <g0> <b0> <a0> <r1> <g1> <b1> <a1>`: start/end size and RGBA color interpolation values belonging to the preceding `particle_emitter2d`
 
 Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.

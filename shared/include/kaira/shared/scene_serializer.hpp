@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 11;
+inline constexpr int kSceneFormatVersion = 12;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -55,7 +55,7 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 10 && version != 9 && version != 8 && version != 7 && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 11 && version != 10 && version != 9 && version != 8 && version != 7 && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -628,6 +628,55 @@ inline SceneIoResult parseTilemapLine(std::istringstream &iss, std::size_t lineN
     return {true, {}};
 }
 
+inline SceneIoResult parseParticleEmitter2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    ParticleEmitter2DComponent emitter;
+    int emitting = 1;
+    int oneShot = 0;
+    int localSpace = 0;
+    int additive = 0;
+    if (!(iss >> emitting >> oneShot >> localSpace >> emitter.maxParticles >> emitter.emissionRate >> emitter.burstCount >> emitter.lifetimeMin
+          >> emitter.lifetimeMax >> emitter.layer >> additive >> std::quoted(emitter.texturePath))) {
+        return {false, "invalid particle_emitter2d on line " + std::to_string(lineNumber)};
+    }
+    if (emitter.maxParticles < 0) {
+        return {false, "invalid particle_emitter2d maxParticles on line " + std::to_string(lineNumber)};
+    }
+    emitter.emitting = intToBool(emitting);
+    emitter.oneShot = intToBool(oneShot);
+    emitter.localSpace = intToBool(localSpace);
+    emitter.additive = intToBool(additive);
+    entity.setComponent(std::move(emitter));
+    return {true, {}};
+}
+
+inline SceneIoResult parseParticleMotionLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *emitter = entity.getComponent<ParticleEmitter2DComponent>();
+    if (emitter == nullptr) {
+        return {false, "particle_motion without particle_emitter2d on line " + std::to_string(lineNumber)};
+    }
+    if (!(iss >> emitter->spawnOffset.x >> emitter->spawnOffset.y >> emitter->spawnArea.x >> emitter->spawnArea.y >> emitter->directionAngle
+          >> emitter->spreadAngle >> emitter->speedMin >> emitter->speedMax >> emitter->gravity.x >> emitter->gravity.y >> emitter->damping
+          >> emitter->rotationMin >> emitter->rotationMax >> emitter->angularVelocityMin >> emitter->angularVelocityMax)) {
+        return {false, "invalid particle_motion on line " + std::to_string(lineNumber)};
+    }
+    return {true, {}};
+}
+
+inline SceneIoResult parseParticleVisualLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *emitter = entity.getComponent<ParticleEmitter2DComponent>();
+    if (emitter == nullptr) {
+        return {false, "particle_visual without particle_emitter2d on line " + std::to_string(lineNumber)};
+    }
+    if (!(iss >> emitter->sizeStart >> emitter->sizeEnd >> emitter->colorStart.x >> emitter->colorStart.y >> emitter->colorStart.z >> emitter->colorStart.w
+          >> emitter->colorEnd.x >> emitter->colorEnd.y >> emitter->colorEnd.z >> emitter->colorEnd.w)) {
+        return {false, "invalid particle_visual on line " + std::to_string(lineNumber)};
+    }
+    return {true, {}};
+}
+
 inline SceneIoResult parseSignalConnLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     SignalConnection conn;
@@ -709,7 +758,8 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
             || keyword == "animation_player" || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key"
             || keyword == "camera2d" || keyword == "collider2d" || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d"
             || keyword == "characterbody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script" || keyword == "script_prop"
-            || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap" || keyword == "signal_conn") {
+            || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap" || keyword == "particle_emitter2d" || keyword == "particle_motion"
+            || keyword == "particle_visual" || keyword == "signal_conn") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -773,6 +823,12 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return parseOverrideLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "tilemap") {
         return parseTilemapLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "particle_emitter2d") {
+        return parseParticleEmitter2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "particle_motion") {
+        return parseParticleMotionLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "particle_visual") {
+        return parseParticleVisualLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "signal_conn") {
         return parseSignalConnLine(iss, lineNumber, *currentEntity);
     }
@@ -942,6 +998,20 @@ inline void writeComponent(std::ostream &out, const TilemapComponent &tilemap)
     out << "  tilemap" << ' ' << std::quoted(tilemap.mapPath) << ' ' << tilemap.pixelsPerUnit << ' ' << tilemap.baseLayer << ' '
         << boolToInt(tilemap.generateCollision) << ' ' << boolToInt(tilemap.visible) << ' ' << tilemap.tint.x << ' ' << tilemap.tint.y << ' ' << tilemap.tint.z
         << ' ' << tilemap.tint.w << ' ' << filterName << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const ParticleEmitter2DComponent &emitter)
+{
+    out << "  particle_emitter2d" << ' ' << boolToInt(emitter.emitting) << ' ' << boolToInt(emitter.oneShot) << ' ' << boolToInt(emitter.localSpace) << ' '
+        << emitter.maxParticles << ' ' << emitter.emissionRate << ' ' << emitter.burstCount << ' ' << emitter.lifetimeMin << ' ' << emitter.lifetimeMax << ' '
+        << emitter.layer << ' ' << boolToInt(emitter.additive) << ' ' << std::quoted(emitter.texturePath) << '\n';
+    out << "  particle_motion" << ' ' << emitter.spawnOffset.x << ' ' << emitter.spawnOffset.y << ' ' << emitter.spawnArea.x << ' ' << emitter.spawnArea.y
+        << ' ' << emitter.directionAngle << ' ' << emitter.spreadAngle << ' ' << emitter.speedMin << ' ' << emitter.speedMax << ' ' << emitter.gravity.x << ' '
+        << emitter.gravity.y << ' ' << emitter.damping << ' ' << emitter.rotationMin << ' ' << emitter.rotationMax << ' ' << emitter.angularVelocityMin << ' '
+        << emitter.angularVelocityMax << '\n';
+    out << "  particle_visual" << ' ' << emitter.sizeStart << ' ' << emitter.sizeEnd << ' ' << emitter.colorStart.x << ' ' << emitter.colorStart.y << ' '
+        << emitter.colorStart.z << ' ' << emitter.colorStart.w << ' ' << emitter.colorEnd.x << ' ' << emitter.colorEnd.y << ' ' << emitter.colorEnd.z << ' '
+        << emitter.colorEnd.w << '\n';
 }
 
 inline void writeEntity(std::ostream &out, const Entity &entity)

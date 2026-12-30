@@ -711,6 +711,103 @@ void testSpriteShaderRoundTripAndV10Migration()
     CHECK(v10Sprite->shaderParams.empty());
 }
 
+void testParticleEmitter2DRoundTripAndV11Migration()
+{
+    TempFile tmp("kaira_test_particle_emitter.kscene");
+    kaira::shared::Scene saved;
+    saved.name = "ParticleScene";
+
+    auto &e = saved.createEntity("Sparks");
+    kaira::shared::ParticleEmitter2DComponent em;
+    em.emitting = false;
+    em.oneShot = true;
+    em.localSpace = true;
+    em.maxParticles = 128;
+    em.emissionRate = 35.5f;
+    em.burstCount = 12;
+    em.lifetimeMin = 0.25f;
+    em.lifetimeMax = 0.75f;
+    em.spawnOffset = {1.5f, -0.5f};
+    em.spawnArea = {2.0f, 3.0f};
+    em.directionAngle = 45.0f;
+    em.spreadAngle = 180.0f;
+    em.speedMin = 2.0f;
+    em.speedMax = 6.0f;
+    em.gravity = {0.0f, -9.8f};
+    em.damping = 0.5f;
+    em.rotationMin = -15.0f;
+    em.rotationMax = 15.0f;
+    em.angularVelocityMin = -90.0f;
+    em.angularVelocityMax = 90.0f;
+    em.sizeStart = 0.4f;
+    em.sizeEnd = 0.05f;
+    em.colorStart = {1.0f, 0.8f, 0.2f, 1.0f};
+    em.colorEnd = {1.0f, 0.1f, 0.0f, 0.0f};
+    em.texturePath = "textures/spark.png";
+    em.layer = 4;
+    em.additive = true;
+    e.setComponent(em);
+
+    CHECK(kaira::shared::saveScene(saved, tmp.string()).ok);
+
+    kaira::shared::Scene loaded;
+    const auto loadRes = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(loadRes.ok);
+    CHECK(!loadRes.migrated);
+    CHECK(loadRes.loadedVersion == kaira::shared::kSceneFormatVersion);
+    CHECK(loaded.entities.size() == 1);
+
+    const auto *lem = loaded.entities[0].getComponent<kaira::shared::ParticleEmitter2DComponent>();
+    CHECK(lem != nullptr);
+    if (lem != nullptr) {
+        CHECK(!lem->emitting);
+        CHECK(lem->oneShot);
+        CHECK(lem->localSpace);
+        CHECK(lem->maxParticles == 128);
+        CHECK(approxEqual(lem->emissionRate, 35.5f));
+        CHECK(lem->burstCount == 12);
+        CHECK(approxEqual(lem->lifetimeMin, 0.25f));
+        CHECK(approxEqual(lem->lifetimeMax, 0.75f));
+        CHECK(approxEqual(lem->spawnOffset.x, 1.5f) && approxEqual(lem->spawnOffset.y, -0.5f));
+        CHECK(approxEqual(lem->spawnArea.x, 2.0f) && approxEqual(lem->spawnArea.y, 3.0f));
+        CHECK(approxEqual(lem->directionAngle, 45.0f));
+        CHECK(approxEqual(lem->spreadAngle, 180.0f));
+        CHECK(approxEqual(lem->speedMin, 2.0f) && approxEqual(lem->speedMax, 6.0f));
+        CHECK(approxEqual(lem->gravity.x, 0.0f) && approxEqual(lem->gravity.y, -9.8f));
+        CHECK(approxEqual(lem->damping, 0.5f));
+        CHECK(approxEqual(lem->rotationMin, -15.0f) && approxEqual(lem->rotationMax, 15.0f));
+        CHECK(approxEqual(lem->angularVelocityMin, -90.0f) && approxEqual(lem->angularVelocityMax, 90.0f));
+        CHECK(approxEqual(lem->sizeStart, 0.4f) && approxEqual(lem->sizeEnd, 0.05f));
+        CHECK(approxEqual(lem->colorStart.y, 0.8f) && approxEqual(lem->colorEnd.z, 0.0f));
+        CHECK(lem->texturePath == "textures/spark.png");
+        CHECK(lem->layer == 4);
+        CHECK(lem->additive);
+    }
+
+    TempFile tmpV11("kaira_test_scene_v11.kscene");
+    writeText(tmpV11.path,
+              "kaira_scene 11\n"
+              "name \"LegacyV11\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  pos 0 0\n"
+              "  rot 0\n"
+              "  scale 1 1\n");
+    kaira::shared::Scene loadedV11;
+    const auto resV11 = kaira::shared::loadScene(tmpV11.string(), loadedV11);
+    CHECK(resV11.ok);
+    CHECK(resV11.migrated);
+    CHECK(resV11.loadedVersion == 11);
+
+    TempFile tmpOrphan("kaira_test_bad_particle_motion.kscene");
+    writeText(tmpOrphan.path,
+              "kaira_scene 12\n"
+              "name \"Bad\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  particle_motion 0 0 0 0 90 45 1 2 0 0 0 0 0 0 0\n");
+    kaira::shared::Scene loadedBad;
+    CHECK(!kaira::shared::loadScene(tmpOrphan.string(), loadedBad).ok);
+}
+
 } // namespace
 
 int main()
@@ -723,6 +820,7 @@ int main()
     testAnimatedSprite2DRoundTripAndV8Migration();
     testAnimationPlayerRoundTrip();
     testSpriteShaderRoundTripAndV10Migration();
+    testParticleEmitter2DRoundTripAndV11Migration();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

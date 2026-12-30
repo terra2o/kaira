@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/engine.hpp"
 #include "input_state.hpp"
+#include "kaira/runtime/particle_system.hpp"
 #include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/sprite_animation.hpp"
 #include "rmlui_input.hpp"
@@ -415,6 +416,7 @@ bool Engine::loadScene(const std::string &path, std::string *outError, const Sce
     if (ok && m_impl->scriptsEnabled) {
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
         initializeSpriteAnimations(m_impl->runtimeScene);
+        initializeParticleEmitters(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
         initializePropertyAnimations(m_impl->runtimeScene, &m_impl->scripts);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
@@ -433,6 +435,7 @@ bool Engine::instantiateScene(const shared::Scene &scene)
     if (ok && m_impl->scriptsEnabled) {
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
         initializeSpriteAnimations(m_impl->runtimeScene);
+        initializeParticleEmitters(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
         initializePropertyAnimations(m_impl->runtimeScene, &m_impl->scripts);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
@@ -674,6 +677,7 @@ uint32_t Engine::update()
         m_impl->scripts.update(dt);
         updateSpriteAnimations(m_impl->runtimeScene, dt, &m_impl->signals);
         updatePropertyAnimations(m_impl->runtimeScene, dt, &m_impl->scripts, &m_impl->signals);
+        updateParticleEmitters(m_impl->runtimeScene, dt, &m_impl->signals);
         m_impl->tweens.update(dt);
         m_impl->scripts.flushPendingDestroys();
     }

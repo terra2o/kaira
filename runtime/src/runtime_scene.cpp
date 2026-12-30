@@ -194,6 +194,39 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                        });
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ParticleEmitter2DComponent &emitter)
+{
+    ParticleEmitter2DComponent runtimeEmitter;
+    runtimeEmitter.emitting = emitter.emitting;
+    runtimeEmitter.oneShot = emitter.oneShot;
+    runtimeEmitter.localSpace = emitter.localSpace;
+    runtimeEmitter.maxParticles = emitter.maxParticles;
+    runtimeEmitter.emissionRate = emitter.emissionRate;
+    runtimeEmitter.burstCount = emitter.burstCount;
+    runtimeEmitter.lifetimeMin = emitter.lifetimeMin;
+    runtimeEmitter.lifetimeMax = emitter.lifetimeMax;
+    runtimeEmitter.spawnOffset = emitter.spawnOffset;
+    runtimeEmitter.spawnArea = emitter.spawnArea;
+    runtimeEmitter.directionAngle = emitter.directionAngle;
+    runtimeEmitter.spreadAngle = emitter.spreadAngle;
+    runtimeEmitter.speedMin = emitter.speedMin;
+    runtimeEmitter.speedMax = emitter.speedMax;
+    runtimeEmitter.gravity = emitter.gravity;
+    runtimeEmitter.damping = emitter.damping;
+    runtimeEmitter.rotationMin = emitter.rotationMin;
+    runtimeEmitter.rotationMax = emitter.rotationMax;
+    runtimeEmitter.angularVelocityMin = emitter.angularVelocityMin;
+    runtimeEmitter.angularVelocityMax = emitter.angularVelocityMax;
+    runtimeEmitter.sizeStart = emitter.sizeStart;
+    runtimeEmitter.sizeEnd = emitter.sizeEnd;
+    runtimeEmitter.colorStart = emitter.colorStart;
+    runtimeEmitter.colorEnd = emitter.colorEnd;
+    runtimeEmitter.texturePath = emitter.texturePath;
+    runtimeEmitter.layer = emitter.layer;
+    runtimeEmitter.additive = emitter.additive;
+    registry.emplace<ParticleEmitter2DComponent>(handle, std::move(runtimeEmitter));
+}
+
 bool hasParentCycle(entt::registry &registry,
                     entt::entity entity,
                     shared::EntityId entityId,

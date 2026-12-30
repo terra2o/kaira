@@ -61,6 +61,10 @@ add_executable(test_sprite_animation runtime/test_sprite_animation.cpp)
 target_link_libraries(test_sprite_animation PRIVATE kaira::runtime)
 add_test(NAME runtime.sprite_animation COMMAND test_sprite_animation)
 
+add_executable(test_particle_system runtime/test_particle_system.cpp)
+target_link_libraries(test_particle_system PRIVATE kaira::runtime)
+add_test(NAME runtime.particle_system COMMAND test_particle_system)
+
 add_executable(test_property_animation runtime/test_property_animation.cpp)
 target_link_libraries(test_property_animation PRIVATE kaira::runtime)
 add_test(NAME runtime.property_animation COMMAND test_property_animation)

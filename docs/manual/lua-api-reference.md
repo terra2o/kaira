@@ -55,6 +55,13 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:setAnimationFrame(index)` | none | Jumps directly to a 0-based frame index (clamped to the sheet grid). |
 | `node:getAnimation()` | `string \| nil` | Returns the active clip name, or `nil` if none is selected. |
 | `node:isAnimationPlaying()` | `boolean` | Returns `true` while sprite animation playback is active. |
+| `node:startParticles()` | `boolean` | Starts emitting particles on this node (fires `burstCount` for one-shot emitters). |
+| `node:stopParticles()` | `boolean` | Stops spawning new particles while allowing live ones to expire. |
+| `node:restartParticles()` | `boolean` | Clears live particles, resets state, enables emission, and fires `burstCount` if > 0. |
+| `node:emitBurst([count])` | `integer` | Spawns `count` particles immediately (or `burstCount` when omitted), clamped to `maxParticles`. |
+| `node:clearParticles()` | `boolean` | Removes all live particles immediately. |
+| `node:isParticlesEmitting()` | `boolean` | Returns `true` when the particle emitter is actively emitting. |
+| `node:getParticleCount()` | `integer` | Returns the number of currently live particles. |
 | `node:playPropertyAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimationPlayer` component; returns `false` if missing. |
 | `node:pausePropertyAnimation()` | none | Pauses property animation playback while preserving the current time. |
 | `node:stopPropertyAnimation()` | none | Stops property animation playback and resets time back to `0`. |

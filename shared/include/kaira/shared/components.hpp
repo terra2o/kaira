@@ -238,6 +238,37 @@ struct TilemapComponent {
     TextureFilterOverride textureFilter = TextureFilterOverride::Inherit; ///< sampling filter override
 };
 
+/// authored 2D CPU particle emitter component rendered through the sprite batch
+struct ParticleEmitter2DComponent {
+    bool emitting = true; ///< spawn new particles automatically when true
+    bool oneShot = false; ///< stop emitting after a single burst or cycle
+    bool localSpace = false; ///< simulate particles in emitter-local space when true
+    int maxParticles = 256; ///< hard cap on simultaneous live particles
+    float emissionRate = 20.0f; ///< particles spawned per second during continuous emission
+    int burstCount = 0; ///< immediate particle count spawned on start/restart for bursts
+    float lifetimeMin = 0.5f; ///< minimum particle lifetime in seconds
+    float lifetimeMax = 1.0f; ///< maximum particle lifetime in seconds
+    Vec2 spawnOffset{0.0f, 0.0f}; ///< local offset from entity origin
+    Vec2 spawnArea{0.0f, 0.0f}; ///< box width and height centered at `spawnOffset`
+    float directionAngle = 90.0f; ///< emission direction angle in degrees (90 = +Y up)
+    float spreadAngle = 45.0f; ///< full cone spread angle in degrees around `directionAngle`
+    float speedMin = 1.0f; ///< minimum initial speed in world units/sec
+    float speedMax = 3.0f; ///< maximum initial speed in world units/sec
+    Vec2 gravity{0.0f, 0.0f}; ///< constant acceleration applied each step
+    float damping = 0.0f; ///< linear velocity damping factor per second
+    float rotationMin = 0.0f; ///< minimum initial particle rotation in degrees
+    float rotationMax = 0.0f; ///< maximum initial particle rotation in degrees
+    float angularVelocityMin = 0.0f; ///< minimum angular velocity in degrees/sec
+    float angularVelocityMax = 0.0f; ///< maximum angular velocity in degrees/sec
+    float sizeStart = 0.25f; ///< quad side length at spawn
+    float sizeEnd = 0.0f; ///< quad side length at end of lifetime
+    Vec4 colorStart{1.0f, 1.0f, 1.0f, 1.0f}; ///< RGBA color at spawn (linear 0..1)
+    Vec4 colorEnd{1.0f, 1.0f, 1.0f, 0.0f}; ///< RGBA color at end of lifetime (linear 0..1)
+    std::string texturePath; ///< project-relative texture path, or empty for a solid quad
+    int layer = 0; ///< draw order sorting layer (lower draws first)
+    bool additive = false; ///< use additive color blending when true
+};
+
 /// tagged union of all authored optional components stored on a `shared::Entity`
 using ComponentData = std::variant<SpriteComponent,
                                    AnimatedSprite2DComponent,
@@ -252,6 +283,7 @@ using ComponentData = std::variant<SpriteComponent,
                                    AudioSourceComponent,
                                    ScriptComponent,
                                    SceneInstanceComponent,
-                                   TilemapComponent>;
+                                   TilemapComponent,
+                                   ParticleEmitter2DComponent>;
 
 } // namespace kaira::shared

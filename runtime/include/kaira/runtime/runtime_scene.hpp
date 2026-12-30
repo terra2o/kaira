@@ -193,6 +193,57 @@ struct TilemapComponent {
     shared::TextureFilterOverride textureFilter = shared::TextureFilterOverride::Inherit; ///< sampling filter override
 };
 
+/// live simulation state for a single 2D particle
+struct Particle2D {
+    shared::Vec2 position{0.0f, 0.0f}; ///< position in world space or emitter-local space
+    shared::Vec2 velocity{0.0f, 0.0f}; ///< velocity in units/sec
+    float rotation = 0.0f; ///< rotation angle in radians
+    float angularVelocity = 0.0f; ///< angular velocity in radians/sec
+    float age = 0.0f; ///< elapsed seconds since spawn
+    float lifetime = 1.0f; ///< total lifetime in seconds
+    float sizeStart = 0.25f; ///< quad side length at spawn
+    float sizeEnd = 0.0f; ///< quad side length at end of lifetime
+    shared::Vec4 colorStart{1.0f, 1.0f, 1.0f, 1.0f}; ///< RGBA color at spawn
+    shared::Vec4 colorEnd{1.0f, 1.0f, 1.0f, 0.0f}; ///< RGBA color at end of lifetime
+};
+
+/// runtime 2D CPU particle emitter component and simulation state
+struct ParticleEmitter2DComponent {
+    bool emitting = true; ///< spawn new particles automatically when true
+    bool oneShot = false; ///< stop emitting after a single burst or cycle
+    bool localSpace = false; ///< simulate particles in emitter-local space when true
+    int maxParticles = 256; ///< hard cap on simultaneous live particles
+    float emissionRate = 20.0f; ///< particles spawned per second during continuous emission
+    int burstCount = 0; ///< immediate particle count spawned on start/restart for bursts
+    float lifetimeMin = 0.5f; ///< minimum particle lifetime in seconds
+    float lifetimeMax = 1.0f; ///< maximum particle lifetime in seconds
+    shared::Vec2 spawnOffset{0.0f, 0.0f}; ///< local offset from entity origin
+    shared::Vec2 spawnArea{0.0f, 0.0f}; ///< box width and height centered at `spawnOffset`
+    float directionAngle = 90.0f; ///< emission direction angle in degrees (90 = +Y up)
+    float spreadAngle = 45.0f; ///< full cone spread angle in degrees around `directionAngle`
+    float speedMin = 1.0f; ///< minimum initial speed in world units/sec
+    float speedMax = 3.0f; ///< maximum initial speed in world units/sec
+    shared::Vec2 gravity{0.0f, 0.0f}; ///< constant acceleration applied each step
+    float damping = 0.0f; ///< linear velocity damping factor per second
+    float rotationMin = 0.0f; ///< minimum initial particle rotation in degrees
+    float rotationMax = 0.0f; ///< maximum initial particle rotation in degrees
+    float angularVelocityMin = 0.0f; ///< minimum angular velocity in degrees/sec
+    float angularVelocityMax = 0.0f; ///< maximum angular velocity in degrees/sec
+    float sizeStart = 0.25f; ///< quad side length at spawn
+    float sizeEnd = 0.0f; ///< quad side length at end of lifetime
+    shared::Vec4 colorStart{1.0f, 1.0f, 1.0f, 1.0f}; ///< RGBA color at spawn (linear 0..1)
+    shared::Vec4 colorEnd{1.0f, 1.0f, 1.0f, 0.0f}; ///< RGBA color at end of lifetime (linear 0..1)
+    std::string texturePath; ///< project-relative texture path, or empty for a solid quad
+    int layer = 0; ///< draw order sorting layer (lower draws first)
+    bool additive = false; ///< use additive color blending when true
+
+    std::vector<Particle2D> particles; ///< currently live particles
+    float emitAccumulator = 0.0f; ///< fractional particle accumulator for continuous emission
+    bool finishedEmitted = false; ///< tracks whether `"particles_finished"` already fired
+    bool initialized = false; ///< true once the emitter PRNG has been seeded
+    std::uint32_t rngState = 1u; ///< per-emitter xorshift32 state
+};
+
 /// outcome of instantiating a prefab into an existing `RuntimeScene`
 struct SpawnResult {
     entt::entity root = entt::null; ///< first root entity created from the prefab, or `entt::null` on failure

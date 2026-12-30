@@ -581,6 +581,10 @@ bool VulkanRenderer::recreateSwapchain()
     }
 
     if (m_swapchainFormat != oldFormat) {
+        if (m_additiveGraphicsPipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(m_device, m_additiveGraphicsPipeline, nullptr);
+            m_additiveGraphicsPipeline = VK_NULL_HANDLE;
+        }
         if (m_graphicsPipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(m_device, m_graphicsPipeline, nullptr);
             m_graphicsPipeline = VK_NULL_HANDLE;
@@ -911,7 +915,7 @@ bool VulkanRenderer::createPipelineLayout()
     return true;
 }
 
-bool VulkanRenderer::createSpritePipelineFromModules(VkShaderModule vertModule, VkShaderModule fragModule, VkPipeline &outPipeline)
+bool VulkanRenderer::createSpritePipelineFromModules(VkShaderModule vertModule, VkShaderModule fragModule, VkPipeline &outPipeline, bool additive)
 {
     VkPipelineShaderStageCreateInfo vertStage{};
     vertStage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -966,7 +970,7 @@ bool VulkanRenderer::createSpritePipelineFromModules(VkShaderModule vertModule, 
     colorBlendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
     colorBlendAttachment.blendEnable = VK_TRUE;
     colorBlendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-    colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    colorBlendAttachment.dstColorBlendFactor = additive ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     colorBlendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
     colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -1029,7 +1033,8 @@ bool VulkanRenderer::createGraphicsPipeline()
         return false;
     }
 
-    const bool created = createSpritePipelineFromModules(vertModule, fragModule, m_graphicsPipeline);
+    const bool created = createSpritePipelineFromModules(vertModule, fragModule, m_graphicsPipeline, false)
+        && createSpritePipelineFromModules(vertModule, fragModule, m_additiveGraphicsPipeline, true);
     vkDestroyShaderModule(m_device, fragModule, nullptr);
     vkDestroyShaderModule(m_device, vertModule, nullptr);
     return created;
@@ -1309,6 +1314,7 @@ void VulkanRenderer::submitSceneSprites()
         enum class Kind {
             Sprite,
             TileLayer,
+            ParticleEmitter,
         };
         Kind kind = Kind::Sprite;
         int layer = 0;
@@ -1329,6 +1335,8 @@ void VulkanRenderer::submitSceneSprites()
         const shared::TileLayer *tileLayer = nullptr;
         float pixelsPerUnit = 16.0f;
         shared::TextureFilterOverride textureFilter = shared::TextureFilterOverride::Inherit;
+        // particle emitter fields
+        const ParticleEmitter2DComponent *emitter = nullptr;
     };
 
     std::vector<DrawItem> items;
@@ -1407,6 +1415,27 @@ void VulkanRenderer::submitSceneSprites()
                 items.push_back(item);
             }
         }
+
+        if (const auto *emitter = registry.try_get<ParticleEmitter2DComponent>(entity); emitter != nullptr && !emitter->particles.empty()) {
+            VkDescriptorSet textureSet = m_whiteTexture.descriptorSet;
+            if (!emitter->texturePath.empty() && m_resources != nullptr) {
+                const TextureHandle texHandle = m_resources->loadTexture(emitter->texturePath);
+                if (const TextureResource *texRes = m_resources->getTexture(texHandle); texRes && texRes->backend) {
+                    const auto *tex = static_cast<const VulkanTexture *>(texRes->backend);
+                    if (tex->descriptorSet != VK_NULL_HANDLE) {
+                        textureSet = tex->descriptorSet;
+                    }
+                }
+            }
+            DrawItem item;
+            item.kind = DrawItem::Kind::ParticleEmitter;
+            item.layer = emitter->layer;
+            item.world = world;
+            item.textureSet = textureSet;
+            item.pipeline = (emitter->additive && m_additiveGraphicsPipeline != VK_NULL_HANDLE) ? m_additiveGraphicsPipeline : m_graphicsPipeline;
+            item.emitter = emitter;
+            items.push_back(item);
+        }
     }
 
     std::stable_sort(items.begin(), items.end(), [](const DrawItem &a, const DrawItem &b) {
@@ -1447,6 +1476,62 @@ void VulkanRenderer::submitSceneSprites()
                 vertices[i].color = item.color;
             }
             if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet, item.pipeline, item.hasCustomMaterial ? &item.materialConstants : nullptr)) {
+                break;
+            }
+            continue;
+        }
+
+        if (item.kind == DrawItem::Kind::ParticleEmitter) {
+            const auto &emitter = *item.emitter;
+            bool batchFull = false;
+            for (const auto &p : emitter.particles) {
+                const float t = (p.lifetime > 0.0f) ? std::clamp(p.age / p.lifetime, 0.0f, 1.0f) : 1.0f;
+                const float size = p.sizeStart + (p.sizeEnd - p.sizeStart) * t;
+                if (size <= 0.0f) {
+                    continue;
+                }
+                const shared::Vec4 color{
+                    p.colorStart.x + (p.colorEnd.x - p.colorStart.x) * t,
+                    p.colorStart.y + (p.colorEnd.y - p.colorStart.y) * t,
+                    p.colorStart.z + (p.colorEnd.z - p.colorStart.z) * t,
+                    p.colorStart.w + (p.colorEnd.w - p.colorStart.w) * t,
+                };
+                const float half = size * 0.5f;
+                const float c = std::cos(p.rotation);
+                const float s = std::sin(p.rotation);
+                const shared::Vec2 offsets[4] = {
+                    {-half, -half},
+                    {half, -half},
+                    {half, half},
+                    {-half, half},
+                };
+                const shared::Vec2 uvs[4] = {
+                    {0.0f, 1.0f},
+                    {1.0f, 1.0f},
+                    {1.0f, 0.0f},
+                    {0.0f, 0.0f},
+                };
+                SpriteVertex vertices[4];
+                for (int i = 0; i < 4; ++i) {
+                    const float rx = offsets[i].x * c - offsets[i].y * s + p.position.x;
+                    const float ry = offsets[i].x * s + offsets[i].y * c + p.position.y;
+                    if (emitter.localSpace) {
+                        vertices[i].pos = {
+                            item.world[0][0] * rx + item.world[1][0] * ry + item.world[2][0],
+                            item.world[0][1] * rx + item.world[1][1] * ry + item.world[2][1],
+                        };
+                    } else {
+                        vertices[i].pos = {rx, ry};
+                    }
+                    vertices[i].uv = uvs[i];
+                    vertices[i].color = color;
+                }
+                if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet, item.pipeline)) {
+                    batchFull = true;
+                    break;
+                }
+            }
+            if (batchFull) {
                 break;
             }
             continue;
@@ -1795,6 +1880,10 @@ void VulkanRenderer::shutdown()
     m_customPipelines.clear();
     m_failedShaderPaths.clear();
 
+    if (m_additiveGraphicsPipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(m_device, m_additiveGraphicsPipeline, nullptr);
+        m_additiveGraphicsPipeline = VK_NULL_HANDLE;
+    }
     if (m_graphicsPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(m_device, m_graphicsPipeline, nullptr);
         m_graphicsPipeline = VK_NULL_HANDLE;
