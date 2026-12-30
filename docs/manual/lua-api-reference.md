@@ -148,7 +148,7 @@ Gamepad slot indices are 0-based (`0` through `input.getGamepadCount() - 1`). Ne
 | `ui.clear()` | none | Closes all loaded documents. |
 | `ui.loadFont(path, [fallback=false])` | `boolean` | Loads a font face into the UI context from disk (relative to `project.kaira`). |
 | `ui.setDefaultTheme(enabled)` | none | Enables or disables Kaira's built-in default RCSS theme for newly loaded documents (enabled by default). |
-| `ui.createModel(name)` | `boolean` | Creates a named RmlUi data model for `data-model` bindings. |
+| `ui.createModel(name, [defaults])` | `boolean` | Creates a named RmlUi data model for `data-model` bindings and optionally registers initial string-keyed values from `defaults`. |
 | `ui.removeModel(name)` | `boolean` | Removes a named data model. |
 | `ui.hasModel(name)` | `boolean` | Returns `true` when a data model with `name` exists. |
 | `ui.set(model, key, value)` | `boolean` | Sets a dynamic value (`nil`, `boolean`, `integer`, `number`, or `string`) on `model` and marks it dirty. |
@@ -157,6 +157,8 @@ Gamepad slot indices are 0-based (`0` through `input.getGamepadCount() - 1`). Ne
 | `ui.on(eventName, fn)` | `integer` | Subscribes `fn(...)` to a named UI event; returns `0` on failure. Automatically released when the scene clears. |
 | `ui.off(id)` | `boolean` | Removes a named UI event subscription and releases its Lua callback reference. |
 | `ui.emit(eventName, ...)` | none | Emits a named UI event with scalar arguments to all listeners and `SignalDispatcher`. |
+
+> **Ordering note:** RmlUi resolves `data-model` expressions (`{{score}}`, `data-text`, `data-if`, etc.) once when a document loads and drops any view whose variable does not already exist in the model. Always pass all initial keys via `ui.createModel(name, { ... })` or call `ui.set()` before calling `ui.load()` / `ui.loadMemory()`.
 
 ## Export Property Types and Fields
 

@@ -877,7 +877,21 @@ int luaUiCreateModel(lua_State *L)
 {
     const char *name = luaL_checkstring(L, 1);
     UiContext *ui = getUiContext(L);
-    lua_pushboolean(L, (ui && ui->createDataModel(name)) ? 1 : 0);
+    if (!ui || !ui->createDataModel(name)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    if (lua_istable(L, 2)) {
+        lua_pushnil(L);
+        while (lua_next(L, 2) != 0) {
+            if (lua_type(L, -2) == LUA_TSTRING) {
+                const char *key = lua_tostring(L, -2);
+                ui->setDataModelValue(name, key, readUiValue(L, -1));
+            }
+            lua_pop(L, 1);
+        }
+    }
+    lua_pushboolean(L, 1);
     return 1;
 }
 
