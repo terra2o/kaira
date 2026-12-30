@@ -61,6 +61,8 @@ private:
     VkPipeline m_defaultPipeline = VK_NULL_HANDLE;
     std::vector<SpriteVertex> m_vertices;
     std::vector<BatchDrawCall> m_drawCalls;
+    std::size_t m_flushedVertexCount = 0;
+    std::size_t m_flushedDrawCallCount = 0;
     uint32_t m_quadCount = 0;
     bool m_warnedOverflow = false;
 };

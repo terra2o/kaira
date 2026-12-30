@@ -125,6 +125,10 @@ class Scene
 {
 public:
     std::string name{"Untitled Scene"}; ///< scene display name
+    bool lightingEnabled = false; ///< enable the 2D lightmap pass for this scene
+    Vec4 ambientColor{0.15f, 0.15f, 0.2f, 1.0f}; ///< base ambient RGB color (linear 0..1)
+    float ambientIntensity = 1.0f; ///< multiplier applied to `ambientColor`
+    LightingQuality lightingQuality = LightingQuality::Quality; ///< lightmap resolution and precision preset
     std::vector<Entity> entities; ///< all entities stored in the scene
 
     /// creates a new entity and attaches it to `parent` if that entity exists
@@ -270,6 +274,10 @@ public:
     void clear()
     {
         name = "Untitled Scene";
+        lightingEnabled = false;
+        ambientColor = {0.15f, 0.15f, 0.2f, 1.0f};
+        ambientIntensity = 1.0f;
+        lightingQuality = LightingQuality::Quality;
         entities.clear();
         m_nextId = 1;
     }

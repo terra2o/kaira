@@ -227,6 +227,43 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
     registry.emplace<ParticleEmitter2DComponent>(handle, std::move(runtimeEmitter));
 }
 
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::PointLight2DComponent &light)
+{
+    registry.emplace<PointLight2DComponent>(handle,
+                                            PointLight2DComponent{
+                                                light.color,
+                                                light.intensity,
+                                                light.radius,
+                                                light.falloff,
+                                                light.castShadows,
+                                                light.enabled,
+                                            });
+}
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::DirectionalLight2DComponent &light)
+{
+    registry.emplace<DirectionalLight2DComponent>(handle,
+                                                  DirectionalLight2DComponent{
+                                                      light.color,
+                                                      light.intensity,
+                                                      light.enabled,
+                                                  });
+}
+
+void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::LightOccluder2DComponent &occluder)
+{
+    registry.emplace<LightOccluder2DComponent>(handle,
+                                               LightOccluder2DComponent{
+                                                   occluder.shape,
+                                                   occluder.offset,
+                                                   occluder.size,
+                                                   occluder.radius,
+                                                   occluder.polygon,
+                                                   occluder.closed,
+                                                   occluder.enabled,
+                                               });
+}
+
 bool hasParentCycle(entt::registry &registry,
                     entt::entity entity,
                     shared::EntityId entityId,
@@ -293,6 +330,10 @@ bool RuntimeScene::instantiate(const shared::Scene &scene, std::string sourcePat
     clear();
     m_name = scene.name;
     m_sourcePath = std::move(sourcePath);
+    m_lightingEnabled = scene.lightingEnabled;
+    m_ambientColor = scene.ambientColor;
+    m_ambientIntensity = scene.ambientIntensity;
+    m_lightingQuality = scene.lightingQuality;
 
     // pass 1: create every entity and populate the id lookup map so order never matters
     for (const auto &src : scene.entities) {
@@ -554,6 +595,10 @@ void RuntimeScene::clear()
 {
     m_name.clear();
     m_sourcePath.clear();
+    m_lightingEnabled = false;
+    m_ambientColor = {0.15f, 0.15f, 0.2f, 1.0f};
+    m_ambientIntensity = 1.0f;
+    m_lightingQuality = shared::LightingQuality::Quality;
     m_registry.clear();
     m_idToEntity.clear();
     m_nextEntityId = 1;

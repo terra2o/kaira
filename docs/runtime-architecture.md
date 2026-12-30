@@ -49,6 +49,13 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - 2D sprite/quad batching lives in `runtime/src/sprite_batch.hpp` and `runtime/src/sprite_batch.cpp`, merging consecutive quads that share a texture descriptor set into a single indexed draw call.
 - `VulkanRenderer` owns the swapchain image views, render pass, framebuffers, and 2D alpha-blended graphics pipeline with dynamic viewport/scissor state and a 128-byte push constant layout (`SpritePushConstants` at offset 0 for vertex `viewProj`, `SpriteMaterialPushConstants` at offset 64 for fragment `time` and `params[3]`). Custom sprite fragment shaders share `sprite.vert`, batch by `(pipeline, textureSet, materialConstants)` in `SpriteBatch`, rebuild automatically when the swapchain format changes, and fall back to `sprite.frag` on load or pipeline errors.
 
+## 2D Lighting
+
+- Pure CPU geometry and attenuation helpers live in `runtime/include/kaira/runtime/lighting2d.hpp` and `runtime/src/lighting2d.cpp`: `computeEffectiveAmbient()` sums scene ambient color with enabled `DirectionalLight2DComponent` contributions, `extractOccluderEdges()` converts `Box`, `Circle` (16 segments), and `Polygon` occluders into world-space edges with normalized CCW winding for closed shapes, and `buildShadowVolumeTriangles()` extrudes back-facing (or open double-sided) edges away from each light.
+- When `RuntimeScene::lightingEnabled()` is true, `VulkanRenderer` allocates an offscreen lightmap color target and stencil attachment in `drawFrame()` (lazy init, recreated automatically on swapchain extent or `LightingQuality` change). `LightingQuality::Quality` uses full resolution with `VK_FORMAT_R16G16B16A16_SFLOAT` (`VK_FORMAT_R8G8B8A8_UNORM` fallback); `LightingQuality::Performance` uses half resolution with `VK_FORMAT_R8G8B8A8_UNORM`.
+- The lightmap pass runs before the main swapchain render pass so the main pass stays unsplit. Each point light is scissor-clipped to its screen-space AABB in lightmap pixels; shadow-casting lights clear stencil inside the scissor rect, draw extruded shadow volumes with `colorWriteMask = 0` and stencil `REPLACE 1`, then draw the radial falloff quad additively where stencil equals `0`.
+- Inside the main render pass, sprites, tilemaps, and non-additive particles flush before the multiplicative fullscreen-triangle composite (`DST_COLOR * ZERO`), while additive particles, overlays, and RmlUi draw after it so emissive effects and UI remain unlit. When `lightingEnabled` is false, the lightmap pass is skipped and all draw items stay in a single layer-sorted pass.
+
 ## In-Game UI (RmlUi)
 
 - RmlUi 6.1 (MIT) is vendored in `third_party/rmlui/` and built statically with FreeType enabled and no samples, tests, or built-in backends.

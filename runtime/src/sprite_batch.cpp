@@ -73,6 +73,8 @@ void SpriteBatch::shutdown(VkDevice device)
     destroyBuffer(device, m_vertexBuffer);
     m_vertices.clear();
     m_drawCalls.clear();
+    m_flushedVertexCount = 0;
+    m_flushedDrawCallCount = 0;
     m_defaultTextureSet = VK_NULL_HANDLE;
     m_defaultPipeline = VK_NULL_HANDLE;
     m_quadCount = 0;
@@ -85,6 +87,8 @@ void SpriteBatch::begin(VkDescriptorSet defaultTextureSet, VkPipeline defaultPip
     m_defaultPipeline = defaultPipeline;
     m_vertices.clear();
     m_drawCalls.clear();
+    m_flushedVertexCount = 0;
+    m_flushedDrawCallCount = 0;
     m_quadCount = 0;
     m_warnedOverflow = false;
 }
@@ -147,12 +151,14 @@ bool SpriteBatch::drawQuadVertices(const SpriteVertex (&vertices)[4],
 
 void SpriteBatch::flush(VkDevice device, VkCommandBuffer commandBuffer, VkPipelineLayout pipelineLayout)
 {
-    if (m_vertices.empty() || m_drawCalls.empty()) {
+    if (m_flushedVertexCount >= m_vertices.size() || m_flushedDrawCallCount >= m_drawCalls.size()) {
         return;
     }
 
-    const VkDeviceSize uploadSize = static_cast<VkDeviceSize>(m_vertices.size()) * sizeof(SpriteVertex);
-    if (!uploadBufferData(device, m_vertexBuffer, m_vertices.data(), uploadSize)) {
+    // append into the shared vertex buffer so earlier flushes in the same frame stay valid
+    const VkDeviceSize byteOffset = static_cast<VkDeviceSize>(m_flushedVertexCount) * sizeof(SpriteVertex);
+    const VkDeviceSize uploadSize = static_cast<VkDeviceSize>(m_vertices.size() - m_flushedVertexCount) * sizeof(SpriteVertex);
+    if (!uploadBufferData(device, m_vertexBuffer, m_vertices.data() + m_flushedVertexCount, uploadSize, byteOffset)) {
         return;
     }
 
@@ -165,7 +171,8 @@ void SpriteBatch::flush(VkDevice device, VkCommandBuffer commandBuffer, VkPipeli
     VkDescriptorSet boundSet = VK_NULL_HANDLE;
     bool hasBoundMaterial = false;
     SpriteMaterialPushConstants boundMaterial{};
-    for (const auto &call : m_drawCalls) {
+    for (std::size_t i = m_flushedDrawCallCount; i < m_drawCalls.size(); ++i) {
+        const auto &call = m_drawCalls[i];
         if (call.pipeline != VK_NULL_HANDLE && call.pipeline != boundPipeline) {
             vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, call.pipeline);
             boundPipeline = call.pipeline;
@@ -186,6 +193,9 @@ void SpriteBatch::flush(VkDevice device, VkCommandBuffer commandBuffer, VkPipeli
         }
         vkCmdDrawIndexed(commandBuffer, call.indexCount, 1, call.firstIndex, 0, 0);
     }
+
+    m_flushedVertexCount = m_vertices.size();
+    m_flushedDrawCallCount = m_drawCalls.size();
 }
 
 uint32_t SpriteBatch::quadCount() const

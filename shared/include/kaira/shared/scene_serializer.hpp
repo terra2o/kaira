@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 12;
+inline constexpr int kSceneFormatVersion = 13;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -55,7 +55,8 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 11 && version != 10 && version != 9 && version != 8 && version != 7 && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 12 && version != 11 && version != 10 && version != 9 && version != 8 && version != 7 && version != 6
+        && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -677,6 +678,94 @@ inline SceneIoResult parseParticleVisualLine(std::istringstream &iss, std::size_
     return {true, {}};
 }
 
+inline SceneIoResult parseLightingLine(std::istringstream &iss, std::size_t lineNumber, Scene &loaded)
+{
+    int enabled = 0;
+    if (!(iss >> enabled >> loaded.ambientColor.x >> loaded.ambientColor.y >> loaded.ambientColor.z >> loaded.ambientColor.w >> loaded.ambientIntensity)) {
+        return {false, "invalid lighting on line " + std::to_string(lineNumber)};
+    }
+    loaded.lightingEnabled = intToBool(enabled);
+    std::string qualityToken;
+    if (iss >> qualityToken) {
+        if (qualityToken == "performance") {
+            loaded.lightingQuality = LightingQuality::Performance;
+        } else if (qualityToken == "quality") {
+            loaded.lightingQuality = LightingQuality::Quality;
+        } else {
+            return {false, "invalid lighting quality '" + qualityToken + "' on line " + std::to_string(lineNumber)};
+        }
+    }
+    return {true, {}};
+}
+
+inline SceneIoResult parsePointLight2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    PointLight2DComponent light;
+    int enabled = 1;
+    int castShadows = 0;
+    if (!(iss >> enabled >> castShadows >> light.color.x >> light.color.y >> light.color.z >> light.color.w >> light.intensity >> light.radius
+          >> light.falloff)) {
+        return {false, "invalid point_light2d on line " + std::to_string(lineNumber)};
+    }
+    light.enabled = intToBool(enabled);
+    light.castShadows = intToBool(castShadows);
+    entity.setComponent(light);
+    return {true, {}};
+}
+
+inline SceneIoResult parseDirectionalLight2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    DirectionalLight2DComponent light;
+    int enabled = 1;
+    if (!(iss >> enabled >> light.color.x >> light.color.y >> light.color.z >> light.color.w >> light.intensity)) {
+        return {false, "invalid directional_light2d on line " + std::to_string(lineNumber)};
+    }
+    light.enabled = intToBool(enabled);
+    entity.setComponent(light);
+    return {true, {}};
+}
+
+inline SceneIoResult parseLightOccluder2DLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    LightOccluder2DComponent occluder;
+    std::string shapeToken;
+    int enabled = 1;
+    int closed = 1;
+    if (!(iss >> shapeToken >> enabled >> closed >> occluder.offset.x >> occluder.offset.y >> occluder.size.x >> occluder.size.y >> occluder.radius)) {
+        return {false, "invalid light_occluder2d on line " + std::to_string(lineNumber)};
+    }
+    if (shapeToken == "box") {
+        occluder.shape = LightOccluder2DShape::Box;
+    } else if (shapeToken == "circle") {
+        occluder.shape = LightOccluder2DShape::Circle;
+    } else if (shapeToken == "polygon") {
+        occluder.shape = LightOccluder2DShape::Polygon;
+    } else {
+        return {false, "invalid light_occluder2d shape '" + shapeToken + "' on line " + std::to_string(lineNumber)};
+    }
+    occluder.enabled = intToBool(enabled);
+    occluder.closed = intToBool(closed);
+    entity.setComponent(std::move(occluder));
+    return {true, {}};
+}
+
+inline SceneIoResult parseOccluderVertexLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *occluder = entity.getComponent<LightOccluder2DComponent>();
+    if (occluder == nullptr) {
+        return {false, "occluder_vertex without light_occluder2d on line " + std::to_string(lineNumber)};
+    }
+    if (occluder->shape != LightOccluder2DShape::Polygon) {
+        return {false, "occluder_vertex requires polygon light_occluder2d on line " + std::to_string(lineNumber)};
+    }
+    Vec2 vertex{};
+    if (!(iss >> vertex.x >> vertex.y)) {
+        return {false, "invalid occluder_vertex on line " + std::to_string(lineNumber)};
+    }
+    occluder->polygon.push_back(vertex);
+    return {true, {}};
+}
+
 inline SceneIoResult parseSignalConnLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     SignalConnection conn;
@@ -749,6 +838,10 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return {true, {}};
     }
 
+    if (keyword == "lighting") {
+        return parseLightingLine(iss, lineNumber, loaded);
+    }
+
     if (keyword == "entity") {
         return parseEntityLine(iss, lineNumber, loaded, currentEntity);
     }
@@ -759,7 +852,8 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
             || keyword == "camera2d" || keyword == "collider2d" || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d"
             || keyword == "characterbody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script" || keyword == "script_prop"
             || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap" || keyword == "particle_emitter2d" || keyword == "particle_motion"
-            || keyword == "particle_visual" || keyword == "signal_conn") {
+            || keyword == "particle_visual" || keyword == "point_light2d" || keyword == "directional_light2d" || keyword == "light_occluder2d"
+            || keyword == "occluder_vertex" || keyword == "signal_conn") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -829,6 +923,14 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return parseParticleMotionLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "particle_visual") {
         return parseParticleVisualLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "point_light2d") {
+        return parsePointLight2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "directional_light2d") {
+        return parseDirectionalLight2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "light_occluder2d") {
+        return parseLightOccluder2DLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "occluder_vertex") {
+        return parseOccluderVertexLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "signal_conn") {
         return parseSignalConnLine(iss, lineNumber, *currentEntity);
     }
@@ -1014,6 +1116,33 @@ inline void writeComponent(std::ostream &out, const ParticleEmitter2DComponent &
         << emitter.colorEnd.w << '\n';
 }
 
+inline void writeComponent(std::ostream &out, const PointLight2DComponent &light)
+{
+    out << "  point_light2d" << ' ' << boolToInt(light.enabled) << ' ' << boolToInt(light.castShadows) << ' ' << light.color.x << ' ' << light.color.y << ' '
+        << light.color.z << ' ' << light.color.w << ' ' << light.intensity << ' ' << light.radius << ' ' << light.falloff << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const DirectionalLight2DComponent &light)
+{
+    out << "  directional_light2d" << ' ' << boolToInt(light.enabled) << ' ' << light.color.x << ' ' << light.color.y << ' ' << light.color.z << ' '
+        << light.color.w << ' ' << light.intensity << '\n';
+}
+
+inline void writeComponent(std::ostream &out, const LightOccluder2DComponent &occluder)
+{
+    const char *shapeName = "box";
+    if (occluder.shape == LightOccluder2DShape::Circle) {
+        shapeName = "circle";
+    } else if (occluder.shape == LightOccluder2DShape::Polygon) {
+        shapeName = "polygon";
+    }
+    out << "  light_occluder2d" << ' ' << shapeName << ' ' << boolToInt(occluder.enabled) << ' ' << boolToInt(occluder.closed) << ' ' << occluder.offset.x
+        << ' ' << occluder.offset.y << ' ' << occluder.size.x << ' ' << occluder.size.y << ' ' << occluder.radius << '\n';
+    for (const auto &v : occluder.polygon) {
+        out << "  occluder_vertex " << v.x << ' ' << v.y << '\n';
+    }
+}
+
 inline void writeEntity(std::ostream &out, const Entity &entity)
 {
     out << "entity " << entity.id << ' ' << entity.parent << ' ' << std::quoted(entity.name) << '\n';
@@ -1049,6 +1178,13 @@ inline SceneIoResult saveScene(const Scene &scene, const std::string &path)
 
     out << "kaira_scene " << kSceneFormatVersion << '\n';
     out << "name " << std::quoted(scene.name) << '\n';
+    const bool hasCustomLighting = scene.lightingEnabled || scene.lightingQuality != LightingQuality::Quality || scene.ambientIntensity != 1.0f
+        || scene.ambientColor.x != 0.15f || scene.ambientColor.y != 0.15f || scene.ambientColor.z != 0.2f || scene.ambientColor.w != 1.0f;
+    if (hasCustomLighting) {
+        const char *qualityName = (scene.lightingQuality == LightingQuality::Performance) ? "performance" : "quality";
+        out << "lighting " << detail::boolToInt(scene.lightingEnabled) << ' ' << scene.ambientColor.x << ' ' << scene.ambientColor.y << ' '
+            << scene.ambientColor.z << ' ' << scene.ambientColor.w << ' ' << scene.ambientIntensity << ' ' << qualityName << '\n';
+    }
 
     for (const auto &entity : scene.entities) {
         detail::writeEntity(out, entity);

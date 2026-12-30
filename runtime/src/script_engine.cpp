@@ -1793,6 +1793,114 @@ int nodeGetParticleCount(lua_State *L)
     return 1;
 }
 
+int nodeSetLightEnabled(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool enabled = lua_toboolean(L, 2) != 0;
+    bool updated = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        auto &registry = node->scene->registry();
+        if (auto *point = registry.try_get<PointLight2DComponent>(node->entity)) {
+            point->enabled = enabled;
+            updated = true;
+        }
+        if (auto *dir = registry.try_get<DirectionalLight2DComponent>(node->entity)) {
+            dir->enabled = enabled;
+            updated = true;
+        }
+    }
+    lua_pushboolean(L, updated ? 1 : 0);
+    return 1;
+}
+
+int nodeIsLightEnabled(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool enabled = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        const auto &registry = node->scene->registry();
+        if (const auto *point = registry.try_get<PointLight2DComponent>(node->entity)) {
+            enabled = point->enabled;
+        } else if (const auto *dir = registry.try_get<DirectionalLight2DComponent>(node->entity)) {
+            enabled = dir->enabled;
+        }
+    }
+    lua_pushboolean(L, enabled ? 1 : 0);
+    return 1;
+}
+
+int nodeSetLightColor(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float r = static_cast<float>(luaL_checknumber(L, 2));
+    const float g = static_cast<float>(luaL_checknumber(L, 3));
+    const float b = static_cast<float>(luaL_checknumber(L, 4));
+    bool updated = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        auto &registry = node->scene->registry();
+        if (auto *point = registry.try_get<PointLight2DComponent>(node->entity)) {
+            point->color = {r, g, b, point->color.w};
+            updated = true;
+        }
+        if (auto *dir = registry.try_get<DirectionalLight2DComponent>(node->entity)) {
+            dir->color = {r, g, b, dir->color.w};
+            updated = true;
+        }
+    }
+    lua_pushboolean(L, updated ? 1 : 0);
+    return 1;
+}
+
+int nodeSetLightIntensity(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float intensity = static_cast<float>(luaL_checknumber(L, 2));
+    bool updated = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        auto &registry = node->scene->registry();
+        if (auto *point = registry.try_get<PointLight2DComponent>(node->entity)) {
+            point->intensity = intensity;
+            updated = true;
+        }
+        if (auto *dir = registry.try_get<DirectionalLight2DComponent>(node->entity)) {
+            dir->intensity = intensity;
+            updated = true;
+        }
+    }
+    lua_pushboolean(L, updated ? 1 : 0);
+    return 1;
+}
+
+int nodeSetLightRadius(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float radius = static_cast<float>(luaL_checknumber(L, 2));
+    bool updated = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *point = node->scene->registry().try_get<PointLight2DComponent>(node->entity)) {
+            point->radius = radius;
+            updated = true;
+        }
+    }
+    lua_pushboolean(L, updated ? 1 : 0);
+    return 1;
+}
+
+int nodeSetLightCastShadows(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool castShadows = lua_toboolean(L, 2) != 0;
+    bool updated = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *point = node->scene->registry().try_get<PointLight2DComponent>(node->entity)) {
+            point->castShadows = castShadows;
+            updated = true;
+        }
+    }
+    lua_pushboolean(L, updated ? 1 : 0);
+    return 1;
+}
+
 int nodePlayPropertyAnimation(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -2244,6 +2352,83 @@ int sceneGetCurrentPath(lua_State *L)
     return 1;
 }
 
+int sceneSetLightingEnabled(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->scene || !*bridge->scene) {
+        return 0;
+    }
+    (*bridge->scene)->setLightingEnabled(lua_toboolean(L, 1) != 0);
+    return 0;
+}
+
+int sceneIsLightingEnabled(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const bool enabled = (bridge && bridge->scene && *bridge->scene) ? (*bridge->scene)->lightingEnabled() : false;
+    lua_pushboolean(L, enabled ? 1 : 0);
+    return 1;
+}
+
+int sceneSetAmbientColor(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->scene || !*bridge->scene) {
+        return 0;
+    }
+    const float r = static_cast<float>(luaL_checknumber(L, 1));
+    const float g = static_cast<float>(luaL_checknumber(L, 2));
+    const float b = static_cast<float>(luaL_checknumber(L, 3));
+    (*bridge->scene)->setAmbientColor({r, g, b, 1.0f});
+    if (!lua_isnoneornil(L, 4)) {
+        (*bridge->scene)->setAmbientIntensity(static_cast<float>(luaL_checknumber(L, 4)));
+    }
+    return 0;
+}
+
+int sceneGetAmbientColor(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->scene || !*bridge->scene) {
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        lua_pushnumber(L, 0.0);
+        return 4;
+    }
+    const auto &color = (*bridge->scene)->ambientColor();
+    lua_pushnumber(L, color.x);
+    lua_pushnumber(L, color.y);
+    lua_pushnumber(L, color.z);
+    lua_pushnumber(L, (*bridge->scene)->ambientIntensity());
+    return 4;
+}
+
+int sceneSetLightingQuality(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->scene || !*bridge->scene) {
+        return 0;
+    }
+    const std::string_view quality = luaL_checkstring(L, 1);
+    if (quality == "performance") {
+        (*bridge->scene)->setLightingQuality(shared::LightingQuality::Performance);
+    } else if (quality == "quality") {
+        (*bridge->scene)->setLightingQuality(shared::LightingQuality::Quality);
+    } else {
+        return luaL_argerror(L, 1, "expected 'performance' or 'quality'");
+    }
+    return 0;
+}
+
+int sceneGetLightingQuality(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    const bool perf = (bridge && bridge->scene && *bridge->scene && (*bridge->scene)->lightingQuality() == shared::LightingQuality::Performance);
+    lua_pushstring(L, perf ? "performance" : "quality");
+    return 1;
+}
+
 int nodeDestroy(lua_State *L)
 {
     return sceneDestroy(L);
@@ -2673,6 +2858,12 @@ const luaL_Reg kNodeMethods[] = {
     {"clearParticles", nodeClearParticles},
     {"isParticlesEmitting", nodeIsParticlesEmitting},
     {"getParticleCount", nodeGetParticleCount},
+    {"setLightEnabled", nodeSetLightEnabled},
+    {"isLightEnabled", nodeIsLightEnabled},
+    {"setLightColor", nodeSetLightColor},
+    {"setLightIntensity", nodeSetLightIntensity},
+    {"setLightRadius", nodeSetLightRadius},
+    {"setLightCastShadows", nodeSetLightCastShadows},
     {"playPropertyAnimation", nodePlayPropertyAnimation},
     {"pausePropertyAnimation", nodePausePropertyAnimation},
     {"stopPropertyAnimation", nodeStopPropertyAnimation},
@@ -2703,6 +2894,12 @@ const luaL_Reg kSceneFunctions[] = {
     {"change", sceneChange},
     {"reload", sceneReload},
     {"getCurrentPath", sceneGetCurrentPath},
+    {"setLightingEnabled", sceneSetLightingEnabled},
+    {"isLightingEnabled", sceneIsLightingEnabled},
+    {"setAmbientColor", sceneSetAmbientColor},
+    {"getAmbientColor", sceneGetAmbientColor},
+    {"setLightingQuality", sceneSetLightingQuality},
+    {"getLightingQuality", sceneGetLightingQuality},
     {nullptr, nullptr},
 };
 

@@ -76,12 +76,21 @@ private:
     bool createGraphicsPipeline();
     bool createSpritePipelineFromModules(VkShaderModule vertModule, VkShaderModule fragModule, VkPipeline &outPipeline, bool additive = false);
     bool createPipelineLayout();
+    bool createLightmapCompositePipeline();
+    bool ensureLightmapResources();
+    bool createLightmapResources(shared::LightingQuality quality, VkExtent2D extent);
+    void destroyLightmapResources();
+    void destroyLightmapPipelines();
+    bool createLightmapRenderPass();
+    bool createLightmapPipelines();
+    void recordLightmapPass(const shared::Mat4 &viewProj);
     void rebuildCustomSpritePipelines();
     bool createFramebuffers();
     bool createCommandPoolAndBuffer();
     bool createSyncObjects();
     void recordFrameCommands(uint32_t imageIndex);
-    void submitSceneSprites();
+    void submitSceneSprites(bool deferAdditiveParticles);
+    void submitDeferredAdditiveParticles();
     void submitOverlays();
     void submitAndPresent(uint32_t imageIndex);
     VkShaderModule createShaderModule(const uint32_t *code, size_t sizeInBytes);
@@ -119,6 +128,32 @@ private:
     VkPipelineLayout m_pipelineLayout = VK_NULL_HANDLE;
     VkPipeline m_graphicsPipeline = VK_NULL_HANDLE;
     VkPipeline m_additiveGraphicsPipeline = VK_NULL_HANDLE;
+
+    VkPipelineLayout m_lightmapCompositeLayout = VK_NULL_HANDLE;
+    VkPipeline m_lightmapCompositePipeline = VK_NULL_HANDLE;
+    VkPipelineLayout m_lightPipelineLayout = VK_NULL_HANDLE;
+    VkPipeline m_lightPipeline = VK_NULL_HANDLE;
+    VkPipeline m_lightStenciledPipeline = VK_NULL_HANDLE;
+    VkPipeline m_shadowVolumePipeline = VK_NULL_HANDLE;
+    VkRenderPass m_lightmapRenderPass = VK_NULL_HANDLE;
+    VkFramebuffer m_lightmapFramebuffer = VK_NULL_HANDLE;
+    VkImage m_lightmapImage = VK_NULL_HANDLE;
+    VkDeviceMemory m_lightmapMemory = VK_NULL_HANDLE;
+    VkImageView m_lightmapImageView = VK_NULL_HANDLE;
+    VkSampler m_lightmapSampler = VK_NULL_HANDLE;
+    VkDescriptorSet m_lightmapDescriptorSet = VK_NULL_HANDLE;
+    VkImage m_stencilImage = VK_NULL_HANDLE;
+    VkDeviceMemory m_stencilMemory = VK_NULL_HANDLE;
+    VkImageView m_stencilImageView = VK_NULL_HANDLE;
+    VkFormat m_lightmapFormat = VK_FORMAT_UNDEFINED;
+    VkFormat m_stencilFormat = VK_FORMAT_UNDEFINED;
+    VkExtent2D m_lightmapExtent{};
+    shared::LightingQuality m_lightmapQuality = shared::LightingQuality::Quality;
+    bool m_lightmapInitFailed = false;
+    VkExtent2D m_failedLightmapExtent{};
+    shared::LightingQuality m_failedLightmapQuality = shared::LightingQuality::Quality;
+    VulkanBuffer m_lightVertexBuffer{};
+    VulkanBuffer m_shadowVertexBuffer{};
 
     VkCommandPool m_commandPool = VK_NULL_HANDLE;
     VkCommandBuffer m_commandBuffer = VK_NULL_HANDLE;
@@ -171,6 +206,13 @@ private:
     std::vector<OverlayLine> m_overlayLines;
     std::vector<OverlayQuad> m_overlayQuads;
     std::vector<OverlayTriangle> m_overlayTriangles;
+
+    struct DeferredParticleDraw {
+        shared::Mat3 world{1.0f};
+        VkDescriptorSet textureSet = VK_NULL_HANDLE;
+        const ParticleEmitter2DComponent *emitter = nullptr;
+    };
+    std::vector<DeferredParticleDraw> m_deferredAdditiveParticles;
 
     std::function<void(VkCommandBuffer, VkExtent2D)> m_onUiRender;
     std::function<void()> m_onUiFlushReleases;

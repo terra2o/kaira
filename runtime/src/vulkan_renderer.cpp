@@ -3,6 +3,13 @@
 
 #include "vulkan_renderer.hpp"
 
+#include "kaira/runtime/lighting2d.hpp"
+#include "light2d_frag.hpp"
+#include "light2d_vert.hpp"
+#include "lightmap_composite_frag.hpp"
+#include "lightmap_composite_vert.hpp"
+#include "shadow2d_frag.hpp"
+#include "shadow2d_vert.hpp"
 #include "sprite_frag.hpp"
 #include "sprite_vert.hpp"
 
@@ -36,6 +43,165 @@ namespace
 {
 
 constexpr const char *kValidationLayer = "VK_LAYER_KHRONOS_validation";
+
+VkFormat chooseLightmapFormat(VkPhysicalDevice physicalDevice, shared::LightingQuality quality)
+{
+    if (quality == shared::LightingQuality::Quality) {
+        VkFormatProperties props{};
+        vkGetPhysicalDeviceFormatProperties(physicalDevice, VK_FORMAT_R16G16B16A16_SFLOAT, &props);
+        const VkFormatFeatureFlags required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT
+            | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        if ((props.optimalTilingFeatures & required) == required) {
+            return VK_FORMAT_R16G16B16A16_SFLOAT;
+        }
+    }
+    return VK_FORMAT_R8G8B8A8_UNORM;
+}
+
+VkFormat chooseStencilFormat(VkPhysicalDevice physicalDevice)
+{
+    const VkFormat candidates[] = {
+        VK_FORMAT_D24_UNORM_S8_UINT,
+        VK_FORMAT_D32_SFLOAT_S8_UINT,
+        VK_FORMAT_D16_UNORM_S8_UINT,
+        VK_FORMAT_S8_UINT,
+    };
+    for (const VkFormat candidate : candidates) {
+        VkFormatProperties props{};
+        vkGetPhysicalDeviceFormatProperties(physicalDevice, candidate, &props);
+        if ((props.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0) {
+            return candidate;
+        }
+    }
+    return VK_FORMAT_UNDEFINED;
+}
+
+VkImageAspectFlags stencilImageAspect(VkFormat format)
+{
+    if (format == VK_FORMAT_S8_UINT) {
+        return VK_IMAGE_ASPECT_STENCIL_BIT;
+    }
+    return VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+}
+
+bool emitParticleEmitterQuads(SpriteBatch &batch,
+                              const ParticleEmitter2DComponent &emitter,
+                              const shared::Mat3 &world,
+                              VkDescriptorSet textureSet,
+                              VkPipeline pipeline)
+{
+    for (const auto &p : emitter.particles) {
+        const float t = (p.lifetime > 0.0f) ? std::clamp(p.age / p.lifetime, 0.0f, 1.0f) : 1.0f;
+        const float size = p.sizeStart + (p.sizeEnd - p.sizeStart) * t;
+        if (size <= 0.0f) {
+            continue;
+        }
+        const shared::Vec4 color{
+            p.colorStart.x + (p.colorEnd.x - p.colorStart.x) * t,
+            p.colorStart.y + (p.colorEnd.y - p.colorStart.y) * t,
+            p.colorStart.z + (p.colorEnd.z - p.colorStart.z) * t,
+            p.colorStart.w + (p.colorEnd.w - p.colorStart.w) * t,
+        };
+        const float half = size * 0.5f;
+        const float c = std::cos(p.rotation);
+        const float s = std::sin(p.rotation);
+        const shared::Vec2 offsets[4] = {
+            {-half, -half},
+            {half, -half},
+            {half, half},
+            {-half, half},
+        };
+        const shared::Vec2 uvs[4] = {
+            {0.0f, 1.0f},
+            {1.0f, 1.0f},
+            {1.0f, 0.0f},
+            {0.0f, 0.0f},
+        };
+        SpriteVertex vertices[4];
+        for (int i = 0; i < 4; ++i) {
+            const float rx = offsets[i].x * c - offsets[i].y * s + p.position.x;
+            const float ry = offsets[i].x * s + offsets[i].y * c + p.position.y;
+            if (emitter.localSpace) {
+                vertices[i].pos = {
+                    world[0][0] * rx + world[1][0] * ry + world[2][0],
+                    world[0][1] * rx + world[1][1] * ry + world[2][1],
+                };
+            } else {
+                vertices[i].pos = {rx, ry};
+            }
+            vertices[i].uv = uvs[i];
+            vertices[i].color = color;
+        }
+        if (!batch.drawQuadVertices(vertices, textureSet, pipeline)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool createOffscreenImage(VkPhysicalDevice physicalDevice,
+                          VkDevice device,
+                          VkExtent2D extent,
+                          VkFormat format,
+                          VkImageUsageFlags usage,
+                          VkImageAspectFlags aspectFlags,
+                          VkImage &outImage,
+                          VkDeviceMemory &outMemory,
+                          VkImageView &outView)
+{
+    VkImageCreateInfo imageInfo{};
+    imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    imageInfo.imageType = VK_IMAGE_TYPE_2D;
+    imageInfo.extent = {extent.width, extent.height, 1};
+    imageInfo.mipLevels = 1;
+    imageInfo.arrayLayers = 1;
+    imageInfo.format = format;
+    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    imageInfo.usage = usage;
+    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+    imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+    if (vkCreateImage(device, &imageInfo, nullptr, &outImage) != VK_SUCCESS) {
+        return false;
+    }
+
+    VkMemoryRequirements memReqs{};
+    vkGetImageMemoryRequirements(device, outImage, &memReqs);
+    const uint32_t memoryType = findMemoryType(physicalDevice, memReqs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+
+    VkMemoryAllocateInfo allocInfo{};
+    allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocInfo.allocationSize = memReqs.size;
+    allocInfo.memoryTypeIndex = memoryType;
+
+    if (vkAllocateMemory(device, &allocInfo, nullptr, &outMemory) != VK_SUCCESS) {
+        vkDestroyImage(device, outImage, nullptr);
+        outImage = VK_NULL_HANDLE;
+        return false;
+    }
+    vkBindImageMemory(device, outImage, outMemory, 0);
+
+    VkImageViewCreateInfo viewInfo{};
+    viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    viewInfo.image = outImage;
+    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.format = format;
+    viewInfo.subresourceRange.aspectMask = aspectFlags;
+    viewInfo.subresourceRange.baseMipLevel = 0;
+    viewInfo.subresourceRange.levelCount = 1;
+    viewInfo.subresourceRange.baseArrayLayer = 0;
+    viewInfo.subresourceRange.layerCount = 1;
+
+    if (vkCreateImageView(device, &viewInfo, nullptr, &outView) != VK_SUCCESS) {
+        vkFreeMemory(device, outMemory, nullptr);
+        vkDestroyImage(device, outImage, nullptr);
+        outMemory = VK_NULL_HANDLE;
+        outImage = VK_NULL_HANDLE;
+        return false;
+    }
+    return true;
+}
 
 bool isValidationLayerAvailable()
 {
@@ -581,6 +747,14 @@ bool VulkanRenderer::recreateSwapchain()
     }
 
     if (m_swapchainFormat != oldFormat) {
+        if (m_lightmapCompositePipeline != VK_NULL_HANDLE) {
+            vkDestroyPipeline(m_device, m_lightmapCompositePipeline, nullptr);
+            m_lightmapCompositePipeline = VK_NULL_HANDLE;
+        }
+        if (m_lightmapCompositeLayout != VK_NULL_HANDLE) {
+            vkDestroyPipelineLayout(m_device, m_lightmapCompositeLayout, nullptr);
+            m_lightmapCompositeLayout = VK_NULL_HANDLE;
+        }
         if (m_additiveGraphicsPipeline != VK_NULL_HANDLE) {
             vkDestroyPipeline(m_device, m_additiveGraphicsPipeline, nullptr);
             m_additiveGraphicsPipeline = VK_NULL_HANDLE;
@@ -1034,10 +1208,584 @@ bool VulkanRenderer::createGraphicsPipeline()
     }
 
     const bool created = createSpritePipelineFromModules(vertModule, fragModule, m_graphicsPipeline, false)
-        && createSpritePipelineFromModules(vertModule, fragModule, m_additiveGraphicsPipeline, true);
+        && createSpritePipelineFromModules(vertModule, fragModule, m_additiveGraphicsPipeline, true) && createLightmapCompositePipeline();
     vkDestroyShaderModule(m_device, fragModule, nullptr);
     vkDestroyShaderModule(m_device, vertModule, nullptr);
     return created;
+}
+
+bool VulkanRenderer::createLightmapCompositePipeline()
+{
+    VkPipelineLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layoutInfo.setLayoutCount = 1;
+    layoutInfo.pSetLayouts = &m_descriptorSetLayout;
+
+    if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_lightmapCompositeLayout) != VK_SUCCESS) {
+        SDL_Log("failed to create lightmap composite pipeline layout");
+        return false;
+    }
+
+    VkShaderModule vertModule = createShaderModule(shaders::kLightmapCompositeVertSpv.data(), shaders::kLightmapCompositeVertSpv.size() * sizeof(uint32_t));
+    VkShaderModule fragModule = createShaderModule(shaders::kLightmapCompositeFragSpv.data(), shaders::kLightmapCompositeFragSpv.size() * sizeof(uint32_t));
+    if (vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE) {
+        if (vertModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, vertModule, nullptr);
+        }
+        if (fragModule != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, fragModule, nullptr);
+        }
+        return false;
+    }
+
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vertModule;
+    stages[0].pName = "main";
+    stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = fragModule;
+    stages[1].pName = "main";
+
+    VkPipelineVertexInputStateCreateInfo vertexInput{};
+    vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineViewportStateCreateInfo viewportState{};
+    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewportState.viewportCount = 1;
+    viewportState.scissorCount = 1;
+
+    VkPipelineRasterizationStateCreateInfo rasterizer{};
+    rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+
+    VkPipelineMultisampleStateCreateInfo multisampling{};
+    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    // multiply scene RGB by lightmap RGB while leaving alpha untouched
+    VkPipelineColorBlendAttachmentState blendAttachment{};
+    blendAttachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+    blendAttachment.blendEnable = VK_TRUE;
+    blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
+    blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+    blendAttachment.colorBlendOp = VK_BLEND_OP_ADD;
+    blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD;
+
+    VkPipelineColorBlendStateCreateInfo colorBlending{};
+    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    colorBlending.attachmentCount = 1;
+    colorBlending.pAttachments = &blendAttachment;
+
+    const VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamicState{};
+    dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dynamicState.dynamicStateCount = 2;
+    dynamicState.pDynamicStates = dynamicStates;
+
+    VkGraphicsPipelineCreateInfo pipelineInfo{};
+    pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    pipelineInfo.stageCount = 2;
+    pipelineInfo.pStages = stages;
+    pipelineInfo.pVertexInputState = &vertexInput;
+    pipelineInfo.pInputAssemblyState = &inputAssembly;
+    pipelineInfo.pViewportState = &viewportState;
+    pipelineInfo.pRasterizationState = &rasterizer;
+    pipelineInfo.pMultisampleState = &multisampling;
+    pipelineInfo.pColorBlendState = &colorBlending;
+    pipelineInfo.pDynamicState = &dynamicState;
+    pipelineInfo.layout = m_lightmapCompositeLayout;
+    pipelineInfo.renderPass = m_renderPass;
+    pipelineInfo.subpass = 0;
+
+    const VkResult result = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &m_lightmapCompositePipeline);
+    vkDestroyShaderModule(m_device, fragModule, nullptr);
+    vkDestroyShaderModule(m_device, vertModule, nullptr);
+    if (result != VK_SUCCESS) {
+        SDL_Log("failed to create lightmap composite pipeline (VkResult=%d)", static_cast<int>(result));
+        return false;
+    }
+    return true;
+}
+
+bool VulkanRenderer::createLightmapRenderPass()
+{
+    VkAttachmentDescription colorAttachment{};
+    colorAttachment.format = m_lightmapFormat;
+    colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    colorAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    colorAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    colorAttachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    VkAttachmentDescription stencilAttachment{};
+    stencilAttachment.format = m_stencilFormat;
+    stencilAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    stencilAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    stencilAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    stencilAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    stencilAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    stencilAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    stencilAttachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+    VkAttachmentReference colorRef{};
+    colorRef.attachment = 0;
+    colorRef.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    VkAttachmentReference stencilRef{};
+    stencilRef.attachment = 1;
+    stencilRef.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &colorRef;
+    subpass.pDepthStencilAttachment = (m_stencilFormat != VK_FORMAT_UNDEFINED) ? &stencilRef : nullptr;
+
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = 0;
+    dependency.dstSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependency.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    dependency.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+    const VkAttachmentDescription attachments[2] = {colorAttachment, stencilAttachment};
+    VkRenderPassCreateInfo rpInfo{};
+    rpInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    rpInfo.attachmentCount = (m_stencilFormat != VK_FORMAT_UNDEFINED) ? 2u : 1u;
+    rpInfo.pAttachments = attachments;
+    rpInfo.subpassCount = 1;
+    rpInfo.pSubpasses = &subpass;
+    rpInfo.dependencyCount = 1;
+    rpInfo.pDependencies = &dependency;
+
+    return vkCreateRenderPass(m_device, &rpInfo, nullptr, &m_lightmapRenderPass) == VK_SUCCESS;
+}
+
+bool VulkanRenderer::createLightmapPipelines()
+{
+    VkPushConstantRange pushRange{};
+    pushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
+    pushRange.offset = 0;
+    pushRange.size = sizeof(SpritePushConstants);
+
+    VkPipelineLayoutCreateInfo layoutInfo{};
+    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    layoutInfo.pushConstantRangeCount = 1;
+    layoutInfo.pPushConstantRanges = &pushRange;
+
+    if (vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &m_lightPipelineLayout) != VK_SUCCESS) {
+        return false;
+    }
+
+    VkShaderModule lightVert = createShaderModule(shaders::kLight2DVertSpv.data(), shaders::kLight2DVertSpv.size() * sizeof(uint32_t));
+    VkShaderModule lightFrag = createShaderModule(shaders::kLight2DFragSpv.data(), shaders::kLight2DFragSpv.size() * sizeof(uint32_t));
+    VkShaderModule shadowVert = createShaderModule(shaders::kShadow2DVertSpv.data(), shaders::kShadow2DVertSpv.size() * sizeof(uint32_t));
+    VkShaderModule shadowFrag = createShaderModule(shaders::kShadow2DFragSpv.data(), shaders::kShadow2DFragSpv.size() * sizeof(uint32_t));
+    if (lightVert == VK_NULL_HANDLE || lightFrag == VK_NULL_HANDLE || shadowVert == VK_NULL_HANDLE || shadowFrag == VK_NULL_HANDLE) {
+        if (lightVert != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, lightVert, nullptr);
+        }
+        if (lightFrag != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, lightFrag, nullptr);
+        }
+        if (shadowVert != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, shadowVert, nullptr);
+        }
+        if (shadowFrag != VK_NULL_HANDLE) {
+            vkDestroyShaderModule(m_device, shadowFrag, nullptr);
+        }
+        return false;
+    }
+
+    const auto spriteBinding = SpriteVertex::bindingDescription();
+    const auto spriteAttrs = SpriteVertex::attributeDescriptions();
+
+    VkPipelineVertexInputStateCreateInfo lightVertexInput{};
+    lightVertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+    lightVertexInput.vertexBindingDescriptionCount = 1;
+    lightVertexInput.pVertexBindingDescriptions = &spriteBinding;
+    lightVertexInput.vertexAttributeDescriptionCount = static_cast<uint32_t>(spriteAttrs.size());
+    lightVertexInput.pVertexAttributeDescriptions = spriteAttrs.data();
+
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+    VkPipelineViewportStateCreateInfo viewportState{};
+    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewportState.viewportCount = 1;
+    viewportState.scissorCount = 1;
+
+    VkPipelineRasterizationStateCreateInfo rasterizer{};
+    rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.cullMode = VK_CULL_MODE_NONE;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.lineWidth = 1.0f;
+
+    VkPipelineMultisampleStateCreateInfo multisampling{};
+    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    VkPipelineColorBlendAttachmentState additiveBlend{};
+    additiveBlend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    additiveBlend.blendEnable = VK_TRUE;
+    additiveBlend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    additiveBlend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    additiveBlend.colorBlendOp = VK_BLEND_OP_ADD;
+    additiveBlend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    additiveBlend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    additiveBlend.alphaBlendOp = VK_BLEND_OP_MAX;
+
+    VkPipelineColorBlendStateCreateInfo colorBlending{};
+    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    colorBlending.attachmentCount = 1;
+    colorBlending.pAttachments = &additiveBlend;
+
+    const VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamicState{};
+    dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dynamicState.dynamicStateCount = 2;
+    dynamicState.pDynamicStates = dynamicStates;
+
+    VkPipelineDepthStencilStateCreateInfo noStencil{};
+    noStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+
+    VkPipelineShaderStageCreateInfo lightStages[2]{};
+    lightStages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    lightStages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    lightStages[0].module = lightVert;
+    lightStages[0].pName = "main";
+    lightStages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    lightStages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    lightStages[1].module = lightFrag;
+    lightStages[1].pName = "main";
+
+    VkGraphicsPipelineCreateInfo lightInfo{};
+    lightInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    lightInfo.stageCount = 2;
+    lightInfo.pStages = lightStages;
+    lightInfo.pVertexInputState = &lightVertexInput;
+    lightInfo.pInputAssemblyState = &inputAssembly;
+    lightInfo.pViewportState = &viewportState;
+    lightInfo.pRasterizationState = &rasterizer;
+    lightInfo.pMultisampleState = &multisampling;
+    lightInfo.pDepthStencilState = &noStencil;
+    lightInfo.pColorBlendState = &colorBlending;
+    lightInfo.pDynamicState = &dynamicState;
+    lightInfo.layout = m_lightPipelineLayout;
+    lightInfo.renderPass = m_lightmapRenderPass;
+    lightInfo.subpass = 0;
+
+    bool ok = (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &lightInfo, nullptr, &m_lightPipeline) == VK_SUCCESS);
+
+    if (ok && m_stencilFormat != VK_FORMAT_UNDEFINED) {
+        VkStencilOpState stencilTest{};
+        stencilTest.failOp = VK_STENCIL_OP_KEEP;
+        stencilTest.passOp = VK_STENCIL_OP_KEEP;
+        stencilTest.depthFailOp = VK_STENCIL_OP_KEEP;
+        stencilTest.compareOp = VK_COMPARE_OP_EQUAL;
+        stencilTest.compareMask = 0xFF;
+        stencilTest.writeMask = 0x00;
+        stencilTest.reference = 0;
+
+        VkPipelineDepthStencilStateCreateInfo readStencil{};
+        readStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+        readStencil.stencilTestEnable = VK_TRUE;
+        readStencil.front = stencilTest;
+        readStencil.back = stencilTest;
+
+        lightInfo.pDepthStencilState = &readStencil;
+        ok = (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &lightInfo, nullptr, &m_lightStenciledPipeline) == VK_SUCCESS);
+
+        if (ok) {
+            VkVertexInputBindingDescription shadowBinding{};
+            shadowBinding.binding = 0;
+            shadowBinding.stride = sizeof(shared::Vec2);
+            shadowBinding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+            VkVertexInputAttributeDescription shadowAttr{};
+            shadowAttr.location = 0;
+            shadowAttr.binding = 0;
+            shadowAttr.format = VK_FORMAT_R32G32_SFLOAT;
+            shadowAttr.offset = 0;
+
+            VkPipelineVertexInputStateCreateInfo shadowVertexInput{};
+            shadowVertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+            shadowVertexInput.vertexBindingDescriptionCount = 1;
+            shadowVertexInput.pVertexBindingDescriptions = &shadowBinding;
+            shadowVertexInput.vertexAttributeDescriptionCount = 1;
+            shadowVertexInput.pVertexAttributeDescriptions = &shadowAttr;
+
+            VkPipelineColorBlendAttachmentState noColorWrite{};
+            noColorWrite.colorWriteMask = 0;
+            noColorWrite.blendEnable = VK_FALSE;
+
+            VkPipelineColorBlendStateCreateInfo shadowColorBlend{};
+            shadowColorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+            shadowColorBlend.attachmentCount = 1;
+            shadowColorBlend.pAttachments = &noColorWrite;
+
+            VkStencilOpState stencilWriteOp{};
+            stencilWriteOp.failOp = VK_STENCIL_OP_REPLACE;
+            stencilWriteOp.passOp = VK_STENCIL_OP_REPLACE;
+            stencilWriteOp.depthFailOp = VK_STENCIL_OP_REPLACE;
+            stencilWriteOp.compareOp = VK_COMPARE_OP_ALWAYS;
+            stencilWriteOp.compareMask = 0xFF;
+            stencilWriteOp.writeMask = 0xFF;
+            stencilWriteOp.reference = 1;
+
+            VkPipelineDepthStencilStateCreateInfo writeStencil{};
+            writeStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+            writeStencil.stencilTestEnable = VK_TRUE;
+            writeStencil.front = stencilWriteOp;
+            writeStencil.back = stencilWriteOp;
+
+            VkPipelineShaderStageCreateInfo shadowStages[2]{};
+            shadowStages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            shadowStages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+            shadowStages[0].module = shadowVert;
+            shadowStages[0].pName = "main";
+            shadowStages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            shadowStages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+            shadowStages[1].module = shadowFrag;
+            shadowStages[1].pName = "main";
+
+            VkGraphicsPipelineCreateInfo shadowInfo{};
+            shadowInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+            shadowInfo.stageCount = 2;
+            shadowInfo.pStages = shadowStages;
+            shadowInfo.pVertexInputState = &shadowVertexInput;
+            shadowInfo.pInputAssemblyState = &inputAssembly;
+            shadowInfo.pViewportState = &viewportState;
+            shadowInfo.pRasterizationState = &rasterizer;
+            shadowInfo.pMultisampleState = &multisampling;
+            shadowInfo.pDepthStencilState = &writeStencil;
+            shadowInfo.pColorBlendState = &shadowColorBlend;
+            shadowInfo.pDynamicState = &dynamicState;
+            shadowInfo.layout = m_lightPipelineLayout;
+            shadowInfo.renderPass = m_lightmapRenderPass;
+            shadowInfo.subpass = 0;
+
+            ok = (vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &shadowInfo, nullptr, &m_shadowVolumePipeline) == VK_SUCCESS);
+        }
+    }
+
+    vkDestroyShaderModule(m_device, shadowFrag, nullptr);
+    vkDestroyShaderModule(m_device, shadowVert, nullptr);
+    vkDestroyShaderModule(m_device, lightFrag, nullptr);
+    vkDestroyShaderModule(m_device, lightVert, nullptr);
+    return ok;
+}
+
+void VulkanRenderer::destroyLightmapPipelines()
+{
+    if (m_shadowVolumePipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(m_device, m_shadowVolumePipeline, nullptr);
+        m_shadowVolumePipeline = VK_NULL_HANDLE;
+    }
+    if (m_lightStenciledPipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(m_device, m_lightStenciledPipeline, nullptr);
+        m_lightStenciledPipeline = VK_NULL_HANDLE;
+    }
+    if (m_lightPipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(m_device, m_lightPipeline, nullptr);
+        m_lightPipeline = VK_NULL_HANDLE;
+    }
+    if (m_lightPipelineLayout != VK_NULL_HANDLE) {
+        vkDestroyPipelineLayout(m_device, m_lightPipelineLayout, nullptr);
+        m_lightPipelineLayout = VK_NULL_HANDLE;
+    }
+    if (m_lightmapRenderPass != VK_NULL_HANDLE) {
+        vkDestroyRenderPass(m_device, m_lightmapRenderPass, nullptr);
+        m_lightmapRenderPass = VK_NULL_HANDLE;
+    }
+}
+
+void VulkanRenderer::destroyLightmapResources()
+{
+    if (m_device == VK_NULL_HANDLE) {
+        return;
+    }
+    if (m_lightmapFramebuffer != VK_NULL_HANDLE) {
+        vkDestroyFramebuffer(m_device, m_lightmapFramebuffer, nullptr);
+        m_lightmapFramebuffer = VK_NULL_HANDLE;
+    }
+    destroyLightmapPipelines();
+    if (m_stencilImageView != VK_NULL_HANDLE) {
+        vkDestroyImageView(m_device, m_stencilImageView, nullptr);
+        m_stencilImageView = VK_NULL_HANDLE;
+    }
+    if (m_stencilImage != VK_NULL_HANDLE) {
+        vkDestroyImage(m_device, m_stencilImage, nullptr);
+        m_stencilImage = VK_NULL_HANDLE;
+    }
+    if (m_stencilMemory != VK_NULL_HANDLE) {
+        vkFreeMemory(m_device, m_stencilMemory, nullptr);
+        m_stencilMemory = VK_NULL_HANDLE;
+    }
+    if (m_lightmapImageView != VK_NULL_HANDLE) {
+        vkDestroyImageView(m_device, m_lightmapImageView, nullptr);
+        m_lightmapImageView = VK_NULL_HANDLE;
+    }
+    if (m_lightmapImage != VK_NULL_HANDLE) {
+        vkDestroyImage(m_device, m_lightmapImage, nullptr);
+        m_lightmapImage = VK_NULL_HANDLE;
+    }
+    if (m_lightmapMemory != VK_NULL_HANDLE) {
+        vkFreeMemory(m_device, m_lightmapMemory, nullptr);
+        m_lightmapMemory = VK_NULL_HANDLE;
+    }
+    m_lightmapExtent = {};
+}
+
+bool VulkanRenderer::createLightmapResources(shared::LightingQuality quality, VkExtent2D extent)
+{
+    if (extent.width == 0 || extent.height == 0) {
+        return false;
+    }
+
+    const VkFormat newColorFormat = chooseLightmapFormat(m_physicalDevice, quality);
+    const VkFormat newStencilFormat = chooseStencilFormat(m_physicalDevice);
+
+    vkDeviceWaitIdle(m_device);
+    destroyLightmapResources();
+
+    m_lightmapFormat = newColorFormat;
+    m_stencilFormat = newStencilFormat;
+    m_lightmapExtent = extent;
+    m_lightmapQuality = quality;
+
+    if (!createOffscreenImage(m_physicalDevice,
+                              m_device,
+                              extent,
+                              m_lightmapFormat,
+                              VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                              VK_IMAGE_ASPECT_COLOR_BIT,
+                              m_lightmapImage,
+                              m_lightmapMemory,
+                              m_lightmapImageView)) {
+        SDL_Log("failed to create 2D lightmap image");
+        return false;
+    }
+
+    if (m_stencilFormat != VK_FORMAT_UNDEFINED) {
+        if (!createOffscreenImage(m_physicalDevice,
+                                  m_device,
+                                  extent,
+                                  m_stencilFormat,
+                                  VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                                  stencilImageAspect(m_stencilFormat),
+                                  m_stencilImage,
+                                  m_stencilMemory,
+                                  m_stencilImageView)) {
+            SDL_Log("failed to create 2D lightmap stencil image; continuing without shadows");
+            m_stencilFormat = VK_FORMAT_UNDEFINED;
+        }
+    }
+
+    if (m_lightmapSampler == VK_NULL_HANDLE) {
+        VkSamplerCreateInfo samplerInfo{};
+        samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        samplerInfo.magFilter = VK_FILTER_LINEAR;
+        samplerInfo.minFilter = VK_FILTER_LINEAR;
+        samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        if (vkCreateSampler(m_device, &samplerInfo, nullptr, &m_lightmapSampler) != VK_SUCCESS) {
+            return false;
+        }
+    }
+
+    if (m_lightmapDescriptorSet == VK_NULL_HANDLE) {
+        VkDescriptorSetAllocateInfo allocInfo{};
+        allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        allocInfo.descriptorPool = m_descriptorPool;
+        allocInfo.descriptorSetCount = 1;
+        allocInfo.pSetLayouts = &m_descriptorSetLayout;
+        if (vkAllocateDescriptorSets(m_device, &allocInfo, &m_lightmapDescriptorSet) != VK_SUCCESS) {
+            return false;
+        }
+    }
+
+    VkDescriptorImageInfo imageInfo{};
+    imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    imageInfo.imageView = m_lightmapImageView;
+    imageInfo.sampler = m_lightmapSampler;
+
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = m_lightmapDescriptorSet;
+    write.dstBinding = 0;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.descriptorCount = 1;
+    write.pImageInfo = &imageInfo;
+    vkUpdateDescriptorSets(m_device, 1, &write, 0, nullptr);
+
+    if (!createLightmapRenderPass() || !createLightmapPipelines()) {
+        destroyLightmapResources();
+        return false;
+    }
+
+    const VkImageView attachments[2] = {m_lightmapImageView, m_stencilImageView};
+    VkFramebufferCreateInfo fbInfo{};
+    fbInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+    fbInfo.renderPass = m_lightmapRenderPass;
+    fbInfo.attachmentCount = (m_stencilFormat != VK_FORMAT_UNDEFINED) ? 2u : 1u;
+    fbInfo.pAttachments = attachments;
+    fbInfo.width = extent.width;
+    fbInfo.height = extent.height;
+    fbInfo.layers = 1;
+
+    if (vkCreateFramebuffer(m_device, &fbInfo, nullptr, &m_lightmapFramebuffer) != VK_SUCCESS) {
+        destroyLightmapResources();
+        return false;
+    }
+
+    return true;
+}
+
+bool VulkanRenderer::ensureLightmapResources()
+{
+    if (m_scene == nullptr || !m_scene->lightingEnabled()) {
+        return false;
+    }
+    const shared::LightingQuality quality = m_scene->lightingQuality();
+    VkExtent2D desired = m_swapchainExtent;
+    if (quality == shared::LightingQuality::Performance) {
+        desired.width = std::max(1u, desired.width / 2u);
+        desired.height = std::max(1u, desired.height / 2u);
+    }
+    if (m_lightmapFramebuffer != VK_NULL_HANDLE && m_lightmapExtent.width == desired.width && m_lightmapExtent.height == desired.height
+        && m_lightmapQuality == quality) {
+        return true;
+    }
+    if (m_lightmapInitFailed && m_failedLightmapExtent.width == desired.width && m_failedLightmapExtent.height == desired.height
+        && m_failedLightmapQuality == quality) {
+        return false;
+    }
+    if (!createLightmapResources(quality, desired)) {
+        m_lightmapInitFailed = true;
+        m_failedLightmapExtent = desired;
+        m_failedLightmapQuality = quality;
+        return false;
+    }
+    m_lightmapInitFailed = false;
+    return true;
 }
 
 bool VulkanRenderer::createFramebuffers()
@@ -1258,9 +2006,10 @@ TileUvQuad computeTileUvs(const shared::TilesetInfo &tileset, std::uint32_t loca
 
 } // namespace
 
-void VulkanRenderer::submitSceneSprites()
+void VulkanRenderer::submitSceneSprites(bool deferAdditiveParticles)
 {
     m_spriteBatch.begin(m_whiteTexture.descriptorSet, m_graphicsPipeline);
+    m_deferredAdditiveParticles.clear();
     if (m_scene == nullptr) {
         return;
     }
@@ -1427,6 +2176,10 @@ void VulkanRenderer::submitSceneSprites()
                     }
                 }
             }
+            if (deferAdditiveParticles && emitter->additive) {
+                m_deferredAdditiveParticles.push_back(DeferredParticleDraw{world, textureSet, emitter});
+                continue;
+            }
             DrawItem item;
             item.kind = DrawItem::Kind::ParticleEmitter;
             item.layer = emitter->layer;
@@ -1482,56 +2235,7 @@ void VulkanRenderer::submitSceneSprites()
         }
 
         if (item.kind == DrawItem::Kind::ParticleEmitter) {
-            const auto &emitter = *item.emitter;
-            bool batchFull = false;
-            for (const auto &p : emitter.particles) {
-                const float t = (p.lifetime > 0.0f) ? std::clamp(p.age / p.lifetime, 0.0f, 1.0f) : 1.0f;
-                const float size = p.sizeStart + (p.sizeEnd - p.sizeStart) * t;
-                if (size <= 0.0f) {
-                    continue;
-                }
-                const shared::Vec4 color{
-                    p.colorStart.x + (p.colorEnd.x - p.colorStart.x) * t,
-                    p.colorStart.y + (p.colorEnd.y - p.colorStart.y) * t,
-                    p.colorStart.z + (p.colorEnd.z - p.colorStart.z) * t,
-                    p.colorStart.w + (p.colorEnd.w - p.colorStart.w) * t,
-                };
-                const float half = size * 0.5f;
-                const float c = std::cos(p.rotation);
-                const float s = std::sin(p.rotation);
-                const shared::Vec2 offsets[4] = {
-                    {-half, -half},
-                    {half, -half},
-                    {half, half},
-                    {-half, half},
-                };
-                const shared::Vec2 uvs[4] = {
-                    {0.0f, 1.0f},
-                    {1.0f, 1.0f},
-                    {1.0f, 0.0f},
-                    {0.0f, 0.0f},
-                };
-                SpriteVertex vertices[4];
-                for (int i = 0; i < 4; ++i) {
-                    const float rx = offsets[i].x * c - offsets[i].y * s + p.position.x;
-                    const float ry = offsets[i].x * s + offsets[i].y * c + p.position.y;
-                    if (emitter.localSpace) {
-                        vertices[i].pos = {
-                            item.world[0][0] * rx + item.world[1][0] * ry + item.world[2][0],
-                            item.world[0][1] * rx + item.world[1][1] * ry + item.world[2][1],
-                        };
-                    } else {
-                        vertices[i].pos = {rx, ry};
-                    }
-                    vertices[i].uv = uvs[i];
-                    vertices[i].color = color;
-                }
-                if (!m_spriteBatch.drawQuadVertices(vertices, item.textureSet, item.pipeline)) {
-                    batchFull = true;
-                    break;
-                }
-            }
-            if (batchFull) {
+            if (!emitParticleEmitterQuads(m_spriteBatch, *item.emitter, item.world, item.textureSet, item.pipeline)) {
                 break;
             }
             continue;
@@ -1710,6 +2414,251 @@ void VulkanRenderer::submitOverlays()
     }
 }
 
+void VulkanRenderer::submitDeferredAdditiveParticles()
+{
+    if (m_deferredAdditiveParticles.empty()) {
+        return;
+    }
+    const VkPipeline pipeline = (m_additiveGraphicsPipeline != VK_NULL_HANDLE) ? m_additiveGraphicsPipeline : m_graphicsPipeline;
+    for (const auto &entry : m_deferredAdditiveParticles) {
+        if (!emitParticleEmitterQuads(m_spriteBatch, *entry.emitter, entry.world, entry.textureSet, pipeline)) {
+            break;
+        }
+    }
+}
+
+void VulkanRenderer::recordLightmapPass(const shared::Mat4 &viewProj)
+{
+    if (m_scene == nullptr || m_lightmapRenderPass == VK_NULL_HANDLE || m_lightmapFramebuffer == VK_NULL_HANDLE) {
+        return;
+    }
+
+    const shared::Vec4 ambient = computeEffectiveAmbient(*m_scene);
+    VkClearValue clearValues[2]{};
+    clearValues[0].color = {{ambient.x, ambient.y, ambient.z, 1.0f}};
+    clearValues[1].depthStencil = {1.0f, 0};
+
+    VkRenderPassBeginInfo rpInfo{};
+    rpInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    rpInfo.renderPass = m_lightmapRenderPass;
+    rpInfo.framebuffer = m_lightmapFramebuffer;
+    rpInfo.renderArea.offset = {0, 0};
+    rpInfo.renderArea.extent = m_lightmapExtent;
+    rpInfo.clearValueCount = (m_stencilFormat != VK_FORMAT_UNDEFINED) ? 2u : 1u;
+    rpInfo.pClearValues = clearValues;
+
+    vkCmdBeginRenderPass(m_commandBuffer, &rpInfo, VK_SUBPASS_CONTENTS_INLINE);
+
+    VkViewport viewport{};
+    viewport.x = 0.0f;
+    viewport.y = 0.0f;
+    viewport.width = static_cast<float>(m_lightmapExtent.width);
+    viewport.height = static_cast<float>(m_lightmapExtent.height);
+    viewport.minDepth = 0.0f;
+    viewport.maxDepth = 1.0f;
+    vkCmdSetViewport(m_commandBuffer, 0, 1, &viewport);
+
+    const VkRect2D fullScissor{{0, 0}, m_lightmapExtent};
+    vkCmdSetScissor(m_commandBuffer, 0, 1, &fullScissor);
+
+    const SpritePushConstants pc{viewProj};
+    vkCmdPushConstants(m_commandBuffer, m_lightPipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+
+    // collect world-space occluder edge lists once for all shadow-casting lights
+    struct CachedOccluder {
+        WorldAabb2D aabb{};
+        std::vector<ShadowEdge2D> edges;
+    };
+    std::vector<CachedOccluder> occluders;
+
+    const auto &registry = m_scene->registry();
+    const auto lightView = registry.view<WorldTransformComponent, PointLight2DComponent>();
+    bool hasAnyShadowLight = false;
+    for (const entt::entity entity : lightView) {
+        const auto &light = lightView.get<PointLight2DComponent>(entity);
+        if (light.enabled && light.castShadows && light.radius > 0.0f && light.intensity > 0.0f) {
+            hasAnyShadowLight = true;
+            break;
+        }
+    }
+
+    if (hasAnyShadowLight && m_shadowVolumePipeline != VK_NULL_HANDLE && m_lightStenciledPipeline != VK_NULL_HANDLE) {
+        const auto occView = registry.view<WorldTransformComponent, LightOccluder2DComponent>();
+        for (const entt::entity entity : occView) {
+            const auto &occluder = occView.get<LightOccluder2DComponent>(entity);
+            if (!occluder.enabled) {
+                continue;
+            }
+            CachedOccluder cached;
+            extractOccluderEdges(occluder, occView.get<WorldTransformComponent>(entity).world, cached.edges);
+            if (cached.edges.empty()) {
+                continue;
+            }
+            cached.aabb = computeEdgesAabb(cached.edges);
+            occluders.push_back(std::move(cached));
+        }
+    }
+
+    auto computeLightScissor = [&](shared::Vec2 center, float radius) -> VkRect2D {
+        const shared::Vec2 corners[4] = {
+            {center.x - radius, center.y - radius},
+            {center.x + radius, center.y - radius},
+            {center.x + radius, center.y + radius},
+            {center.x - radius, center.y + radius},
+        };
+        float minX = viewport.width;
+        float minY = viewport.height;
+        float maxX = 0.0f;
+        float maxY = 0.0f;
+        for (const auto &c : corners) {
+            const shared::Vec4 clip = viewProj * shared::Vec4{c.x, c.y, 0.0f, 1.0f};
+            if (std::abs(clip.w) < 1e-6f) {
+                return fullScissor;
+            }
+            const float ndcX = clip.x / clip.w;
+            const float ndcY = clip.y / clip.w;
+            const float sx = (ndcX * 0.5f + 0.5f) * viewport.width;
+            const float sy = (ndcY * 0.5f + 0.5f) * viewport.height;
+            minX = std::min(minX, sx);
+            minY = std::min(minY, sy);
+            maxX = std::max(maxX, sx);
+            maxY = std::max(maxY, sy);
+        }
+        const int32_t x0 = std::clamp(static_cast<int32_t>(std::floor(minX)), 0, static_cast<int32_t>(m_lightmapExtent.width));
+        const int32_t y0 = std::clamp(static_cast<int32_t>(std::floor(minY)), 0, static_cast<int32_t>(m_lightmapExtent.height));
+        const int32_t x1 = std::clamp(static_cast<int32_t>(std::ceil(maxX)), 0, static_cast<int32_t>(m_lightmapExtent.width));
+        const int32_t y1 = std::clamp(static_cast<int32_t>(std::ceil(maxY)), 0, static_cast<int32_t>(m_lightmapExtent.height));
+        if (x1 <= x0 || y1 <= y0) {
+            return VkRect2D{{0, 0}, {0, 0}};
+        }
+        return VkRect2D{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+    };
+
+    std::vector<SpriteVertex> lightVerts;
+    std::vector<shared::Vec2> shadowVerts;
+    struct LightDrawEntry {
+        uint32_t firstLightVertex = 0;
+        uint32_t firstShadowVertex = 0;
+        uint32_t shadowVertexCount = 0;
+        VkRect2D scissor{};
+        bool shadowed = false;
+    };
+    std::vector<LightDrawEntry> entries;
+
+    for (const entt::entity entity : lightView) {
+        const auto &light = lightView.get<PointLight2DComponent>(entity);
+        if (!light.enabled || light.radius <= 0.0f || light.intensity <= 0.0f) {
+            continue;
+        }
+        const auto &world = lightView.get<WorldTransformComponent>(entity).world;
+        const shared::Vec2 center{world[2][0], world[2][1]};
+        const VkRect2D scissor = computeLightScissor(center, light.radius);
+        if (scissor.extent.width == 0 || scissor.extent.height == 0) {
+            continue;
+        }
+
+        LightDrawEntry entry;
+        entry.scissor = scissor;
+        entry.firstLightVertex = static_cast<uint32_t>(lightVerts.size());
+
+        const shared::Vec4 packedColor{
+            light.color.x * light.intensity,
+            light.color.y * light.intensity,
+            light.color.z * light.intensity,
+            std::max(light.falloff, 0.01f),
+        };
+        const float r = light.radius;
+        const SpriteVertex bl{{center.x - r, center.y - r}, {-1.0f, -1.0f}, packedColor};
+        const SpriteVertex br{{center.x + r, center.y - r}, {1.0f, -1.0f}, packedColor};
+        const SpriteVertex tr{{center.x + r, center.y + r}, {1.0f, 1.0f}, packedColor};
+        const SpriteVertex tl{{center.x - r, center.y + r}, {-1.0f, 1.0f}, packedColor};
+        lightVerts.push_back(bl);
+        lightVerts.push_back(br);
+        lightVerts.push_back(tr);
+        lightVerts.push_back(tr);
+        lightVerts.push_back(tl);
+        lightVerts.push_back(bl);
+
+        if (light.castShadows && !occluders.empty() && m_shadowVolumePipeline != VK_NULL_HANDLE && m_lightStenciledPipeline != VK_NULL_HANDLE) {
+            const WorldAabb2D lightAabb = computeLightAabb(center, light.radius);
+            entry.firstShadowVertex = static_cast<uint32_t>(shadowVerts.size());
+            for (const auto &occ : occluders) {
+                if (!aabbOverlaps(lightAabb, occ.aabb)) {
+                    continue;
+                }
+                buildShadowVolumeTriangles(center, light.radius, occ.edges, shadowVerts);
+            }
+            entry.shadowVertexCount = static_cast<uint32_t>(shadowVerts.size()) - entry.firstShadowVertex;
+            entry.shadowed = entry.shadowVertexCount > 0;
+        }
+        entries.push_back(entry);
+    }
+
+    if (entries.empty()) {
+        vkCmdEndRenderPass(m_commandBuffer);
+        return;
+    }
+
+    const VkDeviceSize lightBytes = static_cast<VkDeviceSize>(lightVerts.size()) * sizeof(SpriteVertex);
+    if (m_lightVertexBuffer.buffer == VK_NULL_HANDLE || m_lightVertexBuffer.size < lightBytes) {
+        destroyBuffer(m_device, m_lightVertexBuffer);
+        const VkDeviceSize allocSize = std::max<VkDeviceSize>(lightBytes, 64 * 6 * sizeof(SpriteVertex));
+        if (!createVertexBuffer(m_physicalDevice, m_device, allocSize, true, m_lightVertexBuffer)) {
+            vkCmdEndRenderPass(m_commandBuffer);
+            return;
+        }
+    }
+    if (!uploadBufferData(m_device, m_lightVertexBuffer, lightVerts.data(), lightBytes)) {
+        vkCmdEndRenderPass(m_commandBuffer);
+        return;
+    }
+
+    if (!shadowVerts.empty()) {
+        const VkDeviceSize shadowBytes = static_cast<VkDeviceSize>(shadowVerts.size()) * sizeof(shared::Vec2);
+        if (m_shadowVertexBuffer.buffer == VK_NULL_HANDLE || m_shadowVertexBuffer.size < shadowBytes) {
+            destroyBuffer(m_device, m_shadowVertexBuffer);
+            const VkDeviceSize allocSize = std::max<VkDeviceSize>(shadowBytes, 1024 * sizeof(shared::Vec2));
+            if (!createVertexBuffer(m_physicalDevice, m_device, allocSize, true, m_shadowVertexBuffer)) {
+                vkCmdEndRenderPass(m_commandBuffer);
+                return;
+            }
+        }
+        if (!uploadBufferData(m_device, m_shadowVertexBuffer, shadowVerts.data(), shadowBytes)) {
+            vkCmdEndRenderPass(m_commandBuffer);
+            return;
+        }
+    }
+
+    const VkDeviceSize zeroOffset = 0;
+    for (const auto &entry : entries) {
+        vkCmdSetScissor(m_commandBuffer, 0, 1, &entry.scissor);
+
+        if (entry.shadowed) {
+            VkClearAttachment clearStencil{};
+            clearStencil.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+            clearStencil.clearValue.depthStencil.stencil = 0;
+            VkClearRect clearRect{};
+            clearRect.rect = entry.scissor;
+            clearRect.baseArrayLayer = 0;
+            clearRect.layerCount = 1;
+            vkCmdClearAttachments(m_commandBuffer, 1, &clearStencil, 1, &clearRect);
+
+            vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_shadowVolumePipeline);
+            vkCmdBindVertexBuffers(m_commandBuffer, 0, 1, &m_shadowVertexBuffer.buffer, &zeroOffset);
+            vkCmdDraw(m_commandBuffer, entry.shadowVertexCount, 1, entry.firstShadowVertex, 0);
+
+            vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_lightStenciledPipeline);
+        } else {
+            vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_lightPipeline);
+        }
+
+        vkCmdBindVertexBuffers(m_commandBuffer, 0, 1, &m_lightVertexBuffer.buffer, &zeroOffset);
+        vkCmdDraw(m_commandBuffer, 6, 1, entry.firstLightVertex, 0);
+    }
+
+    vkCmdEndRenderPass(m_commandBuffer);
+}
+
 void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
 {
     vkResetCommandBuffer(m_commandBuffer, 0);
@@ -1718,6 +2667,25 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
     beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(m_commandBuffer, &beginInfo);
+
+    shared::Camera2D activeCamera = m_camera;
+    const float viewW = static_cast<float>(m_swapchainExtent.width);
+    const float viewH = static_cast<float>(m_swapchainExtent.height);
+    if (m_useSceneCamera && m_scene != nullptr) {
+        if (const auto primaryCamera = m_scene->buildPrimaryCamera(viewW, viewH)) {
+            activeCamera = *primaryCamera;
+        }
+    }
+
+    shared::Mat4 proj = activeCamera.projectionMatrix();
+    proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
+    const shared::Mat4 viewProj = proj * activeCamera.viewMatrix();
+
+    const bool lightingActive = (m_scene != nullptr && m_scene->lightingEnabled() && m_lightmapFramebuffer != VK_NULL_HANDLE
+                                 && m_lightmapCompositePipeline != VK_NULL_HANDLE && m_lightmapDescriptorSet != VK_NULL_HANDLE);
+    if (lightingActive) {
+        recordLightmapPass(viewProj);
+    }
 
     VkClearValue clearColor{};
     clearColor.color = {{0.11f, 0.16f, 0.24f, 1.0f}};
@@ -1737,8 +2705,8 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
     VkViewport viewport{};
     viewport.x = 0.0f;
     viewport.y = 0.0f;
-    viewport.width = static_cast<float>(m_swapchainExtent.width);
-    viewport.height = static_cast<float>(m_swapchainExtent.height);
+    viewport.width = viewW;
+    viewport.height = viewH;
     viewport.minDepth = 0.0f;
     viewport.maxDepth = 1.0f;
     vkCmdSetViewport(m_commandBuffer, 0, 1, &viewport);
@@ -1748,21 +2716,27 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
     scissor.extent = m_swapchainExtent;
     vkCmdSetScissor(m_commandBuffer, 0, 1, &scissor);
 
-    shared::Camera2D activeCamera = m_camera;
-    if (m_useSceneCamera && m_scene != nullptr) {
-        if (const auto primaryCamera = m_scene->buildPrimaryCamera(viewport.width, viewport.height)) {
-            activeCamera = *primaryCamera;
-        }
-    }
-
-    shared::Mat4 proj = activeCamera.projectionMatrix();
-    proj[1][1] *= -1.0f; // vulkan clip space has y pointing down
-    const SpritePushConstants pushConstants{proj * activeCamera.viewMatrix()};
+    const SpritePushConstants pushConstants{viewProj};
     vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pushConstants), &pushConstants);
 
-    submitSceneSprites();
-    submitOverlays();
-    m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
+    submitSceneSprites(lightingActive);
+    if (lightingActive) {
+        m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
+
+        vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_lightmapCompositePipeline);
+        vkCmdBindDescriptorSets(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_lightmapCompositeLayout, 0, 1, &m_lightmapDescriptorSet, 0, nullptr);
+        vkCmdDraw(m_commandBuffer, 3, 1, 0, 0);
+
+        vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_graphicsPipeline);
+        vkCmdPushConstants(m_commandBuffer, m_pipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pushConstants), &pushConstants);
+        submitDeferredAdditiveParticles();
+        submitOverlays();
+        m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
+    } else {
+        submitOverlays();
+        m_spriteBatch.flush(m_device, m_commandBuffer, m_pipelineLayout);
+    }
+
     if (m_onUiRender) {
         m_onUiRender(m_commandBuffer, m_swapchainExtent);
     }
@@ -1819,6 +2793,7 @@ void VulkanRenderer::drawFrame()
     if (m_onUiFlushReleases) {
         m_onUiFlushReleases();
     }
+    ensureLightmapResources();
 
     uint32_t imageIndex = 0;
     const VkResult acquireResult = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX, m_imageAvailable, VK_NULL_HANDLE, &imageIndex);
@@ -1857,6 +2832,14 @@ void VulkanRenderer::shutdown()
         m_imageAvailable = VK_NULL_HANDLE;
     }
     m_spriteBatch.shutdown(m_device);
+    destroyBuffer(m_device, m_shadowVertexBuffer);
+    destroyBuffer(m_device, m_lightVertexBuffer);
+    destroyLightmapResources();
+    if (m_lightmapSampler != VK_NULL_HANDLE) {
+        vkDestroySampler(m_device, m_lightmapSampler, nullptr);
+        m_lightmapSampler = VK_NULL_HANDLE;
+    }
+    m_lightmapDescriptorSet = VK_NULL_HANDLE;
     destroyTexture(m_device, m_whiteTexture);
 
     if (m_descriptorPool != VK_NULL_HANDLE) {
@@ -1880,6 +2863,14 @@ void VulkanRenderer::shutdown()
     m_customPipelines.clear();
     m_failedShaderPaths.clear();
 
+    if (m_lightmapCompositePipeline != VK_NULL_HANDLE) {
+        vkDestroyPipeline(m_device, m_lightmapCompositePipeline, nullptr);
+        m_lightmapCompositePipeline = VK_NULL_HANDLE;
+    }
+    if (m_lightmapCompositeLayout != VK_NULL_HANDLE) {
+        vkDestroyPipelineLayout(m_device, m_lightmapCompositeLayout, nullptr);
+        m_lightmapCompositeLayout = VK_NULL_HANDLE;
+    }
     if (m_additiveGraphicsPipeline != VK_NULL_HANDLE) {
         vkDestroyPipeline(m_device, m_additiveGraphicsPipeline, nullptr);
         m_additiveGraphicsPipeline = VK_NULL_HANDLE;

@@ -62,6 +62,12 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:clearParticles()` | `boolean` | Removes all live particles immediately. |
 | `node:isParticlesEmitting()` | `boolean` | Returns `true` when the particle emitter is actively emitting. |
 | `node:getParticleCount()` | `integer` | Returns the number of currently live particles. |
+| `node:setLightEnabled(enabled)` | `boolean` | Enables or disables a `PointLight2D` or `DirectionalLight2D` on this node. |
+| `node:isLightEnabled()` | `boolean` | Returns `true` if the node has an enabled light component. |
+| `node:setLightColor(r, g, b)` | `boolean` | Sets the linear RGB color on a `PointLight2D` or `DirectionalLight2D`. |
+| `node:setLightIntensity(intensity)` | `boolean` | Sets the brightness multiplier on a `PointLight2D` or `DirectionalLight2D`. |
+| `node:setLightRadius(radius)` | `boolean` | Sets the world-space attenuation radius on a `PointLight2D`. |
+| `node:setLightCastShadows(castShadows)` | `boolean` | Enables or disables stencil shadow casting on a `PointLight2D`. |
 | `node:playPropertyAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimationPlayer` component; returns `false` if missing. |
 | `node:pausePropertyAnimation()` | none | Pauses property animation playback while preserving the current time. |
 | `node:stopPropertyAnimation()` | none | Stops property animation playback and resets time back to `0`. |
@@ -87,6 +93,12 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 | `scene.change(path, [stopMusic])` | `boolean` | Queues switching to a `.kscene` file resolved relative to `project.kaira` at the end of the current tick. `stopMusic` defaults to `true`; pass `false` to keep the active music stream playing. Returns `false` if the file does not exist or no scene is active. |
 | `scene.reload([stopMusic])` | `boolean` | Queues reloading the active scene from disk at the end of the current tick. `stopMusic` defaults to `true`; pass `false` to keep the active music stream playing. Returns `false` for in-memory scenes with no source file path. |
 | `scene.getCurrentPath()` | `string` or `nil` | Returns the `.kscene` file path of the active scene, or `nil` if empty or instantiated only in memory. |
+| `scene.setLightingEnabled(enabled)` | none | Enables or disables the 2D lightmap pass for the active scene. |
+| `scene.isLightingEnabled()` | `boolean` | Returns `true` when 2D lighting is enabled for the active scene. |
+| `scene.setAmbientColor(r, g, b, [intensity])` | none | Sets the active scene ambient color and optional intensity multiplier. |
+| `scene.getAmbientColor()` | `number, number, number, number` | Returns the active scene ambient color `(r, g, b, intensity)`. |
+| `scene.setLightingQuality(quality)` | none | Sets the lightmap preset (`"performance"` or `"quality"`). |
+| `scene.getLightingQuality()` | `string` | Returns the active lightmap preset (`"performance"` or `"quality"`). |
 
 ## `input` Module
 

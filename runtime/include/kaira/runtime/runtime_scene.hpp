@@ -244,6 +244,34 @@ struct ParticleEmitter2DComponent {
     std::uint32_t rngState = 1u; ///< per-emitter xorshift32 state
 };
 
+/// runtime 2D radial point light component
+struct PointLight2DComponent {
+    shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< light RGB color (linear 0..1)
+    float intensity = 1.0f; ///< brightness multiplier
+    float radius = 5.0f; ///< world-space attenuation radius
+    float falloff = 1.0f; ///< radial attenuation exponent
+    bool castShadows = false; ///< project stencil shadows from `LightOccluder2DComponent` entities
+    bool enabled = true; ///< whether this light contributes to lighting
+};
+
+/// runtime 2D directional light component illuminating the entire scene uniformly
+struct DirectionalLight2DComponent {
+    shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< light RGB color (linear 0..1)
+    float intensity = 1.0f; ///< brightness multiplier
+    bool enabled = true; ///< whether this light contributes to lighting
+};
+
+/// runtime 2D shadow caster shape used by shadow-casting point lights
+struct LightOccluder2DComponent {
+    shared::LightOccluder2DShape shape = shared::LightOccluder2DShape::Box; ///< occluder shape type
+    shared::Vec2 offset{0.0f, 0.0f}; ///< local offset from entity origin
+    shared::Vec2 size{1.0f, 1.0f}; ///< width and height when `shape` is `Box`
+    float radius = 0.5f; ///< radius when `shape` is `Circle`
+    std::vector<shared::Vec2> polygon; ///< local-space vertices when `shape` is `Polygon`
+    bool closed = true; ///< connect last vertex back to first for `Polygon` shapes
+    bool enabled = true; ///< whether this occluder casts shadows
+};
+
 /// outcome of instantiating a prefab into an existing `RuntimeScene`
 struct SpawnResult {
     entt::entity root = entt::null; ///< first root entity created from the prefab, or `entt::null` on failure
@@ -304,6 +332,46 @@ public:
     {
         return m_sourcePath;
     }
+    /// enables or disables the 2D lightmap pass for this scene
+    void setLightingEnabled(bool enabled)
+    {
+        m_lightingEnabled = enabled;
+    }
+    /// returns true when the 2D lightmap pass is enabled for this scene
+    [[nodiscard]] bool lightingEnabled() const
+    {
+        return m_lightingEnabled;
+    }
+    /// sets the base ambient RGB color (linear 0..1)
+    void setAmbientColor(const shared::Vec4 &color)
+    {
+        m_ambientColor = color;
+    }
+    /// returns the base ambient color
+    [[nodiscard]] const shared::Vec4 &ambientColor() const
+    {
+        return m_ambientColor;
+    }
+    /// sets the multiplier applied to `ambientColor`
+    void setAmbientIntensity(float intensity)
+    {
+        m_ambientIntensity = intensity;
+    }
+    /// returns the multiplier applied to `ambientColor`
+    [[nodiscard]] float ambientIntensity() const
+    {
+        return m_ambientIntensity;
+    }
+    /// sets the lightmap resolution and precision preset
+    void setLightingQuality(shared::LightingQuality quality)
+    {
+        m_lightingQuality = quality;
+    }
+    /// returns the active lightmap resolution and precision preset
+    [[nodiscard]] shared::LightingQuality lightingQuality() const
+    {
+        return m_lightingQuality;
+    }
     /// returns true when no entities are present
     [[nodiscard]] bool empty() const
     {
@@ -323,6 +391,10 @@ public:
 private:
     std::string m_name;
     std::string m_sourcePath;
+    bool m_lightingEnabled = false;
+    shared::Vec4 m_ambientColor{0.15f, 0.15f, 0.2f, 1.0f};
+    float m_ambientIntensity = 1.0f;
+    shared::LightingQuality m_lightingQuality = shared::LightingQuality::Quality;
     entt::registry m_registry;
     std::unordered_map<shared::EntityId, entt::entity> m_idToEntity;
     shared::EntityId m_nextEntityId = 1;

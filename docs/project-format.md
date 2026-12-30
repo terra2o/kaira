@@ -34,7 +34,7 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `12` (`kSceneFormatVersion`).
+Current format version: `13` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
@@ -66,8 +66,9 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `12` (v5 through v11 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `13` (v5 through v12 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
+- `lighting <enabled> <r> <g> <b> <a> <intensity> [quality|performance]`: optional scene-level 2D lighting settings (booleans stored as `0`/`1`; omitted trailing quality token defaults to `quality`)
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
@@ -96,5 +97,9 @@ Lines:
 - `particle_emitter2d <emitting> <oneShot> <localSpace> <maxParticles> <emissionRate> <burstCount> <lifetimeMin> <lifetimeMax> <layer> <additive> "<texturePath>"`: optional 2D CPU particle emitter component (booleans stored as `0`/`1`)
 - `particle_motion <offsetX> <offsetY> <areaX> <areaY> <directionAngle> <spreadAngle> <speedMin> <speedMax> <gravityX> <gravityY> <damping> <rotMin> <rotMax> <angVelMin> <angVelMax>`: spawn area, velocity, gravity, damping, and rotation ranges belonging to the preceding `particle_emitter2d`
 - `particle_visual <sizeStart> <sizeEnd> <r0> <g0> <b0> <a0> <r1> <g1> <b1> <a1>`: start/end size and RGBA color interpolation values belonging to the preceding `particle_emitter2d`
+- `point_light2d <enabled> <castShadows> <r> <g> <b> <a> <intensity> <radius> <falloff>`: optional 2D radial point light component (booleans stored as `0`/`1`)
+- `directional_light2d <enabled> <r> <g> <b> <a> <intensity>`: optional 2D uniform directional light component
+- `light_occluder2d <box|circle|polygon> <enabled> <closed> <ox> <oy> <w> <h> <radius>`: optional 2D shadow occluder shape used by shadow-casting point lights
+- `occluder_vertex <x> <y>`: local-space vertex belonging to the preceding `light_occluder2d` (for `polygon` shapes)
 
 Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.

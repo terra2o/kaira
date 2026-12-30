@@ -269,6 +269,47 @@ struct ParticleEmitter2DComponent {
     bool additive = false; ///< use additive color blending when true
 };
 
+/// authored 2D radial point light component
+struct PointLight2DComponent {
+    Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< light RGB color (linear 0..1)
+    float intensity = 1.0f; ///< brightness multiplier
+    float radius = 5.0f; ///< world-space attenuation radius
+    float falloff = 1.0f; ///< radial attenuation exponent
+    bool castShadows = false; ///< project stencil shadows from `LightOccluder2DComponent` entities
+    bool enabled = true; ///< whether this light contributes to lighting
+};
+
+/// authored 2D directional light component illuminating the entire scene uniformly
+struct DirectionalLight2DComponent {
+    Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< light RGB color (linear 0..1)
+    float intensity = 1.0f; ///< brightness multiplier
+    bool enabled = true; ///< whether this light contributes to lighting
+};
+
+/// supported geometric shapes for a 2D shadow occluder
+enum class LightOccluder2DShape {
+    Box, ///< axis-aligned box in local entity space
+    Circle, ///< circle approximated as a polygon in local entity space
+    Polygon, ///< arbitrary vertex list in local entity space
+};
+
+/// authored 2D lighting quality and resolution preset
+enum class LightingQuality {
+    Performance, ///< half-resolution lightmap using `R8G8B8A8_UNORM`
+    Quality, ///< full-resolution lightmap using `R16G16B16A16_SFLOAT` (`R8G8B8A8_UNORM` fallback)
+};
+
+/// authored 2D shadow caster shape used by shadow-casting point lights
+struct LightOccluder2DComponent {
+    LightOccluder2DShape shape = LightOccluder2DShape::Box; ///< occluder shape type
+    Vec2 offset{0.0f, 0.0f}; ///< local offset from entity origin
+    Vec2 size{1.0f, 1.0f}; ///< width and height when `shape` is `Box`
+    float radius = 0.5f; ///< radius when `shape` is `Circle`
+    std::vector<Vec2> polygon; ///< local-space vertices when `shape` is `Polygon`
+    bool closed = true; ///< connect last vertex back to first for `Polygon` shapes
+    bool enabled = true; ///< whether this occluder casts shadows
+};
+
 /// tagged union of all authored optional components stored on a `shared::Entity`
 using ComponentData = std::variant<SpriteComponent,
                                    AnimatedSprite2DComponent,
@@ -284,6 +325,9 @@ using ComponentData = std::variant<SpriteComponent,
                                    ScriptComponent,
                                    SceneInstanceComponent,
                                    TilemapComponent,
-                                   ParticleEmitter2DComponent>;
+                                   ParticleEmitter2DComponent,
+                                   PointLight2DComponent,
+                                   DirectionalLight2DComponent,
+                                   LightOccluder2DComponent>;
 
 } // namespace kaira::shared

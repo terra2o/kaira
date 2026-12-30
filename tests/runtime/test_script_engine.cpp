@@ -1615,6 +1615,101 @@ end
         scripts.setTweenManager(nullptr);
     }
 
+    // 2D lighting Lua API bindings
+    {
+        kaira::shared::Scene authored;
+        authored.name = "LightingLuaTest";
+        auto &lamp = authored.createEntity("Lamp");
+        lamp.setComponent(kaira::shared::PointLight2DComponent{});
+        const auto lampId = lamp.id;
+        auto &sun = authored.createEntity("Sun");
+        sun.setComponent(kaira::shared::DirectionalLight2DComponent{});
+        const auto sunId = sun.id;
+
+        kaira::runtime::RuntimeScene scene;
+        check(scene.instantiate(authored), "instantiate lighting Lua test scene");
+        const entt::entity lampEntity = scene.findEntity(lampId);
+        const entt::entity sunEntity = scene.findEntity(sunId);
+
+        const std::size_t logsBefore = logs.size();
+        const std::size_t errorsBefore = errors.size();
+        scripts.bindScene(scene);
+        check(scripts.loadScriptString(scene,
+                                       lampEntity,
+                                       R"lua(
+function onReady()
+    scene.setLightingEnabled(true)
+    scene.setAmbientColor(0.2, 0.3, 0.4, 0.5)
+    local ar, ag, ab, ai = scene.getAmbientColor()
+    scene.setLightingQuality("performance")
+    node:setLightEnabled(false)
+    node:setLightColor(1.0, 0.5, 0.25)
+    node:setLightIntensity(2.5)
+    node:setLightRadius(9.0)
+    node:setLightCastShadows(true)
+    if scene.isLightingEnabled()
+        and scene.getLightingQuality() == "performance"
+        and not node:isLightEnabled()
+        and math.abs(ar - 0.2) < 1e-4
+        and math.abs(ag - 0.3) < 1e-4
+        and math.abs(ab - 0.4) < 1e-4
+        and math.abs(ai - 0.5) < 1e-4 then
+        log("lighting_ok")
+    end
+end
+)lua",
+                                       "lighting.lua"),
+              "load lighting Lua test script");
+
+        bool sawLightingOk = false;
+        for (std::size_t i = logsBefore; i < logs.size(); ++i) {
+            if (logs[i] == "lighting_ok") {
+                sawLightingOk = true;
+                break;
+            }
+        }
+        check(sawLightingOk, "Lua lighting script logged lighting_ok");
+
+        check(scripts.loadScriptString(scene,
+                                       sunEntity,
+                                       R"lua(
+function onReady()
+    node:setLightColor(0.8, 0.7, 0.6)
+    node:setLightIntensity(0.9)
+    node:setLightEnabled(false)
+end
+)lua",
+                                       "dir_light.lua"),
+              "load directional light Lua test script");
+
+        const auto &dl = scene.registry().get<kaira::runtime::DirectionalLight2DComponent>(sunEntity);
+        check(!dl.enabled, "Lua disabled directional light");
+        check(approxEqual(dl.color.x, 0.8f) && approxEqual(dl.color.y, 0.7f) && approxEqual(dl.color.z, 0.6f), "Lua set directional light color");
+        check(approxEqual(dl.intensity, 0.9f), "Lua set directional light intensity");
+
+        check(scripts.loadScriptString(scene,
+                                       lampEntity,
+                                       R"lua(
+function onReady()
+    scene.setLightingQuality("invalid_preset")
+end
+)lua",
+                                       "bad_lighting_quality.lua"),
+              "load invalid lighting quality script");
+        check(errors.size() > errorsBefore, "invalid lighting quality logged a Lua error");
+
+        const auto &pl = scene.registry().get<kaira::runtime::PointLight2DComponent>(lampEntity);
+        check(scene.lightingEnabled(), "Lua enabled scene lighting");
+        check(scene.lightingQuality() == kaira::shared::LightingQuality::Performance, "Lua set lighting quality to performance");
+        check(approxEqual(scene.ambientIntensity(), 0.5f), "Lua set ambient intensity");
+        check(!pl.enabled, "Lua disabled point light");
+        check(approxEqual(pl.color.x, 1.0f) && approxEqual(pl.color.y, 0.5f) && approxEqual(pl.color.z, 0.25f), "Lua set point light color");
+        check(approxEqual(pl.intensity, 2.5f), "Lua set point light intensity");
+        check(approxEqual(pl.radius, 9.0f), "Lua set point light radius");
+        check(pl.castShadows, "Lua enabled point light shadows");
+        scripts.clearScene();
+    }
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

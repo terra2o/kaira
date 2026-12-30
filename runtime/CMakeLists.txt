@@ -58,6 +58,12 @@ kaira_add_shader(sprite.vert sprite_vert.hpp kSpriteVertSpv)
 kaira_add_shader(sprite.frag sprite_frag.hpp kSpriteFragSpv)
 kaira_add_shader(rmlui.vert rmlui_vert.hpp kRmlUiVertSpv)
 kaira_add_shader(rmlui.frag rmlui_frag.hpp kRmlUiFragSpv)
+kaira_add_shader(light2d.vert light2d_vert.hpp kLight2DVertSpv)
+kaira_add_shader(light2d.frag light2d_frag.hpp kLight2DFragSpv)
+kaira_add_shader(shadow2d.vert shadow2d_vert.hpp kShadow2DVertSpv)
+kaira_add_shader(shadow2d.frag shadow2d_frag.hpp kShadow2DFragSpv)
+kaira_add_shader(lightmap_composite.vert lightmap_composite_vert.hpp kLightmapCompositeVertSpv)
+kaira_add_shader(lightmap_composite.frag lightmap_composite_frag.hpp kLightmapCompositeFragSpv)
 
 add_custom_target(kaira_runtime_shaders DEPENDS ${KAIRA_GENERATED_SHADER_HEADERS})
 
@@ -141,6 +147,7 @@ add_library(kaira_runtime STATIC
     src/font_loader.cpp
     src/frame_timer.cpp
     src/input.cpp
+    src/lighting2d.cpp
     src/particle_system.cpp
     src/physics_world.cpp
     src/property_animation.cpp

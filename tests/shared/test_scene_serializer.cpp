@@ -808,6 +808,113 @@ void testParticleEmitter2DRoundTripAndV11Migration()
     CHECK(!kaira::shared::loadScene(tmpOrphan.string(), loadedBad).ok);
 }
 
+void testLighting2DRoundTripAndV12Migration()
+{
+    kaira::shared::Scene scene;
+    scene.name = "LitScene";
+    scene.lightingEnabled = true;
+    scene.ambientColor = {0.1f, 0.2f, 0.3f, 1.0f};
+    scene.ambientIntensity = 0.75f;
+    scene.lightingQuality = kaira::shared::LightingQuality::Performance;
+
+    auto &pointEntity = scene.createEntity("Lamp");
+    kaira::shared::PointLight2DComponent point;
+    point.color = {1.0f, 0.8f, 0.4f, 1.0f};
+    point.intensity = 1.8f;
+    point.radius = 7.5f;
+    point.falloff = 2.0f;
+    point.castShadows = true;
+    point.enabled = true;
+    pointEntity.setComponent(point);
+
+    auto &dirEntity = scene.createEntity("Moon");
+    kaira::shared::DirectionalLight2DComponent dir;
+    dir.color = {0.4f, 0.5f, 0.9f, 1.0f};
+    dir.intensity = 0.35f;
+    dir.enabled = false;
+    dirEntity.setComponent(dir);
+
+    auto &occEntity = scene.createEntity("Wall");
+    kaira::shared::LightOccluder2DComponent occ;
+    occ.shape = kaira::shared::LightOccluder2DShape::Polygon;
+    occ.offset = {1.0f, -0.5f};
+    occ.closed = true;
+    occ.enabled = true;
+    occ.polygon = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {0.0f, 1.0f}};
+    occEntity.setComponent(occ);
+
+    TempFile tmp("kaira_test_lighting2d.kscene");
+    CHECK(kaira::shared::saveScene(scene, tmp.string()).ok);
+
+    kaira::shared::Scene loaded;
+    const auto res = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(res.ok);
+    CHECK(!res.migrated);
+    CHECK(res.loadedVersion == kaira::shared::kSceneFormatVersion);
+    CHECK(loaded.lightingEnabled);
+    CHECK(approxEqual(loaded.ambientColor.y, 0.2f));
+    CHECK(approxEqual(loaded.ambientIntensity, 0.75f));
+    CHECK(loaded.lightingQuality == kaira::shared::LightingQuality::Performance);
+    CHECK(loaded.entities.size() == 3);
+
+    const auto *lp = loaded.entities[0].getComponent<kaira::shared::PointLight2DComponent>();
+    CHECK(lp != nullptr);
+    if (lp != nullptr) {
+        CHECK(lp->enabled && lp->castShadows);
+        CHECK(approxEqual(lp->intensity, 1.8f));
+        CHECK(approxEqual(lp->radius, 7.5f));
+        CHECK(approxEqual(lp->falloff, 2.0f));
+    }
+    const auto *ld = loaded.entities[1].getComponent<kaira::shared::DirectionalLight2DComponent>();
+    CHECK(ld != nullptr);
+    if (ld != nullptr) {
+        CHECK(!ld->enabled);
+        CHECK(approxEqual(ld->intensity, 0.35f));
+    }
+    const auto *lo = loaded.entities[2].getComponent<kaira::shared::LightOccluder2DComponent>();
+    CHECK(lo != nullptr);
+    if (lo != nullptr) {
+        CHECK(lo->shape == kaira::shared::LightOccluder2DShape::Polygon);
+        CHECK(lo->closed && lo->enabled);
+        CHECK(lo->polygon.size() == 3);
+        CHECK(approxEqual(lo->offset.x, 1.0f) && approxEqual(lo->offset.y, -0.5f));
+    }
+
+    TempFile tmpV12("kaira_test_scene_v12.kscene");
+    writeText(tmpV12.path,
+              "kaira_scene 12\n"
+              "name \"LegacyV12\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  pos 0 0\n"
+              "  rot 0\n"
+              "  scale 1 1\n");
+    kaira::shared::Scene loadedV12;
+    const auto resV12 = kaira::shared::loadScene(tmpV12.string(), loadedV12);
+    CHECK(resV12.ok);
+    CHECK(resV12.migrated);
+    CHECK(resV12.loadedVersion == 12);
+    CHECK(!loadedV12.lightingEnabled);
+
+    TempFile tmpOrphan("kaira_test_bad_occluder_vertex.kscene");
+    writeText(tmpOrphan.path,
+              "kaira_scene 13\n"
+              "name \"Bad\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  occluder_vertex 1 2\n");
+    kaira::shared::Scene loadedBad;
+    CHECK(!kaira::shared::loadScene(tmpOrphan.string(), loadedBad).ok);
+
+    TempFile tmpBoxVert("kaira_test_box_occluder_vertex.kscene");
+    writeText(tmpBoxVert.path,
+              "kaira_scene 13\n"
+              "name \"BadBox\"\n"
+              "entity 1 0 \"Node\"\n"
+              "  light_occluder2d box 1 1 0 0 1 1 0.5\n"
+              "  occluder_vertex 1 2\n");
+    kaira::shared::Scene loadedBadBox;
+    CHECK(!kaira::shared::loadScene(tmpBoxVert.string(), loadedBadBox).ok);
+}
+
 } // namespace
 
 int main()
@@ -821,6 +928,7 @@ int main()
     testAnimationPlayerRoundTrip();
     testSpriteShaderRoundTripAndV10Migration();
     testParticleEmitter2DRoundTripAndV11Migration();
+    testLighting2DRoundTripAndV12Migration();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }
