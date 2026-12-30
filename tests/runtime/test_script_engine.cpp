@@ -1301,6 +1301,82 @@ end
         scripts.setInput(nullptr);
     }
 
+    // full Key constant table and text input bindings
+    {
+        kaira::runtime::InputState keyState;
+        kaira::runtime::Input keyInput(&keyState);
+        keyState.setKeyState(SDL_SCANCODE_Z, true, false);
+        keyState.setKeyState(SDL_SCANCODE_5, true, false);
+        keyState.setKeyState(SDL_SCANCODE_TAB, true, false);
+        keyState.setKeyState(SDL_SCANCODE_LCTRL, true, false);
+        keyState.setKeyState(SDL_SCANCODE_F12, true, false);
+        keyState.appendTextInput("A");
+        scripts.setInput(&keyInput);
+
+        logs.clear();
+        check(scripts.loadScriptString(tpRuntime,
+                                       tpHandle,
+                                       R"lua(
+function onReady()
+    local expectedKeys = {
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+        "Num0", "Num1", "Num2", "Num3", "Num4", "Num5", "Num6", "Num7", "Num8", "Num9",
+        "Escape", "Enter", "Space", "Tab", "Backspace", "Delete",
+        "Up", "Down", "Left", "Right",
+        "LShift", "RShift", "LCtrl", "RCtrl", "LAlt", "RAlt",
+        "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+    }
+    local missing = 0
+    for i, name in ipairs(expectedKeys) do
+        if Key[name] ~= i then
+            log("badkey:" .. name .. "=" .. tostring(Key[name]))
+            missing = missing + 1
+        end
+    end
+    local count = 0
+    for _ in pairs(Key) do
+        count = count + 1
+    end
+    log("keys:" .. count .. ":" .. missing)
+    log("down:" .. tostring(input.isKeyDown(Key.Z))
+        .. "," .. tostring(input.isKeyDown(Key.Num5))
+        .. "," .. tostring(input.isKeyDown(Key.Tab))
+        .. "," .. tostring(input.isKeyDown(Key.LCtrl))
+        .. "," .. tostring(input.isKeyDown(Key.F12)))
+    log("pressed:" .. tostring(input.isKeyPressed(Key.Z))
+        .. "," .. tostring(input.isKeyPressed(Key.F12))
+        .. "," .. tostring(input.isKeyPressed(Key.A)))
+    log("text:" .. input.getTextInput())
+    log("char_default:" .. tostring(input.isCharPressed("a"))
+        .. "," .. tostring(input.isCharPressed("A"))
+        .. "," .. tostring(input.isCharPressed("a", false)))
+    log("char_sens:" .. tostring(input.isCharPressed("a", true))
+        .. "," .. tostring(input.isCharPressed("A", true))
+        .. "," .. tostring(input.isCharPressed("")))
+end
+)lua",
+                                       "full_key_table.lua"),
+              "load full_key_table.lua");
+        auto hasLog = [&logs](const std::string &expected) {
+            for (const auto &entry : logs) {
+                if (entry == expected) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        check(hasLog("keys:64:0"), "Lua Key table binds all 64 KeyCode values matching enum order");
+        check(hasLog("down:true,true,true,true,true"), "isKeyDown works for newly bound letter, digit, control, modifier, and function keys");
+        check(hasLog("pressed:true,true,false"), "isKeyPressed works for newly bound keys");
+        check(hasLog("text:A"), "getTextInput returns exact frame text");
+        check(hasLog("char_default:true,true,true"), "isCharPressed defaults to case-insensitive");
+        check(hasLog("char_sens:false,true,false"), "isCharPressed supports opt-in case sensitivity and empty string");
+
+        scripts.clearScene();
+        scripts.setInput(nullptr);
+    }
+
     // scriptApiSymbols must have no duplicates and match the live Lua VM surface
     {
         const auto symbols = kaira::runtime::scriptApiSymbols();

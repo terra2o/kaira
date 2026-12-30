@@ -2264,6 +2264,32 @@ int inputIsKeyPressed(lua_State *L)
     return 1;
 }
 
+int inputGetTextInput(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    if (!input) {
+        lua_pushliteral(L, "");
+        return 1;
+    }
+    const std::string &text = input->textInput();
+    lua_pushlstring(L, text.data(), text.size());
+    return 1;
+}
+
+int inputIsCharPressed(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    std::size_t len = 0;
+    const char *ch = luaL_checklstring(L, 1, &len);
+    const bool caseSensitive = lua_isnoneornil(L, 2) ? false : (lua_toboolean(L, 2) != 0);
+    if (!input || len == 0) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, input->isCharPressed(ch[0], caseSensitive) ? 1 : 0);
+    return 1;
+}
+
 int inputIsMouseButtonDown(lua_State *L)
 {
     const Input *input = getInput(getBridge(L));
@@ -2442,6 +2468,8 @@ const luaL_Reg kSceneFunctions[] = {
 const luaL_Reg kInputFunctions[] = {
     {"isKeyDown", inputIsKeyDown},
     {"isKeyPressed", inputIsKeyPressed},
+    {"getTextInput", inputGetTextInput},
+    {"isCharPressed", inputIsCharPressed},
     {"isMouseButtonDown", inputIsMouseButtonDown},
     {"isMouseButtonPressed", inputIsMouseButtonPressed},
     {"isMouseButtonReleased", inputIsMouseButtonReleased},
@@ -2573,21 +2601,69 @@ bool ScriptEngine::init()
         lua_setfield(m_lua, -2, name);
     };
     bindKey("A", KeyCode::A);
+    bindKey("B", KeyCode::B);
+    bindKey("C", KeyCode::C);
     bindKey("D", KeyCode::D);
     bindKey("E", KeyCode::E);
+    bindKey("F", KeyCode::F);
+    bindKey("G", KeyCode::G);
+    bindKey("H", KeyCode::H);
+    bindKey("I", KeyCode::I);
+    bindKey("J", KeyCode::J);
+    bindKey("K", KeyCode::K);
+    bindKey("L", KeyCode::L);
+    bindKey("M", KeyCode::M);
+    bindKey("N", KeyCode::N);
+    bindKey("O", KeyCode::O);
+    bindKey("P", KeyCode::P);
     bindKey("Q", KeyCode::Q);
     bindKey("R", KeyCode::R);
     bindKey("S", KeyCode::S);
+    bindKey("T", KeyCode::T);
+    bindKey("U", KeyCode::U);
+    bindKey("V", KeyCode::V);
     bindKey("W", KeyCode::W);
+    bindKey("X", KeyCode::X);
+    bindKey("Y", KeyCode::Y);
+    bindKey("Z", KeyCode::Z);
+    bindKey("Num0", KeyCode::Num0);
+    bindKey("Num1", KeyCode::Num1);
+    bindKey("Num2", KeyCode::Num2);
+    bindKey("Num3", KeyCode::Num3);
+    bindKey("Num4", KeyCode::Num4);
+    bindKey("Num5", KeyCode::Num5);
+    bindKey("Num6", KeyCode::Num6);
+    bindKey("Num7", KeyCode::Num7);
+    bindKey("Num8", KeyCode::Num8);
+    bindKey("Num9", KeyCode::Num9);
+    bindKey("Escape", KeyCode::Escape);
+    bindKey("Enter", KeyCode::Enter);
+    bindKey("Space", KeyCode::Space);
+    bindKey("Tab", KeyCode::Tab);
+    bindKey("Backspace", KeyCode::Backspace);
+    bindKey("Delete", KeyCode::Delete);
     bindKey("Up", KeyCode::Up);
     bindKey("Down", KeyCode::Down);
     bindKey("Left", KeyCode::Left);
     bindKey("Right", KeyCode::Right);
-    bindKey("Space", KeyCode::Space);
-    bindKey("Enter", KeyCode::Enter);
-    bindKey("Escape", KeyCode::Escape);
     bindKey("LShift", KeyCode::LShift);
     bindKey("RShift", KeyCode::RShift);
+    bindKey("LCtrl", KeyCode::LCtrl);
+    bindKey("RCtrl", KeyCode::RCtrl);
+    bindKey("LAlt", KeyCode::LAlt);
+    bindKey("RAlt", KeyCode::RAlt);
+    bindKey("F1", KeyCode::F1);
+    bindKey("F2", KeyCode::F2);
+    bindKey("F3", KeyCode::F3);
+    bindKey("F4", KeyCode::F4);
+    bindKey("F5", KeyCode::F5);
+    bindKey("F6", KeyCode::F6);
+    bindKey("F7", KeyCode::F7);
+    bindKey("F8", KeyCode::F8);
+    bindKey("F9", KeyCode::F9);
+    bindKey("F10", KeyCode::F10);
+    bindKey("F11", KeyCode::F11);
+    bindKey("F12", KeyCode::F12);
     lua_setglobal(m_lua, "Key");
 
     lua_newtable(m_lua);

@@ -82,6 +82,8 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 | --- | --- | --- |
 | `input.isKeyDown(key)` | `boolean` | Returns `true` while the key is held down. |
 | `input.isKeyPressed(key)` | `boolean` | Returns `true` on the frame the key was pressed. |
+| `input.getTextInput()` | `string` | Returns the UTF-8 text typed during the current frame (case preserved). |
+| `input.isCharPressed(ch, caseSensitive?)` | `boolean` | Returns `true` if ASCII character `ch` was typed this frame (`caseSensitive` defaults to `false`). |
 | `input.isMouseButtonDown(button)` | `boolean` | Returns `true` while the mouse button is held down. |
 | `input.isMouseButtonPressed(button)` | `boolean` | Returns `true` on the frame the mouse button was pressed. |
 | `input.isMouseButtonReleased(button)` | `boolean` | Returns `true` on the frame the mouse button was released. |
@@ -98,11 +100,14 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 
 ### `Key` Constants
 
-Currently bound keys:
+Bound keys:
 
-- Letters: `Key.A`, `Key.D`, `Key.E`, `Key.Q`, `Key.R`, `Key.S`, `Key.W`
+- Letters: `Key.A` through `Key.Z`
+- Digits: `Key.Num0` through `Key.Num9`
+- Control / Editing: `Key.Escape`, `Key.Enter`, `Key.Space`, `Key.Tab`, `Key.Backspace`, `Key.Delete`
 - Arrows: `Key.Up`, `Key.Down`, `Key.Left`, `Key.Right`
-- Actions / Modifiers: `Key.Space`, `Key.Enter`, `Key.Escape`, `Key.LShift`, `Key.RShift`
+- Modifiers: `Key.LShift`, `Key.RShift`, `Key.LCtrl`, `Key.RCtrl`, `Key.LAlt`, `Key.RAlt`
+- Function keys: `Key.F1` through `Key.F12`
 
 ### `MouseButton` Constants
 
