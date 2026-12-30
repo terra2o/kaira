@@ -237,3 +237,32 @@ private:
     std::optional<T> m_newValue;
     SceneSyncCallback m_onSync;
 };
+
+struct SceneLightingState {
+    bool enabled = false;
+    kaira::shared::Vec4 ambientColor{0.15f, 0.15f, 0.2f, 1.0f};
+    float ambientIntensity = 1.0f;
+    kaira::shared::LightingQuality quality = kaira::shared::LightingQuality::Quality;
+};
+
+class SetSceneLightingCommand : public QUndoCommand
+{
+public:
+    SetSceneLightingCommand(kaira::shared::Scene *scene,
+                            SceneLightingState oldState,
+                            SceneLightingState newState,
+                            const QString &text,
+                            std::function<void()> onSync,
+                            QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    void apply(const SceneLightingState &state);
+
+    kaira::shared::Scene *m_scene = nullptr;
+    SceneLightingState m_oldState;
+    SceneLightingState m_newState;
+    std::function<void()> m_onSync;
+};

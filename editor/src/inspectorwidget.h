@@ -77,6 +77,20 @@ private Q_SLOTS:
     void onParticlePreviewRestart();
     void onParticlePreviewBurst();
     void onParticlePreviewClear();
+    void onSceneLightingEdited();
+    void onApplySceneLightingPreset(int presetId);
+    void onEnableSceneLighting();
+    void onPointLightEdited();
+    void onApplyPointLightPreset(int presetId);
+    void onDirectionalLightEdited();
+    void onApplyDirectionalLightPreset(int presetId);
+    void onLightOccluderEdited();
+    void onMatchOccluderToCollider();
+    void onMatchOccluderToSprite();
+    void onAddOccluderVertex();
+    void onResetOccluderSquare();
+    void onReverseOccluderWinding();
+    void onCreateOccluderFromCollider();
     void onSpriteEdited();
     void onBrowseShader();
     void onClearShader();
@@ -119,6 +133,10 @@ private:
     void updatePreviewFrame();
     void stopPreviewTimer();
     void stopParticlePreview();
+    void rebuildOccluderVerticesList(const kaira::shared::LightOccluder2DComponent &occluder);
+    void applyLightOccluderValue(const kaira::shared::LightOccluder2DComponent &oldVal,
+                                 const kaira::shared::LightOccluder2DComponent &newVal,
+                                 const QString &undoLabel);
     void updateSignalsSection(const kaira::shared::Entity *entity);
     void disconnectSignalAt(std::size_t index);
     void updateSceneInstanceScriptOverrides(const kaira::shared::SceneInstanceComponent &sceneInstance, QStringList &outWatchPaths);
@@ -343,6 +361,48 @@ private:
     QWidget *m_scriptPropsUnusedContainer = nullptr;
     QFileSystemWatcher *m_scriptWatcher = nullptr;
     QStringList m_watchedPaths;
+
+    // scene lighting section (shown in Mode::Scene)
+    QGroupBox *m_sceneLightingGroup = nullptr;
+    QCheckBox *m_sceneLightingEnabled = nullptr;
+    KColorButton *m_sceneAmbientColor = nullptr;
+    QDoubleSpinBox *m_sceneAmbientIntensity = nullptr;
+    QComboBox *m_sceneLightingQuality = nullptr;
+
+    // point light 2d section
+    QGroupBox *m_pointLightGroup = nullptr;
+    QWidget *m_pointLightDisabledWarning = nullptr;
+    QCheckBox *m_pointLightEnabled = nullptr;
+    QCheckBox *m_pointLightCastShadows = nullptr;
+    KColorButton *m_pointLightColor = nullptr;
+    QDoubleSpinBox *m_pointLightIntensity = nullptr;
+    QDoubleSpinBox *m_pointLightRadius = nullptr;
+    QDoubleSpinBox *m_pointLightFalloff = nullptr;
+
+    // directional light 2d section
+    QGroupBox *m_dirLightGroup = nullptr;
+    QWidget *m_dirLightDisabledWarning = nullptr;
+    QCheckBox *m_dirLightEnabled = nullptr;
+    KColorButton *m_dirLightColor = nullptr;
+    QDoubleSpinBox *m_dirLightIntensity = nullptr;
+
+    // light occluder 2d section
+    QGroupBox *m_occluderGroup = nullptr;
+    QPushButton *m_occluderMatchColliderBtn = nullptr;
+    QPushButton *m_occluderMatchSpriteBtn = nullptr;
+    QCheckBox *m_occluderEnabled = nullptr;
+    QComboBox *m_occluderShape = nullptr;
+    QDoubleSpinBox *m_occluderOffsetX = nullptr;
+    QDoubleSpinBox *m_occluderOffsetY = nullptr;
+    QWidget *m_occluderSizeRow = nullptr;
+    QDoubleSpinBox *m_occluderSizeX = nullptr;
+    QDoubleSpinBox *m_occluderSizeY = nullptr;
+    QDoubleSpinBox *m_occluderRadius = nullptr;
+    QCheckBox *m_occluderClosed = nullptr;
+    QWidget *m_occluderPolygonContainer = nullptr;
+    QVBoxLayout *m_occluderVerticesLayout = nullptr;
+
+    QPushButton *m_colliderCreateOccluderBtn = nullptr;
 
     // signals section
     QGroupBox *m_signalsGroup = nullptr;

@@ -368,3 +368,41 @@ void SetSignalConnectionsCommand::redo()
 {
     applyConnections(m_newConnections);
 }
+
+SetSceneLightingCommand::SetSceneLightingCommand(kaira::shared::Scene *scene,
+                                                 SceneLightingState oldState,
+                                                 SceneLightingState newState,
+                                                 const QString &text,
+                                                 std::function<void()> onSync,
+                                                 QUndoCommand *parent)
+    : QUndoCommand(text, parent)
+    , m_scene(scene)
+    , m_oldState(oldState)
+    , m_newState(newState)
+    , m_onSync(std::move(onSync))
+{
+}
+
+void SetSceneLightingCommand::apply(const SceneLightingState &state)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_scene->lightingEnabled = state.enabled;
+    m_scene->ambientColor = state.ambientColor;
+    m_scene->ambientIntensity = state.ambientIntensity;
+    m_scene->lightingQuality = state.quality;
+    if (m_onSync) {
+        m_onSync();
+    }
+}
+
+void SetSceneLightingCommand::undo()
+{
+    apply(m_oldState);
+}
+
+void SetSceneLightingCommand::redo()
+{
+    apply(m_newState);
+}

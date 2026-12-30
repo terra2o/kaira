@@ -58,6 +58,8 @@ public Q_SLOTS:
     void clearParticlePreview();
     /// reloads a compiled SPIR-V shader in place and redraws the viewport
     void reloadShader(const QString &spvPath);
+    /// enables or disables 2D lighting preview in the viewport without mutating the scene file
+    void setLightingPreviewEnabled(bool enabled);
 
 Q_SIGNALS:
     /// emitted when the user clicks an entity in the viewport, or `kInvalidEntityId` on empty space
@@ -130,5 +132,6 @@ private:
     bool m_hasLastMousePos = false;
     bool m_isPanning = false;
     bool m_spaceHeld = false;
+    bool m_lightingPreviewEnabled = true;
     bool m_initFailed = false;
 };

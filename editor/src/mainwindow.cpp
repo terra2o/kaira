@@ -259,6 +259,24 @@ void MainWindow::setupViewportToolbar(QVBoxLayout *parentLayout)
     addToolButton(m_toolMoveAction);
     addToolButton(m_toolRotateAction);
     addToolButton(m_toolScaleAction);
+
+    auto *previewLightingAction = new QAction(QIcon::fromTheme(QStringLiteral("lightbulb")), i18n("Preview Lighting"), this);
+    previewLightingAction->setCheckable(true);
+    previewLightingAction->setChecked(true);
+    previewLightingAction->setToolTip(i18n("Toggle 2D lighting preview in the editor viewport without changing the scene file"));
+    connect(previewLightingAction, &QAction::toggled, this, [this](bool checked) {
+        if (m_viewportWindow != nullptr) {
+            m_viewportWindow->setLightingPreviewEnabled(checked);
+        }
+    });
+    actions->addAction(QStringLiteral("viewport_preview_lighting"), previewLightingAction);
+    auto *lightingBtn = new QToolButton(bar);
+    lightingBtn->setDefaultAction(previewLightingAction);
+    lightingBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    lightingBtn->setAutoRaise(true);
+    barLayout->addSpacing(8);
+    barLayout->addWidget(lightingBtn);
+
     barLayout->addStretch();
 
     parentLayout->addWidget(bar);

@@ -66,11 +66,25 @@ void ViewportWindow::instantiateCurrentScene()
         const auto resolveResult = kaira::shared::resolveScene(*m_scene, loader);
         if (resolveResult.ok) {
             m_engine.instantiateScene(resolveResult.resolved.scene);
+            m_engine.runtimeScene().setLightingEnabled(m_scene->lightingEnabled && m_lightingPreviewEnabled);
             return;
         }
     }
 
     m_engine.instantiateScene(*m_scene);
+    m_engine.runtimeScene().setLightingEnabled(m_scene->lightingEnabled && m_lightingPreviewEnabled);
+}
+
+void ViewportWindow::setLightingPreviewEnabled(bool enabled)
+{
+    if (m_lightingPreviewEnabled == enabled) {
+        return;
+    }
+    m_lightingPreviewEnabled = enabled;
+    if (m_scene != nullptr) {
+        m_engine.runtimeScene().setLightingEnabled(m_scene->lightingEnabled && m_lightingPreviewEnabled);
+    }
+    renderNow();
 }
 
 void ViewportWindow::setScene(kaira::shared::Scene *scene)

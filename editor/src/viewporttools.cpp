@@ -29,6 +29,7 @@ const kaira::shared::Vec4 kColorRotate{0.95f, 0.78f, 0.2f, 0.95f};
 const kaira::shared::Vec4 kColorHighlight{1.0f, 1.0f, 0.55f, 1.0f};
 const kaira::shared::Vec4 kColorParticleGizmo{1.0f, 0.65f, 0.2f, 0.85f};
 const kaira::shared::Vec4 kColorParticleCone{0.4f, 0.85f, 1.0f, 0.65f};
+const kaira::shared::Vec4 kColorOccluderGizmo{0.92f, 0.35f, 0.85f, 0.9f};
 constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 
 float screenUnit(const kaira::shared::Camera2D &camera)
@@ -406,10 +407,49 @@ void drawSelectionAndGizmo(kaira::runtime::Engine &engine,
             const float radius = collider->radius * std::hypot(world[0][0], world[0][1]);
             engine.addOverlayCircleOutline(center, radius, 1.5f * unit, kColorSelection, 48);
         }
-    } else if (!entity->hasComponent<kaira::shared::ParticleEmitter2DComponent>()) {
+    } else if (!entity->hasComponent<kaira::shared::ParticleEmitter2DComponent>() && !entity->hasComponent<kaira::shared::PointLight2DComponent>()
+               && !entity->hasComponent<kaira::shared::DirectionalLight2DComponent>() && !entity->hasComponent<kaira::shared::LightOccluder2DComponent>()) {
         const float cross = 8.0f * unit;
         engine.addOverlayLine({origin.x - cross, origin.y}, {origin.x + cross, origin.y}, 1.5f * unit, kColorSelection);
         engine.addOverlayLine({origin.x, origin.y - cross}, {origin.x, origin.y + cross}, 1.5f * unit, kColorSelection);
+    }
+
+    if (const auto *pointLight = entity->getComponent<kaira::shared::PointLight2DComponent>()) {
+        const kaira::shared::Vec4 outerColor{pointLight->color.x, pointLight->color.y, pointLight->color.z, 0.85f};
+        const kaira::shared::Vec4 innerColor{pointLight->color.x, pointLight->color.y, pointLight->color.z, 0.45f};
+        engine.addOverlayCircleOutline(origin, pointLight->radius, 1.5f * unit, outerColor, 64);
+        engine.addOverlayCircleOutline(origin, pointLight->radius * 0.5f, 1.0f * unit, innerColor, 48);
+        const float cross = 7.0f * unit;
+        engine.addOverlayLine({origin.x - cross, origin.y}, {origin.x + cross, origin.y}, 1.8f * unit, outerColor);
+        engine.addOverlayLine({origin.x, origin.y - cross}, {origin.x, origin.y + cross}, 1.8f * unit, outerColor);
+    }
+
+    if (const auto *dirLight = entity->getComponent<kaira::shared::DirectionalLight2DComponent>()) {
+        const kaira::shared::Vec4 color{dirLight->color.x, dirLight->color.y, dirLight->color.z, 0.9f};
+        const float r = 10.0f * unit;
+        engine.addOverlayCircleOutline(origin, r, 1.6f * unit, color, 24);
+        for (int i = 0; i < 8; ++i) {
+            const float angle = static_cast<float>(i) * (3.14159265358979323846f * 0.25f);
+            const kaira::shared::Vec2 dir{std::cos(angle), std::sin(angle)};
+            engine.addOverlayLine(origin + dir * (r + 4.0f * unit), origin + dir * (r + 14.0f * unit), 1.4f * unit, color);
+        }
+    }
+
+    if (const auto *occluder = entity->getComponent<kaira::shared::LightOccluder2DComponent>()) {
+        if (occluder->shape == kaira::shared::LightOccluder2DShape::Box) {
+            drawBoxOutline(engine, world, occluder->offset, occluder->size, 1.8f * unit, kColorOccluderGizmo);
+        } else if (occluder->shape == kaira::shared::LightOccluder2DShape::Circle) {
+            const kaira::shared::Vec2 center = transformPoint(world, occluder->offset);
+            const float scale = std::hypot(world[0][0], world[0][1]);
+            engine.addOverlayCircleOutline(center, occluder->radius * scale, 1.8f * unit, kColorOccluderGizmo, 48);
+        } else if (occluder->polygon.size() >= 2) {
+            const std::size_t edgeCount = occluder->closed ? occluder->polygon.size() : (occluder->polygon.size() - 1);
+            for (std::size_t i = 0; i < edgeCount; ++i) {
+                const kaira::shared::Vec2 a = transformPoint(world, occluder->offset + occluder->polygon[i]);
+                const kaira::shared::Vec2 b = transformPoint(world, occluder->offset + occluder->polygon[(i + 1) % occluder->polygon.size()]);
+                engine.addOverlayLine(a, b, 1.8f * unit, kColorOccluderGizmo);
+            }
+        }
     }
 
     if (const auto *emitter = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>()) {

@@ -141,6 +141,57 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     contentLayout->addWidget(m_editorContainer);
 
+    // scene lighting section (shown in Mode::Scene)
+    m_sceneLightingGroup = new QGroupBox(i18n("2D Lighting"), scrollContent);
+    auto *sceneLightingOuter = new QVBoxLayout(m_sceneLightingGroup);
+    auto *sceneLightingHeader = new QHBoxLayout();
+    auto *sceneLightingPresetBtn = new QToolButton(m_sceneLightingGroup);
+    sceneLightingPresetBtn->setText(i18n("Mood Presets"));
+    sceneLightingPresetBtn->setIcon(QIcon::fromTheme(QStringLiteral("weather-clear")));
+    sceneLightingPresetBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    sceneLightingPresetBtn->setPopupMode(QToolButton::InstantPopup);
+    auto *sceneLightingPresetMenu = new QMenu(sceneLightingPresetBtn);
+    connect(sceneLightingPresetMenu->addAction(i18n("Daylight")), &QAction::triggered, this, [this]() {
+        onApplySceneLightingPreset(0);
+    });
+    connect(sceneLightingPresetMenu->addAction(i18n("Overcast")), &QAction::triggered, this, [this]() {
+        onApplySceneLightingPreset(1);
+    });
+    connect(sceneLightingPresetMenu->addAction(i18n("Sunset / Dusk")), &QAction::triggered, this, [this]() {
+        onApplySceneLightingPreset(2);
+    });
+    connect(sceneLightingPresetMenu->addAction(i18n("Night")), &QAction::triggered, this, [this]() {
+        onApplySceneLightingPreset(3);
+    });
+    connect(sceneLightingPresetMenu->addAction(i18n("Cave / Dungeon")), &QAction::triggered, this, [this]() {
+        onApplySceneLightingPreset(4);
+    });
+    connect(sceneLightingPresetMenu->addAction(i18n("Neon / Cyberpunk")), &QAction::triggered, this, [this]() {
+        onApplySceneLightingPreset(5);
+    });
+    sceneLightingPresetBtn->setMenu(sceneLightingPresetMenu);
+    sceneLightingHeader->addWidget(sceneLightingPresetBtn);
+    sceneLightingHeader->addStretch();
+    sceneLightingOuter->addLayout(sceneLightingHeader);
+
+    auto *sceneLightingForm = new QFormLayout();
+    sceneLightingOuter->addLayout(sceneLightingForm);
+    m_sceneLightingEnabled = new QCheckBox(i18n("Enable 2D Lighting"), m_sceneLightingGroup);
+    sceneLightingForm->addRow(QString(), m_sceneLightingEnabled);
+    m_sceneAmbientColor = new KColorButton(QColor(38, 38, 51), m_sceneLightingGroup);
+    sceneLightingForm->addRow(i18n("Ambient Color"), m_sceneAmbientColor);
+    m_sceneAmbientIntensity = createSpinBox(1.0, 0.05);
+    m_sceneAmbientIntensity->setRange(0.0, 10.0);
+    sceneLightingForm->addRow(i18n("Ambient Intensity"), m_sceneAmbientIntensity);
+    m_sceneLightingQuality = new QComboBox(m_sceneLightingGroup);
+    m_sceneLightingQuality->addItem(i18n("Quality (Full-Res HDR)"), static_cast<int>(kaira::shared::LightingQuality::Quality));
+    m_sceneLightingQuality->addItem(i18n("Performance (Half-Res)"), static_cast<int>(kaira::shared::LightingQuality::Performance));
+    m_sceneLightingQuality->setToolTip(
+        i18n("Quality uses a full-resolution HDR lightmap for sharper shadows and smooth gradients. Performance uses a half-resolution RGBA8 lightmap."));
+    sceneLightingForm->addRow(i18n("Quality"), m_sceneLightingQuality);
+    m_sceneLightingGroup->setVisible(false);
+    contentLayout->addWidget(m_sceneLightingGroup);
+
     m_componentsContainer = new QWidget(scrollContent);
     auto *componentsLayout = new QVBoxLayout(m_componentsContainer);
     componentsLayout->setContentsMargins(4, 4, 4, 4);
@@ -404,6 +455,10 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_colDebugColor->setAlphaChannelEnabled(true);
     m_colDebugColor->setEnabled(false);
     colForm->addRow(i18n("Debug Color"), m_colDebugColor);
+    m_colliderCreateOccluderBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("draw-rectangle")), i18n("Create Occluder"), m_colliderGroup);
+    m_colliderCreateOccluderBtn->setToolTip(i18n("Attach a LightOccluder2D matching this collider's shape and size"));
+    colOuterLayout->addWidget(m_colliderCreateOccluderBtn);
+    connect(m_colliderCreateOccluderBtn, &QPushButton::clicked, this, &InspectorWidget::onCreateOccluderFromCollider);
     componentsLayout->addWidget(m_colliderGroup);
 
     // area 2d section
@@ -1279,6 +1334,263 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     componentsLayout->addWidget(m_scriptPropsGroup);
 
     // signals section
+    // point light 2d section
+    m_pointLightGroup = new QGroupBox(i18n("Point Light 2D"), m_componentsContainer);
+    auto *pointLightOuter = new QVBoxLayout(m_pointLightGroup);
+    auto *pointLightHeader = new QHBoxLayout();
+    auto *pointLightPresetBtn = new QToolButton(m_pointLightGroup);
+    pointLightPresetBtn->setText(i18n("Presets"));
+    pointLightPresetBtn->setIcon(QIcon::fromTheme(QStringLiteral("lightbulb")));
+    pointLightPresetBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    pointLightPresetBtn->setPopupMode(QToolButton::InstantPopup);
+    auto *pointLightPresetMenu = new QMenu(pointLightPresetBtn);
+    connect(pointLightPresetMenu->addAction(i18n("Torch / Campfire")), &QAction::triggered, this, [this]() {
+        onApplyPointLightPreset(0);
+    });
+    connect(pointLightPresetMenu->addAction(i18n("Lantern / Lamp")), &QAction::triggered, this, [this]() {
+        onApplyPointLightPreset(1);
+    });
+    connect(pointLightPresetMenu->addAction(i18n("Flashlight")), &QAction::triggered, this, [this]() {
+        onApplyPointLightPreset(2);
+    });
+    connect(pointLightPresetMenu->addAction(i18n("Neon Cyan Glow")), &QAction::triggered, this, [this]() {
+        onApplyPointLightPreset(3);
+    });
+    connect(pointLightPresetMenu->addAction(i18n("Magic / Portal")), &QAction::triggered, this, [this]() {
+        onApplyPointLightPreset(4);
+    });
+    connect(pointLightPresetMenu->addAction(i18n("Item Pickup")), &QAction::triggered, this, [this]() {
+        onApplyPointLightPreset(5);
+    });
+    pointLightPresetBtn->setMenu(pointLightPresetMenu);
+    pointLightHeader->addWidget(pointLightPresetBtn);
+    pointLightHeader->addStretch();
+    pointLightHeader->addWidget(makeRemoveButton(i18n("Remove Point Light 2D"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::PointLight2DComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::PointLight2DComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::PointLight2DComponent>(m_scene,
+                                                                                            m_entityId,
+                                                                                            oldVal,
+                                                                                            std::nullopt,
+                                                                                            i18n("Remove Point Light 2D"),
+                                                                                            [this](kaira::shared::EntityId targetId) {
+                                                                                                refreshEntity(targetId);
+                                                                                            }));
+        } else {
+            entity->removeComponent<kaira::shared::PointLight2DComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    pointLightOuter->addLayout(pointLightHeader);
+
+    m_pointLightDisabledWarning = new QWidget(m_pointLightGroup);
+    auto *plWarnLayout = new QVBoxLayout(m_pointLightDisabledWarning);
+    plWarnLayout->setContentsMargins(6, 6, 6, 6);
+    auto *plWarnLabel = new QLabel(i18n("Scene 2D lighting is disabled. Lights will not render until enabled."), m_pointLightDisabledWarning);
+    plWarnLabel->setWordWrap(true);
+    auto *plEnableBtn = new QPushButton(i18n("Enable Scene Lighting"), m_pointLightDisabledWarning);
+    connect(plEnableBtn, &QPushButton::clicked, this, &InspectorWidget::onEnableSceneLighting);
+    plWarnLayout->addWidget(plWarnLabel);
+    plWarnLayout->addWidget(plEnableBtn);
+    m_pointLightDisabledWarning->setStyleSheet(
+        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
+    pointLightOuter->addWidget(m_pointLightDisabledWarning);
+
+    auto *plForm = new QFormLayout();
+    pointLightOuter->addLayout(plForm);
+    m_pointLightEnabled = new QCheckBox(i18n("Enabled"), m_pointLightGroup);
+    plForm->addRow(QString(), m_pointLightEnabled);
+    m_pointLightCastShadows = new QCheckBox(i18n("Cast Shadows"), m_pointLightGroup);
+    plForm->addRow(QString(), m_pointLightCastShadows);
+    m_pointLightColor = new KColorButton(Qt::white, m_pointLightGroup);
+    plForm->addRow(i18n("Color"), m_pointLightColor);
+    m_pointLightIntensity = createSpinBox(1.0, 0.1);
+    m_pointLightIntensity->setRange(0.0, 20.0);
+    plForm->addRow(i18n("Intensity"), m_pointLightIntensity);
+    m_pointLightRadius = createSpinBox(5.0, 0.25);
+    m_pointLightRadius->setRange(0.01, 1000.0);
+    plForm->addRow(i18n("Radius"), m_pointLightRadius);
+    m_pointLightFalloff = createSpinBox(1.0, 0.1);
+    m_pointLightFalloff->setRange(0.05, 10.0);
+    plForm->addRow(i18n("Falloff"), m_pointLightFalloff);
+    componentsLayout->addWidget(m_pointLightGroup);
+
+    // directional light 2d section
+    m_dirLightGroup = new QGroupBox(i18n("Directional Light 2D"), m_componentsContainer);
+    auto *dirLightOuter = new QVBoxLayout(m_dirLightGroup);
+    auto *dirLightHeader = new QHBoxLayout();
+    auto *dirLightPresetBtn = new QToolButton(m_dirLightGroup);
+    dirLightPresetBtn->setText(i18n("Presets"));
+    dirLightPresetBtn->setIcon(QIcon::fromTheme(QStringLiteral("weather-clear")));
+    dirLightPresetBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    dirLightPresetBtn->setPopupMode(QToolButton::InstantPopup);
+    auto *dirLightPresetMenu = new QMenu(dirLightPresetBtn);
+    connect(dirLightPresetMenu->addAction(i18n("Sunlight")), &QAction::triggered, this, [this]() {
+        onApplyDirectionalLightPreset(0);
+    });
+    connect(dirLightPresetMenu->addAction(i18n("Moonlight")), &QAction::triggered, this, [this]() {
+        onApplyDirectionalLightPreset(1);
+    });
+    connect(dirLightPresetMenu->addAction(i18n("Sunset")), &QAction::triggered, this, [this]() {
+        onApplyDirectionalLightPreset(2);
+    });
+    connect(dirLightPresetMenu->addAction(i18n("Overcast")), &QAction::triggered, this, [this]() {
+        onApplyDirectionalLightPreset(3);
+    });
+    dirLightPresetBtn->setMenu(dirLightPresetMenu);
+    dirLightHeader->addWidget(dirLightPresetBtn);
+    dirLightHeader->addStretch();
+    dirLightHeader->addWidget(makeRemoveButton(i18n("Remove Directional Light 2D"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::DirectionalLight2DComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::DirectionalLight2DComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::DirectionalLight2DComponent>(m_scene,
+                                                                                                  m_entityId,
+                                                                                                  oldVal,
+                                                                                                  std::nullopt,
+                                                                                                  i18n("Remove Directional Light 2D"),
+                                                                                                  [this](kaira::shared::EntityId targetId) {
+                                                                                                      refreshEntity(targetId);
+                                                                                                  }));
+        } else {
+            entity->removeComponent<kaira::shared::DirectionalLight2DComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    dirLightOuter->addLayout(dirLightHeader);
+
+    m_dirLightDisabledWarning = new QWidget(m_dirLightGroup);
+    auto *dlWarnLayout = new QVBoxLayout(m_dirLightDisabledWarning);
+    dlWarnLayout->setContentsMargins(6, 6, 6, 6);
+    auto *dlWarnLabel = new QLabel(i18n("Scene 2D lighting is disabled. Lights will not render until enabled."), m_dirLightDisabledWarning);
+    dlWarnLabel->setWordWrap(true);
+    auto *dlEnableBtn = new QPushButton(i18n("Enable Scene Lighting"), m_dirLightDisabledWarning);
+    connect(dlEnableBtn, &QPushButton::clicked, this, &InspectorWidget::onEnableSceneLighting);
+    dlWarnLayout->addWidget(dlWarnLabel);
+    dlWarnLayout->addWidget(dlEnableBtn);
+    m_dirLightDisabledWarning->setStyleSheet(
+        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
+    dirLightOuter->addWidget(m_dirLightDisabledWarning);
+
+    auto *dlForm = new QFormLayout();
+    dirLightOuter->addLayout(dlForm);
+    m_dirLightEnabled = new QCheckBox(i18n("Enabled"), m_dirLightGroup);
+    dlForm->addRow(QString(), m_dirLightEnabled);
+    m_dirLightColor = new KColorButton(Qt::white, m_dirLightGroup);
+    dlForm->addRow(i18n("Color"), m_dirLightColor);
+    m_dirLightIntensity = createSpinBox(1.0, 0.1);
+    m_dirLightIntensity->setRange(0.0, 20.0);
+    dlForm->addRow(i18n("Intensity"), m_dirLightIntensity);
+    componentsLayout->addWidget(m_dirLightGroup);
+
+    // light occluder 2d section
+    m_occluderGroup = new QGroupBox(i18n("Light Occluder 2D"), m_componentsContainer);
+    auto *occluderOuter = new QVBoxLayout(m_occluderGroup);
+    auto *occluderHeader = new QHBoxLayout();
+    m_occluderMatchColliderBtn = new QPushButton(i18n("Match Collider"), m_occluderGroup);
+    m_occluderMatchColliderBtn->setToolTip(i18n("Copy shape, offset, and size/radius from sibling Collider 2D"));
+    m_occluderMatchSpriteBtn = new QPushButton(i18n("Match Sprite"), m_occluderGroup);
+    m_occluderMatchSpriteBtn->setToolTip(i18n("Set Box size from sibling Sprite"));
+    occluderHeader->addWidget(m_occluderMatchColliderBtn);
+    occluderHeader->addWidget(m_occluderMatchSpriteBtn);
+    occluderHeader->addStretch();
+    occluderHeader->addWidget(makeRemoveButton(i18n("Remove Light Occluder 2D"), [this]() {
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        auto *entity = m_scene->findEntity(m_entityId);
+        if (!entity) {
+            return;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+        if (!existing) {
+            return;
+        }
+        const kaira::shared::LightOccluder2DComponent oldVal = *existing;
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
+                                                                                               m_entityId,
+                                                                                               oldVal,
+                                                                                               std::nullopt,
+                                                                                               i18n("Remove Light Occluder 2D"),
+                                                                                               [this](kaira::shared::EntityId targetId) {
+                                                                                                   refreshEntity(targetId);
+                                                                                               }));
+        } else {
+            entity->removeComponent<kaira::shared::LightOccluder2DComponent>();
+            refreshEntity(m_entityId);
+            Q_EMIT sceneModified();
+        }
+    }));
+    occluderOuter->addLayout(occluderHeader);
+
+    auto *occForm = new QFormLayout();
+    occluderOuter->addLayout(occForm);
+    m_occluderEnabled = new QCheckBox(i18n("Enabled"), m_occluderGroup);
+    occForm->addRow(QString(), m_occluderEnabled);
+    m_occluderShape = new QComboBox(m_occluderGroup);
+    m_occluderShape->addItem(i18n("Box"), static_cast<int>(kaira::shared::LightOccluder2DShape::Box));
+    m_occluderShape->addItem(i18n("Circle"), static_cast<int>(kaira::shared::LightOccluder2DShape::Circle));
+    m_occluderShape->addItem(i18n("Polygon"), static_cast<int>(kaira::shared::LightOccluder2DShape::Polygon));
+    occForm->addRow(i18n("Shape"), m_occluderShape);
+    occForm->addRow(i18n("Offset"), makeVec2Row(m_occluderOffsetX, m_occluderOffsetY, 0.0, 0.1));
+    m_occluderSizeRow = makeVec2Row(m_occluderSizeX, m_occluderSizeY, 1.0, 0.1);
+    occForm->addRow(i18n("Size"), m_occluderSizeRow);
+    m_occluderRadius = createSpinBox(0.5, 0.1);
+    m_occluderRadius->setRange(0.01, 1000.0);
+    occForm->addRow(i18n("Radius"), m_occluderRadius);
+    m_occluderClosed = new QCheckBox(i18n("Closed Loop"), m_occluderGroup);
+    occForm->addRow(QString(), m_occluderClosed);
+
+    m_occluderPolygonContainer = new QWidget(m_occluderGroup);
+    auto *polyLayout = new QVBoxLayout(m_occluderPolygonContainer);
+    polyLayout->setContentsMargins(0, 4, 0, 0);
+    auto *polyHeader = new QHBoxLayout();
+    auto *addVertBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Add Vertex"), m_occluderPolygonContainer);
+    auto *resetSquareBtn = new QPushButton(i18n("Square"), m_occluderPolygonContainer);
+    auto *reverseWindingBtn = new QPushButton(i18n("Reverse"), m_occluderPolygonContainer);
+    polyHeader->addWidget(addVertBtn);
+    polyHeader->addWidget(resetSquareBtn);
+    polyHeader->addWidget(reverseWindingBtn);
+    polyLayout->addLayout(polyHeader);
+    auto *vertsListWidget = new QWidget(m_occluderPolygonContainer);
+    m_occluderVerticesLayout = new QVBoxLayout(vertsListWidget);
+    m_occluderVerticesLayout->setContentsMargins(0, 2, 0, 0);
+    m_occluderVerticesLayout->setSpacing(2);
+    polyLayout->addWidget(vertsListWidget);
+    occluderOuter->addWidget(m_occluderPolygonContainer);
+    componentsLayout->addWidget(m_occluderGroup);
+
+    connect(m_occluderMatchColliderBtn, &QPushButton::clicked, this, &InspectorWidget::onMatchOccluderToCollider);
+    connect(m_occluderMatchSpriteBtn, &QPushButton::clicked, this, &InspectorWidget::onMatchOccluderToSprite);
+    connect(addVertBtn, &QPushButton::clicked, this, &InspectorWidget::onAddOccluderVertex);
+    connect(resetSquareBtn, &QPushButton::clicked, this, &InspectorWidget::onResetOccluderSquare);
+    connect(reverseWindingBtn, &QPushButton::clicked, this, &InspectorWidget::onReverseOccluderWinding);
+
+    // signals section
     m_signalsGroup = new QGroupBox(i18n("Signals"), m_componentsContainer);
     auto *signalsOuterLayout = new QVBoxLayout(m_signalsGroup);
     m_signalsListContainer = new QWidget(m_signalsGroup);
@@ -1398,6 +1710,31 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(addClipButton, &QPushButton::clicked, this, &InspectorWidget::onAddAnimationClip);
     connect(m_animPreviewPlayButton, &QPushButton::clicked, this, &InspectorWidget::onPreviewPlayPause);
     connect(m_animPreviewStopButton, &QPushButton::clicked, this, &InspectorWidget::onPreviewStop);
+
+    connect(m_sceneLightingEnabled, &QCheckBox::toggled, this, &InspectorWidget::onSceneLightingEdited);
+    connect(m_sceneAmbientColor, &KColorButton::changed, this, &InspectorWidget::onSceneLightingEdited);
+    connect(m_sceneAmbientIntensity, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSceneLightingEdited);
+    connect(m_sceneLightingQuality, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onSceneLightingEdited);
+
+    connect(m_pointLightEnabled, &QCheckBox::toggled, this, &InspectorWidget::onPointLightEdited);
+    connect(m_pointLightCastShadows, &QCheckBox::toggled, this, &InspectorWidget::onPointLightEdited);
+    connect(m_pointLightColor, &KColorButton::changed, this, &InspectorWidget::onPointLightEdited);
+    connect(m_pointLightIntensity, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onPointLightEdited);
+    connect(m_pointLightRadius, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onPointLightEdited);
+    connect(m_pointLightFalloff, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onPointLightEdited);
+
+    connect(m_dirLightEnabled, &QCheckBox::toggled, this, &InspectorWidget::onDirectionalLightEdited);
+    connect(m_dirLightColor, &KColorButton::changed, this, &InspectorWidget::onDirectionalLightEdited);
+    connect(m_dirLightIntensity, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onDirectionalLightEdited);
+
+    connect(m_occluderEnabled, &QCheckBox::toggled, this, &InspectorWidget::onLightOccluderEdited);
+    connect(m_occluderShape, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onLightOccluderEdited);
+    connect(m_occluderOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onLightOccluderEdited);
+    connect(m_occluderOffsetY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onLightOccluderEdited);
+    connect(m_occluderSizeX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onLightOccluderEdited);
+    connect(m_occluderSizeY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onLightOccluderEdited);
+    connect(m_occluderRadius, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onLightOccluderEdited);
+    connect(m_occluderClosed, &QCheckBox::toggled, this, &InspectorWidget::onLightOccluderEdited);
     connect(m_animPreviewTimer, &QTimer::timeout, this, &InspectorWidget::onPreviewTick);
     connect(m_animPreviewClip, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
         if (m_updating || m_scene == nullptr) {
@@ -1476,6 +1813,7 @@ void InspectorWidget::applyMode(Mode mode)
     const bool visible = mode != Mode::None;
     m_emptyLabel->setVisible(!visible);
     m_editorContainer->setVisible(visible);
+    m_sceneLightingGroup->setVisible(mode == Mode::Scene);
     m_componentsContainer->setVisible(mode == Mode::Entity);
 
     if (!visible) {
@@ -1616,6 +1954,12 @@ void InspectorWidget::populateAddComponentMenu(QMenu *menu)
     addAction.template operator()<kaira::shared::AudioSourceComponent>(i18n("Audio Source"));
     addAction.template operator()<kaira::shared::TilemapComponent>(i18n("Tilemap"));
     addAction.template operator()<kaira::shared::ParticleEmitter2DComponent>(i18n("Particle Emitter 2D"));
+
+    menu->addSeparator();
+
+    addAction.template operator()<kaira::shared::PointLight2DComponent>(i18n("Point Light 2D"));
+    addAction.template operator()<kaira::shared::DirectionalLight2DComponent>(i18n("Directional Light 2D"));
+    addAction.template operator()<kaira::shared::LightOccluder2DComponent>(i18n("Light Occluder 2D"));
 
     menu->addSeparator();
 
@@ -1875,6 +2219,56 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_particleLayer->setValue(emitter->layer);
         m_particleTextureEdit->setText(QString::fromStdString(emitter->texturePath));
     }
+
+    const bool sceneLightingOn = (m_scene != nullptr && m_scene->lightingEnabled);
+
+    const auto *pointLight = entity->getComponent<kaira::shared::PointLight2DComponent>();
+    m_pointLightGroup->setVisible(pointLight != nullptr);
+    if (pointLight != nullptr) {
+        m_pointLightDisabledWarning->setVisible(!sceneLightingOn);
+        m_pointLightEnabled->setChecked(pointLight->enabled);
+        m_pointLightCastShadows->setChecked(pointLight->castShadows);
+        m_pointLightColor->setColor(QColor::fromRgbF(std::clamp(pointLight->color.x, 0.0f, 1.0f),
+                                                     std::clamp(pointLight->color.y, 0.0f, 1.0f),
+                                                     std::clamp(pointLight->color.z, 0.0f, 1.0f)));
+        m_pointLightIntensity->setValue(pointLight->intensity);
+        m_pointLightRadius->setValue(pointLight->radius);
+        m_pointLightFalloff->setValue(pointLight->falloff);
+    }
+
+    const auto *dirLight = entity->getComponent<kaira::shared::DirectionalLight2DComponent>();
+    m_dirLightGroup->setVisible(dirLight != nullptr);
+    if (dirLight != nullptr) {
+        m_dirLightDisabledWarning->setVisible(!sceneLightingOn);
+        m_dirLightEnabled->setChecked(dirLight->enabled);
+        m_dirLightColor->setColor(
+            QColor::fromRgbF(std::clamp(dirLight->color.x, 0.0f, 1.0f), std::clamp(dirLight->color.y, 0.0f, 1.0f), std::clamp(dirLight->color.z, 0.0f, 1.0f)));
+        m_dirLightIntensity->setValue(dirLight->intensity);
+    }
+
+    const auto *occluder = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+    m_occluderGroup->setVisible(occluder != nullptr);
+    m_colliderCreateOccluderBtn->setVisible(occluder == nullptr);
+    if (occluder != nullptr) {
+        m_occluderMatchColliderBtn->setEnabled(entity->hasComponent<kaira::shared::Collider2DComponent>());
+        m_occluderMatchSpriteBtn->setEnabled(entity->hasComponent<kaira::shared::SpriteComponent>());
+        m_occluderEnabled->setChecked(occluder->enabled);
+        const int shapeIdx = m_occluderShape->findData(static_cast<int>(occluder->shape));
+        m_occluderShape->setCurrentIndex(shapeIdx >= 0 ? shapeIdx : 0);
+        m_occluderOffsetX->setValue(occluder->offset.x);
+        m_occluderOffsetY->setValue(occluder->offset.y);
+        m_occluderSizeX->setValue(occluder->size.x);
+        m_occluderSizeY->setValue(occluder->size.y);
+        m_occluderRadius->setValue(occluder->radius);
+        m_occluderClosed->setChecked(occluder->closed);
+        m_occluderSizeRow->setVisible(occluder->shape == kaira::shared::LightOccluder2DShape::Box);
+        m_occluderRadius->setVisible(occluder->shape == kaira::shared::LightOccluder2DShape::Circle);
+        m_occluderClosed->setVisible(occluder->shape == kaira::shared::LightOccluder2DShape::Polygon);
+        m_occluderPolygonContainer->setVisible(occluder->shape == kaira::shared::LightOccluder2DShape::Polygon);
+        if (occluder->shape == kaira::shared::LightOccluder2DShape::Polygon) {
+            rebuildOccluderVerticesList(*occluder);
+        }
+    }
     setWatchedFiles(watchPaths);
 }
 
@@ -1981,6 +2375,13 @@ void InspectorWidget::setSceneSelected()
     m_updating = true;
     m_nameEdit->setText(QString::fromStdString(m_scene->name));
     m_entityCountLabel->setText(QString::number(m_scene->entities.size()));
+    m_sceneLightingEnabled->setChecked(m_scene->lightingEnabled);
+    m_sceneAmbientColor->setColor(QColor::fromRgbF(std::clamp(m_scene->ambientColor.x, 0.0f, 1.0f),
+                                                   std::clamp(m_scene->ambientColor.y, 0.0f, 1.0f),
+                                                   std::clamp(m_scene->ambientColor.z, 0.0f, 1.0f)));
+    m_sceneAmbientIntensity->setValue(m_scene->ambientIntensity);
+    const int qualIdx = m_sceneLightingQuality->findData(static_cast<int>(m_scene->lightingQuality));
+    m_sceneLightingQuality->setCurrentIndex(qualIdx >= 0 ? qualIdx : 0);
     m_updating = false;
 
     applyMode(Mode::Scene);
@@ -4868,5 +5269,580 @@ void InspectorWidget::stopParticlePreview()
     }
     if (wasActive) {
         Q_EMIT particlePreviewCleared();
+    }
+}
+
+void InspectorWidget::onSceneLightingEdited()
+{
+    if (m_updating || m_scene == nullptr) {
+        return;
+    }
+    const SceneLightingState oldState{m_scene->lightingEnabled, m_scene->ambientColor, m_scene->ambientIntensity, m_scene->lightingQuality};
+    const QColor c = m_sceneAmbientColor->color();
+    SceneLightingState newState;
+    newState.enabled = m_sceneLightingEnabled->isChecked();
+    newState.ambientColor = {static_cast<float>(c.redF()), static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 1.0f};
+    newState.ambientIntensity = static_cast<float>(m_sceneAmbientIntensity->value());
+    newState.quality = static_cast<kaira::shared::LightingQuality>(m_sceneLightingQuality->currentData().toInt());
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetSceneLightingCommand(m_scene, oldState, newState, i18n("Edit 2D Lighting"), [this]() {
+            if (m_mode == Mode::Scene) {
+                setSceneSelected();
+            } else if (m_mode == Mode::Entity && m_entityId != kaira::shared::kInvalidEntityId) {
+                refreshEntity(m_entityId);
+            }
+            Q_EMIT sceneModified();
+        }));
+    } else {
+        m_scene->lightingEnabled = newState.enabled;
+        m_scene->ambientColor = newState.ambientColor;
+        m_scene->ambientIntensity = newState.ambientIntensity;
+        m_scene->lightingQuality = newState.quality;
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onApplySceneLightingPreset(int presetId)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    const SceneLightingState oldState{m_scene->lightingEnabled, m_scene->ambientColor, m_scene->ambientIntensity, m_scene->lightingQuality};
+    SceneLightingState newState = oldState;
+    newState.enabled = true;
+    switch (presetId) {
+    case 0: // daylight
+        newState.ambientColor = {0.95f, 0.96f, 1.0f, 1.0f};
+        newState.ambientIntensity = 1.0f;
+        break;
+    case 1: // overcast
+        newState.ambientColor = {0.65f, 0.68f, 0.75f, 1.0f};
+        newState.ambientIntensity = 0.9f;
+        break;
+    case 2: // sunset / dusk
+        newState.ambientColor = {0.75f, 0.45f, 0.35f, 1.0f};
+        newState.ambientIntensity = 0.65f;
+        break;
+    case 3: // night
+        newState.ambientColor = {0.10f, 0.13f, 0.25f, 1.0f};
+        newState.ambientIntensity = 1.0f;
+        break;
+    case 4: // cave / dungeon
+        newState.ambientColor = {0.06f, 0.06f, 0.09f, 1.0f};
+        newState.ambientIntensity = 1.0f;
+        break;
+    case 5: // neon / cyberpunk
+        newState.ambientColor = {0.12f, 0.06f, 0.22f, 1.0f};
+        newState.ambientIntensity = 0.9f;
+        break;
+    default:
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetSceneLightingCommand(m_scene, oldState, newState, i18n("Apply Lighting Mood"), [this]() {
+            if (m_mode == Mode::Scene) {
+                setSceneSelected();
+            } else if (m_mode == Mode::Entity && m_entityId != kaira::shared::kInvalidEntityId) {
+                refreshEntity(m_entityId);
+            }
+            Q_EMIT sceneModified();
+        }));
+    } else {
+        m_scene->lightingEnabled = newState.enabled;
+        m_scene->ambientColor = newState.ambientColor;
+        m_scene->ambientIntensity = newState.ambientIntensity;
+        setSceneSelected();
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onEnableSceneLighting()
+{
+    if (m_scene == nullptr || m_scene->lightingEnabled) {
+        return;
+    }
+    const SceneLightingState oldState{m_scene->lightingEnabled, m_scene->ambientColor, m_scene->ambientIntensity, m_scene->lightingQuality};
+    SceneLightingState newState = oldState;
+    newState.enabled = true;
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetSceneLightingCommand(m_scene, oldState, newState, i18n("Enable Scene Lighting"), [this]() {
+            if (m_mode == Mode::Entity && m_entityId != kaira::shared::kInvalidEntityId) {
+                refreshEntity(m_entityId);
+            } else if (m_mode == Mode::Scene) {
+                setSceneSelected();
+            }
+            Q_EMIT sceneModified();
+        }));
+    } else {
+        m_scene->lightingEnabled = true;
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onPointLightEdited()
+{
+    if (m_updating || m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::PointLight2DComponent>();
+    if (!existing) {
+        return;
+    }
+    const kaira::shared::PointLight2DComponent oldVal = *existing;
+    kaira::shared::PointLight2DComponent newVal = oldVal;
+    const QColor c = m_pointLightColor->color();
+    newVal.enabled = m_pointLightEnabled->isChecked();
+    newVal.castShadows = m_pointLightCastShadows->isChecked();
+    newVal.color = {static_cast<float>(c.redF()), static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 1.0f};
+    newVal.intensity = static_cast<float>(m_pointLightIntensity->value());
+    newVal.radius = static_cast<float>(m_pointLightRadius->value());
+    newVal.falloff = static_cast<float>(m_pointLightFalloff->value());
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::PointLight2DComponent>(m_scene,
+                                                                                        m_entityId,
+                                                                                        oldVal,
+                                                                                        newVal,
+                                                                                        i18n("Edit Point Light 2D"),
+                                                                                        [this](kaira::shared::EntityId targetId) {
+                                                                                            refreshEntity(targetId);
+                                                                                        }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onApplyPointLightPreset(int presetId)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::PointLight2DComponent>();
+    if (!existing) {
+        return;
+    }
+    const kaira::shared::PointLight2DComponent oldVal = *existing;
+    kaira::shared::PointLight2DComponent newVal;
+    newVal.enabled = true;
+    switch (presetId) {
+    case 0: // torch / campfire
+        newVal.color = {1.0f, 0.55f, 0.20f, 1.0f};
+        newVal.intensity = 1.8f;
+        newVal.radius = 5.5f;
+        newVal.falloff = 1.6f;
+        newVal.castShadows = true;
+        break;
+    case 1: // lantern / lamp
+        newVal.color = {1.0f, 0.85f, 0.55f, 1.0f};
+        newVal.intensity = 1.5f;
+        newVal.radius = 7.5f;
+        newVal.falloff = 1.2f;
+        newVal.castShadows = true;
+        break;
+    case 2: // flashlight
+        newVal.color = {0.92f, 0.96f, 1.0f, 1.0f};
+        newVal.intensity = 2.2f;
+        newVal.radius = 9.0f;
+        newVal.falloff = 2.2f;
+        newVal.castShadows = true;
+        break;
+    case 3: // neon cyan glow
+        newVal.color = {0.15f, 0.95f, 1.0f, 1.0f};
+        newVal.intensity = 1.6f;
+        newVal.radius = 4.5f;
+        newVal.falloff = 1.4f;
+        newVal.castShadows = false;
+        break;
+    case 4: // magic / portal
+        newVal.color = {0.75f, 0.30f, 1.0f, 1.0f};
+        newVal.intensity = 1.9f;
+        newVal.radius = 5.0f;
+        newVal.falloff = 1.3f;
+        newVal.castShadows = false;
+        break;
+    case 5: // item pickup
+        newVal.color = {1.0f, 0.92f, 0.45f, 1.0f};
+        newVal.intensity = 1.2f;
+        newVal.radius = 2.5f;
+        newVal.falloff = 1.8f;
+        newVal.castShadows = false;
+        break;
+    default:
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::PointLight2DComponent>(m_scene,
+                                                                                        m_entityId,
+                                                                                        oldVal,
+                                                                                        newVal,
+                                                                                        i18n("Apply Point Light Preset"),
+                                                                                        [this](kaira::shared::EntityId targetId) {
+                                                                                            refreshEntity(targetId);
+                                                                                        }));
+    } else {
+        entity->setComponent(newVal);
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onDirectionalLightEdited()
+{
+    if (m_updating || m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::DirectionalLight2DComponent>();
+    if (!existing) {
+        return;
+    }
+    const kaira::shared::DirectionalLight2DComponent oldVal = *existing;
+    kaira::shared::DirectionalLight2DComponent newVal = oldVal;
+    const QColor c = m_dirLightColor->color();
+    newVal.enabled = m_dirLightEnabled->isChecked();
+    newVal.color = {static_cast<float>(c.redF()), static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 1.0f};
+    newVal.intensity = static_cast<float>(m_dirLightIntensity->value());
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::DirectionalLight2DComponent>(m_scene,
+                                                                                              m_entityId,
+                                                                                              oldVal,
+                                                                                              newVal,
+                                                                                              i18n("Edit Directional Light 2D"),
+                                                                                              [this](kaira::shared::EntityId targetId) {
+                                                                                                  refreshEntity(targetId);
+                                                                                              }));
+    } else {
+        entity->setComponent(newVal);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onApplyDirectionalLightPreset(int presetId)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::DirectionalLight2DComponent>();
+    if (!existing) {
+        return;
+    }
+    const kaira::shared::DirectionalLight2DComponent oldVal = *existing;
+    kaira::shared::DirectionalLight2DComponent newVal;
+    newVal.enabled = true;
+    switch (presetId) {
+    case 0: // sunlight
+        newVal.color = {1.0f, 0.96f, 0.88f, 1.0f};
+        newVal.intensity = 1.0f;
+        break;
+    case 1: // moonlight
+        newVal.color = {0.45f, 0.58f, 0.95f, 1.0f};
+        newVal.intensity = 0.35f;
+        break;
+    case 2: // sunset
+        newVal.color = {1.0f, 0.55f, 0.30f, 1.0f};
+        newVal.intensity = 0.7f;
+        break;
+    case 3: // overcast
+        newVal.color = {0.72f, 0.76f, 0.82f, 1.0f};
+        newVal.intensity = 0.5f;
+        break;
+    default:
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::DirectionalLight2DComponent>(m_scene,
+                                                                                              m_entityId,
+                                                                                              oldVal,
+                                                                                              newVal,
+                                                                                              i18n("Apply Directional Light Preset"),
+                                                                                              [this](kaira::shared::EntityId targetId) {
+                                                                                                  refreshEntity(targetId);
+                                                                                              }));
+    } else {
+        entity->setComponent(newVal);
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::applyLightOccluderValue(const kaira::shared::LightOccluder2DComponent &oldVal,
+                                              const kaira::shared::LightOccluder2DComponent &newVal,
+                                              const QString &undoLabel)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
+                                                                                           m_entityId,
+                                                                                           oldVal,
+                                                                                           newVal,
+                                                                                           undoLabel,
+                                                                                           [this](kaira::shared::EntityId targetId) {
+                                                                                               refreshEntity(targetId);
+                                                                                           }));
+    } else {
+        entity->setComponent(newVal);
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::onLightOccluderEdited()
+{
+    if (m_updating || m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+    if (!existing) {
+        return;
+    }
+    const kaira::shared::LightOccluder2DComponent oldVal = *existing;
+    kaira::shared::LightOccluder2DComponent newVal = oldVal;
+    newVal.enabled = m_occluderEnabled->isChecked();
+    newVal.shape = static_cast<kaira::shared::LightOccluder2DShape>(m_occluderShape->currentData().toInt());
+    newVal.offset = {static_cast<float>(m_occluderOffsetX->value()), static_cast<float>(m_occluderOffsetY->value())};
+    newVal.size = {static_cast<float>(m_occluderSizeX->value()), static_cast<float>(m_occluderSizeY->value())};
+    newVal.radius = static_cast<float>(m_occluderRadius->value());
+    newVal.closed = m_occluderClosed->isChecked();
+    if (newVal.shape == kaira::shared::LightOccluder2DShape::Polygon && newVal.polygon.empty()) {
+        newVal.polygon = {{-0.5f, -0.5f}, {0.5f, -0.5f}, {0.5f, 0.5f}, {-0.5f, 0.5f}};
+    }
+    applyLightOccluderValue(oldVal, newVal, i18n("Edit Light Occluder 2D"));
+}
+
+void InspectorWidget::onMatchOccluderToCollider()
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+    const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
+    if (!existing || !collider) {
+        return;
+    }
+    kaira::shared::LightOccluder2DComponent newVal = *existing;
+    newVal.offset = collider->offset;
+    if (collider->shape == kaira::shared::Collider2DShape::Circle) {
+        newVal.shape = kaira::shared::LightOccluder2DShape::Circle;
+        newVal.radius = collider->radius;
+    } else {
+        newVal.shape = kaira::shared::LightOccluder2DShape::Box;
+        newVal.size = collider->size;
+    }
+    applyLightOccluderValue(*existing, newVal, i18n("Match Occluder to Collider"));
+}
+
+void InspectorWidget::onMatchOccluderToSprite()
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+    const auto *sprite = entity->getComponent<kaira::shared::SpriteComponent>();
+    if (!existing || !sprite) {
+        return;
+    }
+    kaira::shared::LightOccluder2DComponent newVal = *existing;
+    newVal.shape = kaira::shared::LightOccluder2DShape::Box;
+    newVal.size = sprite->size;
+    applyLightOccluderValue(*existing, newVal, i18n("Match Occluder to Sprite"));
+}
+
+void InspectorWidget::onAddOccluderVertex()
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+    if (!existing) {
+        return;
+    }
+    kaira::shared::LightOccluder2DComponent newVal = *existing;
+    const kaira::shared::Vec2 nextVert = newVal.polygon.empty() ? kaira::shared::Vec2{0.0f, 0.0f} : (newVal.polygon.back() + kaira::shared::Vec2{0.5f, 0.0f});
+    newVal.polygon.push_back(nextVert);
+    applyLightOccluderValue(*existing, newVal, i18n("Add Occluder Vertex"));
+}
+
+void InspectorWidget::onResetOccluderSquare()
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+    if (!existing) {
+        return;
+    }
+    kaira::shared::LightOccluder2DComponent newVal = *existing;
+    newVal.polygon = {{-0.5f, -0.5f}, {0.5f, -0.5f}, {0.5f, 0.5f}, {-0.5f, 0.5f}};
+    newVal.closed = true;
+    applyLightOccluderValue(*existing, newVal, i18n("Reset Occluder Polygon"));
+}
+
+void InspectorWidget::onReverseOccluderWinding()
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
+    if (!existing || existing->polygon.size() < 2) {
+        return;
+    }
+    kaira::shared::LightOccluder2DComponent newVal = *existing;
+    std::reverse(newVal.polygon.begin(), newVal.polygon.end());
+    applyLightOccluderValue(*existing, newVal, i18n("Reverse Occluder Winding"));
+}
+
+void InspectorWidget::onCreateOccluderFromCollider()
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (!entity || entity->hasComponent<kaira::shared::LightOccluder2DComponent>()) {
+        return;
+    }
+    const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
+    if (!collider) {
+        return;
+    }
+    kaira::shared::LightOccluder2DComponent occluder;
+    occluder.enabled = true;
+    occluder.offset = collider->offset;
+    if (collider->shape == kaira::shared::Collider2DShape::Circle) {
+        occluder.shape = kaira::shared::LightOccluder2DShape::Circle;
+        occluder.radius = collider->radius;
+    } else {
+        occluder.shape = kaira::shared::LightOccluder2DShape::Box;
+        occluder.size = collider->size;
+    }
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
+                                                                                           m_entityId,
+                                                                                           std::nullopt,
+                                                                                           occluder,
+                                                                                           i18n("Create Occluder from Collider"),
+                                                                                           [this](kaira::shared::EntityId targetId) {
+                                                                                               refreshEntity(targetId);
+                                                                                           }));
+    } else {
+        entity->setComponent(occluder);
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::rebuildOccluderVerticesList(const kaira::shared::LightOccluder2DComponent &occluder)
+{
+    if (m_occluderVerticesLayout == nullptr) {
+        return;
+    }
+    while (QLayoutItem *item = m_occluderVerticesLayout->takeAt(0)) {
+        if (QWidget *w = item->widget()) {
+            w->deleteLater();
+        }
+        delete item;
+    }
+
+    for (std::size_t i = 0; i < occluder.polygon.size(); ++i) {
+        auto *row = new QWidget(m_occluderPolygonContainer);
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(4);
+        auto *idxLabel = new QLabel(QString::number(i), row);
+        idxLabel->setMinimumWidth(18);
+        auto *xSpin = createSpinBox(occluder.polygon[i].x, 0.1);
+        xSpin->setRange(-10000.0, 10000.0);
+        auto *ySpin = createSpinBox(occluder.polygon[i].y, 0.1);
+        ySpin->setRange(-10000.0, 10000.0);
+        auto *removeBtn = new QToolButton(row);
+        removeBtn->setIcon(QIcon::fromTheme(QStringLiteral("list-remove")));
+        removeBtn->setAutoRaise(true);
+        removeBtn->setToolTip(i18n("Remove vertex"));
+        rowLayout->addWidget(idxLabel);
+        rowLayout->addWidget(xSpin);
+        rowLayout->addWidget(ySpin);
+        rowLayout->addWidget(removeBtn);
+
+        auto commitVert = [this, i, xSpin, ySpin]() {
+            if (m_updating || m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+                return;
+            }
+            auto *entity = m_scene->findEntity(m_entityId);
+            const auto *existing = entity ? entity->getComponent<kaira::shared::LightOccluder2DComponent>() : nullptr;
+            if (!existing || i >= existing->polygon.size()) {
+                return;
+            }
+            kaira::shared::LightOccluder2DComponent newVal = *existing;
+            newVal.polygon[i] = {static_cast<float>(xSpin->value()), static_cast<float>(ySpin->value())};
+            applyLightOccluderValue(*existing, newVal, i18n("Move Occluder Vertex"));
+        };
+        connect(xSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, commitVert);
+        connect(ySpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, commitVert);
+        connect(removeBtn, &QToolButton::clicked, this, [this, i]() {
+            if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+                return;
+            }
+            auto *entity = m_scene->findEntity(m_entityId);
+            const auto *existing = entity ? entity->getComponent<kaira::shared::LightOccluder2DComponent>() : nullptr;
+            if (!existing || i >= existing->polygon.size()) {
+                return;
+            }
+            kaira::shared::LightOccluder2DComponent newVal = *existing;
+            newVal.polygon.erase(newVal.polygon.begin() + static_cast<std::ptrdiff_t>(i));
+            applyLightOccluderValue(*existing, newVal, i18n("Remove Occluder Vertex"));
+        });
+
+        m_occluderVerticesLayout->addWidget(row);
     }
 }

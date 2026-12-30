@@ -292,11 +292,20 @@ void SceneHierarchyWidget::rebuild()
             } else {
                 const bool isInstanceRoot = entity.hasComponent<kaira::shared::SceneInstanceComponent>();
                 const bool isParticleEmitter = entity.hasComponent<kaira::shared::ParticleEmitter2DComponent>();
+                const bool isPointLight = entity.hasComponent<kaira::shared::PointLight2DComponent>();
+                const bool isDirLight = entity.hasComponent<kaira::shared::DirectionalLight2DComponent>();
+                const bool isOccluder = entity.hasComponent<kaira::shared::LightOccluder2DComponent>();
                 QString iconName = QStringLiteral("draw-cuboid");
                 if (isInstanceRoot) {
                     iconName = QStringLiteral("insert-link");
                 } else if (isParticleEmitter) {
                     iconName = QStringLiteral("preferences-desktop-effects");
+                } else if (isPointLight) {
+                    iconName = QStringLiteral("lightbulb");
+                } else if (isDirLight) {
+                    iconName = QStringLiteral("weather-clear");
+                } else if (isOccluder) {
+                    iconName = QStringLiteral("draw-rectangle");
                 }
                 item->setIcon(0, QIcon::fromTheme(iconName));
                 item->setFlags(item->flags() | Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled);
@@ -588,6 +597,10 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
     addPreset(i18n("Scene Instance"), {kaira::shared::SceneInstanceComponent{}});
     addPreset(i18n("Tilemap"), {kaira::shared::TilemapComponent{}});
     addPreset(i18n("Particle Emitter 2D"), {kaira::shared::ParticleEmitter2DComponent{}});
+    menu->addSeparator();
+    addPreset(i18n("Point Light 2D"), {kaira::shared::PointLight2DComponent{}});
+    addPreset(i18n("Directional Light 2D"), {kaira::shared::DirectionalLight2DComponent{}});
+    addPreset(i18n("Light Occluder 2D"), {kaira::shared::LightOccluder2DComponent{}});
 }
 
 void SceneHierarchyWidget::addChildCollider(kaira::shared::EntityId parentId)

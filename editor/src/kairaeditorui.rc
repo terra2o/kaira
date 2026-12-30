@@ -45,6 +45,8 @@
       <Action name="view_asset_browser"/>
       <Action name="view_output_log"/>
       <Action name="view_animation_timeline"/>
+      <Separator/>
+      <Action name="viewport_preview_lighting"/>
     </Menu>
     <Menu name="settings">
       <Action name="options_configure"/>
