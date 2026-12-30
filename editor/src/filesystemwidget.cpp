@@ -33,8 +33,10 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
+#include <QProcess>
 #include <QSortFilterProxyModel>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QToolButton>
 #include <QTreeView>
 #include <QUrl>
@@ -315,6 +317,7 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-csrc")), i18n("New Sprite Shader..."), this, &FileSystemWidget::onNewShader);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-xml")), i18n("New UI Document..."), this, &FileSystemWidget::onNewUiDocument);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-css")), i18n("New UI Stylesheet..."), this, &FileSystemWidget::onNewUiStylesheet);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new-from-template")),
@@ -336,6 +339,10 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
             } else if (suffix == QStringLiteral("ttf") || suffix == QStringLiteral("otf") || suffix == QStringLiteral("ttc")) {
                 menu.addAction(QIcon::fromTheme(QStringLiteral("preferences-desktop-font")), i18n("Preview Font"), this, [this, path]() {
                     Q_EMIT fontPreviewRequested(path);
+                });
+            } else if (suffix == QStringLiteral("frag") || suffix == QStringLiteral("glsl")) {
+                menu.addAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Compile to .spv"), this, [this, path]() {
+                    onCompileShader(path);
                 });
             }
             menu.addAction(QIcon::fromTheme(QStringLiteral("document-edit")), i18n("Open in Script Editor"), this, [this, path]() {
@@ -556,6 +563,101 @@ void FileSystemWidget::onNewUiDocument()
     file.close();
 
     Q_EMIT fileOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onNewShader()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    bool ok = false;
+    QString name =
+        QInputDialog::getText(this, i18n("New Sprite Shader"), i18n("Shader name:"), QLineEdit::Normal, QStringLiteral("custom.frag"), &ok).trimmed();
+    if (!ok || name.isEmpty()) {
+        return;
+    }
+    if (QFileInfo(name).suffix().isEmpty()) {
+        name += QStringLiteral(".frag");
+    }
+
+    const QString targetPath = QDir(selectedDirectory()).filePath(name);
+    if (QFileInfo::exists(targetPath)) {
+        KMessageBox::error(this, i18n("A file named '%1' already exists.", name), i18n("New Sprite Shader"));
+        return;
+    }
+
+    QFile file(targetPath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create '%1'.", name), i18n("New Sprite Shader"));
+        return;
+    }
+
+    const QByteArray starterShader = QByteArrayLiteral(
+        "#version 450\n"
+        "\n"
+        "layout(location = 0) in vec2 fragUv;\n"
+        "layout(location = 1) in vec4 fragColor;\n"
+        "\n"
+        "layout(set = 0, binding = 0) uniform sampler2D texSampler;\n"
+        "\n"
+        "layout(push_constant) uniform MaterialConstants\n"
+        "{\n"
+        "    layout(offset = 64) float uTime;\n"
+        "    layout(offset = 68) float uPad0;\n"
+        "    layout(offset = 72) float uPad1;\n"
+        "    layout(offset = 76) float uPad2;\n"
+        "    layout(offset = 80) vec4 uParams[3];\n"
+        "} mat;\n"
+        "\n"
+        "layout(location = 0) out vec4 outColor;\n"
+        "\n"
+        "void main()\n"
+        "{\n"
+        "    vec4 tex = texture(texSampler, fragUv) * fragColor;\n"
+        "    outColor = tex;\n"
+        "}\n");
+    file.write(starterShader);
+    file.close();
+
+    Q_EMIT fileOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onCompileShader(const QString &sourcePath)
+{
+    QString compiler = QStandardPaths::findExecutable(QStringLiteral("glslc"));
+    bool isGlslc = !compiler.isEmpty();
+    if (compiler.isEmpty()) {
+        compiler = QStandardPaths::findExecutable(QStringLiteral("glslangValidator"));
+    }
+    if (compiler.isEmpty()) {
+        const QString msg = i18n("Neither glslc nor glslangValidator was found on PATH.");
+        Q_EMIT shaderCompileOutput(msg, true);
+        KMessageBox::error(this, msg, i18n("Compile Shader"));
+        return;
+    }
+
+    const QFileInfo info(sourcePath);
+    const QString outPath = info.dir().filePath(info.completeBaseName() + QStringLiteral(".spv"));
+
+    QStringList args;
+    if (isGlslc) {
+        args << sourcePath << QStringLiteral("-o") << outPath;
+    } else {
+        args << QStringLiteral("-V") << sourcePath << QStringLiteral("-o") << outPath;
+    }
+
+    QProcess proc;
+    proc.start(compiler, args);
+    if (!proc.waitForFinished(15000) || proc.exitCode() != 0) {
+        const QString stdErr = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
+        const QString detail = stdErr.isEmpty() ? i18n("Compiler exited with code %1.", proc.exitCode()) : stdErr;
+        Q_EMIT shaderCompileOutput(i18n("Shader compile failed (%1):\n%2", info.fileName(), detail), true);
+        return;
+    }
+
+    Q_EMIT shaderCompileOutput(i18n("Compiled shader %1 -> %2", info.fileName(), QFileInfo(outPath).fileName()), false);
+    Q_EMIT shaderCompiled(outPath);
 }
 
 void FileSystemWidget::onNewUiStylesheet()

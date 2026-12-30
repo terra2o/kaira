@@ -163,9 +163,21 @@ void ViewportWindow::onWatchedFileChanged(const QString &path)
         reloaded = m_engine.resources().reloadTilemap(path.toStdString());
     } else if (lower.endsWith(QStringLiteral(".tsx"))) {
         reloaded = m_engine.resources().reloadAllTilemaps();
+    } else if (lower.endsWith(QStringLiteral(".spv"))) {
+        reloaded = m_engine.resources().reloadShader(path.toStdString());
     }
 
     if (reloaded && isExposed()) {
+        renderNow();
+    }
+}
+
+void ViewportWindow::reloadShader(const QString &spvPath)
+{
+    if (!m_engine.isInitialized()) {
+        return;
+    }
+    if (m_engine.resources().reloadShader(spvPath.toStdString()) && isExposed()) {
         renderNow();
     }
 }

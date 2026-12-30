@@ -47,6 +47,8 @@ public Q_SLOTS:
     void setPropertyAnimationPreview(kaira::shared::EntityId ownerEntityId, const QString &clipName, double time);
     /// clears any active property animation preview pose
     void clearPropertyAnimationPreview();
+    /// reloads a compiled SPIR-V shader in place and redraws the viewport
+    void reloadShader(const QString &spvPath);
 
 Q_SIGNALS:
     /// emitted when the user clicks an entity in the viewport, or `kInvalidEntityId` on empty space

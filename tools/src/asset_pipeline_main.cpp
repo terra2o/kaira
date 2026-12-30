@@ -131,7 +131,16 @@ int compileShaders(const PipelineOptions &opts, QJsonArray &manifestEntries, QTe
         const AssetEntry &entry = shaders.at(i);
         printProgress(out, opts, i + 1, total, QStringLiteral("shaders"), entry.relativePath);
 
-        const QString destPath = QDir(opts.outputDir).filePath(QStringLiteral("shaders/") + entry.relativePath + QStringLiteral(".spv"));
+        QString relativeOutput = entry.relativePath;
+        if (relativeOutput.startsWith(QStringLiteral("shaders/"))) {
+            relativeOutput = relativeOutput.mid(QStringLiteral("shaders/").size());
+        }
+        const QFileInfo relInfo(relativeOutput);
+        const QString relDir = relInfo.path();
+        const QString baseName = relInfo.completeBaseName() + QStringLiteral(".spv");
+        const QString outputRel = (relDir.isEmpty() || relDir == QStringLiteral(".")) ? QStringLiteral("shaders/") + baseName
+                                                                                      : QStringLiteral("shaders/") + relDir + QLatin1Char('/') + baseName;
+        const QString destPath = QDir(opts.outputDir).filePath(outputRel);
         QDir().mkpath(QFileInfo(destPath).absolutePath());
 
         if (needsRebuild(entry.absolutePath, destPath, opts.force)) {
@@ -153,7 +162,7 @@ int compileShaders(const PipelineOptions &opts, QJsonArray &manifestEntries, QTe
         QJsonObject obj;
         obj.insert(QStringLiteral("type"), QStringLiteral("shader"));
         obj.insert(QStringLiteral("source"), entry.relativePath);
-        obj.insert(QStringLiteral("output"), QStringLiteral("shaders/") + entry.relativePath + QStringLiteral(".spv"));
+        obj.insert(QStringLiteral("output"), outputRel);
         manifestEntries.append(obj);
     }
 

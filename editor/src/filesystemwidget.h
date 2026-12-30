@@ -34,6 +34,8 @@ Q_SIGNALS:
     void fileOpenRequested(const QString &path);
     void uiDocumentPreviewRequested(const QString &path);
     void fontPreviewRequested(const QString &path);
+    void shaderCompileOutput(const QString &message, bool isError);
+    void shaderCompiled(const QString &spvPath);
 
 private Q_SLOTS:
     void onFilterChanged(const QString &text);
@@ -42,6 +44,7 @@ private Q_SLOTS:
     void onNewFolder();
     void onNewScene();
     void onNewScript();
+    void onNewShader();
     void onNewUiDocument();
     void onNewUiStylesheet();
     void onNewTemplateOverride();
@@ -50,6 +53,7 @@ private Q_SLOTS:
     void onDeleteSelected();
     void onCopyRelativePath();
     void onRevealInFileManager();
+    void onCompileShader(const QString &sourcePath);
 
 private:
     QString selectedDirectory() const;

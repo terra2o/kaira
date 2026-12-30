@@ -398,6 +398,13 @@ void MainWindow::setupDocks()
     connect(m_fileSystemWidget, &FileSystemWidget::fileOpenRequested, this, &MainWindow::onOpenFileInScriptEditor);
     connect(m_fileSystemWidget, &FileSystemWidget::uiDocumentPreviewRequested, this, &MainWindow::onPreviewUiDocument);
     connect(m_fileSystemWidget, &FileSystemWidget::fontPreviewRequested, this, &MainWindow::onPreviewFont);
+    connect(m_fileSystemWidget, &FileSystemWidget::shaderCompileOutput, this, [this](const QString &message, bool isError) {
+        if (!m_outputWidget) {
+            return;
+        }
+        m_outputWidget->appendMessage(message, isError ? OutputLogWidget::LogLevel::Error : OutputLogWidget::LogLevel::Info);
+    });
+    connect(m_fileSystemWidget, &FileSystemWidget::shaderCompiled, m_viewportWindow, &ViewportWindow::reloadShader);
     connect(m_viewportWindow, &ViewportWindow::entitySelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntity);
     connect(m_viewportWindow, &ViewportWindow::entityTransformChanged, m_inspectorWidget, &InspectorWidget::refreshEntity);
     connect(m_viewportWindow, &ViewportWindow::sceneModified, this, &MainWindow::onSceneModified);
