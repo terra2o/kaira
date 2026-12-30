@@ -98,6 +98,7 @@ struct ObjectLayer {
     std::string name; ///< layer name from Tiled
     bool visible = true; ///< whether the layer is visible in Tiled
     bool isCollision = false; ///< true when marked with `collision = true` or named Collision(s)
+    bool isOccluder = false; ///< true when marked with `occluder = true` or named Occluder(s)
     std::vector<MapObject> objects; ///< objects belonging to this layer
     std::vector<MapProperty> properties; ///< custom properties attached to this layer
 };

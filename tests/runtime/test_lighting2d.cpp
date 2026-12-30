@@ -3,8 +3,11 @@
 
 #include "kaira/runtime/lighting2d.hpp"
 #include "kaira/runtime/runtime_scene.hpp"
+#include "kaira/runtime/tilemap_loader.hpp"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 
 namespace
@@ -122,6 +125,121 @@ void testAttenuation()
     check(approxEqual(midSharp, 0.25f), "quadratic falloff is 0.25 at half radius");
 }
 
+void testTilemapOccluderEdgeGroups()
+{
+    kaira::shared::TilemapData map;
+    map.width = 10;
+    map.height = 10;
+    map.tileWidth = 16;
+    map.tileHeight = 16;
+
+    kaira::shared::ObjectLayer hiddenLayer;
+    hiddenLayer.name = "occluders";
+    hiddenLayer.visible = false;
+    hiddenLayer.isOccluder = true;
+    kaira::shared::MapObject hiddenRect;
+    hiddenRect.position = {0.0f, 0.0f};
+    hiddenRect.size = {32.0f, 32.0f};
+    hiddenLayer.objects.push_back(hiddenRect);
+    map.objectLayers.push_back(hiddenLayer);
+
+    kaira::shared::ObjectLayer occLayer;
+    occLayer.name = "occluders";
+    occLayer.visible = true;
+    occLayer.isOccluder = true;
+
+    // point object must be skipped
+    kaira::shared::MapObject point;
+    point.isPoint = true;
+    point.position = {8.0f, 8.0f};
+    occLayer.objects.push_back(point);
+
+    // rectangle (32x16 at 16,16 with ppu=16 -> 2x1 in world units)
+    kaira::shared::MapObject rect;
+    rect.position = {16.0f, 16.0f};
+    rect.size = {32.0f, 16.0f};
+    occLayer.objects.push_back(rect);
+
+    // ellipse
+    kaira::shared::MapObject ellipse;
+    ellipse.isEllipse = true;
+    ellipse.position = {64.0f, 0.0f};
+    ellipse.size = {32.0f, 16.0f};
+    occLayer.objects.push_back(ellipse);
+
+    // closed polygon
+    kaira::shared::MapObject poly;
+    poly.position = {0.0f, 64.0f};
+    poly.polygon = {{0.0f, 0.0f}, {32.0f, 0.0f}, {16.0f, 32.0f}};
+    occLayer.objects.push_back(poly);
+
+    // open polyline
+    kaira::shared::MapObject line;
+    line.isPolyline = true;
+    line.position = {0.0f, 96.0f};
+    line.polygon = {{0.0f, 0.0f}, {16.0f, 0.0f}, {32.0f, 16.0f}};
+    occLayer.objects.push_back(line);
+
+    map.objectLayers.push_back(occLayer);
+
+    std::vector<std::vector<kaira::runtime::ShadowEdge2D>> groups;
+    kaira::runtime::extractTilemapOccluderEdgeGroups(map, 0.0f, kaira::shared::Mat3(1.0f), groups);
+    check(groups.size() == 4, "tilemap extracts 4 non-point occluder groups from visible layer");
+    if (groups.size() == 4) {
+        check(groups[0].size() == 4, "tilemap rect produces 4 edges");
+        const auto rectAabb = kaira::runtime::computeEdgesAabb(groups[0]);
+        check(approxEqual(rectAabb.min.x, 1.0f) && approxEqual(rectAabb.max.x, 3.0f), "tilemap rect x scaled by ppu=16");
+        check(approxEqual(rectAabb.min.y, -2.0f) && approxEqual(rectAabb.max.y, -1.0f), "tilemap rect y negated into y-up world space");
+        check(groups[1].size() == 16, "tilemap ellipse produces 16 edges");
+        check(groups[2].size() == 3, "tilemap closed polygon produces 3 edges");
+        check(!groups[2][0].doubleSided, "tilemap closed polygon edges are single-sided");
+        check(groups[3].size() == 2, "tilemap open polyline produces 2 edges");
+        check(groups[3][0].doubleSided && groups[3][1].doubleSided, "tilemap open polyline edges are double-sided");
+    }
+}
+
+void testTmxOccluderLayerDetection()
+{
+    const std::filesystem::path tmpPath = std::filesystem::temp_directory_path() / "kaira_test_occluders.tmx";
+    {
+        std::ofstream out(tmpPath, std::ios::out | std::ios::trunc);
+        out << R"xml(<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" orientation="orthogonal" renderorder="right-down" width="4" height="4" tilewidth="16" tileheight="16">
+ <objectgroup id="1" name="Occluders">
+  <object id="1" x="0" y="0" width="32" height="16"/>
+ </objectgroup>
+ <objectgroup id="2" name="occluders">
+  <properties>
+   <property name="occluder" type="bool" value="false"/>
+  </properties>
+  <object id="2" x="0" y="0" width="16" height="16"/>
+ </objectgroup>
+ <objectgroup id="3" name="CustomWalls">
+  <properties>
+   <property name="collision" type="bool" value="true"/>
+   <property name="occluder" type="bool" value="true"/>
+  </properties>
+  <object id="3" x="16" y="16" width="16" height="16"/>
+ </objectgroup>
+</map>
+)xml";
+    }
+
+    kaira::shared::TilemapData loaded;
+    std::string error;
+    const bool ok = kaira::runtime::loadTmxMap(tmpPath, tmpPath.parent_path(), loaded, &error);
+    std::error_code ec;
+    std::filesystem::remove(tmpPath, ec);
+
+    check(ok, "load temp TMX with occluder layers");
+    check(loaded.objectLayers.size() == 3, "TMX loaded 3 object layers");
+    if (loaded.objectLayers.size() == 3) {
+        check(loaded.objectLayers[0].isOccluder && !loaded.objectLayers[0].isCollision, "layer named 'Occluders' sets isOccluder");
+        check(!loaded.objectLayers[1].isOccluder, "occluder=false property overrides layer name");
+        check(loaded.objectLayers[2].isOccluder && loaded.objectLayers[2].isCollision, "custom layer supports both collision and occluder flags");
+    }
+}
+
 } // namespace
 
 int main()
@@ -130,5 +248,7 @@ int main()
     testOccluderEdgeExtraction();
     testShadowVolumeAndAabb();
     testAttenuation();
+    testTilemapOccluderEdgeGroups();
+    testTmxOccluderLayerDetection();
     return g_failures == 0 ? 0 : 1;
 }

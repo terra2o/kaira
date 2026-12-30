@@ -69,6 +69,20 @@ Shape handling:
 
 To inspect generated tilemap geometry, enable collision debug overlays from the **Debug** menu or **Settings** -> **Configure Kaira Editor...** -> **Debug**. You can customize the tilemap collision color there. When launching `kaira_runtime_runner` directly, pass `--collision-color-tilemap=#AARRGGBB`.
 
+## Light Occluders
+
+Object layers marked as occluders automatically cast 2D stencil shadows when scene 2D lighting is enabled:
+- A layer is treated as an occluder layer if it has a boolean custom property named `occluder` (case-insensitive; the property value wins over the layer name).
+- If no `occluder` property is set, layers named `occluders` or `occluder` (case-insensitive) are used.
+- A single object layer can act as both collision and occluder (for example, by setting both `collision = true` and `occluder = true`).
+- Hidden occluder layers (`visible = false` in Tiled) are skipped.
+
+Shape handling:
+- Rectangles (including rotated rectangles), ellipses (16-segment approximation), closed polygons (winding normalized to CCW), and open polylines (double-sided) are converted into world-space shadow edges using `pixelsPerUnit`.
+- Point objects are skipped.
+
+Selecting a `Tilemap` entity in the editor draws its active occluder edges in magenta, and saving the `.tmx` file reloads the shadows live.
+
 ## `.kscene` Serialization
 
 The component is serialized as a single line inside an entity block:

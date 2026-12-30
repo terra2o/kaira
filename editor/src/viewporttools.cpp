@@ -4,6 +4,7 @@
 #include "viewporttools.h"
 
 #include <kaira/runtime/engine.hpp>
+#include <kaira/runtime/lighting2d.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -448,6 +449,19 @@ void drawSelectionAndGizmo(kaira::runtime::Engine &engine,
                 const kaira::shared::Vec2 a = transformPoint(world, occluder->offset + occluder->polygon[i]);
                 const kaira::shared::Vec2 b = transformPoint(world, occluder->offset + occluder->polygon[(i + 1) % occluder->polygon.size()]);
                 engine.addOverlayLine(a, b, 1.8f * unit, kColorOccluderGizmo);
+            }
+        }
+    }
+
+    if (const auto *tilemap = entity->getComponent<kaira::shared::TilemapComponent>(); tilemap != nullptr && !tilemap->mapPath.empty()) {
+        const auto handle = engine.resources().loadTilemap(tilemap->mapPath);
+        if (const auto *res = engine.resources().getTilemap(handle)) {
+            std::vector<std::vector<kaira::runtime::ShadowEdge2D>> groups;
+            kaira::runtime::extractTilemapOccluderEdgeGroups(res->data, tilemap->pixelsPerUnit, world, groups);
+            for (const auto &edges : groups) {
+                for (const auto &edge : edges) {
+                    engine.addOverlayLine(edge.a, edge.b, 1.6f * unit, kColorOccluderGizmo);
+                }
             }
         }
     }

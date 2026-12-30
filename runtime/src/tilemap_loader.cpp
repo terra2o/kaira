@@ -233,6 +233,20 @@ bool isCollisionObjectLayer(const std::string &layerName, const std::vector<shar
     return lower == "collision" || lower == "collisions";
 }
 
+bool isOccluderObjectLayer(const std::string &layerName, const std::vector<shared::MapProperty> &props)
+{
+    for (const auto &prop : props) {
+        if (toLowerAscii(prop.name) == "occluder") {
+            if (const auto *flag = std::get_if<bool>(&prop.value)) {
+                return *flag;
+            }
+        }
+    }
+
+    const std::string lower = toLowerAscii(layerName);
+    return lower == "occluder" || lower == "occluders";
+}
+
 shared::MapObject convertMapObject(const tmx::Object &obj)
 {
     shared::MapObject out;
@@ -295,6 +309,7 @@ void collectLayer(const tmx::Layer &layer, const std::vector<tmx::Tileset> &tile
         outLayer.visible = objGroup.getVisible();
         outLayer.properties = convertProperties(objGroup.getProperties());
         outLayer.isCollision = isCollisionObjectLayer(outLayer.name, outLayer.properties);
+        outLayer.isOccluder = isOccluderObjectLayer(outLayer.name, outLayer.properties);
 
         const auto &objs = objGroup.getObjects();
         outLayer.objects.reserve(objs.size());

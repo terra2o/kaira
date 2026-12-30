@@ -5,6 +5,7 @@
 
 #include "kaira/runtime/runtime_scene.hpp"
 #include "kaira/shared/math.hpp"
+#include "kaira/shared/tilemap.hpp"
 
 #include <span>
 #include <vector>
@@ -39,6 +40,12 @@ struct WorldAabb2D {
 
 /// converts a `LightOccluder2DComponent` and its world matrix into world-space shadow edges
 void extractOccluderEdges(const LightOccluder2DComponent &occluder, const shared::Mat3 &world, std::vector<ShadowEdge2D> &outEdges);
+
+/// extracts one edge list per non-point object on visible occluder layers of a `TilemapData`
+void extractTilemapOccluderEdgeGroups(const shared::TilemapData &tilemap,
+                                      float pixelsPerUnit,
+                                      const shared::Mat3 &world,
+                                      std::vector<std::vector<ShadowEdge2D>> &outGroups);
 
 /// appends extruded shadow volume triangle vertices (6 `Vec2` per casting edge) away from `lightPos`
 void buildShadowVolumeTriangles(shared::Vec2 lightPos, float lightRadius, std::span<const ShadowEdge2D> edges, std::vector<shared::Vec2> &outVertices);

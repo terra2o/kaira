@@ -166,6 +166,85 @@ void extractOccluderEdges(const LightOccluder2DComponent &occluder, const shared
     appendLoopEdges(worldVerts, occluder.closed, outEdges);
 }
 
+void extractTilemapOccluderEdgeGroups(const shared::TilemapData &tilemap,
+                                      float pixelsPerUnit,
+                                      const shared::Mat3 &world,
+                                      std::vector<std::vector<ShadowEdge2D>> &outGroups)
+{
+    const float ppu = tilemap.resolvePixelsPerUnit(pixelsPerUnit);
+    if (ppu <= 0.0f) {
+        return;
+    }
+    const float invPpu = 1.0f / ppu;
+
+    for (const auto &objLayer : tilemap.objectLayers) {
+        if (!objLayer.isOccluder || !objLayer.visible) {
+            continue;
+        }
+        for (const auto &obj : objLayer.objects) {
+            if (obj.isPoint) {
+                continue;
+            }
+
+            const float cosR = std::cos(obj.rotation);
+            const float sinR = std::sin(obj.rotation);
+            auto toWorld = [&](shared::Vec2 localPx) -> shared::Vec2 {
+                // Tiled rotates clockwise in y-down pixel space before negating y into world space
+                const float rx = localPx.x * cosR - localPx.y * sinR;
+                const float ry = localPx.x * sinR + localPx.y * cosR;
+                const shared::Vec2 localWorld{(obj.position.x + rx) * invPpu, -(obj.position.y + ry) * invPpu};
+                return transformPoint(world, localWorld);
+            };
+
+            std::vector<shared::Vec2> worldVerts;
+            bool closed = true;
+            if (!obj.polygon.empty()) {
+                if (obj.polygon.size() < 2) {
+                    continue;
+                }
+                closed = !obj.isPolyline;
+                worldVerts.reserve(obj.polygon.size());
+                for (const auto &pt : obj.polygon) {
+                    worldVerts.push_back(toWorld(pt));
+                }
+            } else if (obj.isEllipse) {
+                const float rx = obj.size.x * 0.5f;
+                const float ry = obj.size.y * 0.5f;
+                if (rx <= kEdgeEpsilon || ry <= kEdgeEpsilon) {
+                    continue;
+                }
+                worldVerts.reserve(kCircleOccluderSegments);
+                const float step = (2.0f * std::numbers::pi_v<float>) / static_cast<float>(kCircleOccluderSegments);
+                for (int i = 0; i < kCircleOccluderSegments; ++i) {
+                    const float angle = step * static_cast<float>(i);
+                    worldVerts.push_back(toWorld({rx + std::cos(angle) * rx, ry + std::sin(angle) * ry}));
+                }
+            } else {
+                const float w = obj.size.x;
+                const float h = obj.size.y;
+                if (w <= kEdgeEpsilon || h <= kEdgeEpsilon) {
+                    continue;
+                }
+                worldVerts.reserve(4);
+                worldVerts.push_back(toWorld({0.0f, 0.0f}));
+                worldVerts.push_back(toWorld({w, 0.0f}));
+                worldVerts.push_back(toWorld({w, h}));
+                worldVerts.push_back(toWorld({0.0f, h}));
+            }
+
+            if (closed && worldVerts.size() >= 3 && signedPolygonArea(worldVerts) < 0.0f) {
+                std::reverse(worldVerts.begin(), worldVerts.end());
+            }
+
+            std::vector<ShadowEdge2D> edges;
+            appendLoopEdges(worldVerts, closed, edges);
+            if (!edges.empty()) {
+                outGroups.push_back(std::move(edges));
+            }
+        }
+    }
+}
+
 void buildShadowVolumeTriangles(shared::Vec2 lightPos, float lightRadius, std::span<const ShadowEdge2D> edges, std::vector<shared::Vec2> &outVertices)
 {
     if (lightRadius <= 0.0f) {

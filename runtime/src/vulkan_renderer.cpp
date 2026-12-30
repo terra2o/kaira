@@ -2497,6 +2497,30 @@ void VulkanRenderer::recordLightmapPass(const shared::Mat4 &viewProj)
             cached.aabb = computeEdgesAabb(cached.edges);
             occluders.push_back(std::move(cached));
         }
+
+        if (m_resources != nullptr) {
+            const auto tilemapView = registry.view<WorldTransformComponent, TilemapComponent>();
+            std::vector<std::vector<ShadowEdge2D>> groups;
+            for (const entt::entity entity : tilemapView) {
+                const auto &tilemap = tilemapView.get<TilemapComponent>(entity);
+                if (!tilemap.visible || tilemap.mapPath.empty()) {
+                    continue;
+                }
+                const TilemapHandle handle = m_resources->loadTilemap(tilemap.mapPath);
+                const TilemapResource *res = m_resources->getTilemap(handle);
+                if (res == nullptr) {
+                    continue;
+                }
+                groups.clear();
+                extractTilemapOccluderEdgeGroups(res->data, tilemap.pixelsPerUnit, tilemapView.get<WorldTransformComponent>(entity).world, groups);
+                for (auto &edgeGroup : groups) {
+                    CachedOccluder cached;
+                    cached.aabb = computeEdgesAabb(edgeGroup);
+                    cached.edges = std::move(edgeGroup);
+                    occluders.push_back(std::move(cached));
+                }
+            }
+        }
     }
 
     auto computeLightScissor = [&](shared::Vec2 center, float radius) -> VkRect2D {
