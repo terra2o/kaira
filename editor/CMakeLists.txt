@@ -3,6 +3,7 @@
 
 find_package(ECM REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
+set(QT_MAJOR_VERSION 6)
 include(KDEInstallDirs6)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets GuiPrivate)
