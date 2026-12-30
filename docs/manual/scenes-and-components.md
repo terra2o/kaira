@@ -57,6 +57,10 @@ The **Camera 2D** component defines an orthographic view into the scene:
 
 A `Collider 2D` must be a child of a `Rigid Body 2D` entity. There is no standalone static body fallback for unparented colliders, which is why the Inspector displays an orphan warning when a `Collider 2D` has no parent `Rigid Body 2D`. Use the **Add Child Collider 2D** button on a rigid body to attach shapes quickly.
 
+## Tilemap
+
+The **Tilemap** component references a project-relative Tiled `.tmx` map (with external `.tsx` tilesets) for rendering and static Box2D v3 collision generation. See [Tiled Tilemaps](tiled-tilemaps.md) for supported Tiled features, collision layer conventions, coordinate mapping, and live reload behavior.
+
 ## Audio Source
 
 The **Audio Source** component plays sounds using `miniaudio`:

@@ -56,7 +56,8 @@ The **Scene Hierarchy** dock lists the entity tree for the active `.kscene` file
 The **Inspector** dock displays and edits properties for the currently selected entity:
 
 - Name and local 2D **Transform** (`position`, `rotation`, `scale`).
-- Type-specific component editors: **Sprite**, **Camera 2D**, **Collider 2D**, **Rigid Body 2D**, **Audio Source**, **Script**, and **Scene Instance**.
+- Type-specific component editors: **Sprite**, **Camera 2D**, **Collider 2D**, **Rigid Body 2D**, **Audio Source**, **Script**, **Scene Instance**, and **Tilemap**.
+- **Tilemap** picks a project-relative `.tmx` file, opens it in the default application (such as Tiled), overrides texture filtering, and auto-reloads when `.tmx` or `.tsx` files change.
 - **Scene Instance** lets you browse to or open the referenced `.kscene` file, and lists per-instance property overrides with individual revert buttons.
 - **Camera 2D** includes an **Ignore Rotation** toggle.
 - **Rigid Body 2D** includes an **Add Child Collider 2D** button; unparented **Collider 2D** nodes display an orphan warning.

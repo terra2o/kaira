@@ -89,6 +89,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     convert-on-open prompt to migrate it to the current format.
   </para>
   <para>
+    To use maps authored in Tiled, save orthogonal <filename>.tmx</filename> maps and
+    external <filename>.tsx</filename> tilesets inside your project folder and attach a
+    <guilabel>Tilemap</guilabel> component to a node. Set <guilabel>Map Path</guilabel>
+    to the project-relative <filename>.tmx</filename> file; <guilabel>Pixels / Unit</guilabel>
+    of <literal>0</literal> uses the map's tile width so one tile equals one world unit.
+    When <guilabel>Generate Collision</guilabel> is enabled, static Box2D shapes are built
+    from per-tile collision shapes and from object layers named <literal>collision</literal>
+    or <literal>collisions</literal> (or carrying a boolean <literal>collision</literal>
+    custom property). Editing and saving a <filename>.tmx</filename> or
+    <filename>.tsx</filename> file reloads the map in the viewport automatically.
+    JSON map formats (<filename>.tmj</filename>, <filename>.tsj</filename>) and
+    non-orthogonal orientations are not currently supported.
+  </para>
+  <para>
     Use <guibutton>Play</guibutton> (<keycap>F5</keycap>) on the toolbar to automatically
     save pending changes and launch the active project in <command>kaira_runtime_runner</command>.
     Use <guibutton>Stop</guibutton> to terminate the running instance.

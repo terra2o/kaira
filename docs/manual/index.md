@@ -18,6 +18,7 @@ Kaira pairs a native **Qt6 Widgets + KDE Frameworks 6** desktop editor with a pu
 getting-started
 editor-interface
 scenes-and-components
+tiled-tilemaps
 ui-theme-and-templates
 lua-scripting
 lua-api-reference
