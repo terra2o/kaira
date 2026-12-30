@@ -21,6 +21,7 @@ class QPushButton;
 class QSpinBox;
 class QTimer;
 class QUndoStack;
+class QVBoxLayout;
 
 class InspectorWidget : public QWidget
 {
@@ -65,6 +66,9 @@ private Q_SLOTS:
     void onBrowseTilemap();
     void onOpenTilemapInTiled();
     void onSpriteEdited();
+    void onBrowseShader();
+    void onClearShader();
+    void onAddShaderParam();
     void onAnimatedSpriteEdited();
     void onAnimationPlayerEdited();
     void onAddAnimationClip();
@@ -90,6 +94,8 @@ private:
     template<typename T>
     void addComponentToSelected(const QString &label);
     void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
+    void rebuildShaderParamsList(const kaira::shared::SpriteComponent &sprite);
+    void applySpriteValue(const kaira::shared::SpriteComponent &oldVal, const kaira::shared::SpriteComponent &newVal, const QString &text);
     void updateAnimatedSpriteSection(const kaira::shared::Entity *entity);
     void updateAnimationPlayerSection(const kaira::shared::Entity *entity);
     void rebuildAnimationClipsList(const kaira::shared::AnimatedSprite2DComponent &anim);
@@ -154,6 +160,9 @@ private:
     QCheckBox *m_spriteFlipX = nullptr;
     QCheckBox *m_spriteFlipY = nullptr;
     QCheckBox *m_spriteVisible = nullptr;
+    QLineEdit *m_spriteShaderEdit = nullptr;
+    QWidget *m_spriteShaderParamsContainer = nullptr;
+    QVBoxLayout *m_spriteShaderParamsLayout = nullptr;
 
     // animated sprite 2d section
     QGroupBox *m_animSpriteGroup = nullptr;

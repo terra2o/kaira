@@ -196,6 +196,35 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     spriteForm->addRow(QString(), m_spriteFlipY);
     m_spriteVisible = new QCheckBox(i18n("Visible"), m_spriteGroup);
     spriteForm->addRow(QString(), m_spriteVisible);
+
+    auto *shaderRow = new QWidget(m_spriteGroup);
+    auto *shaderLayout = new QHBoxLayout(shaderRow);
+    shaderLayout->setContentsMargins(0, 0, 0, 0);
+    m_spriteShaderEdit = new QLineEdit(shaderRow);
+    m_spriteShaderEdit->setPlaceholderText(i18n("shaders/custom.spv"));
+    auto *browseShaderButton = new QToolButton(shaderRow);
+    browseShaderButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
+    browseShaderButton->setToolTip(i18n("Browse compiled SPIR-V fragment shader"));
+    auto *clearShaderButton = new QToolButton(shaderRow);
+    clearShaderButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-clear")));
+    clearShaderButton->setToolTip(i18n("Reset to default sprite shader"));
+    shaderLayout->addWidget(m_spriteShaderEdit);
+    shaderLayout->addWidget(browseShaderButton);
+    shaderLayout->addWidget(clearShaderButton);
+    spriteForm->addRow(i18n("Shader (.spv)"), shaderRow);
+
+    auto *shaderParamsWrapper = new QWidget(m_spriteGroup);
+    auto *shaderParamsWrapperLayout = new QVBoxLayout(shaderParamsWrapper);
+    shaderParamsWrapperLayout->setContentsMargins(0, 0, 0, 0);
+    m_spriteShaderParamsContainer = new QWidget(shaderParamsWrapper);
+    m_spriteShaderParamsLayout = new QVBoxLayout(m_spriteShaderParamsContainer);
+    m_spriteShaderParamsLayout->setContentsMargins(0, 0, 0, 0);
+    m_spriteShaderParamsLayout->setSpacing(4);
+    auto *addShaderParamButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Add Shader Param"), shaderParamsWrapper);
+    shaderParamsWrapperLayout->addWidget(m_spriteShaderParamsContainer);
+    shaderParamsWrapperLayout->addWidget(addShaderParamButton);
+    spriteForm->addRow(i18n("Shader Params"), shaderParamsWrapper);
+
     componentsLayout->addWidget(m_spriteGroup);
 
     // animated sprite 2d section
@@ -1125,6 +1154,10 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_spriteFlipX, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
     connect(m_spriteFlipY, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
     connect(m_spriteVisible, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteShaderEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onSpriteEdited);
+    connect(browseShaderButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseShader);
+    connect(clearShaderButton, &QToolButton::clicked, this, &InspectorWidget::onClearShader);
+    connect(addShaderParamButton, &QPushButton::clicked, this, &InspectorWidget::onAddShaderParam);
 
     connect(m_animColumns, qOverload<int>(&QSpinBox::valueChanged), this, &InspectorWidget::onAnimatedSpriteEdited);
     connect(m_animRows, qOverload<int>(&QSpinBox::valueChanged), this, &InspectorWidget::onAnimatedSpriteEdited);
@@ -1406,6 +1439,8 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_spriteFlipX->setChecked(sprite->flipX);
         m_spriteFlipY->setChecked(sprite->flipY);
         m_spriteVisible->setChecked(sprite->visible);
+        m_spriteShaderEdit->setText(QString::fromStdString(sprite->shaderPath));
+        rebuildShaderParamsList(*sprite);
     }
 
     updateAnimatedSpriteSection(entity);
@@ -2182,6 +2217,210 @@ void InspectorWidget::onBrowseAudio()
     onAudioSourceEdited();
 }
 
+void InspectorWidget::applySpriteValue(const kaira::shared::SpriteComponent &oldVal, const kaira::shared::SpriteComponent &newVal, const QString &text)
+{
+    if (m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(
+            new SetComponentCommand<kaira::shared::SpriteComponent>(m_scene, m_entityId, oldVal, newVal, text, [this](kaira::shared::EntityId targetId) {
+                refreshEntity(targetId);
+            }));
+    } else {
+        entity->setComponent(newVal);
+        refreshEntity(m_entityId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteComponent &sprite)
+{
+    if (m_spriteShaderParamsLayout == nullptr) {
+        return;
+    }
+
+    while (QLayoutItem *item = m_spriteShaderParamsLayout->takeAt(0)) {
+        if (QWidget *w = item->widget()) {
+            w->deleteLater();
+        }
+        delete item;
+    }
+
+    for (std::size_t i = 0; i < sprite.shaderParams.size(); ++i) {
+        const auto &param = sprite.shaderParams[i];
+        auto *row = new QWidget(m_spriteShaderParamsContainer);
+        auto *rowLayout = new QVBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        rowLayout->setSpacing(2);
+
+        auto *topLine = new QHBoxLayout();
+        topLine->setContentsMargins(0, 0, 0, 0);
+
+        auto *nameEdit = new QLineEdit(QString::fromStdString(param.name), row);
+        nameEdit->setPlaceholderText(i18n("param name"));
+
+        auto *typeCombo = new QComboBox(row);
+        typeCombo->addItem(i18n("float"), 0);
+        typeCombo->addItem(i18n("vec2"), 1);
+        typeCombo->addItem(i18n("vec4"), 2);
+
+        int currentType = 0;
+        if (std::holds_alternative<kaira::shared::Vec2>(param.value)) {
+            currentType = 1;
+        } else if (std::holds_alternative<kaira::shared::Vec4>(param.value)) {
+            currentType = 2;
+        }
+        typeCombo->setCurrentIndex(currentType);
+
+        auto *removeButton = new QToolButton(row);
+        removeButton->setIcon(QIcon::fromTheme(QStringLiteral("list-remove")));
+        removeButton->setToolTip(i18n("Remove shader parameter"));
+
+        topLine->addWidget(nameEdit, 1);
+        topLine->addWidget(typeCombo);
+        topLine->addWidget(removeButton);
+        rowLayout->addLayout(topLine);
+
+        auto *valLine = new QHBoxLayout();
+        valLine->setContentsMargins(0, 0, 0, 0);
+        auto makeParamSpin = [row](double value) {
+            auto *spin = new QDoubleSpinBox(row);
+            spin->setRange(-100000.0, 100000.0);
+            spin->setDecimals(3);
+            spin->setSingleStep(0.1);
+            spin->setValue(value);
+            return spin;
+        };
+
+        auto commitEdit = [this, i](const std::function<void(kaira::shared::SpriteShaderParam &)> &mutator, const QString &label) {
+            if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+                return;
+            }
+            auto *entity = m_scene->findEntity(m_entityId);
+            if (entity == nullptr) {
+                return;
+            }
+            const auto *existing = entity->getComponent<kaira::shared::SpriteComponent>();
+            if (existing == nullptr || i >= existing->shaderParams.size()) {
+                return;
+            }
+            kaira::shared::SpriteComponent oldVal = *existing;
+            kaira::shared::SpriteComponent newVal = *existing;
+            mutator(newVal.shaderParams[i]);
+            applySpriteValue(oldVal, newVal, label);
+        };
+
+        connect(nameEdit, &QLineEdit::editingFinished, this, [commitEdit, nameEdit]() {
+            const std::string newName = nameEdit->text().trimmed().toStdString();
+            commitEdit(
+                [&newName](kaira::shared::SpriteShaderParam &p) {
+                    p.name = newName;
+                },
+                i18n("Rename Shader Param"));
+        });
+
+        connect(typeCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [commitEdit, typeCombo](int idx) {
+            const int typeId = typeCombo->itemData(idx).toInt();
+            commitEdit(
+                [typeId](kaira::shared::SpriteShaderParam &p) {
+                    if (typeId == 1) {
+                        p.value = kaira::shared::Vec2{0.0f, 0.0f};
+                    } else if (typeId == 2) {
+                        p.value = kaira::shared::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+                    } else {
+                        p.value = 0.0f;
+                    }
+                },
+                i18n("Change Shader Param Type"));
+        });
+
+        connect(removeButton, &QToolButton::clicked, this, [this, i]() {
+            if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+                return;
+            }
+            auto *entity = m_scene->findEntity(m_entityId);
+            if (entity == nullptr) {
+                return;
+            }
+            const auto *existing = entity->getComponent<kaira::shared::SpriteComponent>();
+            if (existing == nullptr || i >= existing->shaderParams.size()) {
+                return;
+            }
+            kaira::shared::SpriteComponent oldVal = *existing;
+            kaira::shared::SpriteComponent newVal = *existing;
+            newVal.shaderParams.erase(newVal.shaderParams.begin() + static_cast<std::ptrdiff_t>(i));
+            applySpriteValue(oldVal, newVal, i18n("Remove Shader Param"));
+        });
+
+        std::visit(
+            [&](const auto &v) {
+                using T = std::decay_t<decltype(v)>;
+                if constexpr (std::is_same_v<T, float>) {
+                    auto *s0 = makeParamSpin(v);
+                    valLine->addWidget(s0);
+                    connect(s0, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [commitEdit](double val) {
+                        commitEdit(
+                            [val](kaira::shared::SpriteShaderParam &p) {
+                                p.value = static_cast<float>(val);
+                            },
+                            i18n("Edit Shader Param"));
+                    });
+                } else if constexpr (std::is_same_v<T, kaira::shared::Vec2>) {
+                    auto *s0 = makeParamSpin(v.x);
+                    auto *s1 = makeParamSpin(v.y);
+                    valLine->addWidget(s0);
+                    valLine->addWidget(s1);
+                    auto applyVec2 = [commitEdit, s0, s1]() {
+                        const kaira::shared::Vec2 next{static_cast<float>(s0->value()), static_cast<float>(s1->value())};
+                        commitEdit(
+                            [next](kaira::shared::SpriteShaderParam &p) {
+                                p.value = next;
+                            },
+                            i18n("Edit Shader Param"));
+                    };
+                    connect(s0, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec2);
+                    connect(s1, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec2);
+                } else {
+                    auto *s0 = makeParamSpin(v.x);
+                    auto *s1 = makeParamSpin(v.y);
+                    auto *s2 = makeParamSpin(v.z);
+                    auto *s3 = makeParamSpin(v.w);
+                    valLine->addWidget(s0);
+                    valLine->addWidget(s1);
+                    valLine->addWidget(s2);
+                    valLine->addWidget(s3);
+                    auto applyVec4 = [commitEdit, s0, s1, s2, s3]() {
+                        const kaira::shared::Vec4 next{
+                            static_cast<float>(s0->value()),
+                            static_cast<float>(s1->value()),
+                            static_cast<float>(s2->value()),
+                            static_cast<float>(s3->value()),
+                        };
+                        commitEdit(
+                            [next](kaira::shared::SpriteShaderParam &p) {
+                                p.value = next;
+                            },
+                            i18n("Edit Shader Param"));
+                    };
+                    connect(s0, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec4);
+                    connect(s1, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec4);
+                    connect(s2, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec4);
+                    connect(s3, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec4);
+                }
+            },
+            param.value);
+
+        rowLayout->addLayout(valLine);
+        m_spriteShaderParamsLayout->addWidget(row);
+    }
+}
+
 void InspectorWidget::onSpriteEdited()
 {
     if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
@@ -2197,7 +2436,7 @@ void InspectorWidget::onSpriteEdited()
     }
 
     const kaira::shared::SpriteComponent oldVal = *existing;
-    kaira::shared::SpriteComponent newVal;
+    kaira::shared::SpriteComponent newVal = *existing;
     newVal.texturePath = m_spriteTextureEdit->text().trimmed().toStdString();
     newVal.color = {
         static_cast<float>(m_spriteColorR->value()),
@@ -2213,20 +2452,59 @@ void InspectorWidget::onSpriteEdited()
     newVal.flipX = m_spriteFlipX->isChecked();
     newVal.flipY = m_spriteFlipY->isChecked();
     newVal.visible = m_spriteVisible->isChecked();
+    newVal.shaderPath = m_spriteShaderEdit->text().trimmed().toStdString();
 
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SpriteComponent>(m_scene,
-                                                                                  m_entityId,
-                                                                                  oldVal,
-                                                                                  newVal,
-                                                                                  i18n("Edit Sprite"),
-                                                                                  [this](kaira::shared::EntityId targetId) {
-                                                                                      refreshEntity(targetId);
-                                                                                  }));
-    } else {
-        entity->setComponent(newVal);
-        Q_EMIT sceneModified();
+    applySpriteValue(oldVal, newVal, i18n("Edit Sprite"));
+}
+
+void InspectorWidget::onBrowseShader()
+{
+    const QString path = QFileDialog::getOpenFileName(this, i18n("Select SPIR-V Shader"), m_projectRoot, i18n("SPIR-V Shaders (*.spv)"));
+    if (path.isEmpty()) {
+        return;
     }
+    QString storedPath = path;
+    if (!m_projectRoot.isEmpty()) {
+        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+            KMessageBox::error(this, i18n("Shaders must be located inside the current project folder."), i18n("Select SPIR-V Shader"));
+            return;
+        }
+        storedPath = relative;
+    }
+    m_spriteShaderEdit->setText(storedPath);
+    onSpriteEdited();
+}
+
+void InspectorWidget::onClearShader()
+{
+    if (m_spriteShaderEdit->text().isEmpty()) {
+        return;
+    }
+    m_spriteShaderEdit->clear();
+    onSpriteEdited();
+}
+
+void InspectorWidget::onAddShaderParam()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::SpriteComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+    kaira::shared::SpriteComponent oldVal = *existing;
+    kaira::shared::SpriteComponent newVal = *existing;
+    const QString defaultName = QStringLiteral("param%1").arg(newVal.shaderParams.size());
+    newVal.shaderParams.push_back({defaultName.toStdString(), 0.0f});
+    applySpriteValue(oldVal, newVal, i18n("Add Shader Param"));
 }
 
 void InspectorWidget::onBrowseTexture()
