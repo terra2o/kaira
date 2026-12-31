@@ -1082,6 +1082,28 @@ std::string resolveLuaAssetPath(lua_State *L, const char *rawPath)
     return resolvedPath.lexically_normal().string();
 }
 
+bool playSourceFromResources(AudioEngine *audio,
+                             ResourceManager *resources,
+                             const std::string &resolvedOrRelativePath,
+                             float volume,
+                             float pitch,
+                             bool loop,
+                             std::string_view bus = "Master")
+{
+    if (!audio || !audio->isInitialized() || resolvedOrRelativePath.empty()) {
+        return false;
+    }
+    if (resources && resources->isPacked()) {
+        const AudioClipHandle handle = resources->loadAudioClip(resolvedOrRelativePath);
+        if (const AudioClipResource *clip = resources->getAudioClip(handle)) {
+            return audio->playSourceClip(*clip, volume, pitch, loop, bus);
+        }
+        return false;
+    }
+    const std::string path = resources ? resources->resolveAssetPath(resolvedOrRelativePath) : resolvedOrRelativePath;
+    return audio->playSource(path, volume, pitch, loop, bus);
+}
+
 int luaAudioPlaySound(lua_State *L)
 {
     const char *path = luaL_checkstring(L, 1);
@@ -1089,6 +1111,14 @@ int luaAudioPlaySound(lua_State *L)
     AudioEngine *audio = getAudioEngine(L);
     if (!audio) {
         lua_pushboolean(L, 0);
+        return 1;
+    }
+    EngineBridge *bridge = getBridge(L);
+    ResourceManager *resources = (bridge && bridge->resources) ? *bridge->resources : nullptr;
+    if (resources && resources->isPacked()) {
+        const AudioClipHandle handle = resources->loadAudioClip(path);
+        const AudioClipResource *clip = resources->getAudioClip(handle);
+        lua_pushboolean(L, (clip && audio->playSoundClip(*clip, bus)) ? 1 : 0);
         return 1;
     }
     lua_pushboolean(L, audio->playSound(resolveLuaAssetPath(L, path), bus) ? 1 : 0);
@@ -1105,6 +1135,12 @@ int luaAudioPlaySource(lua_State *L)
     AudioEngine *audio = getAudioEngine(L);
     if (!audio) {
         lua_pushboolean(L, 0);
+        return 1;
+    }
+    EngineBridge *bridge = getBridge(L);
+    ResourceManager *resources = (bridge && bridge->resources) ? *bridge->resources : nullptr;
+    if (resources && resources->isPacked()) {
+        lua_pushboolean(L, playSourceFromResources(audio, resources, path, volume, pitch, loop, bus) ? 1 : 0);
         return 1;
     }
     lua_pushboolean(L, audio->playSource(resolveLuaAssetPath(L, path), volume, pitch, loop, bus) ? 1 : 0);
@@ -1127,6 +1163,18 @@ int luaAudioPlayMusic(lua_State *L)
     AudioEngine *audio = getAudioEngine(L);
     if (!audio) {
         lua_pushboolean(L, 0);
+        return 1;
+    }
+    EngineBridge *bridge = getBridge(L);
+    ResourceManager *resources = (bridge && bridge->resources) ? *bridge->resources : nullptr;
+    if (resources && resources->isPacked()) {
+        // read directly so music bytes are not duplicated in ResourceManager's clip cache
+        std::vector<uint8_t> bytes;
+        if (!resources->readAssetBytes(path, bytes)) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        lua_pushboolean(L, audio->playMusicFromMemory(std::move(bytes), loop, bus, path) ? 1 : 0);
         return 1;
     }
     lua_pushboolean(L, audio->playMusic(resolveLuaAssetPath(L, path), loop, bus) ? 1 : 0);
@@ -4246,8 +4294,12 @@ void ScriptEngine::bindSpawnedEntities(RuntimeScene &scene, std::span<const entt
             if (!source || !source->playOnStart || source->audioPath.empty()) {
                 continue;
             }
-            const std::string resolvedAudio = resolvePrefabPath(source->audioPath);
-            m_audio->playSource(resolvedAudio, source->volume, source->pitch, source->loop);
+            if (m_resources && m_resources->isPacked()) {
+                playSourceFromResources(m_audio, m_resources, source->audioPath, source->volume, source->pitch, source->loop);
+            } else {
+                const std::string resolvedAudio = resolvePrefabPath(source->audioPath);
+                m_audio->playSource(resolvedAudio, source->volume, source->pitch, source->loop);
+            }
         }
     }
 
@@ -4462,8 +4514,12 @@ bool ScriptEngine::addComponent(entt::entity entity, const shared::ComponentData
                        if (m_audio && m_audio->isInitialized()) {
                            if (const auto *source = registry.try_get<AudioSourceComponent>(entity)) {
                                if (source->playOnStart && !source->audioPath.empty()) {
-                                   const std::string resolvedAudio = resolvePrefabPath(source->audioPath);
-                                   m_audio->playSource(resolvedAudio, source->volume, source->pitch, source->loop);
+                                   if (m_resources && m_resources->isPacked()) {
+                                       playSourceFromResources(m_audio, m_resources, source->audioPath, source->volume, source->pitch, source->loop);
+                                   } else {
+                                       const std::string resolvedAudio = resolvePrefabPath(source->audioPath);
+                                       m_audio->playSource(resolvedAudio, source->volume, source->pitch, source->loop);
+                                   }
                                }
                            }
                        }

@@ -421,7 +421,7 @@ bool Engine::useSceneCamera() const
 
 namespace
 {
-void startSceneAudioSources(const RuntimeScene &scene, const ResourceManager &resources, AudioEngine &audio)
+void startSceneAudioSources(const RuntimeScene &scene, ResourceManager &resources, AudioEngine &audio)
 {
     if (!audio.isInitialized()) {
         return;
@@ -429,7 +429,15 @@ void startSceneAudioSources(const RuntimeScene &scene, const ResourceManager &re
     const auto view = scene.registry().view<AudioSourceComponent>();
     for (const entt::entity entity : view) {
         const auto &source = view.get<AudioSourceComponent>(entity);
-        if (source.playOnStart && !source.audioPath.empty()) {
+        if (!source.playOnStart || source.audioPath.empty()) {
+            continue;
+        }
+        if (resources.isPacked()) {
+            const AudioClipHandle handle = resources.loadAudioClip(source.audioPath);
+            if (const AudioClipResource *clip = resources.getAudioClip(handle)) {
+                audio.playSourceClip(*clip, source.volume, source.pitch, source.loop);
+            }
+        } else {
             const std::string resolvedPath = resources.resolveAssetPath(source.audioPath);
             audio.playSource(resolvedPath, source.volume, source.pitch, source.loop);
         }

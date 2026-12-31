@@ -10,6 +10,8 @@
 namespace kaira::runtime
 {
 
+struct AudioClipResource;
+
 /// manages the runtime audio backend lifecycle, dynamic buses, sound effects, and streaming music (pure C++20, no Qt/KF)
 class AudioEngine
 {
@@ -62,14 +64,32 @@ public:
 
     /// plays a one-shot sound effect on `bus` (falls back to "Master" if missing); returns false on failure
     bool playSound(const std::string &path, std::string_view bus = "Master");
+    /// plays a one-shot sound effect from encoded audio bytes on `bus`; returns false on failure
+    bool playSoundFromMemory(const uint8_t *data, size_t size, std::string_view bus = "Master", std::string_view sourceName = {});
+    /// plays a one-shot sound effect from a loaded `AudioClipResource` on `bus`; returns false on failure
+    bool playSoundClip(const AudioClipResource &clip, std::string_view bus = "Master");
 
     /// plays an audio source with volume, pitch, and looping settings on `bus`; returns false on failure
     bool playSource(const std::string &path, float volume = 1.0f, float pitch = 1.0f, bool loop = false, std::string_view bus = "Master");
+    /// plays an audio source from encoded audio bytes with volume, pitch, and looping settings on `bus`; returns false on failure
+    bool playSourceFromMemory(const uint8_t *data,
+                              size_t size,
+                              float volume = 1.0f,
+                              float pitch = 1.0f,
+                              bool loop = false,
+                              std::string_view bus = "Master",
+                              std::string_view sourceName = {});
+    /// plays an audio source from a loaded `AudioClipResource` with volume, pitch, and looping settings on `bus`; returns false on failure
+    bool playSourceClip(const AudioClipResource &clip, float volume = 1.0f, float pitch = 1.0f, bool loop = false, std::string_view bus = "Master");
     /// stops and unloads all active audio sources started via `playSource()`
     void stopAllSources();
 
     /// streams music on `bus` (falls back to "Master" if missing), replacing any active track; returns false on failure
     bool playMusic(const std::string &path, bool loop = true, std::string_view bus = "Master");
+    /// streams music from owned encoded audio bytes on `bus`, replacing any active track; returns false on failure
+    bool playMusicFromMemory(std::vector<uint8_t> data, bool loop = true, std::string_view bus = "Master", std::string_view sourceName = {});
+    /// streams music from a loaded `AudioClipResource` on `bus`, replacing any active track; returns false on failure
+    bool playMusicClip(const AudioClipResource &clip, bool loop = true, std::string_view bus = "Master");
     /// stops and unloads the active music track
     void stopMusic();
     /// pauses the active music track without unloading it

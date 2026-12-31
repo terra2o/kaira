@@ -45,9 +45,14 @@ struct FontResource {
     std::vector<uint8_t> data; ///< raw font file bytes retained so consumers can create faces without re-reading disk
 };
 
-/// metadata placeholder for a loaded audio clip resource (decoding deferred to roadmap 5.2)
+/// loaded audio clip resource validated by miniaudio with raw encoded bytes retained for memory-backed playback
 struct AudioClipResource {
-    std::string path; ///< source path or cache key
+    std::string path; ///< resolved source path or cache key
+    uint32_t sampleRate = 0; ///< sample rate in Hz reported by the decoder
+    uint32_t channels = 0; ///< channel count reported by the decoder
+    uint64_t frameCount = 0; ///< total PCM frame count (0 if unknown for the format)
+    double durationSeconds = 0.0; ///< clip duration in seconds derived from frameCount / sampleRate
+    std::vector<uint8_t> data; ///< raw encoded audio bytes retained for memory-backed playback or streaming
 };
 
 /// loaded SPIR-V shader resource validated from disk
@@ -137,7 +142,7 @@ public:
                               shared::TextureFilterOverride filterOverride = shared::TextureFilterOverride::Inherit);
     /// loads and validates (or returns the cached handle for) a font at `path` via FreeType
     FontHandle loadFont(const std::string &path, std::string *outError = nullptr);
-    /// loads (or returns the cached handle for) an audio clip at `path`
+    /// loads and validates (or returns the cached handle for) an audio clip at `path` via miniaudio
     AudioClipHandle loadAudioClip(const std::string &path, std::string *outError = nullptr);
     /// loads (or returns the cached handle for) a shader at `path`
     ShaderHandle loadShader(const std::string &path, std::string *outError = nullptr);

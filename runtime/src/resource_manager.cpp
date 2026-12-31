@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "kaira/runtime/resource_manager.hpp"
+#include "audio_loader.hpp"
 #include "font_loader.hpp"
 #include "kaira/runtime/directory_asset_source.hpp"
 #include "kaira/runtime/tilemap_loader.hpp"
@@ -258,7 +259,18 @@ AudioClipHandle ResourceManager::loadAudioClip(const std::string &path, std::str
     }
 
     AudioClipResource resource;
-    resource.path = resolvedPath;
+    if (isPacked()) {
+        std::vector<uint8_t> bytes;
+        if (!readAssetBytes(path, bytes, outError)) {
+            return {};
+        }
+        if (!loadAudioClipFromMemory(std::move(bytes), resolvedPath, resource, outError)) {
+            return {};
+        }
+    } else if (!loadAudioClipFromFile(resolvedPath, resource, outError)) {
+        return {};
+    }
+
     return m_audioClips.insert(resolvedPath, std::move(resource));
 }
 

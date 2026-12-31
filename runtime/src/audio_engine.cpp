@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "kaira/runtime/audio_engine.hpp"
+#include "audio_loader.hpp"
+#include "kaira/runtime/resource_manager.hpp"
 
 #define MINIAUDIO_IMPLEMENTATION
 #include <miniaudio.h>
@@ -9,7 +11,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace kaira::runtime
@@ -21,7 +27,77 @@ namespace
 constexpr std::string_view kMasterBusName = "Master";
 constexpr float kSilenceDb = -80.0f;
 
+void setError(std::string *outError, const std::string &message)
+{
+    if (outError != nullptr) {
+        *outError = message;
+    }
+}
+
+bool readRegularAudioFile(const std::string &path, std::vector<uint8_t> &outBytes, std::string *outError)
+{
+    std::error_code ec;
+    const std::filesystem::path fsPath(path);
+    if (!std::filesystem::is_regular_file(fsPath, ec) || ec) {
+        setError(outError, "audio file does not exist or is not a regular file: " + path);
+        return false;
+    }
+
+    std::ifstream file(fsPath, std::ios::binary | std::ios::ate);
+    if (!file.is_open()) {
+        setError(outError, "failed to open audio file: " + path);
+        return false;
+    }
+
+    const std::streamsize fileSize = file.tellg();
+    if (fileSize <= 0) {
+        setError(outError, "audio file is empty or unreadable: " + path);
+        return false;
+    }
+
+    std::vector<uint8_t> bytes(static_cast<size_t>(fileSize));
+    file.seekg(0, std::ios::beg);
+    if (!file.read(reinterpret_cast<char *>(bytes.data()), fileSize)) {
+        setError(outError, "failed to read audio file: " + path);
+        return false;
+    }
+
+    outBytes = std::move(bytes);
+    return true;
+}
+
 } // namespace
+
+struct ActiveSound {
+    ma_sound sound{};
+    ma_decoder decoder{};
+    std::vector<uint8_t> data;
+    bool hasDecoder = false;
+    bool initialized = false;
+
+    void uninit()
+    {
+        // sound must be uninitialized before its backing decoder and buffer
+        if (initialized) {
+            ma_sound_uninit(&sound);
+            initialized = false;
+        }
+        if (hasDecoder) {
+            ma_decoder_uninit(&decoder);
+            hasDecoder = false;
+        }
+        data.clear();
+    }
+
+    ~ActiveSound()
+    {
+        uninit();
+    }
+
+    ActiveSound() = default;
+    ActiveSound(const ActiveSound &) = delete;
+    ActiveSound &operator=(const ActiveSound &) = delete;
+};
 
 struct AudioBusState {
     std::string name;
@@ -36,8 +112,12 @@ struct AudioBusState {
 struct AudioEngine::Impl {
     ma_engine engine{};
     ma_sound music{};
+    ma_decoder musicDecoder{};
+    std::vector<uint8_t> musicData;
+    bool musicHasDecoder = false;
     bool musicLoaded = false;
-    std::vector<std::unique_ptr<ma_sound>> activeSources;
+    std::vector<std::unique_ptr<ActiveSound>> activeSources;
+    std::vector<std::unique_ptr<ActiveSound>> oneShotSounds;
     std::vector<AudioBusState> buses;
 
     Impl()
@@ -147,17 +227,43 @@ struct AudioEngine::Impl {
 
     void uninitMusic()
     {
-        if (!musicLoaded) {
-            return;
+        if (musicLoaded) {
+            ma_sound_uninit(&music);
+            musicLoaded = false;
         }
-        ma_sound_uninit(&music);
-        musicLoaded = false;
+        if (musicHasDecoder) {
+            ma_decoder_uninit(&musicDecoder);
+            musicHasDecoder = false;
+        }
+        musicData.clear();
+    }
+
+    void pruneFinishedOneShots()
+    {
+        oneShotSounds.erase(std::remove_if(oneShotSounds.begin(),
+                                           oneShotSounds.end(),
+                                           [](const std::unique_ptr<ActiveSound> &entry) {
+                                               return !entry || !entry->initialized || ma_sound_at_end(&entry->sound) == MA_TRUE;
+                                           }),
+                            oneShotSounds.end());
+    }
+
+    void uninitOneShots()
+    {
+        for (auto &entry : oneShotSounds) {
+            if (entry) {
+                entry->uninit();
+            }
+        }
+        oneShotSounds.clear();
     }
 
     void uninitSources()
     {
         for (auto &source : activeSources) {
-            ma_sound_uninit(source.get());
+            if (source) {
+                source->uninit();
+            }
         }
         activeSources.clear();
     }
@@ -199,6 +305,7 @@ void AudioEngine::shutdown()
         return;
     }
 
+    m_impl->uninitOneShots();
     m_impl->uninitSources();
     m_impl->uninitMusic();
     for (auto it = m_impl->buses.rbegin(); it != m_impl->buses.rend(); ++it) {
@@ -369,26 +476,120 @@ bool AudioEngine::playSound(const std::string &path, std::string_view bus)
     return true;
 }
 
+bool AudioEngine::playSoundFromMemory(const uint8_t *data, size_t size, std::string_view bus, std::string_view sourceName)
+{
+    if (!m_initialized || data == nullptr || size == 0) {
+        return false;
+    }
+
+    m_impl->pruneFinishedOneShots();
+
+    auto entry = std::make_unique<ActiveSound>();
+    entry->data.assign(data, data + size);
+    const ma_result decoderResult = ma_decoder_init_memory(entry->data.data(), entry->data.size(), nullptr, &entry->decoder);
+    if (decoderResult != MA_SUCCESS) {
+        std::fprintf(stderr,
+                     "kaira: failed to decode sound '%.*s' from memory (miniaudio error %d)\n",
+                     static_cast<int>(sourceName.size()),
+                     sourceName.data(),
+                     static_cast<int>(decoderResult));
+        return false;
+    }
+    entry->hasDecoder = true;
+
+    ma_sound_group *group = m_impl->groupForBus(bus);
+    const ma_result soundResult = ma_sound_init_from_data_source(&m_impl->engine, &entry->decoder, 0, group, &entry->sound);
+    if (soundResult != MA_SUCCESS) {
+        std::fprintf(stderr,
+                     "kaira: failed to play sound '%.*s' from memory (miniaudio error %d)\n",
+                     static_cast<int>(sourceName.size()),
+                     sourceName.data(),
+                     static_cast<int>(soundResult));
+        return false;
+    }
+
+    entry->initialized = true;
+    ma_sound_start(&entry->sound);
+    m_impl->oneShotSounds.push_back(std::move(entry));
+    return true;
+}
+
+bool AudioEngine::playSoundClip(const AudioClipResource &clip, std::string_view bus)
+{
+    return playSoundFromMemory(clip.data.data(), clip.data.size(), bus, clip.path);
+}
+
 bool AudioEngine::playSource(const std::string &path, float volume, float pitch, bool loop, std::string_view bus)
 {
     if (!m_initialized || path.empty()) {
         return false;
     }
 
-    auto sound = std::make_unique<ma_sound>();
+    auto entry = std::make_unique<ActiveSound>();
     ma_sound_group *group = m_impl->groupForBus(bus);
-    const ma_result result = ma_sound_init_from_file(&m_impl->engine, path.c_str(), 0, group, nullptr, sound.get());
+    const ma_result result = ma_sound_init_from_file(&m_impl->engine, path.c_str(), 0, group, nullptr, &entry->sound);
     if (result != MA_SUCCESS) {
         std::fprintf(stderr, "kaira: failed to load audio source '%s' (miniaudio error %d)\n", path.c_str(), static_cast<int>(result));
         return false;
     }
 
-    ma_sound_set_volume(sound.get(), volume);
-    ma_sound_set_pitch(sound.get(), pitch);
-    ma_sound_set_looping(sound.get(), loop ? MA_TRUE : MA_FALSE);
-    ma_sound_start(sound.get());
-    m_impl->activeSources.push_back(std::move(sound));
+    entry->initialized = true;
+    ma_sound_set_volume(&entry->sound, volume);
+    ma_sound_set_pitch(&entry->sound, pitch);
+    ma_sound_set_looping(&entry->sound, loop ? MA_TRUE : MA_FALSE);
+    ma_sound_start(&entry->sound);
+    m_impl->activeSources.push_back(std::move(entry));
     return true;
+}
+
+bool AudioEngine::playSourceFromMemory(const uint8_t *data,
+                                       size_t size,
+                                       float volume,
+                                       float pitch,
+                                       bool loop,
+                                       std::string_view bus,
+                                       std::string_view sourceName)
+{
+    if (!m_initialized || data == nullptr || size == 0) {
+        return false;
+    }
+
+    auto entry = std::make_unique<ActiveSound>();
+    entry->data.assign(data, data + size);
+    const ma_result decoderResult = ma_decoder_init_memory(entry->data.data(), entry->data.size(), nullptr, &entry->decoder);
+    if (decoderResult != MA_SUCCESS) {
+        std::fprintf(stderr,
+                     "kaira: failed to decode audio source '%.*s' from memory (miniaudio error %d)\n",
+                     static_cast<int>(sourceName.size()),
+                     sourceName.data(),
+                     static_cast<int>(decoderResult));
+        return false;
+    }
+    entry->hasDecoder = true;
+
+    ma_sound_group *group = m_impl->groupForBus(bus);
+    const ma_result soundResult = ma_sound_init_from_data_source(&m_impl->engine, &entry->decoder, 0, group, &entry->sound);
+    if (soundResult != MA_SUCCESS) {
+        std::fprintf(stderr,
+                     "kaira: failed to load audio source '%.*s' from memory (miniaudio error %d)\n",
+                     static_cast<int>(sourceName.size()),
+                     sourceName.data(),
+                     static_cast<int>(soundResult));
+        return false;
+    }
+
+    entry->initialized = true;
+    ma_sound_set_volume(&entry->sound, volume);
+    ma_sound_set_pitch(&entry->sound, pitch);
+    ma_sound_set_looping(&entry->sound, loop ? MA_TRUE : MA_FALSE);
+    ma_sound_start(&entry->sound);
+    m_impl->activeSources.push_back(std::move(entry));
+    return true;
+}
+
+bool AudioEngine::playSourceClip(const AudioClipResource &clip, float volume, float pitch, bool loop, std::string_view bus)
+{
+    return playSourceFromMemory(clip.data.data(), clip.data.size(), volume, pitch, loop, bus, clip.path);
 }
 
 bool AudioEngine::playMusic(const std::string &path, bool loop, std::string_view bus)
@@ -410,6 +611,54 @@ bool AudioEngine::playMusic(const std::string &path, bool loop, std::string_view
     ma_sound_set_looping(&m_impl->music, loop ? MA_TRUE : MA_FALSE);
     ma_sound_start(&m_impl->music);
     return true;
+}
+
+bool AudioEngine::playMusicFromMemory(std::vector<uint8_t> data, bool loop, std::string_view bus, std::string_view sourceName)
+{
+    if (!m_initialized || data.empty()) {
+        return false;
+    }
+
+    m_impl->uninitMusic();
+
+    m_impl->musicData = std::move(data);
+    const ma_result decoderResult = ma_decoder_init_memory(m_impl->musicData.data(), m_impl->musicData.size(), nullptr, &m_impl->musicDecoder);
+    if (decoderResult != MA_SUCCESS) {
+        std::fprintf(stderr,
+                     "kaira: failed to decode music '%.*s' from memory (miniaudio error %d)\n",
+                     static_cast<int>(sourceName.size()),
+                     sourceName.data(),
+                     static_cast<int>(decoderResult));
+        m_impl->musicData.clear();
+        return false;
+    }
+    m_impl->musicHasDecoder = true;
+
+    ma_sound_group *group = m_impl->groupForBus(bus);
+    const ma_result soundResult = ma_sound_init_from_data_source(&m_impl->engine, &m_impl->musicDecoder, MA_SOUND_FLAG_STREAM, group, &m_impl->music);
+    if (soundResult != MA_SUCCESS) {
+        std::fprintf(stderr,
+                     "kaira: failed to stream music '%.*s' from memory (miniaudio error %d)\n",
+                     static_cast<int>(sourceName.size()),
+                     sourceName.data(),
+                     static_cast<int>(soundResult));
+        m_impl->uninitMusic();
+        return false;
+    }
+
+    m_impl->musicLoaded = true;
+    ma_sound_set_looping(&m_impl->music, loop ? MA_TRUE : MA_FALSE);
+    ma_sound_start(&m_impl->music);
+    return true;
+}
+
+bool AudioEngine::playMusicClip(const AudioClipResource &clip, bool loop, std::string_view bus)
+{
+    if (clip.data.empty()) {
+        return false;
+    }
+    std::vector<uint8_t> copy = clip.data;
+    return playMusicFromMemory(std::move(copy), loop, bus, clip.path);
 }
 
 void AudioEngine::stopAllSources()
@@ -471,6 +720,58 @@ float AudioEngine::linearToDb(float linear)
     }
     const float db = 20.0f * std::log10(linear);
     return (db <= kSilenceDb) ? kSilenceDb : db;
+}
+
+bool loadAudioClipFromMemory(std::vector<uint8_t> data, const std::string &sourceName, AudioClipResource &outResource, std::string *outError)
+{
+    if (data.empty()) {
+        setError(outError, "audio data is empty: " + sourceName);
+        return false;
+    }
+
+    ma_decoder decoder{};
+    const ma_result result = ma_decoder_init_memory(data.data(), data.size(), nullptr, &decoder);
+    if (result != MA_SUCCESS) {
+        setError(outError, "miniaudio failed to decode audio '" + sourceName + "' (error " + std::to_string(static_cast<int>(result)) + ")");
+        return false;
+    }
+
+    ma_format format = ma_format_unknown;
+    ma_uint32 channels = 0;
+    ma_uint32 sampleRate = 0;
+    const ma_result formatResult = ma_decoder_get_data_format(&decoder, &format, &channels, &sampleRate, nullptr, 0);
+
+    ma_uint64 frameCount = 0;
+    const ma_result lengthResult = ma_decoder_get_length_in_pcm_frames(&decoder, &frameCount);
+    ma_decoder_uninit(&decoder);
+
+    if (formatResult != MA_SUCCESS || sampleRate == 0 || channels == 0) {
+        setError(outError, "audio clip has invalid format metadata: " + sourceName);
+        return false;
+    }
+
+    AudioClipResource loaded;
+    loaded.path = sourceName;
+    loaded.sampleRate = static_cast<uint32_t>(sampleRate);
+    loaded.channels = static_cast<uint32_t>(channels);
+    if (lengthResult == MA_SUCCESS) {
+        loaded.frameCount = static_cast<uint64_t>(frameCount);
+        loaded.durationSeconds = static_cast<double>(frameCount) / static_cast<double>(sampleRate);
+    }
+    loaded.data = std::move(data);
+
+    outResource = std::move(loaded);
+    return true;
+}
+
+bool loadAudioClipFromFile(const std::string &path, AudioClipResource &outResource, std::string *outError)
+{
+    std::vector<uint8_t> bytes;
+    if (!readRegularAudioFile(path, bytes, outError)) {
+        return false;
+    }
+
+    return loadAudioClipFromMemory(std::move(bytes), path, outResource, outError);
 }
 
 } // namespace kaira::runtime
