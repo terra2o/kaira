@@ -16,6 +16,7 @@
 #include <QByteArray>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QSet>
 #include <QStringList>
@@ -27,16 +28,28 @@
 namespace
 {
 
-bool shouldExcludePath(const QString &relativePath, const QString &absolutePath, const QString &outputAbsolutePath, const QStringList &extraExcludes)
+bool shouldExcludePath(const QString &relativePath,
+                       const QString &absolutePath,
+                       const QString &outputAbsolutePath,
+                       const QString &outputDirAbsolutePath,
+                       const QStringList &extraExcludes)
 {
     if (absolutePath == outputAbsolutePath) {
         return true;
+    }
+
+    if (!outputDirAbsolutePath.isEmpty()) {
+        const QString normalizedDir = outputDirAbsolutePath.endsWith(QLatin1Char('/')) ? outputDirAbsolutePath : outputDirAbsolutePath + QLatin1Char('/');
+        if (absolutePath == outputDirAbsolutePath || absolutePath.startsWith(normalizedDir)) {
+            return true;
+        }
     }
 
     static const QSet<QString> excludedNames = {
         QStringLiteral(".git"),
         QStringLiteral("build"),
         QStringLiteral(".cache"),
+        QStringLiteral("export"),
     };
 
     const QStringList parts = relativePath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
@@ -77,7 +90,8 @@ struct FileEntry {
     QString relativePath;
 };
 
-QList<FileEntry> collectProjectFiles(const QString &projectDir, const QString &outputAbsolutePath, const QStringList &extraExcludes)
+QList<FileEntry>
+collectProjectFiles(const QString &projectDir, const QString &outputAbsolutePath, const QString &outputDirAbsolutePath, const QStringList &extraExcludes)
 {
     QList<FileEntry> files;
     const QDir root(projectDir);
@@ -88,7 +102,7 @@ QList<FileEntry> collectProjectFiles(const QString &projectDir, const QString &o
         const QFileInfo info(absolutePath);
         const QString relativePath = QDir::cleanPath(root.relativeFilePath(absolutePath));
 
-        if (shouldExcludePath(relativePath, info.absoluteFilePath(), outputAbsolutePath, extraExcludes)) {
+        if (shouldExcludePath(relativePath, info.absoluteFilePath(), outputAbsolutePath, outputDirAbsolutePath, extraExcludes)) {
             continue;
         }
 
@@ -177,12 +191,66 @@ QString addFilesToArchive(KArchive &archive, const QList<FileEntry> &files, cons
     return {};
 }
 
+QString resolveStandaloneExecutableName(const exporter::StandaloneExportOptions &options)
+{
+    if (!options.executableName.trimmed().isEmpty()) {
+        return options.executableName.trimmed();
+    }
+
+    QString projectName;
+    const QString manifestPath = QDir(options.projectDir).filePath(QStringLiteral("project.kaira"));
+    kaira::shared::Project project;
+    if (kaira::shared::loadProject(manifestPath.toStdString(), project).ok && !project.name.empty()) {
+        projectName = QString::fromStdString(project.name);
+    } else {
+        projectName = QFileInfo(options.runnerPath).completeBaseName();
+    }
+
+    return exporter::sanitizeExecutableName(projectName, options.runnerPath);
+}
+
 } // namespace
 
 namespace exporter
 {
 
-QString exportProjectBundle(const ExportOptions &options)
+QString sanitizeExecutableName(const QString &projectName, const QString &sourceRunnerPath)
+{
+    QString result;
+    result.reserve(projectName.size());
+    bool lastWasSep = false;
+    for (const QChar ch : projectName.trimmed()) {
+        if (ch.isLetterOrNumber()) {
+            result.append(ch.toLower());
+            lastWasSep = false;
+        } else if (ch == QLatin1Char('_') || ch == QLatin1Char('-') || ch.isSpace()) {
+            if (!lastWasSep && !result.isEmpty()) {
+                result.append(QLatin1Char('_'));
+                lastWasSep = true;
+            }
+        }
+    }
+    while (result.endsWith(QLatin1Char('_'))) {
+        result.chop(1);
+    }
+    if (result.isEmpty()) {
+        result = QStringLiteral("game");
+    }
+
+    const bool runnerIsWindows = sourceRunnerPath.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive);
+#ifdef Q_OS_WIN
+    const bool needsExe = true;
+#else
+    const bool needsExe = runnerIsWindows;
+#endif
+    if (needsExe && !result.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive)) {
+        result += QStringLiteral(".exe");
+    }
+
+    return result;
+}
+
+QString exportProjectBundleInternal(const exporter::ExportOptions &options, const QString &excludedOutputDir)
 {
     if (options.projectDir.isEmpty()) {
         return i18n("Project directory is empty.");
@@ -208,7 +276,7 @@ QString exportProjectBundle(const ExportOptions &options)
         return i18n("Could not open archive for writing: %1", outputAbsolutePath);
     }
 
-    const QList<FileEntry> files = collectProjectFiles(dirInfo.absoluteFilePath(), outputAbsolutePath, options.extraExcludes);
+    const QList<FileEntry> files = collectProjectFiles(dirInfo.absoluteFilePath(), outputAbsolutePath, excludedOutputDir, options.extraExcludes);
     const QString addError = addFilesToArchive(*archive, files, options);
     if (!addError.isEmpty()) {
         archive->close();
@@ -217,6 +285,79 @@ QString exportProjectBundle(const ExportOptions &options)
 
     if (!archive->close()) {
         return i18n("Failed to finalize archive: %1", outputAbsolutePath);
+    }
+
+    return {};
+}
+
+QString exportProjectBundle(const ExportOptions &options)
+{
+    return exportProjectBundleInternal(options, {});
+}
+
+QString exportStandaloneBundle(const StandaloneExportOptions &options, QString *outExecutablePath)
+{
+    if (options.projectDir.isEmpty()) {
+        return i18n("Project directory is empty.");
+    }
+    if (options.outputDir.isEmpty()) {
+        return i18n("Output directory is empty.");
+    }
+    if (options.runnerPath.isEmpty()) {
+        return i18n("Runtime executable path is empty.");
+    }
+
+    const QFileInfo dirInfo(options.projectDir);
+    if (!dirInfo.exists() || !dirInfo.isDir()) {
+        return i18n("Project directory does not exist: %1", options.projectDir);
+    }
+
+    const QFileInfo runnerInfo(options.runnerPath);
+    if (!runnerInfo.exists() || !runnerInfo.isFile()) {
+        return i18n("Runtime executable does not exist: %1", options.runnerPath);
+    }
+
+    const QString outputAbsDir = QFileInfo(options.outputDir).absoluteFilePath();
+    if (!QDir().mkpath(outputAbsDir)) {
+        return i18n("Could not create output directory: %1", outputAbsDir);
+    }
+
+    const QString packPath = QDir(outputAbsDir).filePath(QStringLiteral("game.zip"));
+    ExportOptions archiveOptions;
+    archiveOptions.projectDir = options.projectDir;
+    archiveOptions.outputPath = packPath;
+    archiveOptions.extraExcludes = options.extraExcludes;
+    archiveOptions.cookAssets = options.cookAssets;
+    archiveOptions.onProgress = options.onProgress;
+
+    // exclude the standalone output directory so repeated exports inside the project never pack themselves
+    const QString archiveError = exportProjectBundleInternal(archiveOptions, outputAbsDir);
+    if (!archiveError.isEmpty()) {
+        return archiveError;
+    }
+
+    const QString exeName = resolveStandaloneExecutableName(options);
+    const QString destExePath = QDir(outputAbsDir).filePath(exeName);
+    const QString srcExePath = runnerInfo.absoluteFilePath();
+
+    // avoid deleting the source binary if the user exports onto the same directory
+    if (QFileInfo(destExePath).absoluteFilePath() != srcExePath) {
+        if (QFileInfo::exists(destExePath) && !QFile::remove(destExePath)) {
+            return i18n("Could not replace existing executable: %1", destExePath);
+        }
+        if (!QFile::copy(srcExePath, destExePath)) {
+            return i18n("Could not copy runtime executable from %1 to %2", srcExePath, destExePath);
+        }
+    }
+
+#ifndef Q_OS_WIN
+    const QFileDevice::Permissions sourcePerms = runnerInfo.permissions();
+    const QFileDevice::Permissions execPerms = sourcePerms | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther;
+    QFile::setPermissions(destExePath, execPerms);
+#endif
+
+    if (outExecutablePath != nullptr) {
+        *outExecutablePath = destExePath;
     }
 
     return {};

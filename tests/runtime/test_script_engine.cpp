@@ -1429,6 +1429,13 @@ function onReady()
     node:setShader("shaders/other.spv")
     node:setShader("")
     log("cleared_empty:" .. tostring(node:getShader()))
+
+    log("atlas_init:" .. tostring(node:getAtlasRegion()))
+    log("atlas_set:" .. tostring(node:setAtlasRegion(8, 16, 32, 48)))
+    local ax, ay, aw, ah = node:getAtlasRegion()
+    log("atlas_get:" .. tostring(ax) .. "," .. tostring(ay) .. "," .. tostring(aw) .. "," .. tostring(ah))
+    node:clearAtlasRegion()
+    log("atlas_cleared:" .. tostring(node:getAtlasRegion()))
 end
 )lua",
                                        "sprite_shader.lua"),
@@ -1443,6 +1450,8 @@ function onReady()
     log("plain_pset:" .. tostring(node:setShaderParam("x", 1.0)))
     log("plain_pget:" .. tostring(node:getShaderParam("x")))
     node:clearShaderParams()
+    log("plain_atlas_get:" .. tostring(node:getAtlasRegion()))
+    log("plain_atlas_set:" .. tostring(node:setAtlasRegion(0, 0, 16, 16)))
 end
 )lua",
                                        "plain_shader.lua"),
@@ -1473,6 +1482,12 @@ end
         check(hasLog("plain_set:false"), "node:setShader returns false without sprite");
         check(hasLog("plain_pset:false"), "node:setShaderParam returns false without sprite");
         check(hasLog("plain_pget:nil"), "node:getShaderParam returns nil without sprite");
+        check(hasLog("atlas_init:nil"), "node:getAtlasRegion returns nil initially");
+        check(hasLog("atlas_set:true"), "node:setAtlasRegion returns true on sprite");
+        check(hasLog("atlas_get:8.0,16.0,32.0,48.0"), "node:getAtlasRegion returns pixel rect");
+        check(hasLog("atlas_cleared:nil"), "node:clearAtlasRegion disables atlas mode");
+        check(hasLog("plain_atlas_get:nil"), "node:getAtlasRegion returns nil without sprite");
+        check(hasLog("plain_atlas_set:false"), "node:setAtlasRegion returns false without sprite");
 
         const auto *sprite = runtimeShaderScene.registry().try_get<kaira::runtime::SpriteComponent>(spriteHandle);
         check(sprite != nullptr && sprite->shaderPath.empty() && sprite->shaderParams.empty(), "cleared shader path and params reflected on SpriteComponent");

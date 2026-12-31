@@ -692,6 +692,8 @@ void testSpriteShaderRoundTripAndV10Migration()
     sprite.shaderParams.push_back({"speed", 3.5f});
     sprite.shaderParams.push_back({"offset", kaira::shared::Vec2{0.25f, -0.5f}});
     sprite.shaderParams.push_back({"tint", kaira::shared::Vec4{1.0f, 0.4f, 0.2f, 0.9f}});
+    sprite.useAtlas = true;
+    sprite.atlasRegion = {32.0f, 64.0f, 16.0f, 24.0f};
     e.setComponent(sprite);
 
     const auto saveRes = kaira::shared::saveScene(saved, tmp.string());
@@ -716,6 +718,11 @@ void testSpriteShaderRoundTripAndV10Migration()
     CHECK(loadedSprite->shaderParams[2].name == "tint");
     CHECK(approxEqual(std::get<kaira::shared::Vec4>(loadedSprite->shaderParams[2].value).x, 1.0f));
     CHECK(approxEqual(std::get<kaira::shared::Vec4>(loadedSprite->shaderParams[2].value).w, 0.9f));
+    CHECK(loadedSprite->useAtlas);
+    CHECK(approxEqual(loadedSprite->atlasRegion.x, 32.0f));
+    CHECK(approxEqual(loadedSprite->atlasRegion.y, 64.0f));
+    CHECK(approxEqual(loadedSprite->atlasRegion.width, 16.0f));
+    CHECK(approxEqual(loadedSprite->atlasRegion.height, 24.0f));
 
     // v10 scene without sprite_shader / sprite_param still loads cleanly
     TempFile tmpV10("kaira_test_scene_v10.kscene");
@@ -736,6 +743,7 @@ void testSpriteShaderRoundTripAndV10Migration()
     CHECK(v10Sprite != nullptr);
     CHECK(v10Sprite->shaderPath.empty());
     CHECK(v10Sprite->shaderParams.empty());
+    CHECK(!v10Sprite->useAtlas);
 }
 
 void testParticleEmitter2DRoundTripAndV11Migration()

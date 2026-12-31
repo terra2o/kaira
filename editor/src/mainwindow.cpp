@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 #include "animationtimelinewidget.h"
 #include "cppprojecttemplate.h"
+#include "exportdialog.h"
 #include "filesystemwidget.h"
 #include "inspectorwidget.h"
 #include "jobmanager.h"
@@ -480,7 +481,7 @@ void MainWindow::setupActions()
     connect(m_buildProjectAction, &QAction::triggered, this, &MainWindow::onBuildProject);
     actions->addAction(QStringLiteral("project_build_cpp"), m_buildProjectAction);
 
-    m_exportProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("document-export")), i18n("Export Game Bundle..."), this);
+    m_exportProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("document-export")), i18n("Export Game..."), this);
     connect(m_exportProjectAction, &QAction::triggered, this, &MainWindow::onExportProject);
     actions->addAction(QStringLiteral("project_export"), m_exportProjectAction);
 
@@ -1437,46 +1438,110 @@ void MainWindow::onExportProject()
         return;
     }
 
-    const QString defaultBase = QString::fromStdString(m_project.name.empty() ? "game" : m_project.name);
-    const QString defaultPath = QDir(projectDir()).filePath(defaultBase + QStringLiteral(".zip"));
+    QString cppExecutablePath;
+    if (isCppProject()) {
+        const ProjectBuildOptions buildOptions = currentBuildOptions();
+        const QString buildDir = ProjectBuilder::buildDirForProject(projectDir(), m_project, buildOptions.buildType);
+        cppExecutablePath = ProjectBuilder::findExecutable(projectDir(), buildDir, m_project, buildOptions.buildType);
+    }
 
-    QString selectedFilter;
-    QString outputPath = QFileDialog::getSaveFileName(this,
-                                                      i18n("Export Game Bundle"),
-                                                      defaultPath,
-                                                      i18n("ZIP Archive (*.zip);;Compressed Tar Archive (*.tar.gz *.tgz)"),
-                                                      &selectedFilter);
-    if (outputPath.isEmpty()) {
+    ExportDialog dialog(projectDir(), m_project, findRuntimeRunner(), cppExecutablePath, this);
+    if (dialog.exec() != QDialog::Accepted) {
         return;
     }
 
-    const QString lower = outputPath.toLower();
-    if (!lower.endsWith(QStringLiteral(".zip")) && !lower.endsWith(QStringLiteral(".tar.gz")) && !lower.endsWith(QStringLiteral(".tgz"))) {
-        if (selectedFilter.contains(QStringLiteral("tar.gz"))) {
-            outputPath += QStringLiteral(".tar.gz");
-        } else {
-            outputPath += QStringLiteral(".zip");
-        }
-    }
-
+    const ExportDialogResult exportCfg = dialog.result();
     if (m_toolRunner == nullptr) {
         m_toolRunner = new ToolRunner(this, m_outputWidget, this);
     }
 
-    const QStringList args = {
+    QStringList args = {
         QStringLiteral("--project"),
         projectDir(),
         QStringLiteral("--output"),
-        outputPath,
-        QStringLiteral("--validate"),
+        exportCfg.outputPath,
         QStringLiteral("--progress"),
+    };
+
+    const bool isStandalone = (exportCfg.mode == exporter::ExportMode::Standalone);
+    if (isStandalone) {
+        args.append(QStringLiteral("--standalone"));
+        if (!exportCfg.runnerPath.isEmpty()) {
+            args.append(QStringLiteral("--runner"));
+            args.append(exportCfg.runnerPath);
+        }
+        if (!exportCfg.executableName.isEmpty()) {
+            args.append(QStringLiteral("--exe-name"));
+            args.append(exportCfg.executableName);
+        }
+    }
+    if (exportCfg.cookAssets) {
+        args.append(QStringLiteral("--cook"));
+    }
+    if (exportCfg.validateProject) {
+        args.append(QStringLiteral("--validate"));
+    }
+    for (const QString &pattern : exportCfg.extraExcludes) {
+        args.append(QStringLiteral("--exclude"));
+        args.append(pattern);
+    }
+
+    const QString successMessage =
+        isStandalone ? i18n("Exported standalone game to %1", exportCfg.outputPath) : i18n("Exported game bundle to %1", exportCfg.outputPath);
+
+    m_outputDock->show();
+    m_outputDock->raise();
+
+    auto onFinished = [this, exportCfg, isStandalone](bool success) {
+        if (!success || !exportCfg.runAfterExport) {
+            return;
+        }
+
+        if (m_runnerProcess->state() != QProcess::NotRunning) {
+            m_runnerProcess->terminate();
+            if (!m_runnerProcess->waitForFinished(1500)) {
+                m_runnerProcess->kill();
+                m_runnerProcess->waitForFinished(1000);
+            }
+        }
+
+        if (isStandalone) {
+            const QString exePath = QDir(exportCfg.outputPath).filePath(exportCfg.executableName);
+            m_outputDock->show();
+            m_outputDock->raise();
+            m_outputWidget->appendMessage(i18n("Launching exported game: %1", exePath), OutputLogWidget::LogLevel::Info);
+            m_runnerProcess->setWorkingDirectory(exportCfg.outputPath);
+            m_runnerProcess->start(exePath, {});
+            updateActionStates();
+            return;
+        }
+
+        if (!exportCfg.outputPath.toLower().endsWith(QStringLiteral(".zip"))) {
+            return;
+        }
+
+        const QString runnerPath = findRuntimeRunner();
+        if (runnerPath.isEmpty()) {
+            const QString msg = i18n("Could not locate kaira_runtime_runner.");
+            m_outputWidget->appendMessage(msg, OutputLogWidget::LogLevel::Error);
+            KMessageBox::error(this, msg, i18n("Failed to Run Pack"));
+            return;
+        }
+
+        m_outputDock->show();
+        m_outputDock->raise();
+        m_outputWidget->appendMessage(i18n("Launching pack: %1", exportCfg.outputPath), OutputLogWidget::LogLevel::Info);
+        m_runnerProcess->setWorkingDirectory(QFileInfo(exportCfg.outputPath).absolutePath());
+        m_runnerProcess->start(runnerPath, {QStringLiteral("--pack"), exportCfg.outputPath});
+        updateActionStates();
     };
 
     m_toolRunner->run(QStringLiteral("kaira_export"),
                       args,
-                      i18n("Exporting Game Bundle..."),
+                      isStandalone ? i18n("Exporting Standalone Game...") : i18n("Exporting Game Bundle..."),
                       i18n("Export Finished"),
-                      i18n("Exported game bundle to %1", outputPath));
+                      successMessage,
+                      onFinished);
 }
 
 void MainWindow::onRunExportedPack()

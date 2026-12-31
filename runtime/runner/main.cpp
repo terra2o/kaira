@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: MIT
 
+#include "pack_discovery.hpp"
+
 #include "kaira/runtime/engine.hpp"
 #include "kaira/runtime/zip_asset_source.hpp"
 #include "kaira/shared/project_binary_serializer.hpp"
@@ -109,6 +111,23 @@ void parseCollisionArg(std::string_view arg, kaira::runtime::CollisionDebugOptio
     tryColor("--collision-color-tilemap=", options.tilemapColor);
 }
 
+std::filesystem::path resolveExecutablePath(const char *argv0)
+{
+    std::error_code ec;
+#if defined(__linux__)
+    const std::filesystem::path selfExe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (!ec && !selfExe.empty()) {
+        return selfExe;
+    }
+    ec.clear();
+#endif
+    if (argv0 == nullptr || argv0[0] == '\0') {
+        return {};
+    }
+    const std::filesystem::path absPath = std::filesystem::absolute(std::filesystem::path(argv0), ec);
+    return ec ? std::filesystem::path(argv0) : absPath;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -147,6 +166,12 @@ int main(int argc, char *argv[])
                 projectArgPath = candidate;
             }
         }
+    }
+
+    // explicit CLI arguments always take precedence over an adjacent pack
+    if (packArgPath.empty() && projectArgPath.empty()) {
+        const std::filesystem::path exePath = resolveExecutablePath(argc > 0 ? argv[0] : nullptr);
+        packArgPath = kaira::runner::findAdjacentPack(exePath);
     }
 
     if (!packArgPath.empty()) {

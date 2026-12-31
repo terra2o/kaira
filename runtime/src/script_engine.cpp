@@ -1691,6 +1691,52 @@ int nodeClearShaderParams(lua_State *L)
     return 0;
 }
 
+int nodeSetAtlasRegion(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto x = static_cast<float>(luaL_checknumber(L, 2));
+    const auto y = static_cast<float>(luaL_checknumber(L, 3));
+    const auto width = static_cast<float>(luaL_checknumber(L, 4));
+    const auto height = static_cast<float>(luaL_checknumber(L, 5));
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->useAtlas = true;
+            sprite->atlasRegion = {x, y, width, height};
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetAtlasRegion(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity); sprite != nullptr && sprite->useAtlas) {
+            lua_pushnumber(L, sprite->atlasRegion.x);
+            lua_pushnumber(L, sprite->atlasRegion.y);
+            lua_pushnumber(L, sprite->atlasRegion.width);
+            lua_pushnumber(L, sprite->atlasRegion.height);
+            return 4;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeClearAtlasRegion(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->useAtlas = false;
+        }
+    }
+    return 0;
+}
+
 int nodePlayAnimation(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -3124,6 +3170,10 @@ shared::SpriteComponent parseSpriteComponent(lua_State *L, int opts)
         readOptionalBool(L, opts, "flipY", c.flipY);
         readOptionalBool(L, opts, "visible", c.visible);
         readOptionalString(L, opts, "shaderPath", c.shaderPath);
+        readOptionalBool(L, opts, "useAtlas", c.useAtlas);
+        shared::Vec4 atlasVec{c.atlasRegion.x, c.atlasRegion.y, c.atlasRegion.width, c.atlasRegion.height};
+        readOptionalVec4(L, opts, "atlasRegion", atlasVec);
+        c.atlasRegion = {atlasVec.x, atlasVec.y, atlasVec.z, atlasVec.w};
     }
     return c;
 }
@@ -3608,6 +3658,9 @@ const luaL_Reg kNodeMethods[] = {
     {"getShaderParam", nodeGetShaderParam},
     {"setShaderParam", nodeSetShaderParam},
     {"clearShaderParams", nodeClearShaderParams},
+    {"setAtlasRegion", nodeSetAtlasRegion},
+    {"getAtlasRegion", nodeGetAtlasRegion},
+    {"clearAtlasRegion", nodeClearAtlasRegion},
     {"playAnimation", nodePlayAnimation},
     {"stopAnimation", nodeStopAnimation},
     {"pauseAnimation", nodePauseAnimation},

@@ -247,7 +247,8 @@ inline bool writeComponent(BinaryWriter &writer, const ComponentData &comp)
                         return false;
                     }
                 }
-                return true;
+                return writer.writeBool(c.useAtlas) && writer.writeF32(c.atlasRegion.x) && writer.writeF32(c.atlasRegion.y)
+                    && writer.writeF32(c.atlasRegion.width) && writer.writeF32(c.atlasRegion.height);
             },
             [&writer](const AnimatedSprite2DComponent &c) {
                 if (!writer.writeU8(static_cast<std::uint8_t>(BinaryComponentTag::AnimatedSprite2D))) {
@@ -440,6 +441,10 @@ inline bool readSpriteComponent(BinaryReader &reader, ComponentData &out)
             return false;
         }
         c.shaderParams.push_back(std::move(param));
+    }
+    if (!reader.readBool(c.useAtlas) || !reader.readF32(c.atlasRegion.x) || !reader.readF32(c.atlasRegion.y) || !reader.readF32(c.atlasRegion.width)
+        || !reader.readF32(c.atlasRegion.height)) {
+        return false;
     }
     out = std::move(c);
     return true;

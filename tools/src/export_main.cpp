@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QTextStream>
 
 namespace
@@ -44,6 +45,28 @@ bool validateProject(const QString &projectDir, QTextStream &err)
     return true;
 }
 
+QString findDefaultRunner()
+{
+    const QString exeName =
+#ifdef Q_OS_WIN
+        QStringLiteral("kaira_runtime_runner.exe");
+#else
+        QStringLiteral("kaira_runtime_runner");
+#endif
+    const QDir appDir(QCoreApplication::applicationDirPath());
+    const QStringList candidates = {
+        appDir.filePath(exeName),
+        appDir.filePath(QStringLiteral("../runtime/") + exeName),
+    };
+    for (const QString &candidate : candidates) {
+        const QFileInfo info(candidate);
+        if (info.exists() && info.isFile() && info.isExecutable()) {
+            return info.absoluteFilePath();
+        }
+    }
+    return QStandardPaths::findExecutable(exeName);
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -66,6 +89,10 @@ int main(int argc, char *argv[])
     const QCommandLineOption validateOption(QStringLiteral("validate"), i18n("Validate project.kaira and entry scene before exporting."));
     const QCommandLineOption cookOption(QStringLiteral("cook"), i18n("Serialize project.kaira and .kscene files to cooked binary format inside the archive."));
     const QCommandLineOption progressOption(QStringLiteral("progress"), i18n("Print machine-readable [current/total] progress lines."));
+    const QCommandLineOption standaloneOption(QStringLiteral("standalone"),
+                                              i18n("Export a standalone directory containing game.zip and the runtime executable."));
+    const QCommandLineOption runnerOption(QStringLiteral("runner"), i18n("Path to the runtime executable to bundle in standalone mode."), i18n("file"));
+    const QCommandLineOption exeNameOption(QStringLiteral("exe-name"), i18n("Override filename for the bundled executable in standalone mode."), i18n("name"));
 
     parser.addOption(projectOption);
     parser.addOption(outputOption);
@@ -73,6 +100,9 @@ int main(int argc, char *argv[])
     parser.addOption(validateOption);
     parser.addOption(cookOption);
     parser.addOption(progressOption);
+    parser.addOption(standaloneOption);
+    parser.addOption(runnerOption);
+    parser.addOption(exeNameOption);
     parser.process(app);
 
     QTextStream out(stdout);
@@ -91,17 +121,50 @@ int main(int argc, char *argv[])
     }
 
     const bool showProgress = parser.isSet(progressOption);
+    auto progressFn = [&out, showProgress](int current, int total, const QString &relativePath) {
+        if (!showProgress) {
+            return;
+        }
+        out << '[' << current << '/' << total << "] " << relativePath << '\n';
+        out.flush();
+    };
+
+    if (parser.isSet(standaloneOption)) {
+        QString runnerPath = parser.value(runnerOption);
+        if (runnerPath.isEmpty()) {
+            runnerPath = findDefaultRunner();
+        }
+        if (runnerPath.isEmpty()) {
+            err << i18n("Could not locate kaira_runtime_runner. Pass --runner <path> to specify an executable.") << '\n';
+            return 4;
+        }
+
+        exporter::StandaloneExportOptions standaloneOptions;
+        standaloneOptions.projectDir = projectDir;
+        standaloneOptions.outputDir = outputPath;
+        standaloneOptions.runnerPath = runnerPath;
+        standaloneOptions.executableName = parser.value(exeNameOption);
+        standaloneOptions.extraExcludes = parser.values(excludeOption);
+        standaloneOptions.cookAssets = parser.isSet(cookOption);
+        standaloneOptions.onProgress = progressFn;
+
+        QString exportedExePath;
+        const QString error = exporter::exportStandaloneBundle(standaloneOptions, &exportedExePath);
+        if (!error.isEmpty()) {
+            err << error << '\n';
+            return 3;
+        }
+
+        out << i18n("Exported standalone game to %1 (executable: %2)", outputPath, exportedExePath) << '\n';
+        return 0;
+    }
+
     exporter::ExportOptions options;
     options.projectDir = projectDir;
     options.outputPath = outputPath;
     options.extraExcludes = parser.values(excludeOption);
     options.cookAssets = parser.isSet(cookOption);
-    if (showProgress) {
-        options.onProgress = [&out](int current, int total, const QString &relativePath) {
-            out << '[' << current << '/' << total << "] " << relativePath << '\n';
-            out.flush();
-        };
-    }
+    options.onProgress = progressFn;
 
     const QString error = exporter::exportProjectBundle(options);
     if (!error.isEmpty()) {

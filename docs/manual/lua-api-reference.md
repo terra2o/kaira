@@ -63,6 +63,9 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:getShaderParam(name)` | `number \| x, y \| x, y, z, w \| nil` | Returns unpacked numeric values for the named sprite shader parameter, or `nil` if unset or no sprite is present. |
 | `node:setShaderParam(name, ...)` | `boolean` | Sets or updates a named sprite shader parameter using 1 (`float`), 2 (`vec2`), or 4 (`vec4`) numeric arguments. Returns `false` if no sprite is present. |
 | `node:clearShaderParams()` | none | Clears all custom sprite shader parameters (no-op if no sprite). |
+| `node:setAtlasRegion(x, y, width, height)` | `boolean` | Enables atlas mode and sets the sprite's pixel-space sub-rectangle (`x`, `y`, `width`, `height`). Returns `false` if no sprite is present. |
+| `node:getAtlasRegion()` | `x, y, width, height \| nil` | Returns the sprite's atlas region in pixels, or `nil` when atlas mode is disabled or no sprite is present. |
+| `node:clearAtlasRegion()` | none | Disables atlas mode so the sprite renders the full texture (no-op if no sprite). |
 | `node:playAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimatedSprite2D` component; returns `false` if missing. |
 | `node:stopAnimation()` | none | Stops playback and resets the current clip to its `startFrame`. |
 | `node:pauseAnimation()` | none | Pauses playback while keeping the current clip and frame. |

@@ -22,6 +22,14 @@ struct SpriteShaderParam {
     SpriteShaderValue value; ///< packed parameter value (`float`, `Vec2`, or `Vec4`)
 };
 
+/// pixel-space sub-rectangle inside a sprite sheet or texture atlas
+struct SpriteAtlasRegion {
+    float x = 0.0f; ///< left offset in pixels from the top-left corner of the texture
+    float y = 0.0f; ///< top offset in pixels from the top-left corner of the texture
+    float width = 0.0f; ///< region width in pixels (`<= 0` uses the full texture)
+    float height = 0.0f; ///< region height in pixels (`<= 0` uses the full texture)
+};
+
 /// authored 2D sprite component describing visual appearance and layering
 struct SpriteComponent {
     std::string texturePath; ///< project-relative texture path, or empty for a solid quad
@@ -33,6 +41,8 @@ struct SpriteComponent {
     bool visible = true; ///< whether the sprite is rendered
     std::string shaderPath; ///< project-relative SPIR-V fragment shader path, or empty for the default sprite shader
     std::vector<SpriteShaderParam> shaderParams; ///< optional parameters packed into fragment push constants
+    bool useAtlas = false; ///< sample only `atlasRegion` from the texture when true
+    SpriteAtlasRegion atlasRegion{}; ///< pixel-space sub-rectangle when `useAtlas` is true
 };
 
 /// single named frame-range clip inside an `AnimatedSprite2DComponent`

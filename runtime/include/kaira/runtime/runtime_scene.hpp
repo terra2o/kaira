@@ -59,6 +59,8 @@ struct SpriteComponent {
     shared::Vec2 uvMax{1.0f, 1.0f}; ///< normalized bottom-right UV corner (0..1)
     std::string shaderPath; ///< project-relative SPIR-V fragment shader path, or empty for the default sprite shader
     std::vector<shared::SpriteShaderParam> shaderParams; ///< optional parameters packed into fragment push constants
+    bool useAtlas = false; ///< sample only `atlasRegion` from the texture when true
+    shared::SpriteAtlasRegion atlasRegion{}; ///< pixel-space sub-rectangle when `useAtlas` is true
 };
 
 /// runtime sprite sheet flipbook animation component and playback state

@@ -116,6 +116,16 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 sprite->shaderPath = *v;
                 return true;
             }
+        } else if (key == "sprite.useAtlas") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                sprite->useAtlas = *v;
+                return true;
+            }
+        } else if (key == "sprite.atlasRegion") {
+            if (const auto *v = std::get_if<Vec4>(&prop.value)) {
+                sprite->atlasRegion = {v->x, v->y, v->z, v->w};
+                return true;
+            }
         }
     }
 

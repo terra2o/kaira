@@ -40,6 +40,7 @@ add_executable(kaira_editor
     src/viewportwindow.cpp
     src/scenehierarchywidget.cpp
     src/inspectorwidget.cpp
+    src/atlasregiondialog.cpp
     src/luacompletionmodel.cpp
     src/animationtimelinewidget.cpp
     src/filesystemwidget.cpp
@@ -47,6 +48,7 @@ add_executable(kaira_editor
     src/thumbnailprovider.cpp
     src/assetmetadataprovider.cpp
     src/cppprojecttemplate.cpp
+    src/exportdialog.cpp
     src/outputlogwidget.cpp
     src/projectbuilder.cpp
     src/projectexporter.cpp

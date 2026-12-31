@@ -36,6 +36,7 @@ The **Sprite** component draws a textured or solid-colored 2D quad:
 - **Color**: RGBA tint multiplied with the texture.
 - **Size**: width and height in world units.
 - **Layer**: draw order layer.
+- **Atlas Sprite** and **Atlas Region (px)**: enable atlas mode to draw a pixel-space sub-rectangle (`X`, `Y`, `W`, `H`) from a sprite sheet or texture atlas. Use **Select Region...** in the Inspector to drag a rectangle directly on the texture, with optional grid snapping.
 - **Flip X / Flip Y**: mirror the sprite horizontally or vertically.
 - **Visible**: toggle rendering without deleting the entity.
 

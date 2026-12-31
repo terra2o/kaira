@@ -78,6 +78,7 @@ Lines:
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
+- `sprite_atlas <x> <y> <width> <height>`: optional pixel-space sub-rectangle belonging to the preceding `sprite` (enables atlas mode when present)
 - `sprite_shader "<shader_path>"`: optional project-relative SPIR-V fragment shader path belonging to the preceding `sprite`
 - `sprite_param "<name>" <float|vec2|vec4> <value...>`: optional named fragment push-constant parameter belonging to the preceding `sprite`
 - `camera2d <zoom> <near> <far> <primary> [ignoreRotation [smoothingEnabled smoothingSpeed offsetX offsetY [limitsEnabled left right bottom top [shakeMaxOffset shakeMaxRotation shakeDecay [followTarget]]]]]`: optional 2D orthographic camera component (trailing gameplay helper groups are optional when reading older scenes; `followTarget` is `0` for none)
@@ -121,3 +122,15 @@ Exported archives built with `kaira_export --cook` serialize `project.kaira` and
 `kaira_export --cook` replaces `project.kaira` with `project.kairab` and each `.kscene` with its `.ksceneb` counterpart (mapped via `binaryScenePathFor()`), while copying textures, audio, fonts, precompiled SPIR-V shaders, tilemaps, Lua scripts, and RmlUi files verbatim into the archive.
 
 When reading from a packed `AssetSource`, `kaira_runtime_runner` and `RuntimeScene::loadResolvedFromSource()` / `instantiatePrefabFromSource()` check for `project.kairab` and `.ksceneb` first and fall back to plain-text `project.kaira` and `.kscene` when absent. A cooked file that exists but fails validation returns an error instead of falling back silently.
+
+## Standalone Export Layout
+
+`kaira_export --standalone --project <dir> --output <outDir> [--runner <exe>] [--exe-name <name>] [--cook] [--validate]` produces a runnable folder containing:
+
+```text
+<outDir>/
+  <sanitized_project_name>[.exe]   # kaira_runtime_runner or the project's C++ executable
+  game.zip                         # cooked (with --cook) or plain-text asset pack
+```
+
+When launched without CLI arguments, `kaira_runtime_runner` checks its own directory for `game.zip` first and then `data.zip`. On Unix, `exportStandaloneBundle()` preserves executable permissions on the copied binary. When the source runner path ends with `.exe`, the copied binary keeps the `.exe` suffix even when exported from a non-Windows host.

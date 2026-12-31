@@ -102,6 +102,7 @@ private Q_SLOTS:
     void onPreviewStop();
     void onPreviewTick();
     void onBrowseTexture();
+    void onSelectAtlasRegion();
     void onCameraEdited();
     void onColliderEdited();
     void onConnectSignal();
@@ -191,6 +192,13 @@ private:
     QCheckBox *m_spriteFlipX = nullptr;
     QCheckBox *m_spriteFlipY = nullptr;
     QCheckBox *m_spriteVisible = nullptr;
+    QCheckBox *m_spriteUseAtlas = nullptr;
+    QWidget *m_spriteAtlasRow = nullptr;
+    QDoubleSpinBox *m_spriteAtlasX = nullptr;
+    QDoubleSpinBox *m_spriteAtlasY = nullptr;
+    QDoubleSpinBox *m_spriteAtlasW = nullptr;
+    QDoubleSpinBox *m_spriteAtlasH = nullptr;
+    QPushButton *m_spriteSelectAtlasBtn = nullptr;
     QLineEdit *m_spriteShaderEdit = nullptr;
     QWidget *m_spriteShaderParamsContainer = nullptr;
     QVBoxLayout *m_spriteShaderParamsLayout = nullptr;

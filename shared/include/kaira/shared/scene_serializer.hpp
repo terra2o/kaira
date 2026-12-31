@@ -95,6 +95,21 @@ inline SceneIoResult parseSpriteLine(std::istringstream &iss, std::size_t lineNu
     return {true, {}};
 }
 
+inline SceneIoResult parseSpriteAtlasLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *sprite = entity.getComponent<SpriteComponent>();
+    if (sprite == nullptr) {
+        return {false, "sprite_atlas without sprite on line " + std::to_string(lineNumber)};
+    }
+    SpriteAtlasRegion region;
+    if (!(iss >> region.x >> region.y >> region.width >> region.height)) {
+        return {false, "invalid sprite_atlas on line " + std::to_string(lineNumber)};
+    }
+    sprite->useAtlas = true;
+    sprite->atlasRegion = region;
+    return {true, {}};
+}
+
 inline SceneIoResult parseSpriteShaderLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
 {
     auto *sprite = entity.getComponent<SpriteComponent>();
@@ -859,13 +874,14 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
     }
 
     if (currentEntity == nullptr) {
-        if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "animated_sprite2d" || keyword == "anim_clip"
-            || keyword == "animation_player" || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key"
-            || keyword == "camera2d" || keyword == "collider2d" || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d"
-            || keyword == "characterbody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script" || keyword == "script_prop"
-            || keyword == "scene_instance" || keyword == "override" || keyword == "tilemap" || keyword == "particle_emitter2d" || keyword == "particle_motion"
-            || keyword == "particle_visual" || keyword == "point_light2d" || keyword == "directional_light2d" || keyword == "light_occluder2d"
-            || keyword == "occluder_vertex" || keyword == "signal_conn") {
+        if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "sprite_atlas" || keyword == "sprite_shader"
+            || keyword == "sprite_param" || keyword == "animated_sprite2d" || keyword == "anim_clip" || keyword == "animation_player"
+            || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key" || keyword == "camera2d" || keyword == "collider2d"
+            || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "characterbody2d" || keyword == "rigidbody2d"
+            || keyword == "audio_source" || keyword == "script" || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
+            || keyword == "tilemap" || keyword == "particle_emitter2d" || keyword == "particle_motion" || keyword == "particle_visual"
+            || keyword == "point_light2d" || keyword == "directional_light2d" || keyword == "light_occluder2d" || keyword == "occluder_vertex"
+            || keyword == "signal_conn") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -887,6 +903,8 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         }
     } else if (keyword == "sprite") {
         return parseSpriteLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "sprite_atlas") {
+        return parseSpriteAtlasLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "sprite_shader") {
         return parseSpriteShaderLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "sprite_param") {
@@ -957,6 +975,10 @@ inline void writeComponent(std::ostream &out, const SpriteComponent &sprite)
         << boolToInt(sprite.flipY) << ' ' << boolToInt(sprite.visible) << '\n';
     if (!sprite.shaderPath.empty()) {
         out << "  sprite_shader " << std::quoted(sprite.shaderPath) << '\n';
+    }
+    if (sprite.useAtlas) {
+        out << "  sprite_atlas " << sprite.atlasRegion.x << ' ' << sprite.atlasRegion.y << ' ' << sprite.atlasRegion.width << ' ' << sprite.atlasRegion.height
+            << '\n';
     }
     for (const auto &param : sprite.shaderParams) {
         out << "  sprite_param " << std::quoted(param.name) << ' ';

@@ -61,6 +61,8 @@ kaira::shared::Scene buildFullTestScene()
     sprite.shaderParams.push_back({"intensity", 0.5f});
     sprite.shaderParams.push_back({"uvScale", Vec2{2.0f, 4.0f}});
     sprite.shaderParams.push_back({"tint", Vec4{0.1f, 0.2f, 0.3f, 0.4f}});
+    sprite.useAtlas = true;
+    sprite.atlasRegion = {16.0f, 32.0f, 64.0f, 48.0f};
     root.setComponent(sprite);
 
     AnimatedSprite2DComponent animSprite;
@@ -312,6 +314,11 @@ void assertScenesMatch(const kaira::shared::Scene &a, const kaira::shared::Scene
     assert(approxEq(std::get<float>(sp->shaderParams[0].value), 0.5f));
     assert(approxEqVec2(std::get<Vec2>(sp->shaderParams[1].value), Vec2{2.0f, 4.0f}));
     assert(approxEqVec4(std::get<Vec4>(sp->shaderParams[2].value), Vec4{0.1f, 0.2f, 0.3f, 0.4f}));
+    assert(sp->useAtlas);
+    assert(approxEq(sp->atlasRegion.x, 16.0f));
+    assert(approxEq(sp->atlasRegion.y, 32.0f));
+    assert(approxEq(sp->atlasRegion.width, 64.0f));
+    assert(approxEq(sp->atlasRegion.height, 48.0f));
 
     const auto *as = rb.getComponent<AnimatedSprite2DComponent>();
     assert(as && as->columns == 4 && as->rows == 2 && as->defaultClip == "run" && as->autoplay);

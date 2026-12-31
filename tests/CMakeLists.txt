@@ -101,6 +101,12 @@ target_include_directories(test_rmlui_backend PRIVATE
 target_link_libraries(test_rmlui_backend PRIVATE kaira::runtime)
 add_test(NAME runtime.rmlui_backend COMMAND test_rmlui_backend)
 
+add_executable(test_pack_discovery runtime/test_pack_discovery.cpp)
+target_include_directories(test_pack_discovery PRIVATE
+    ${CMAKE_SOURCE_DIR}/runtime/runner
+)
+add_test(NAME runtime.pack_discovery COMMAND test_pack_discovery)
+
 if(KAIRA_BUILD_EDITOR)
     find_package(ECM REQUIRED NO_MODULE)
     set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
@@ -125,4 +131,20 @@ if(KAIRA_BUILD_EDITOR)
         KF6::Notifications
     )
     add_test(NAME editor.project_builder COMMAND test_project_builder)
+
+    find_package(KF6 REQUIRED COMPONENTS Archive)
+    add_executable(test_project_exporter
+        editor/test_project_exporter.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/projectexporter.cpp
+    )
+    target_include_directories(test_project_exporter PRIVATE
+        ${CMAKE_SOURCE_DIR}/editor/src
+    )
+    target_link_libraries(test_project_exporter PRIVATE
+        kaira::shared
+        Qt6::Core
+        KF6::I18n
+        KF6::Archive
+    )
+    add_test(NAME editor.project_exporter COMMAND test_project_exporter)
 endif()

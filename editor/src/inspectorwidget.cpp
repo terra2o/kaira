@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "inspectorwidget.h"
+#include "atlasregiondialog.h"
 #include "undocommands.h"
 
 #include <kaira/runtime/script_engine.hpp>
@@ -247,6 +248,37 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     spriteForm->addRow(QString(), m_spriteFlipY);
     m_spriteVisible = new QCheckBox(i18n("Visible"), m_spriteGroup);
     spriteForm->addRow(QString(), m_spriteVisible);
+
+    m_spriteUseAtlas = new QCheckBox(i18n("Atlas Sprite"), m_spriteGroup);
+    m_spriteUseAtlas->setToolTip(i18n("Render only a selected sub-rectangle of the texture"));
+    spriteForm->addRow(QString(), m_spriteUseAtlas);
+
+    m_spriteAtlasRow = new QWidget(m_spriteGroup);
+    auto *atlasLayout = new QVBoxLayout(m_spriteAtlasRow);
+    atlasLayout->setContentsMargins(0, 0, 0, 0);
+    atlasLayout->setSpacing(4);
+    auto *atlasCoordsLayout = new QHBoxLayout();
+    atlasCoordsLayout->setContentsMargins(0, 0, 0, 0);
+    m_spriteAtlasX = createSpinBox(0.0, 1.0);
+    m_spriteAtlasY = createSpinBox(0.0, 1.0);
+    m_spriteAtlasW = createSpinBox(0.0, 1.0);
+    m_spriteAtlasH = createSpinBox(0.0, 1.0);
+    for (auto *s : {m_spriteAtlasX, m_spriteAtlasY, m_spriteAtlasW, m_spriteAtlasH}) {
+        s->setRange(0.0, 16384.0);
+        s->setDecimals(0);
+    }
+    atlasCoordsLayout->addWidget(new QLabel(i18n("X"), m_spriteAtlasRow));
+    atlasCoordsLayout->addWidget(m_spriteAtlasX);
+    atlasCoordsLayout->addWidget(new QLabel(i18n("Y"), m_spriteAtlasRow));
+    atlasCoordsLayout->addWidget(m_spriteAtlasY);
+    atlasCoordsLayout->addWidget(new QLabel(i18n("W"), m_spriteAtlasRow));
+    atlasCoordsLayout->addWidget(m_spriteAtlasW);
+    atlasCoordsLayout->addWidget(new QLabel(i18n("H"), m_spriteAtlasRow));
+    atlasCoordsLayout->addWidget(m_spriteAtlasH);
+    atlasLayout->addLayout(atlasCoordsLayout);
+    m_spriteSelectAtlasBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("select-rectangular")), i18n("Select Region..."), m_spriteAtlasRow);
+    atlasLayout->addWidget(m_spriteSelectAtlasBtn);
+    spriteForm->addRow(i18n("Atlas Region (px)"), m_spriteAtlasRow);
 
     auto *shaderRow = new QWidget(m_spriteGroup);
     auto *shaderLayout = new QHBoxLayout(shaderRow);
@@ -1744,6 +1776,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_spriteFlipX, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
     connect(m_spriteFlipY, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
     connect(m_spriteVisible, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteUseAtlas, &QCheckBox::toggled, this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteAtlasX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteAtlasY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteAtlasW, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteAtlasH, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSpriteEdited);
+    connect(m_spriteSelectAtlasBtn, &QPushButton::clicked, this, &InspectorWidget::onSelectAtlasRegion);
     connect(m_spriteShaderEdit, &QLineEdit::editingFinished, this, &InspectorWidget::onSpriteEdited);
     connect(browseShaderButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseShader);
     connect(clearShaderButton, &QToolButton::clicked, this, &InspectorWidget::onClearShader);
@@ -2087,6 +2125,12 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_spriteFlipX->setChecked(sprite->flipX);
         m_spriteFlipY->setChecked(sprite->flipY);
         m_spriteVisible->setChecked(sprite->visible);
+        m_spriteUseAtlas->setChecked(sprite->useAtlas);
+        m_spriteAtlasX->setValue(sprite->atlasRegion.x);
+        m_spriteAtlasY->setValue(sprite->atlasRegion.y);
+        m_spriteAtlasW->setValue(sprite->atlasRegion.width);
+        m_spriteAtlasH->setValue(sprite->atlasRegion.height);
+        m_spriteAtlasRow->setVisible(sprite->useAtlas);
         m_spriteShaderEdit->setText(QString::fromStdString(sprite->shaderPath));
         rebuildShaderParamsList(*sprite);
     }
@@ -3227,6 +3271,14 @@ void InspectorWidget::onSpriteEdited()
     newVal.flipX = m_spriteFlipX->isChecked();
     newVal.flipY = m_spriteFlipY->isChecked();
     newVal.visible = m_spriteVisible->isChecked();
+    newVal.useAtlas = m_spriteUseAtlas->isChecked();
+    newVal.atlasRegion = {
+        static_cast<float>(m_spriteAtlasX->value()),
+        static_cast<float>(m_spriteAtlasY->value()),
+        static_cast<float>(m_spriteAtlasW->value()),
+        static_cast<float>(m_spriteAtlasH->value()),
+    };
+    m_spriteAtlasRow->setVisible(newVal.useAtlas);
     newVal.shaderPath = m_spriteShaderEdit->text().trimmed().toStdString();
 
     applySpriteValue(oldVal, newVal, i18n("Edit Sprite"));
@@ -3301,6 +3353,49 @@ void InspectorWidget::onBrowseTexture()
     }
     m_spriteTextureEdit->setText(storedPath);
     onSpriteEdited();
+}
+
+void InspectorWidget::onSelectAtlasRegion()
+{
+    if (m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+    const auto *existing = entity->getComponent<kaira::shared::SpriteComponent>();
+    if (existing == nullptr) {
+        return;
+    }
+
+    const QString rawPath = QString::fromStdString(existing->texturePath).trimmed();
+    if (rawPath.isEmpty()) {
+        KMessageBox::information(this, i18n("Assign a texture image to this Sprite before selecting an atlas region."), i18n("Select Atlas Region"));
+        return;
+    }
+
+    QString fullPath = rawPath;
+    if (!QFileInfo(rawPath).isAbsolute() && !m_projectRoot.isEmpty()) {
+        fullPath = QDir(m_projectRoot).filePath(rawPath);
+    }
+
+    QImage image(fullPath);
+    if (image.isNull()) {
+        KMessageBox::error(this, i18n("Failed to load texture image: %1", fullPath), i18n("Select Atlas Region"));
+        return;
+    }
+
+    AtlasRegionDialog dialog(image, existing->atlasRegion, this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+
+    const kaira::shared::SpriteComponent oldVal = *existing;
+    kaira::shared::SpriteComponent newVal = *existing;
+    newVal.useAtlas = true;
+    newVal.atlasRegion = dialog.selectedRegion();
+    applySpriteValue(oldVal, newVal, i18n("Select Atlas Region"));
 }
 
 void InspectorWidget::stopPreviewTimer()

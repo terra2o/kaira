@@ -11,6 +11,11 @@
 namespace exporter
 {
 
+enum class ExportMode {
+    AssetPack,
+    Standalone,
+};
+
 struct ExportOptions {
     QString projectDir;
     QString outputPath;
@@ -19,8 +24,27 @@ struct ExportOptions {
     std::function<void(int current, int total, const QString &relativePath)> onProgress;
 };
 
+struct StandaloneExportOptions {
+    QString projectDir;
+    QString outputDir;
+    QString runnerPath;
+    QString executableName;
+    QStringList extraExcludes;
+    bool cookAssets = true;
+    std::function<void(int current, int total, const QString &relativePath)> onProgress;
+};
+
+/// returns a filesystem-safe executable name derived from projectName.
+/// preserves a .exe suffix when sourceRunnerPath targets Windows or when built on Windows.
+QString sanitizeExecutableName(const QString &projectName, const QString &sourceRunnerPath = {});
+
 /// packages the project directory into a .zip or .tar.gz archive using KArchive.
 /// returns an empty string on success or an error message on failure.
 QString exportProjectBundle(const ExportOptions &options);
+
+/// packages the project into <outputDir>/game.zip and copies runnerPath next to it
+/// with executable permissions preserved on Unix.
+/// returns an empty string on success or an error message on failure.
+QString exportStandaloneBundle(const StandaloneExportOptions &options, QString *outExecutablePath = nullptr);
 
 } // namespace exporter

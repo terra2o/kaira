@@ -38,6 +38,8 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                                      {1.0f, 1.0f},
                                                      sprite.shaderPath,
                                                      sprite.shaderParams,
+                                                     sprite.useAtlas,
+                                                     sprite.atlasRegion,
                                                  });
 }
 
