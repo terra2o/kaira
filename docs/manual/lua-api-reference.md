@@ -21,11 +21,25 @@ Each entity script environment provides:
 | `scene` | Global module for querying the active scene. |
 | `input` | Global module for querying keyboard, mouse, scroll, and gamepad state. |
 | `physics` | Global module for 2D physics queries and gravity control. |
+| `tween` | Global module for creating tween sequences. |
 | `ui` | Global module for in-game RmlUi documents, data models, and named UI events. |
+| `audio` | Global module for audio playback and bus mixer controls. |
+| `Ease` | Table of integer easing curve constants for `tween` methods. |
 | `Key` | Table of integer key codes for `input.*`. |
 | `MouseButton` | Table of integer mouse button codes for `input.*`. |
 | `GamepadButton` | Table of integer gamepad button codes for `input.*`. |
 | `GamepadAxis` | Table of integer gamepad axis codes for `input.*`. |
+
+## Lifecycle Callbacks
+
+Define any of these global functions in a script file. Kaira invokes them automatically when present:
+
+| Callback | Parameters | Description |
+| --- | --- | --- |
+| `onReady()` | none | Runs once after the script environment initializes and `props` defaults merge. |
+| `onUpdate(dt)` | `dt` (`number`) | Runs every rendered frame with delta time in seconds. |
+| `onFixedUpdate(fixedDt)` | `fixedDt` (`number`) | Runs on each fixed simulation step alongside physics. |
+| `onDestroy()` | none | Runs when the scene clears or the script unloads. |
 
 ## Node Handle
 
@@ -82,7 +96,16 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:seekPropertyAnimation(time)` | none | Seeks the active property animation clip to `time` seconds and applies all tracks. |
 | `node:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
 | `node:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
+| `node:getAngularVelocity()` | `number` | Returns angular velocity in radians per second from the entity's Box2D body (`0` if none). |
+| `node:setAngularVelocity(w)` | none | Sets angular velocity in radians per second on the entity's Box2D body (no-op if none). |
+| `node:applyForce(fx, fy)` | none | Applies a continuous force `(fx, fy)` to the entity's Box2D body (no-op if none). |
+| `node:applyImpulse(ix, iy)` | none | Applies an instant impulse `(ix, iy)` to the entity's Box2D body (no-op if none). |
+| `node:applyTorque(torque)` | none | Applies torque to the entity's Box2D body (no-op if none). |
+| `node:moveAndSlide(vx, vy, dt)` | `table` or `nil` | Moves a `CharacterBody2D` using collision sliding and updates its local transform. Returns `{ x, y, vx, vy, onFloor, onWall, onCeiling, floorNormalX, floorNormalY, wallNormalX, wallNormalY }`, or `nil` if the node or physics world is invalid. |
 | `node:isGrounded([distance=0.1], [maxSlopeDegrees=60])` | `boolean` | Checks three downward rays (left, center, right) below the entity's solid collider bounds, ignoring sensors and its own body. Returns `true` if any ray hits a surface within `distance` no steeper than `maxSlopeDegrees`. |
+| `node:connect(signal, fn)` | `integer` | Connects a Lua callback `fn(...)` to a named signal on this node and returns its connection id (`0` on failure). |
+| `node:disconnect(connectionId)` | `boolean` | Disconnects a signal connection by id and releases its Lua callback reference. |
+| `node:emit(signal, ...)` | none | Emits a named signal from this node. Supports `nil`, booleans, numbers, strings, `Node` handles, 2-element numeric tables (`vec2`), and 4-element numeric tables (`vec4`). |
 | `node:destroy()` | `boolean` | Queues this node and its descendants for deferred destruction at the end of the current tick. |
 | `node:isValid()` | `boolean` | Returns `true` when the entity is alive and not queued for destruction. |
 | `node:getParent()` | `kaira.Node` or `nil` | Returns the parent node, or `nil` for root entities. |
@@ -162,6 +185,63 @@ Gamepad slot indices are 0-based (`0` through `input.getGamepadCount() - 1`). Ne
 | `physics.raycast(originX, originY, deltaX, deltaY)` | `table` or `nil` | Casts a closest-hit ray along `(deltaX, deltaY)`. Returns `{ entity, x, y, normalX, normalY, fraction }` on hit, or `nil` on miss. |
 | `physics.getGravity()` | `number, number` | Returns world gravity `gx, gy` in m/s^2 (`0, 0` if no physics world). |
 | `physics.setGravity(gx, gy)` | none | Sets world gravity `gx, gy` in m/s^2. |
+
+## `tween` Module and `Tween` Handle
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `tween.create()` | `kaira.Tween` or `nil` | Creates a new tween sequence managed by the active `TweenManager`. Returns `nil` if no tween manager exists. |
+
+Methods on `kaira.Tween` (call with colon syntax, for example `tw:property(...)`). Builder methods return the `Tween` handle for chaining:
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `tw:property(node, path, target, duration, [ease])` | `kaira.Tween` | Animates `path` on `node` toward `target` over `duration` seconds, optionally overriding the easing curve. Supported paths: `"pos"` (`{x, y}`), `"scale"` (`{x, y}`), `"rot"` (number), `"sprite.color"` (`{r, g, b, a}`), and `"script.*"` (number, `{x, y}`, or `{x, y, z, w}`). |
+| `tw:interval(duration)` | `kaira.Tween` | Appends a delay interval in seconds. |
+| `tw:callback(fn)` | `kaira.Tween` | Appends a Lua callback step. |
+| `tw:parallel()` | `kaira.Tween` | Runs the next step in parallel with the previous step. |
+| `tw:setEase(ease)` | `kaira.Tween` | Sets the default easing curve for subsequent steps. Accepts an `Ease` constant or matching string name. |
+| `tw:setLoops(loops)` | `kaira.Tween` | Sets the repeat count (`-1` loops indefinitely). |
+| `tw:onComplete(fn)` | `kaira.Tween` | Registers a Lua callback invoked when the tween finishes. |
+| `tw:pause()` | none | Pauses tween playback. |
+| `tw:resume()` | none | Resumes paused tween playback. |
+| `tw:kill()` | none | Cancels and removes the tween. |
+| `tw:isRunning()` | `boolean` | Returns `true` while the tween runs. |
+| `tw:isFinished()` | `boolean` | Returns `true` when the tween finishes or cancels. |
+| `tw:isPaused()` | `boolean` | Returns `true` while the tween is paused. |
+
+### `Ease` Constants
+
+`Ease.Linear`, `Ease.QuadIn`, `Ease.QuadOut`, `Ease.QuadInOut`, `Ease.CubicIn`, `Ease.CubicOut`, `Ease.CubicInOut`, `Ease.SineIn`, `Ease.SineOut`, `Ease.SineInOut`, `Ease.ExpoIn`, `Ease.ExpoOut`, `Ease.ExpoInOut`, `Ease.BackIn`, `Ease.BackOut`, `Ease.BackInOut`, `Ease.BounceOut`
+
+## `audio` Module
+
+Asset paths resolve relative to `project.kaira`.
+
+| Function | Returns | Description |
+| --- | --- | --- |
+| `audio.playSound(path, [bus="Master"])` | `boolean` | Plays a one-shot sound effect on `bus`. |
+| `audio.playSource(path, [volume=1.0], [pitch=1.0], [loop=false], [bus="Master"])` | `boolean` | Plays an audio source with volume, pitch, loop, and bus settings. |
+| `audio.stopAllSources()` | none | Stops and unloads all active sources started via `audio.playSource`. |
+| `audio.playMusic(path, [loop=true], [bus="Master"])` | `boolean` | Streams a music track on `bus`. |
+| `audio.stopMusic()` | none | Stops and unloads the active music track. |
+| `audio.pauseMusic()` | none | Pauses the active music track without unloading it. |
+| `audio.resumeMusic()` | none | Resumes the paused music track. |
+| `audio.isMusicPlaying()` | `boolean` | Returns `true` when a music track is loaded and playing. |
+| `audio.addBus(name, [sendBus="Master"])` | `boolean` | Creates a named audio bus routing into `sendBus`. |
+| `audio.removeBus(name)` | `boolean` | Removes a non-`Master` bus and reroutes its child buses to `Master`. |
+| `audio.hasBus(name)` | `boolean` | Returns `true` when an audio bus named `name` exists. |
+| `audio.getBusNames()` | `string[]` | Returns an array of all registered audio bus names. |
+| `audio.setBusSend(name, sendBus)` | `boolean` | Routes bus `name` into `sendBus`. Rejects `Master` and routing cycles. |
+| `audio.getBusSend(name)` | `string` | Returns the parent bus name for `name`, or `""` if none exists. |
+| `audio.setBusVolumeDb(name, db)` | none | Sets bus volume in decibels (`<= -80` dB silences the bus). |
+| `audio.getBusVolumeDb(name)` | `number` | Returns bus volume in decibels (`0.0` if unknown). |
+| `audio.setBusMuted(name, muted)` | none | Mutes or unmutes a bus while preserving its stored volume. |
+| `audio.isBusMuted(name)` | `boolean` | Returns `true` when bus `name` is muted. |
+| `audio.setBusSolo(name, solo)` | none | Enables or disables solo state on a bus. |
+| `audio.isBusSolo(name)` | `boolean` | Returns `true` when bus `name` is soloed. |
+| `audio.dbToLinear(db)` | `number` | Converts decibels to linear gain (`<= -80` dB returns `0.0`). |
+| `audio.linearToDb(linear)` | `number` | Converts linear gain to decibels (`<= 0.0` returns `-80.0`). |
 
 ## `ui` Module
 

@@ -15,7 +15,7 @@ When a scene starts, `ScriptEngine` scans all entities with a `Script` component
 - `props`: a table containing exported property values (merged with any per-entity overrides saved in the `.kscene` file).
 - `exports`: a helper function used to declare Inspector-editable properties.
 
-Globals such as `scene`, `input`, `physics`, `Key`, `log`, `print`, and standard Lua libraries are shared across scripts via the environment's `__index` metatable.
+Globals such as `scene`, `input`, `physics`, `tween`, `ui`, `audio`, `Ease`, `Key`, `MouseButton`, `GamepadButton`, `GamepadAxis`, `log`, `print`, and standard Lua libraries are shared across scripts via the environment's `__index` metatable.
 
 ## Creating and Attaching a Script
 
@@ -129,6 +129,156 @@ function onReady()
     local target = scene.findNode(2)
     if target then
         log("Found node:", target:getName(), "at", target:getPosition())
+    end
+end
+```
+
+### Moving a CharacterBody2D with `moveAndSlide`
+
+Read edge-triggered presses in `onUpdate`, then step movement inside `onFixedUpdate` so collision sliding stays consistent across frame rates:
+
+```lua
+exports {
+    moveSpeed = { type = "float", default = 6.0, min = 0, max = 50 },
+    jumpSpeed = { type = "float", default = 10.0, min = 0, max = 50 },
+    gravity = { type = "float", default = 24.0, min = 0, max = 100 },
+}
+
+local vx = 0.0
+local vy = 0.0
+local jumpQueued = false
+
+function onUpdate(dt)
+    if input.isKeyPressed(Key.Space) then
+        jumpQueued = true
+    end
+end
+
+function onFixedUpdate(fixedDt)
+    local dir = 0.0
+    if input.isKeyDown(Key.D) or input.isKeyDown(Key.Right) then
+        dir = dir + 1.0
+    end
+    if input.isKeyDown(Key.A) or input.isKeyDown(Key.Left) then
+        dir = dir - 1.0
+    end
+
+    vx = dir * props.moveSpeed
+    vy = vy - props.gravity * fixedDt
+
+    if jumpQueued then
+        jumpQueued = false
+        if node:isGrounded() then
+            vy = props.jumpSpeed
+        end
+    end
+
+    local result = node:moveAndSlide(vx, vy, fixedDt)
+    if result then
+        vx = result.vx
+        vy = result.vy
+        if result.onFloor and vy < 0.0 then
+            vy = 0.0
+        end
+    end
+end
+```
+
+### Playing Sound Effects and Music
+
+```lua
+function onReady()
+    audio.addBus("SFX", "Master")
+    audio.setBusVolumeDb("SFX", -6.0)
+    audio.playMusic("audio/theme.ogg", true, "Master")
+end
+
+function onUpdate(dt)
+    if input.isKeyPressed(Key.Space) then
+        audio.playSound("audio/jump.wav", "SFX")
+    end
+    if input.isKeyPressed(Key.M) then
+        if audio.isMusicPlaying() then
+            audio.pauseMusic()
+        else
+            audio.resumeMusic()
+        end
+    end
+end
+```
+
+### Animating Properties with a Tween
+
+```lua
+function onReady()
+    local x, y = node:getPosition()
+    local tw = tween.create()
+    if not tw then
+        return
+    end
+
+    tw:setEase(Ease.QuadOut)
+        :property(node, "pos", { x + 4.0, y }, 0.6)
+        :parallel()
+        :property(node, "sprite.color", { 1.0, 0.5, 0.5, 1.0 }, 0.6)
+        :interval(0.2)
+        :onComplete(function()
+            log("Tween finished for", node:getName())
+        end)
+end
+```
+
+### Connecting and Emitting Signals
+
+```lua
+local connId = 0
+
+function onReady()
+    connId = node:connect("body_entered", function(other)
+        if other then
+            log("Hit:", other:getName())
+        end
+        node:emit("scored", 10)
+    end)
+end
+
+function onDestroy()
+    if connId ~= 0 then
+        node:disconnect(connId)
+        connId = 0
+    end
+end
+```
+
+### Updating an RmlUi Data Model and Handling Events
+
+Populate all initial keys before calling `ui.load()` so RmlUi binds them when the document parses:
+
+```lua
+local score = 0
+local hudHandle = 0
+
+function onReady()
+    ui.createModel("hud", { score = score })
+    ui.bindEvent("hud", "reset_clicked")
+    ui.on("reset_clicked", function()
+        score = 0
+        ui.set("hud", "score", score)
+    end)
+    hudHandle = ui.load("ui/hud.rml")
+end
+
+function onUpdate(dt)
+    if input.isKeyPressed(Key.E) then
+        score = score + 1
+        ui.set("hud", "score", score)
+    end
+end
+
+function onDestroy()
+    if hudHandle ~= 0 then
+        ui.unload(hudHandle)
+        hudHandle = 0
     end
 end
 ```
