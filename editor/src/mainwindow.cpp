@@ -1852,6 +1852,9 @@ void MainWindow::updateActionStates()
     if (m_buildProjectAction != nullptr) {
         m_buildProjectAction->setEnabled(isCppProject() && !isBuilding);
     }
+    if (m_fileSystemWidget != nullptr) {
+        m_fileSystemWidget->setCppEnabled(isCppProject());
+    }
     if (m_exportProjectAction != nullptr) {
         m_exportProjectAction->setEnabled(m_hasProject);
     }

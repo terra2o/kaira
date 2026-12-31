@@ -57,7 +57,7 @@ target_link_libraries(my_game PRIVATE kaira::runtime)
 
 ## Editor Build Workflow
 
-1. Create a C++20 or hybrid project from **File -> New Project...**, or use **Create Starter C++ Setup...** in the **FileSystem** panel on an existing project.
+1. Create a C++20 or hybrid project from **File -> New Project...**, or switch **Scripting Mode** in **Project Settings...** and run **Create Starter C++ Setup...** in the **FileSystem** panel (C++ actions stay hidden for Lua-only projects).
 2. Configure **Scripting Mode**, **C++ Build Directory**, **C++ CMake Target**, and **C++ Executable Path** in **Project Settings...**.
 3. Configure global build type (`Debug`, `Release`, or `RelWithDebInfo`), CMake executable, and optional C/C++ compiler overrides in **Settings -> Build**.
 4. Open `.hpp`, `.cpp`, `.cmake`, and `CMakeLists.txt` files directly from **FileSystem** in the built-in **Script** editor (`KTextEditor`).

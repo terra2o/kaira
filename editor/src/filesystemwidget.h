@@ -7,6 +7,7 @@
 #include <QWidget>
 
 class AssetMetadataProvider;
+class QAction;
 class QFileSystemModel;
 class QLabel;
 class QLineEdit;
@@ -28,6 +29,7 @@ public:
 
     void setRootPath(const QString &path);
     void clearRootPath();
+    void setCppEnabled(bool enabled);
 
 Q_SIGNALS:
     void sceneOpenRequested(const QString &path);
@@ -66,6 +68,10 @@ private:
 
     QString m_rootPath;
     QString m_selectedFilePath;
+    bool m_cppEnabled = false;
+
+    QAction *m_newCppModuleAction = nullptr;
+    QAction *m_createCppStarterAction = nullptr;
 
     QLineEdit *m_filterEdit = nullptr;
     QToolButton *m_collapseButton = nullptr;

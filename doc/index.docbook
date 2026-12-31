@@ -118,8 +118,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <para>
     When creating a project from <menuchoice><guimenu>File</guimenu><guimenuitem>New Project...</guimenuitem></menuchoice>,
     choose <guilabel>Lua</guilabel>, <guilabel>C++20</guilabel> (with <literal>setScriptsEnabled(false)</literal>),
-    or <guilabel>Hybrid (C++20 + Lua)</guilabel>. You can also run <guimenuitem>Create Starter C++ Setup...</guimenuitem>
-    or <guimenuitem>New C++ Class/Module...</guimenuitem> from the <guilabel>FileSystem</guilabel> panel.
+    or <guilabel>Hybrid (C++20 + Lua)</guilabel>. For C++20 and hybrid projects, you can also run
+    <guimenuitem>Create Starter C++ Setup...</guimenuitem> or <guimenuitem>New C++ Class/Module...</guimenuitem>
+    from the <guilabel>FileSystem</guilabel> panel (hidden for Lua-only projects).
     Double-clicking <filename>.cpp</filename>, <filename>.hpp</filename>, <filename>.h</filename>,
     <filename>.cmake</filename>, or <filename>CMakeLists.txt</filename> opens the file in the built-in
     <guilabel>Script</guilabel> editor with syntax highlighting. Configure <guilabel>Scripting Mode</guilabel>,

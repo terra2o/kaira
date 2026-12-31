@@ -129,8 +129,12 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
-    newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-x-c++src")), i18n("New C++ Class/Module..."), this, &FileSystemWidget::onNewCppModule);
-    newMenu->addAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Create Starter C++ Setup..."), this, &FileSystemWidget::onCreateCppStarter);
+    m_newCppModuleAction =
+        newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-x-c++src")), i18n("New C++ Class/Module..."), this, &FileSystemWidget::onNewCppModule);
+    m_createCppStarterAction =
+        newMenu->addAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Create Starter C++ Setup..."), this, &FileSystemWidget::onCreateCppStarter);
+    m_newCppModuleAction->setVisible(m_cppEnabled);
+    m_createCppStarterAction->setVisible(m_cppEnabled);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-xml")), i18n("New UI Document..."), this, &FileSystemWidget::onNewUiDocument);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-css")), i18n("New UI Stylesheet..."), this, &FileSystemWidget::onNewUiStylesheet);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new-from-template")),
@@ -255,6 +259,17 @@ void FileSystemWidget::clearRootPath()
     updateEmptyState();
 }
 
+void FileSystemWidget::setCppEnabled(bool enabled)
+{
+    m_cppEnabled = enabled;
+    if (m_newCppModuleAction != nullptr) {
+        m_newCppModuleAction->setVisible(enabled);
+    }
+    if (m_createCppStarterAction != nullptr) {
+        m_createCppStarterAction->setVisible(enabled);
+    }
+}
+
 void FileSystemWidget::onFilterChanged(const QString &text)
 {
     m_proxyModel->setFilterFixedString(text);
@@ -322,8 +337,10 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
-    menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-c++src")), i18n("New C++ Class/Module..."), this, &FileSystemWidget::onNewCppModule);
-    menu.addAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Create Starter C++ Setup..."), this, &FileSystemWidget::onCreateCppStarter);
+    if (m_cppEnabled) {
+        menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-c++src")), i18n("New C++ Class/Module..."), this, &FileSystemWidget::onNewCppModule);
+        menu.addAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Create Starter C++ Setup..."), this, &FileSystemWidget::onCreateCppStarter);
+    }
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-csrc")), i18n("New Sprite Shader..."), this, &FileSystemWidget::onNewShader);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-xml")), i18n("New UI Document..."), this, &FileSystemWidget::onNewUiDocument);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-css")), i18n("New UI Stylesheet..."), this, &FileSystemWidget::onNewUiStylesheet);
