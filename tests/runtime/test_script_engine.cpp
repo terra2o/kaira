@@ -1753,6 +1753,183 @@ end
         scripts.clearScene();
     }
 
+    // runtime node creation and component add/remove/has (C++ and Lua)
+    {
+        namespace fs = std::filesystem;
+        const fs::path tempDir = fs::temp_directory_path() / "kaira_test_dynamic_nodes";
+        std::error_code ec;
+        fs::remove_all(tempDir, ec);
+        fs::create_directories(tempDir, ec);
+        {
+            std::ofstream out(tempDir / "dyn.lua");
+            out << R"lua(
+function onReady()
+    log("dyn_ready:" .. node:getName())
+end
+function onDestroy()
+    log("dyn_destroy:" .. node:getName())
+end
+)lua";
+        }
+
+        kaira::runtime::RuntimeScene scene;
+        kaira::runtime::PhysicsWorld2D physics;
+        check(physics.init({0.0f, -9.81f}), "init physics for dynamic node test");
+        scripts.setPhysics(&physics);
+        scripts.setBasePath(tempDir.string());
+        scripts.bindScene(scene);
+
+        // C++ API
+        const entt::entity cppNode = scripts.createNode("CppNode", {{2.0f, 3.0f}, 0.0f, {1.0f, 1.0f}});
+        check(cppNode != entt::null, "ScriptEngine::createNode returns valid entity");
+        const auto cppNodeId = scene.registry().get<kaira::runtime::IdComponent>(cppNode).id;
+
+        kaira::shared::SpriteComponent spriteData;
+        spriteData.size = {3.0f, 5.0f};
+        check(scripts.addComponent(cppNode, spriteData), "C++ addComponent sprite");
+        check(scripts.hasComponent(cppNode, "sprite"), "C++ hasComponent sprite");
+        check(approxEqual(scene.registry().get<kaira::runtime::SpriteComponent>(cppNode).size.x, 3.0f), "C++ sprite size preserved");
+        check(scripts.removeComponent(cppNode, "sprite"), "C++ removeComponent sprite");
+        check(!scripts.hasComponent(cppNode, "sprite"), "C++ sprite removed");
+
+        kaira::shared::RigidBody2DComponent rbData;
+        check(scripts.addComponent(cppNode, rbData), "C++ addComponent rigid_body2d");
+        check(physics.hasBody(cppNodeId), "adding rigid_body2d creates physics body");
+        check(scripts.removeComponent(cppNode, "rigid_body2d"), "C++ removeComponent rigid_body2d");
+        check(!physics.hasBody(cppNodeId), "removing rigid_body2d destroys physics body");
+
+        // child collider shapes attach to parent body and survive sibling add/remove
+        kaira::shared::StaticBody2DComponent staticData;
+        check(scripts.addComponent(cppNode, staticData), "C++ addComponent static_body2d");
+        const entt::entity colA = scripts.createNode("ColA", {{0.0f, 0.0f}, 0.0f, {1.0f, 1.0f}}, cppNodeId);
+        const entt::entity colB = scripts.createNode("ColB", {{10.0f, 0.0f}, 0.0f, {1.0f, 1.0f}}, cppNodeId);
+        const auto colAId = scene.registry().get<kaira::runtime::IdComponent>(colA).id;
+        const auto colBId = scene.registry().get<kaira::runtime::IdComponent>(colB).id;
+        kaira::shared::Collider2DComponent boxCol;
+        boxCol.shape = kaira::shared::Collider2DShape::Box;
+        boxCol.size = {2.0f, 2.0f};
+        check(scripts.addComponent(colA, boxCol), "C++ addComponent child collider A");
+        const auto hitA1 = physics.raycastClosest({2.0f, 0.0f}, {0.0f, 10.0f});
+        check(hitA1.hit && hitA1.entity == colAId, "child collider A attached to parent physics body");
+
+        check(scripts.addComponent(colB, boxCol), "C++ addComponent child collider B");
+        const auto hitA2 = physics.raycastClosest({2.0f, 0.0f}, {0.0f, 10.0f});
+        const auto hitB2 = physics.raycastClosest({12.0f, 0.0f}, {0.0f, 10.0f});
+        check(hitA2.hit && hitA2.entity == colAId, "sibling collider B preserves collider A");
+        check(hitB2.hit && hitB2.entity == colBId, "child collider B attached to parent physics body");
+
+        check(scripts.removeComponent(colA, "collider2d"), "C++ removeComponent child collider A");
+        const auto hitA3 = physics.raycastClosest({2.0f, 0.0f}, {0.0f, 10.0f});
+        const auto hitB3 = physics.raycastClosest({12.0f, 0.0f}, {0.0f, 10.0f});
+        check(!hitA3.hit, "removing child collider A removes its shape");
+        check(hitB3.hit && hitB3.entity == colBId, "removing child collider A preserves collider B");
+
+        // removing one body component preserves the physics body when another remains
+        check(scripts.addComponent(cppNode, rbData), "C++ addComponent rigid_body2d alongside static_body2d");
+        check(scripts.removeComponent(cppNode, "static_body2d"), "C++ removeComponent static_body2d");
+        check(physics.hasBody(cppNodeId), "removing static_body2d keeps body while rigid_body2d remains");
+        check(scripts.removeComponent(cppNode, "rigid_body2d"), "C++ removeComponent remaining rigid_body2d");
+        check(!physics.hasBody(cppNodeId), "removing last body component destroys body");
+
+        // adding a second camera2d does not reset shake state on an existing camera
+        const entt::entity cam1 = scripts.createNode("Cam1");
+        kaira::shared::Camera2DComponent camData;
+        check(scripts.addComponent(cam1, camData), "C++ addComponent first camera2d");
+        auto &cam1Comp = scene.registry().get<kaira::runtime::Camera2DComponent>(cam1);
+        cam1Comp.trauma = 0.75f;
+        const entt::entity cam2 = scripts.createNode("Cam2");
+        check(scripts.addComponent(cam2, camData), "C++ addComponent second camera2d");
+        check(approxEqual(cam1Comp.trauma, 0.75f), "adding second camera2d preserves first camera shake state");
+
+        // Lua API
+        logs.clear();
+        errors.clear();
+        const entt::entity driver = scripts.createNode("Driver");
+        check(scripts.loadScriptString(scene,
+                                       driver,
+                                       R"lua(
+function onReady()
+    local box = scene.createNode("Box", 4.0, 2.0, 0.5)
+    assert(box ~= nil)
+    assert(box:getName() == "Box")
+    local x, y = box:getPosition()
+    assert(math.abs(x - 4.0) < 0.001 and math.abs(y - 2.0) < 0.001)
+
+    assert(not box:hasComponent("sprite"))
+    assert(box:addComponent("sprite", { color = { 1, 0.25, 0.5, 1 }, size = { 2, 1 }, layer = 3 }))
+    assert(box:hasComponent("sprite"))
+
+    assert(box:addComponent("point_light2d", { intensity = 2.0, radius = 8.0, castShadows = true }))
+    assert(box:hasComponent("point_light2d"))
+
+    assert(box:addComponent("particle_emitter2d", { maxParticles = 32, emissionRate = 10.0 }))
+    assert(box:hasComponent("particle_emitter2d"))
+
+    assert(box:addComponent("rigid_body2d", { gravityScale = 0.5, mass = 2.0 }))
+    assert(box:hasComponent("rigid_body2d"))
+
+    local col = scene.createNode("BoxCollider", 0.0, 0.0, 0.0, box)
+    assert(col:getParent() ~= nil)
+    assert(col:addComponent("collider2d", { shape = "box", size = { 2, 1 } }))
+    assert(col:hasComponent("collider2d"))
+    assert(col:removeComponent("collider2d"))
+    assert(not col:hasComponent("collider2d"))
+
+    assert(box:addComponent("script", { scriptPath = "dyn.lua" }))
+    assert(box:hasComponent("script"))
+    assert(box:removeComponent("script"))
+    assert(not box:hasComponent("script"))
+
+    assert(box:removeComponent("sprite"))
+    assert(not box:hasComponent("sprite"))
+    assert(not box:removeComponent("sprite"))
+
+    -- strictly snake_case: PascalCase must fail and log error
+    assert(not box:addComponent("RigidBody2D", {}))
+    assert(not box:removeComponent("RigidBody2D"))
+    assert(not box:hasComponent("RigidBody2D"))
+end
+)lua",
+                                       "dynamic_nodes.lua"),
+              "load dynamic nodes Lua test script");
+
+        const entt::entity boxEntity = [&scene]() {
+            const auto view = scene.registry().view<kaira::runtime::NameComponent>();
+            for (const entt::entity e : view) {
+                if (view.get<kaira::runtime::NameComponent>(e).name == "Box") {
+                    return e;
+                }
+            }
+            return entt::entity{entt::null};
+        }();
+        check(boxEntity != entt::null, "Lua scene.createNode created Box");
+        const auto boxId = scene.registry().get<kaira::runtime::IdComponent>(boxEntity).id;
+        check(physics.hasBody(boxId), "Lua rigid_body2d created physics body");
+        check(scripts.hasComponent(boxEntity, "point_light2d"), "Box has point_light2d");
+        check(approxEqual(scene.registry().get<kaira::runtime::PointLight2DComponent>(boxEntity).radius, 8.0f), "Lua point_light2d radius set");
+        check(scripts.hasComponent(boxEntity, "particle_emitter2d"), "Box has particle_emitter2d");
+        check(!scripts.hasComponent(boxEntity, "sprite"), "Box sprite removed by Lua");
+        check(!errors.empty(), "PascalCase component name logged an error");
+
+        bool sawDynReady = false;
+        bool sawDynDestroy = false;
+        for (const auto &entry : logs) {
+            if (entry == "dyn_ready:Box") {
+                sawDynReady = true;
+            }
+            if (entry == "dyn_destroy:Box") {
+                sawDynDestroy = true;
+            }
+        }
+        check(sawDynReady, "Lua addComponent script called onReady");
+        check(sawDynDestroy, "Lua removeComponent script called onDestroy");
+
+        scripts.clearScene();
+        scripts.setPhysics(nullptr);
+        scripts.setBasePath({});
+        fs::remove_all(tempDir, ec);
+    }
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

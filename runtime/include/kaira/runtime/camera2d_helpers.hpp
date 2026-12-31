@@ -20,6 +20,9 @@ clampCameraPosition(shared::Vec2 position, float viewportWidth, float viewportHe
 /// exponentially interpolates `current` toward `target` in a frame-rate-independent manner
 [[nodiscard]] shared::Vec2 smoothFollowPosition(shared::Vec2 current, shared::Vec2 target, float speed, double deltaTime);
 
+/// initializes runtime smooth-follow and shake state for a single `Camera2DComponent` entity
+void initializeCamera(RuntimeScene &scene, entt::entity cameraEntity);
+
 /// initializes runtime smooth-follow state for all `Camera2DComponent` instances in `scene`
 void initializeCameras(RuntimeScene &scene);
 

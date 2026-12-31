@@ -315,6 +315,43 @@ public:
     bool loadFromFile(const std::string &path, std::string *outError = nullptr);
     /// allocates a fresh `EntityId` unused in this scene
     [[nodiscard]] shared::EntityId allocateEntityId();
+    /// creates a new empty entity with id, name, local transform, hierarchy, and world transform components
+    entt::entity createEntity(const std::string &name = {}, const shared::Transform &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
+    /// attaches or replaces runtime component `T` on a valid `entity`
+    template<typename T, typename... Args>
+    T &addComponent(entt::entity entity, Args &&...args)
+    {
+        return m_registry.emplace_or_replace<T>(entity, std::forward<Args>(args)...);
+    }
+    /// removes runtime component `T` from `entity` if present; returns true when removed
+    template<typename T>
+    bool removeComponent(entt::entity entity)
+    {
+        if (entity == entt::null || !m_registry.valid(entity)) {
+            return false;
+        }
+        return m_registry.remove<T>(entity) > 0;
+    }
+    /// returns true when `entity` is valid and carries component `T`
+    template<typename T>
+    [[nodiscard]] bool hasComponent(entt::entity entity) const
+    {
+        return entity != entt::null && m_registry.valid(entity) && m_registry.all_of<T>(entity);
+    }
+    /// returns a pointer to component `T` on `entity`, or `nullptr` if absent
+    template<typename T>
+    [[nodiscard]] T *getComponent(entt::entity entity)
+    {
+        return (entity != entt::null && m_registry.valid(entity)) ? m_registry.try_get<T>(entity) : nullptr;
+    }
+    /// returns a const pointer to component `T` on `entity`, or `nullptr` if absent
+    template<typename T>
+    [[nodiscard]] const T *getComponent(entt::entity entity) const
+    {
+        return (entity != entt::null && m_registry.valid(entity)) ? m_registry.try_get<T>(entity) : nullptr;
+    }
+    /// attaches or replaces the runtime component matching `data` on `entity`; returns false for invalid entities or `SceneInstanceComponent`
+    bool addComponentFromData(entt::entity entity, const shared::ComponentData &data);
     /// appends all entities from `prefab` into this scene with remapped ids, parents, signal targets, and animation track targets
     SpawnResult instantiatePrefab(const shared::Scene &prefab,
                                   const shared::Transform &rootTransform = {},

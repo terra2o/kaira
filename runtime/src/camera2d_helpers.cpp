@@ -110,18 +110,29 @@ shared::Vec2 smoothFollowPosition(shared::Vec2 current, shared::Vec2 target, flo
     return current + (target - current) * factor;
 }
 
+void initializeCamera(RuntimeScene &scene, entt::entity cameraEntity)
+{
+    if (cameraEntity == entt::null || !scene.registry().valid(cameraEntity)) {
+        return;
+    }
+    auto *cam = scene.registry().try_get<Camera2DComponent>(cameraEntity);
+    if (!cam) {
+        return;
+    }
+    if (const auto targetPos = resolveTargetPosition(scene, cameraEntity, *cam)) {
+        cam->smoothedPosition = *targetPos;
+        cam->hasSmoothedPosition = true;
+    } else {
+        cam->hasSmoothedPosition = false;
+    }
+    clearShakeState(*cam);
+}
+
 void initializeCameras(RuntimeScene &scene)
 {
     auto view = scene.registry().view<Camera2DComponent>();
     for (const entt::entity entity : view) {
-        auto &cam = view.get<Camera2DComponent>(entity);
-        if (const auto targetPos = resolveTargetPosition(scene, entity, cam)) {
-            cam.smoothedPosition = *targetPos;
-            cam.hasSmoothedPosition = true;
-        } else {
-            cam.hasSmoothedPosition = false;
-        }
-        clearShakeState(cam);
+        initializeCamera(scene, entity);
     }
 }
 

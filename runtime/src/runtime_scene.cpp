@@ -23,169 +23,169 @@ namespace
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::SpriteComponent &sprite)
 {
-    registry.emplace<SpriteComponent>(handle,
-                                      SpriteComponent{
-                                          sprite.texturePath,
-                                          sprite.color,
-                                          sprite.size,
-                                          sprite.layer,
-                                          sprite.flipX,
-                                          sprite.flipY,
-                                          sprite.visible,
-                                          {0.0f, 0.0f},
-                                          {1.0f, 1.0f},
-                                          sprite.shaderPath,
-                                          sprite.shaderParams,
-                                      });
+    registry.emplace_or_replace<SpriteComponent>(handle,
+                                                 SpriteComponent{
+                                                     sprite.texturePath,
+                                                     sprite.color,
+                                                     sprite.size,
+                                                     sprite.layer,
+                                                     sprite.flipX,
+                                                     sprite.flipY,
+                                                     sprite.visible,
+                                                     {0.0f, 0.0f},
+                                                     {1.0f, 1.0f},
+                                                     sprite.shaderPath,
+                                                     sprite.shaderParams,
+                                                 });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimatedSprite2DComponent &anim)
 {
-    registry.emplace<AnimatedSprite2DComponent>(handle,
-                                                AnimatedSprite2DComponent{
-                                                    anim.columns,
-                                                    anim.rows,
-                                                    anim.defaultClip,
-                                                    anim.autoplay,
-                                                    anim.clips,
-                                                });
+    registry.emplace_or_replace<AnimatedSprite2DComponent>(handle,
+                                                           AnimatedSprite2DComponent{
+                                                               anim.columns,
+                                                               anim.rows,
+                                                               anim.defaultClip,
+                                                               anim.autoplay,
+                                                               anim.clips,
+                                                           });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimationPlayerComponent &player)
 {
-    registry.emplace<AnimationPlayerComponent>(handle,
-                                               AnimationPlayerComponent{
-                                                   player.defaultClip,
-                                                   player.autoplay,
-                                                   player.clips,
-                                               });
+    registry.emplace_or_replace<AnimationPlayerComponent>(handle,
+                                                          AnimationPlayerComponent{
+                                                              player.defaultClip,
+                                                              player.autoplay,
+                                                              player.clips,
+                                                          });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Camera2DComponent &camera)
 {
-    registry.emplace<Camera2DComponent>(handle,
-                                        Camera2DComponent{
-                                            camera.zoom,
-                                            camera.nearPlane,
-                                            camera.farPlane,
-                                            camera.primary,
-                                            camera.ignoreRotation,
-                                            camera.positionSmoothingEnabled,
-                                            camera.positionSmoothingSpeed,
-                                            camera.followOffset,
-                                            camera.limitsEnabled,
-                                            camera.limitLeft,
-                                            camera.limitRight,
-                                            camera.limitBottom,
-                                            camera.limitTop,
-                                            camera.shakeMaxOffset,
-                                            camera.shakeMaxRotation,
-                                            camera.shakeDecay,
-                                            camera.followTarget,
-                                        });
+    registry.emplace_or_replace<Camera2DComponent>(handle,
+                                                   Camera2DComponent{
+                                                       camera.zoom,
+                                                       camera.nearPlane,
+                                                       camera.farPlane,
+                                                       camera.primary,
+                                                       camera.ignoreRotation,
+                                                       camera.positionSmoothingEnabled,
+                                                       camera.positionSmoothingSpeed,
+                                                       camera.followOffset,
+                                                       camera.limitsEnabled,
+                                                       camera.limitLeft,
+                                                       camera.limitRight,
+                                                       camera.limitBottom,
+                                                       camera.limitTop,
+                                                       camera.shakeMaxOffset,
+                                                       camera.shakeMaxRotation,
+                                                       camera.shakeDecay,
+                                                       camera.followTarget,
+                                                   });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Collider2DComponent &collider)
 {
-    registry.emplace<Collider2DComponent>(handle,
-                                          Collider2DComponent{
-                                              collider.shape,
-                                              collider.offset,
-                                              collider.size,
-                                              collider.radius,
-                                              collider.isTrigger,
-                                              collider.hasDebugColor,
-                                              collider.debugColor,
-                                          });
+    registry.emplace_or_replace<Collider2DComponent>(handle,
+                                                     Collider2DComponent{
+                                                         collider.shape,
+                                                         collider.offset,
+                                                         collider.size,
+                                                         collider.radius,
+                                                         collider.isTrigger,
+                                                         collider.hasDebugColor,
+                                                         collider.debugColor,
+                                                     });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Area2DComponent &area)
 {
-    registry.emplace<Area2DComponent>(handle,
-                                      Area2DComponent{
-                                          area.monitoring,
-                                          area.monitorable,
-                                          area.collisionLayer,
-                                          area.collisionMask,
-                                      });
+    registry.emplace_or_replace<Area2DComponent>(handle,
+                                                 Area2DComponent{
+                                                     area.monitoring,
+                                                     area.monitorable,
+                                                     area.collisionLayer,
+                                                     area.collisionMask,
+                                                 });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::CharacterBody2DComponent &body)
 {
-    registry.emplace<CharacterBody2DComponent>(handle,
-                                               CharacterBody2DComponent{
-                                                   body.motionMode,
-                                                   body.upDirection,
-                                                   body.floorMaxAngle,
-                                                   body.floorSnapLength,
-                                                   body.floorStopOnSlope,
-                                                   body.slideOnCeiling,
-                                                   body.wallMinSlideAngle,
-                                                   body.safeMargin,
-                                                   body.collisionLayer,
-                                                   body.collisionMask,
-                                               });
+    registry.emplace_or_replace<CharacterBody2DComponent>(handle,
+                                                          CharacterBody2DComponent{
+                                                              body.motionMode,
+                                                              body.upDirection,
+                                                              body.floorMaxAngle,
+                                                              body.floorSnapLength,
+                                                              body.floorStopOnSlope,
+                                                              body.slideOnCeiling,
+                                                              body.wallMinSlideAngle,
+                                                              body.safeMargin,
+                                                              body.collisionLayer,
+                                                              body.collisionMask,
+                                                          });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::StaticBody2DComponent &body)
 {
-    registry.emplace<StaticBody2DComponent>(handle,
-                                            StaticBody2DComponent{
-                                                body.friction,
-                                                body.restitution,
-                                                body.constantLinearVelocity,
-                                                body.constantAngularVelocity,
-                                                body.collisionLayer,
-                                                body.collisionMask,
-                                            });
+    registry.emplace_or_replace<StaticBody2DComponent>(handle,
+                                                       StaticBody2DComponent{
+                                                           body.friction,
+                                                           body.restitution,
+                                                           body.constantLinearVelocity,
+                                                           body.constantAngularVelocity,
+                                                           body.collisionLayer,
+                                                           body.collisionMask,
+                                                       });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimatableBody2DComponent &body)
 {
-    registry.emplace<AnimatableBody2DComponent>(handle,
-                                                AnimatableBody2DComponent{
-                                                    body.friction,
-                                                    body.restitution,
-                                                    body.syncToPhysics,
-                                                    body.collisionLayer,
-                                                    body.collisionMask,
-                                                });
+    registry.emplace_or_replace<AnimatableBody2DComponent>(handle,
+                                                           AnimatableBody2DComponent{
+                                                               body.friction,
+                                                               body.restitution,
+                                                               body.syncToPhysics,
+                                                               body.collisionLayer,
+                                                               body.collisionMask,
+                                                           });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::RigidBody2DComponent &body)
 {
-    registry.emplace<RigidBody2DComponent>(handle,
-                                           RigidBody2DComponent{
-                                               body.gravityScale,
-                                               body.mass,
-                                               body.linearDamping,
-                                               body.angularDamping,
-                                               body.friction,
-                                               body.restitution,
-                                               body.fixedRotation,
-                                               body.canSleep,
-                                               body.continuousCollision,
-                                               body.inertia,
-                                               body.collisionLayer,
-                                               body.collisionMask,
-                                           });
+    registry.emplace_or_replace<RigidBody2DComponent>(handle,
+                                                      RigidBody2DComponent{
+                                                          body.gravityScale,
+                                                          body.mass,
+                                                          body.linearDamping,
+                                                          body.angularDamping,
+                                                          body.friction,
+                                                          body.restitution,
+                                                          body.fixedRotation,
+                                                          body.canSleep,
+                                                          body.continuousCollision,
+                                                          body.inertia,
+                                                          body.collisionLayer,
+                                                          body.collisionMask,
+                                                      });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AudioSourceComponent &source)
 {
-    registry.emplace<AudioSourceComponent>(handle,
-                                           AudioSourceComponent{
-                                               source.audioPath,
-                                               source.volume,
-                                               source.pitch,
-                                               source.loop,
-                                               source.playOnStart,
-                                           });
+    registry.emplace_or_replace<AudioSourceComponent>(handle,
+                                                      AudioSourceComponent{
+                                                          source.audioPath,
+                                                          source.volume,
+                                                          source.pitch,
+                                                          source.loop,
+                                                          source.playOnStart,
+                                                      });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ScriptComponent &script)
 {
-    registry.emplace<ScriptComponent>(handle, ScriptComponent{script.scriptPath, script.properties});
+    registry.emplace_or_replace<ScriptComponent>(handle, ScriptComponent{script.scriptPath, script.properties});
 }
 
 void emplaceComponent(entt::registry &, entt::entity, const shared::SceneInstanceComponent &)
@@ -195,16 +195,16 @@ void emplaceComponent(entt::registry &, entt::entity, const shared::SceneInstanc
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::TilemapComponent &tilemap)
 {
-    registry.emplace<TilemapComponent>(handle,
-                                       TilemapComponent{
-                                           tilemap.mapPath,
-                                           tilemap.pixelsPerUnit,
-                                           tilemap.baseLayer,
-                                           tilemap.generateCollision,
-                                           tilemap.visible,
-                                           tilemap.tint,
-                                           tilemap.textureFilter,
-                                       });
+    registry.emplace_or_replace<TilemapComponent>(handle,
+                                                  TilemapComponent{
+                                                      tilemap.mapPath,
+                                                      tilemap.pixelsPerUnit,
+                                                      tilemap.baseLayer,
+                                                      tilemap.generateCollision,
+                                                      tilemap.visible,
+                                                      tilemap.tint,
+                                                      tilemap.textureFilter,
+                                                  });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ParticleEmitter2DComponent &emitter)
@@ -237,44 +237,44 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
     runtimeEmitter.texturePath = emitter.texturePath;
     runtimeEmitter.layer = emitter.layer;
     runtimeEmitter.additive = emitter.additive;
-    registry.emplace<ParticleEmitter2DComponent>(handle, std::move(runtimeEmitter));
+    registry.emplace_or_replace<ParticleEmitter2DComponent>(handle, std::move(runtimeEmitter));
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::PointLight2DComponent &light)
 {
-    registry.emplace<PointLight2DComponent>(handle,
-                                            PointLight2DComponent{
-                                                light.color,
-                                                light.intensity,
-                                                light.radius,
-                                                light.falloff,
-                                                light.castShadows,
-                                                light.enabled,
-                                            });
+    registry.emplace_or_replace<PointLight2DComponent>(handle,
+                                                       PointLight2DComponent{
+                                                           light.color,
+                                                           light.intensity,
+                                                           light.radius,
+                                                           light.falloff,
+                                                           light.castShadows,
+                                                           light.enabled,
+                                                       });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::DirectionalLight2DComponent &light)
 {
-    registry.emplace<DirectionalLight2DComponent>(handle,
-                                                  DirectionalLight2DComponent{
-                                                      light.color,
-                                                      light.intensity,
-                                                      light.enabled,
-                                                  });
+    registry.emplace_or_replace<DirectionalLight2DComponent>(handle,
+                                                             DirectionalLight2DComponent{
+                                                                 light.color,
+                                                                 light.intensity,
+                                                                 light.enabled,
+                                                             });
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::LightOccluder2DComponent &occluder)
 {
-    registry.emplace<LightOccluder2DComponent>(handle,
-                                               LightOccluder2DComponent{
-                                                   occluder.shape,
-                                                   occluder.offset,
-                                                   occluder.size,
-                                                   occluder.radius,
-                                                   occluder.polygon,
-                                                   occluder.closed,
-                                                   occluder.enabled,
-                                               });
+    registry.emplace_or_replace<LightOccluder2DComponent>(handle,
+                                                          LightOccluder2DComponent{
+                                                              occluder.shape,
+                                                              occluder.offset,
+                                                              occluder.size,
+                                                              occluder.radius,
+                                                              occluder.polygon,
+                                                              occluder.closed,
+                                                              occluder.enabled,
+                                                          });
 }
 
 bool hasParentCycle(entt::registry &registry,
@@ -408,6 +408,43 @@ shared::EntityId RuntimeScene::allocateEntityId()
         ++m_nextEntityId;
     }
     return m_nextEntityId++;
+}
+
+entt::entity RuntimeScene::createEntity(const std::string &name, const shared::Transform &transform, shared::EntityId parentId)
+{
+    const shared::EntityId id = allocateEntityId();
+    const shared::EntityId validatedParent = (parentId != shared::kInvalidEntityId && m_idToEntity.contains(parentId)) ? parentId : shared::kInvalidEntityId;
+
+    const entt::entity handle = m_registry.create();
+    m_registry.emplace<IdComponent>(handle, id);
+    m_registry.emplace<NameComponent>(handle, name);
+    m_registry.emplace<TransformComponent>(handle, transform);
+    m_registry.emplace<HierarchyComponent>(handle, validatedParent);
+    m_registry.emplace<WorldTransformComponent>(handle, shared::Mat3(1.0f));
+
+    m_idToEntity.emplace(id, handle);
+    updateWorldTransforms();
+    return handle;
+}
+
+bool RuntimeScene::addComponentFromData(entt::entity entity, const shared::ComponentData &data)
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+    if (std::holds_alternative<shared::SceneInstanceComponent>(data)) {
+        return false;
+    }
+
+    std::visit(
+        [this, entity](const auto &c) {
+            using T = std::decay_t<decltype(c)>;
+            if constexpr (!std::is_same_v<T, shared::SceneInstanceComponent>) {
+                emplaceComponent(m_registry, entity, c);
+            }
+        },
+        data);
+    return true;
 }
 
 SpawnResult

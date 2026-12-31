@@ -27,6 +27,7 @@ class Input;
 class PhysicsWorld2D;
 class ResourceManager;
 class RuntimeScene;
+struct ScriptComponent;
 class SignalDispatcher;
 class TweenManager;
 class UiContext;
@@ -144,6 +145,14 @@ public:
                              const shared::Transform &rootTransform = {},
                              bool applyRootTransform = false,
                              shared::EntityId parentId = shared::kInvalidEntityId);
+    /// creates a new empty entity in the active scene and returns its handle (or `entt::null` if no scene is active)
+    entt::entity createNode(const std::string &name = {}, const shared::Transform &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
+    /// attaches or replaces `component` on `entity` in the active scene and synchronizes dependent runtime subsystems
+    bool addComponent(entt::entity entity, const shared::ComponentData &component);
+    /// removes the component identified by `typeName` (snake_case) from `entity` and tears down dependent runtime state
+    bool removeComponent(entt::entity entity, std::string_view typeName);
+    /// returns true when `entity` in the active scene carries the component identified by `typeName` (snake_case)
+    [[nodiscard]] bool hasComponent(entt::entity entity, std::string_view typeName) const;
     /// queues `entity` and its descendant subtree for deferred destruction at the end of the current tick
     void queueDestroy(entt::entity entity);
     /// destroys all queued entities, invoking `onDestroy()`, disconnecting signals, and removing physics bodies
@@ -195,6 +204,9 @@ private:
     [[nodiscard]] std::string resolvePrefabPath(const std::string &path) const;
     void bindSignalConnectionsForEntities(RuntimeScene &scene, std::span<const entt::entity> entities);
     void bindSpawnedEntities(RuntimeScene &scene, std::span<const entt::entity> entities);
+    void detachScript(entt::entity entity);
+    void syncEntityPhysics(entt::entity entity, bool useParentOwner);
+    bool loadAndBindScript(RuntimeScene &scene, entt::entity entity, const ScriptComponent &script);
     int createEntityEnvironment(RuntimeScene &scene, entt::entity entity, const std::vector<shared::ScriptProperty> *overrides = nullptr);
     bool callLifecycle(const ScriptInstance &instance, const char *functionName, int argCount, double argValue = 0.0);
     bool createInstanceFromResult(RuntimeScene &scene, entt::entity entity, int envRef, bool invokeReady = true);

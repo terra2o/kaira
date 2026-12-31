@@ -245,6 +245,48 @@ void testPrefabSpawnFromFileNested()
     fs::remove_all(tempDir, ec);
 }
 
+void testCreateEntityAndComponents()
+{
+    kaira::runtime::RuntimeScene runtimeScene;
+    const entt::entity parent = runtimeScene.createEntity("Parent", {{10.0f, 20.0f}, 0.0f, {1.0f, 1.0f}});
+    CHECK(parent != entt::null);
+    const auto parentId = runtimeScene.registry().get<kaira::runtime::IdComponent>(parent).id;
+    CHECK(runtimeScene.findEntity(parentId) == parent);
+    CHECK(runtimeScene.registry().get<kaira::runtime::NameComponent>(parent).name == "Parent");
+
+    const entt::entity child = runtimeScene.createEntity("Child", {{3.0f, -4.0f}, 0.0f, {1.0f, 1.0f}}, parentId);
+    CHECK(child != entt::null);
+    const auto &childWorld = runtimeScene.registry().get<kaira::runtime::WorldTransformComponent>(child).world;
+    CHECK(approxEqual(childWorld[2][0], 13.0f));
+    CHECK(approxEqual(childWorld[2][1], 16.0f));
+
+    // invalid parent falls back to root
+    const entt::entity orphan = runtimeScene.createEntity("Orphan", {}, 999999);
+    CHECK(runtimeScene.registry().get<kaira::runtime::HierarchyComponent>(orphan).parent == kaira::shared::kInvalidEntityId);
+
+    // typed component helpers
+    CHECK(!runtimeScene.hasComponent<kaira::runtime::SpriteComponent>(parent));
+    auto &sprite = runtimeScene.addComponent<kaira::runtime::SpriteComponent>(parent);
+    sprite.layer = 5;
+    CHECK(runtimeScene.hasComponent<kaira::runtime::SpriteComponent>(parent));
+    CHECK(runtimeScene.getComponent<kaira::runtime::SpriteComponent>(parent)->layer == 5);
+    CHECK(runtimeScene.removeComponent<kaira::runtime::SpriteComponent>(parent));
+    CHECK(!runtimeScene.hasComponent<kaira::runtime::SpriteComponent>(parent));
+    CHECK(!runtimeScene.removeComponent<kaira::runtime::SpriteComponent>(parent));
+
+    // addComponentFromData replaces existing component cleanly
+    kaira::shared::SpriteComponent sharedSprite;
+    sharedSprite.size = {4.0f, 2.0f};
+    CHECK(runtimeScene.addComponentFromData(parent, sharedSprite));
+    CHECK(approxEqual(runtimeScene.getComponent<kaira::runtime::SpriteComponent>(parent)->size.x, 4.0f));
+    sharedSprite.size = {8.0f, 3.0f};
+    CHECK(runtimeScene.addComponentFromData(parent, sharedSprite));
+    CHECK(approxEqual(runtimeScene.getComponent<kaira::runtime::SpriteComponent>(parent)->size.x, 8.0f));
+
+    // authoring-only SceneInstanceComponent is rejected
+    CHECK(!runtimeScene.addComponentFromData(parent, kaira::shared::SceneInstanceComponent{}));
+}
+
 } // namespace
 
 int main()
@@ -254,5 +296,6 @@ int main()
     testSpriteTexturePathPreserved();
     testPrefabSpawnAndIdRemapping();
     testPrefabSpawnFromFileNested();
+    testCreateEntityAndComponents();
     return g_failures == 0 ? 0 : 1;
 }
