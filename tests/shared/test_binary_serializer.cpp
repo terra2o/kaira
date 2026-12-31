@@ -4,7 +4,6 @@
 #include "kaira/shared/project_binary_serializer.hpp"
 #include "kaira/shared/scene_binary_serializer.hpp"
 
-#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -16,6 +15,18 @@
 
 namespace
 {
+
+int g_failures = 0;
+
+void check(bool condition, const char *message, int line)
+{
+    if (!condition) {
+        std::cerr << "FAIL line " << line << ": " << message << '\n';
+        ++g_failures;
+    }
+}
+
+#define CHECK(expr) check((expr), #expr, __LINE__)
 
 bool approxEq(float a, float b, float eps = 1e-6f)
 {
@@ -284,108 +295,123 @@ void assertScenesMatch(const kaira::shared::Scene &a, const kaira::shared::Scene
 {
     using namespace kaira::shared;
 
-    assert(a.name == b.name);
-    assert(a.lightingEnabled == b.lightingEnabled);
-    assert(approxEqVec4(a.ambientColor, b.ambientColor));
-    assert(approxEq(a.ambientIntensity, b.ambientIntensity));
-    assert(a.lightingQuality == b.lightingQuality);
-    assert(a.entities.size() == b.entities.size());
+    CHECK(a.name == b.name);
+    CHECK(a.lightingEnabled == b.lightingEnabled);
+    CHECK(approxEqVec4(a.ambientColor, b.ambientColor));
+    CHECK(approxEq(a.ambientIntensity, b.ambientIntensity));
+    CHECK(a.lightingQuality == b.lightingQuality);
+    CHECK(a.entities.size() == b.entities.size());
+    if (a.entities.size() < 2 || b.entities.size() < 2) {
+        return;
+    }
 
     const auto &ra = a.entities[0];
     const auto &rb = b.entities[0];
-    assert(ra.id == rb.id);
-    assert(ra.parent == rb.parent);
-    assert(ra.name == rb.name);
-    assert(approxEqVec2(ra.transform.position, rb.transform.position));
-    assert(approxEq(ra.transform.rotation, rb.transform.rotation));
-    assert(approxEqVec2(ra.transform.scale, rb.transform.scale));
-    assert(ra.signalConnections.size() == 1 && rb.signalConnections.size() == 1);
-    assert(rb.signalConnections[0].signal == "body_entered");
-    assert(rb.signalConnections[0].target == 2);
-    assert(rb.signalConnections[0].method == "onEnter");
-    assert(rb.signalConnections[0].oneShot);
+    CHECK(ra.id == rb.id);
+    CHECK(ra.parent == rb.parent);
+    CHECK(ra.name == rb.name);
+    CHECK(approxEqVec2(ra.transform.position, rb.transform.position));
+    CHECK(approxEq(ra.transform.rotation, rb.transform.rotation));
+    CHECK(approxEqVec2(ra.transform.scale, rb.transform.scale));
+    CHECK(ra.signalConnections.size() == 1 && rb.signalConnections.size() == 1);
+    if (rb.signalConnections.size() == 1) {
+        CHECK(rb.signalConnections[0].signal == "body_entered");
+        CHECK(rb.signalConnections[0].target == 2);
+        CHECK(rb.signalConnections[0].method == "onEnter");
+        CHECK(rb.signalConnections[0].oneShot);
+    }
 
-    assert(rb.components.size() == ra.components.size());
+    CHECK(rb.components.size() == ra.components.size());
 
     const auto *sp = rb.getComponent<SpriteComponent>();
-    assert(sp && sp->texturePath == "textures/hero.png" && sp->shaderPath == "shaders/tint.spv");
-    assert(sp->layer == -5 && sp->flipX && !sp->flipY && sp->visible);
-    assert(sp->shaderParams.size() == 3);
-    assert(approxEq(std::get<float>(sp->shaderParams[0].value), 0.5f));
-    assert(approxEqVec2(std::get<Vec2>(sp->shaderParams[1].value), Vec2{2.0f, 4.0f}));
-    assert(approxEqVec4(std::get<Vec4>(sp->shaderParams[2].value), Vec4{0.1f, 0.2f, 0.3f, 0.4f}));
-    assert(sp->useAtlas);
-    assert(approxEq(sp->atlasRegion.x, 16.0f));
-    assert(approxEq(sp->atlasRegion.y, 32.0f));
-    assert(approxEq(sp->atlasRegion.width, 64.0f));
-    assert(approxEq(sp->atlasRegion.height, 48.0f));
+    CHECK(sp && sp->texturePath == "textures/hero.png" && sp->shaderPath == "shaders/tint.spv");
+    if (sp) {
+        CHECK(sp->layer == -5 && sp->flipX && !sp->flipY && sp->visible);
+        CHECK(sp->shaderParams.size() == 3);
+        if (sp->shaderParams.size() == 3) {
+            CHECK(approxEq(std::get<float>(sp->shaderParams[0].value), 0.5f));
+            CHECK(approxEqVec2(std::get<Vec2>(sp->shaderParams[1].value), Vec2{2.0f, 4.0f}));
+            CHECK(approxEqVec4(std::get<Vec4>(sp->shaderParams[2].value), Vec4{0.1f, 0.2f, 0.3f, 0.4f}));
+        }
+        CHECK(sp->useAtlas);
+        CHECK(approxEq(sp->atlasRegion.x, 16.0f));
+        CHECK(approxEq(sp->atlasRegion.y, 32.0f));
+        CHECK(approxEq(sp->atlasRegion.width, 64.0f));
+        CHECK(approxEq(sp->atlasRegion.height, 48.0f));
+    }
 
     const auto *as = rb.getComponent<AnimatedSprite2DComponent>();
-    assert(as && as->columns == 4 && as->rows == 2 && as->defaultClip == "run" && as->autoplay);
-    assert(as->clips.size() == 2 && as->clips[1].name == "run" && !as->clips[1].loop);
+    CHECK(as && as->columns == 4 && as->rows == 2 && as->defaultClip == "run" && as->autoplay);
+    CHECK(as && as->clips.size() == 2 && as->clips[1].name == "run" && !as->clips[1].loop);
 
     const auto *ap = rb.getComponent<AnimationPlayerComponent>();
-    assert(ap && ap->defaultClip == "flash" && ap->autoplay && ap->clips.size() == 1);
-    assert(ap->clips[0].tracks.size() == 2);
-    assert(ap->clips[0].tracks[1].interpolation == PropertyAnimationInterpolation::Step);
-    assert(std::get<std::string>(ap->clips[0].tracks[1].keyframes[0].value) == "hit");
+    CHECK(ap && ap->defaultClip == "flash" && ap->autoplay && ap->clips.size() == 1);
+    if (ap && ap->clips.size() == 1) {
+        CHECK(ap->clips[0].tracks.size() == 2);
+        if (ap->clips[0].tracks.size() == 2) {
+            CHECK(ap->clips[0].tracks[1].interpolation == PropertyAnimationInterpolation::Step);
+            CHECK(std::get<std::string>(ap->clips[0].tracks[1].keyframes[0].value) == "hit");
+        }
+    }
 
     const auto *cam = rb.getComponent<Camera2DComponent>();
-    assert(cam && cam->primary && cam->ignoreRotation && cam->positionSmoothingEnabled && cam->limitsEnabled);
-    assert(approxEq(cam->zoom, 1.25f) && cam->followTarget == 2);
+    CHECK(cam && cam->primary && cam->ignoreRotation && cam->positionSmoothingEnabled && cam->limitsEnabled);
+    CHECK(cam && approxEq(cam->zoom, 1.25f) && cam->followTarget == 2);
 
     const auto *col = rb.getComponent<Collider2DComponent>();
-    assert(col && col->shape == Collider2DShape::Circle && col->isTrigger && col->hasDebugColor);
-    assert(approxEqVec4(col->debugColor, Vec4{1.0f, 0.25f, 0.0f, 0.8f}));
+    CHECK(col && col->shape == Collider2DShape::Circle && col->isTrigger && col->hasDebugColor);
+    CHECK(col && approxEqVec4(col->debugColor, Vec4{1.0f, 0.25f, 0.0f, 0.8f}));
 
     const auto *area = rb.getComponent<Area2DComponent>();
-    assert(area && area->monitoring && !area->monitorable && area->collisionLayer == 2u && area->collisionMask == 13u);
+    CHECK(area && area->monitoring && !area->monitorable && area->collisionLayer == 2u && area->collisionMask == 13u);
 
     const auto *sb = rb.getComponent<StaticBody2DComponent>();
-    assert(sb && approxEq(sb->friction, 0.9f) && sb->collisionLayer == 4u && sb->collisionMask == 7u);
+    CHECK(sb && approxEq(sb->friction, 0.9f) && sb->collisionLayer == 4u && sb->collisionMask == 7u);
 
     const auto *ab = rb.getComponent<AnimatableBody2DComponent>();
-    assert(ab && !ab->syncToPhysics && ab->collisionLayer == 8u && ab->collisionMask == 15u);
+    CHECK(ab && !ab->syncToPhysics && ab->collisionLayer == 8u && ab->collisionMask == 15u);
 
     const auto *cb = rb.getComponent<CharacterBody2DComponent>();
-    assert(cb && cb->motionMode == CharacterBody2DMotionMode::Floating && !cb->floorStopOnSlope && !cb->slideOnCeiling);
+    CHECK(cb && cb->motionMode == CharacterBody2DMotionMode::Floating && !cb->floorStopOnSlope && !cb->slideOnCeiling);
 
     const auto *rbody = rb.getComponent<RigidBody2DComponent>();
-    assert(rbody && rbody->fixedRotation && !rbody->canSleep && rbody->continuousCollision && approxEq(rbody->inertia, 4.0f));
+    CHECK(rbody && rbody->fixedRotation && !rbody->canSleep && rbody->continuousCollision && approxEq(rbody->inertia, 4.0f));
 
     const auto *aud = rb.getComponent<AudioSourceComponent>();
-    assert(aud && aud->audioPath == "audio/theme.ogg" && aud->loop && aud->playOnStart && approxEq(aud->volume, 0.65f));
+    CHECK(aud && aud->audioPath == "audio/theme.ogg" && aud->loop && aud->playOnStart && approxEq(aud->volume, 0.65f));
 
     const auto *scr = rb.getComponent<ScriptComponent>();
-    assert(scr && scr->scriptPath == "scripts/player.lua" && scr->properties.size() == 6);
-    assert(std::get<bool>(scr->properties[0].value) == true);
-    assert(std::get<int>(scr->properties[1].value) == 100);
-    assert(std::get<std::string>(scr->properties[5].value) == "hero");
+    CHECK(scr && scr->scriptPath == "scripts/player.lua" && scr->properties.size() == 6);
+    if (scr && scr->properties.size() == 6) {
+        CHECK(std::get<bool>(scr->properties[0].value) == true);
+        CHECK(std::get<int>(scr->properties[1].value) == 100);
+        CHECK(std::get<std::string>(scr->properties[5].value) == "hero");
+    }
 
     const auto *inst = rb.getComponent<SceneInstanceComponent>();
-    assert(inst && inst->scenePath == "scenes/weapon.kscene" && inst->overrides.size() == 1);
-    assert(inst->overrides[0].targetPath.size() == 2 && inst->overrides[0].targetPath[1] == 7);
+    CHECK(inst && inst->scenePath == "scenes/weapon.kscene" && inst->overrides.size() == 1);
+    CHECK(inst && inst->overrides.size() == 1 && inst->overrides[0].targetPath.size() == 2 && inst->overrides[0].targetPath[1] == 7);
 
     const auto *tm = rb.getComponent<TilemapComponent>();
-    assert(tm && tm->mapPath == "maps/level1.tmx" && tm->textureFilter == TextureFilterOverride::Nearest && !tm->visible);
+    CHECK(tm && tm->mapPath == "maps/level1.tmx" && tm->textureFilter == TextureFilterOverride::Nearest && !tm->visible);
 
     const auto *pe = rb.getComponent<ParticleEmitter2DComponent>();
-    assert(pe && !pe->emitting && pe->oneShot && pe->localSpace && pe->additive && pe->maxParticles == 128);
-    assert(pe->texturePath == "textures/spark.png");
+    CHECK(pe && !pe->emitting && pe->oneShot && pe->localSpace && pe->additive && pe->maxParticles == 128);
+    CHECK(pe && pe->texturePath == "textures/spark.png");
 
     const auto *pl = rb.getComponent<PointLight2DComponent>();
-    assert(pl && pl->castShadows && !pl->enabled && approxEq(pl->radius, 8.5f));
+    CHECK(pl && pl->castShadows && !pl->enabled && approxEq(pl->radius, 8.5f));
 
     const auto *dl = rb.getComponent<DirectionalLight2DComponent>();
-    assert(dl && dl->enabled && approxEq(dl->intensity, 0.75f));
+    CHECK(dl && dl->enabled && approxEq(dl->intensity, 0.75f));
 
     const auto *occ = rb.getComponent<LightOccluder2DComponent>();
-    assert(occ && occ->shape == LightOccluder2DShape::Polygon && !occ->closed && occ->polygon.size() == 3);
-    assert(approxEqVec2(occ->polygon[2], Vec2{0.5f, 1.0f}));
+    CHECK(occ && occ->shape == LightOccluder2DShape::Polygon && !occ->closed && occ->polygon.size() == 3);
+    CHECK(occ && occ->polygon.size() == 3 && approxEqVec2(occ->polygon[2], Vec2{0.5f, 1.0f}));
 
-    assert(b.entities[1].id == std::numeric_limits<EntityId>::max() - 1);
-    assert(b.entities[1].parent == ra.id);
-    assert(b.entities[1].name.empty());
+    CHECK(b.entities[1].id == std::numeric_limits<EntityId>::max() - 1);
+    CHECK(b.entities[1].parent == ra.id);
+    CHECK(b.entities[1].name.empty());
 }
 
 void testBinarySceneRoundTrips()
@@ -394,37 +420,37 @@ void testBinarySceneRoundTrips()
 
     Scene empty;
     std::vector<std::uint8_t> emptyBytes;
-    assert(saveSceneBinaryToBytes(empty, emptyBytes).ok);
+    CHECK(saveSceneBinaryToBytes(empty, emptyBytes).ok);
     Scene loadedEmpty;
-    assert(loadSceneBinaryFromBytes(emptyBytes, loadedEmpty).ok);
-    assert(loadedEmpty.name == "Untitled Scene");
-    assert(loadedEmpty.entities.empty());
+    CHECK(loadSceneBinaryFromBytes(emptyBytes, loadedEmpty).ok);
+    CHECK(loadedEmpty.name == "Untitled Scene");
+    CHECK(loadedEmpty.entities.empty());
 
     const Scene full = buildFullTestScene();
     std::vector<std::uint8_t> bytes;
-    assert(saveSceneBinaryToBytes(full, bytes).ok);
+    CHECK(saveSceneBinaryToBytes(full, bytes).ok);
 
     Scene fromBytes;
     const auto bytesResult = loadSceneBinaryFromBytes(bytes, fromBytes);
-    assert(bytesResult.ok);
-    assert(bytesResult.loadedVersion == static_cast<int>(kBinarySceneFormatVersion));
+    CHECK(bytesResult.ok);
+    CHECK(bytesResult.loadedVersion == static_cast<int>(kBinarySceneFormatVersion));
     assertScenesMatch(full, fromBytes);
 
     Scene fromBuffer;
-    assert(loadSceneBinaryFromBuffer(bytes.data(), bytes.size(), fromBuffer).ok);
+    CHECK(loadSceneBinaryFromBuffer(bytes.data(), bytes.size(), fromBuffer).ok);
     assertScenesMatch(full, fromBuffer);
 
     std::stringstream ss(std::ios::in | std::ios::out | std::ios::binary);
-    assert(saveSceneBinaryToStream(full, ss).ok);
+    CHECK(saveSceneBinaryToStream(full, ss).ok);
     ss.seekg(0);
     Scene fromStream;
-    assert(loadSceneBinaryFromStream(ss, fromStream).ok);
+    CHECK(loadSceneBinaryFromStream(ss, fromStream).ok);
     assertScenesMatch(full, fromStream);
 
     const std::filesystem::path tmpFile = std::filesystem::temp_directory_path() / "kaira_test_scene.ksceneb";
-    assert(saveSceneBinary(full, tmpFile.string()).ok);
+    CHECK(saveSceneBinary(full, tmpFile.string()).ok);
     Scene fromFile;
-    assert(loadSceneBinary(tmpFile.string(), fromFile).ok);
+    CHECK(loadSceneBinary(tmpFile.string(), fromFile).ok);
     assertScenesMatch(full, fromFile);
     std::error_code ec;
     std::filesystem::remove(tmpFile, ec);
@@ -435,30 +461,34 @@ void testBinarySceneValidation()
     using namespace kaira::shared;
 
     Scene out;
-    assert(!loadSceneBinaryFromBytes({}, out).ok);
-    assert(!loadSceneBinaryFromBuffer(nullptr, 4, out).ok);
+    CHECK(!loadSceneBinaryFromBytes({}, out).ok);
+    CHECK(!loadSceneBinaryFromBuffer(nullptr, 4, out).ok);
 
     const Scene full = buildFullTestScene();
     std::vector<std::uint8_t> validBytes;
-    assert(saveSceneBinaryToBytes(full, validBytes).ok);
+    CHECK(saveSceneBinaryToBytes(full, validBytes).ok);
+    CHECK(validBytes.size() >= 16);
+    if (validBytes.size() < 16) {
+        return;
+    }
 
     auto badMagic = validBytes;
     badMagic[0] = 'X';
-    assert(!loadSceneBinaryFromBytes(badMagic, out).ok);
+    CHECK(!loadSceneBinaryFromBytes(badMagic, out).ok);
 
     auto badVersion = validBytes;
     badVersion[4] = 99;
-    assert(!loadSceneBinaryFromBytes(badVersion, out).ok);
+    CHECK(!loadSceneBinaryFromBytes(badVersion, out).ok);
 
     std::vector<std::uint8_t> truncatedHeader(validBytes.begin(), validBytes.begin() + 6);
-    assert(!loadSceneBinaryFromBytes(truncatedHeader, out).ok);
+    CHECK(!loadSceneBinaryFromBytes(truncatedHeader, out).ok);
 
     std::vector<std::uint8_t> truncatedPayload(validBytes.begin(), validBytes.end() - 1);
-    assert(!loadSceneBinaryFromBytes(truncatedPayload, out).ok);
+    CHECK(!loadSceneBinaryFromBytes(truncatedPayload, out).ok);
 
     auto trailing = validBytes;
     trailing.push_back(0xAA);
-    assert(!loadSceneBinaryFromBytes(trailing, out).ok);
+    CHECK(!loadSceneBinaryFromBytes(trailing, out).ok);
 
     // bogus string length right after header (magic 4 + version 4 + flags 4 = offset 12)
     auto badStringLen = validBytes;
@@ -466,11 +496,11 @@ void testBinarySceneValidation()
     badStringLen[13] = 0xFF;
     badStringLen[14] = 0xFF;
     badStringLen[15] = 0x7F;
-    assert(!loadSceneBinaryFromBytes(badStringLen, out).ok);
+    CHECK(!loadSceneBinaryFromBytes(badStringLen, out).ok);
 
-    assert(binaryScenePathFor("scenes/main.kscene") == "scenes/main.ksceneb");
-    assert(binaryScenePathFor("scenes/MAIN.KSCENE") == "scenes/MAIN.ksceneb");
-    assert(binaryScenePathFor("scenes/custom") == "scenes/custom.ksceneb");
+    CHECK(binaryScenePathFor("scenes/main.kscene") == "scenes/main.ksceneb");
+    CHECK(binaryScenePathFor("scenes/MAIN.KSCENE") == "scenes/MAIN.ksceneb");
+    CHECK(binaryScenePathFor("scenes/custom") == "scenes/custom.ksceneb");
 }
 
 void testBinaryProjectRoundTripsAndValidation()
@@ -489,35 +519,40 @@ void testBinaryProjectRoundTripsAndValidation()
     project.cppExecutable = "bin/game_app";
 
     std::vector<std::uint8_t> bytes;
-    assert(saveProjectBinaryToBytes(project, bytes).ok);
+    CHECK(saveProjectBinaryToBytes(project, bytes).ok);
 
     Project loaded;
-    assert(loadProjectBinaryFromBytes(bytes, loaded).ok);
-    assert(loaded.formatVersion == kProjectFormatVersion);
-    assert(loaded.name == project.name);
-    assert(loaded.kairaVersion == project.kairaVersion);
-    assert(loaded.entryScene == project.entryScene);
-    assert(loaded.textureFilter == TextureFilter::Nearest);
-    assert(approxEqVec2(loaded.gravity, project.gravity));
-    assert(loaded.scriptingMode == ScriptingMode::Hybrid);
-    assert(loaded.cppBuildDir == project.cppBuildDir);
-    assert(loaded.cppTarget == project.cppTarget);
-    assert(loaded.cppExecutable == project.cppExecutable);
+    CHECK(loadProjectBinaryFromBytes(bytes, loaded).ok);
+    CHECK(loaded.formatVersion == kProjectFormatVersion);
+    CHECK(loaded.name == project.name);
+    CHECK(loaded.kairaVersion == project.kairaVersion);
+    CHECK(loaded.entryScene == project.entryScene);
+    CHECK(loaded.textureFilter == TextureFilter::Nearest);
+    CHECK(approxEqVec2(loaded.gravity, project.gravity));
+    CHECK(loaded.scriptingMode == ScriptingMode::Hybrid);
+    CHECK(loaded.cppBuildDir == project.cppBuildDir);
+    CHECK(loaded.cppTarget == project.cppTarget);
+    CHECK(loaded.cppExecutable == project.cppExecutable);
+
+    CHECK(bytes.size() >= 8);
+    if (bytes.size() < 8) {
+        return;
+    }
 
     auto badMagic = bytes;
     badMagic[0] = 'Z';
-    assert(!loadProjectBinaryFromBytes(badMagic, loaded).ok);
+    CHECK(!loadProjectBinaryFromBytes(badMagic, loaded).ok);
 
     auto badVersion = bytes;
     badVersion[4] = 42;
-    assert(!loadProjectBinaryFromBytes(badVersion, loaded).ok);
+    CHECK(!loadProjectBinaryFromBytes(badVersion, loaded).ok);
 
     std::vector<std::uint8_t> truncated(bytes.begin(), bytes.end() - 2);
-    assert(!loadProjectBinaryFromBytes(truncated, loaded).ok);
+    CHECK(!loadProjectBinaryFromBytes(truncated, loaded).ok);
 
     auto trailing = bytes;
     trailing.push_back(0);
-    assert(!loadProjectBinaryFromBytes(trailing, loaded).ok);
+    CHECK(!loadProjectBinaryFromBytes(trailing, loaded).ok);
 }
 
 } // namespace
@@ -527,6 +562,10 @@ int main()
     testBinarySceneRoundTrips();
     testBinarySceneValidation();
     testBinaryProjectRoundTripsAndValidation();
+    if (g_failures != 0) {
+        std::cerr << "test_binary_serializer failed with " << g_failures << " failure(s)\n";
+        return 1;
+    }
     std::cout << "test_binary_serializer passed\n";
     return 0;
 }
