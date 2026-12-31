@@ -4,6 +4,7 @@
 #include "vulkan_renderer.hpp"
 
 #include "kaira/runtime/lighting2d.hpp"
+#include "kaira/runtime/sprite_animation.hpp"
 #include "light2d_frag.hpp"
 #include "light2d_vert.hpp"
 #include "lightmap_composite_frag.hpp"
@@ -2152,28 +2153,16 @@ void VulkanRenderer::submitSceneSprites(bool deferAdditiveParticles)
                             shaderError.empty() ? "unknown error" : shaderError.c_str());
                 }
             }
-            shared::Vec2 resolvedUvMin = sprite->uvMin;
-            shared::Vec2 resolvedUvMax = sprite->uvMax;
-            if (sprite->useAtlas && sprite->atlasRegion.width > 0.0f && sprite->atlasRegion.height > 0.0f && textureWidth > 0 && textureHeight > 0) {
-                const float invW = 1.0f / static_cast<float>(textureWidth);
-                const float invH = 1.0f / static_cast<float>(textureHeight);
-                resolvedUvMin = {
-                    std::clamp(sprite->atlasRegion.x * invW, 0.0f, 1.0f),
-                    std::clamp(sprite->atlasRegion.y * invH, 0.0f, 1.0f),
-                };
-                resolvedUvMax = {
-                    std::clamp((sprite->atlasRegion.x + sprite->atlasRegion.width) * invW, 0.0f, 1.0f),
-                    std::clamp((sprite->atlasRegion.y + sprite->atlasRegion.height) * invH, 0.0f, 1.0f),
-                };
-            }
+            const SpriteSheetUvRect resolvedUv =
+                resolveSpriteUvRect(sprite->uvMin, sprite->uvMax, sprite->useAtlas, sprite->atlasRegion, textureWidth, textureHeight);
             DrawItem item;
             item.kind = DrawItem::Kind::Sprite;
             item.layer = sprite->layer;
             item.world = world;
             item.size = sprite->size;
             item.color = sprite->color;
-            item.uvMin = resolvedUvMin;
-            item.uvMax = resolvedUvMax;
+            item.uvMin = resolvedUv.uvMin;
+            item.uvMax = resolvedUv.uvMax;
             item.flipX = sprite->flipX;
             item.flipY = sprite->flipY;
             item.textureSet = textureSet;

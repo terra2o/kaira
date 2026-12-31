@@ -169,6 +169,32 @@ void testEdgeCases()
     check(scene.registry().get<kaira::runtime::AnimatedSprite2DComponent>(handle).currentFrame == 0, "zero FPS does not advance");
 }
 
+void testAtlasSubRegionUvMapping()
+{
+    const kaira::shared::SpriteAtlasRegion region{64.0f, 32.0f, 128.0f, 64.0f};
+    const std::uint32_t texW = 256;
+    const std::uint32_t texH = 256;
+
+    // static atlas sprite maps full [0, 1] UVs to the region bounds
+    const auto fullRect = kaira::runtime::resolveSpriteUvRect({0.0f, 0.0f}, {1.0f, 1.0f}, true, region, texW, texH);
+    check(approxEqual(fullRect.uvMin.x, 0.25f) && approxEqual(fullRect.uvMin.y, 0.125f), "atlas static uvMin");
+    check(approxEqual(fullRect.uvMax.x, 0.75f) && approxEqual(fullRect.uvMax.y, 0.375f), "atlas static uvMax");
+
+    // animated frame inside a 4x2 grid subdivides the atlas region instead of the full texture
+    const auto frameUv = kaira::runtime::computeSheetFrameUv(5, 4, 2);
+    const auto animRect = kaira::runtime::resolveSpriteUvRect(frameUv.uvMin, frameUv.uvMax, true, region, texW, texH);
+    check(approxEqual(animRect.uvMin.x, 0.375f) && approxEqual(animRect.uvMin.y, 0.25f), "atlas animated frame 5 uvMin");
+    check(approxEqual(animRect.uvMax.x, 0.5f) && approxEqual(animRect.uvMax.y, 0.375f), "atlas animated frame 5 uvMax");
+
+    // disabled atlas mode passes local frame UVs through unchanged
+    const auto passthrough = kaira::runtime::resolveSpriteUvRect(frameUv.uvMin, frameUv.uvMax, false, region, texW, texH);
+    check(approxEqual(passthrough.uvMin.x, frameUv.uvMin.x) && approxEqual(passthrough.uvMax.y, frameUv.uvMax.y), "non-atlas passthrough");
+
+    // zero texture dimensions fall back safely
+    const auto zeroTex = kaira::runtime::resolveSpriteUvRect(frameUv.uvMin, frameUv.uvMax, true, region, 0, texH);
+    check(approxEqual(zeroTex.uvMin.x, frameUv.uvMin.x) && approxEqual(zeroTex.uvMax.y, frameUv.uvMax.y), "zero texture fallback");
+}
+
 } // namespace
 
 int main()
@@ -177,5 +203,6 @@ int main()
     testAutoplayLoopingAndControls();
     testOneShotFinishedSignal();
     testEdgeCases();
+    testAtlasSubRegionUvMapping();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

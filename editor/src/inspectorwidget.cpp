@@ -3874,6 +3874,14 @@ void InspectorWidget::updatePreviewFrame()
         return;
     }
 
+    if (sprite->useAtlas && sprite->atlasRegion.width > 0.0f && sprite->atlasRegion.height > 0.0f) {
+        const int rx = std::clamp(static_cast<int>(std::lround(sprite->atlasRegion.x)), 0, std::max(0, sheet.width() - 1));
+        const int ry = std::clamp(static_cast<int>(std::lround(sprite->atlasRegion.y)), 0, std::max(0, sheet.height() - 1));
+        const int rw = std::clamp(static_cast<int>(std::lround(sprite->atlasRegion.width)), 1, std::max(1, sheet.width() - rx));
+        const int rh = std::clamp(static_cast<int>(std::lround(sprite->atlasRegion.height)), 1, std::max(1, sheet.height() - ry));
+        sheet = sheet.copy(rx, ry, rw, rh);
+    }
+
     const int cellW = std::max(1, sheet.width() / cols);
     const int cellH = std::max(1, sheet.height() / rows);
     const int col = clampedFrame % cols;

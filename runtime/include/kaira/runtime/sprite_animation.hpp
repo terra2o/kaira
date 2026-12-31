@@ -3,10 +3,12 @@
 
 #pragma once
 
+#include "kaira/shared/components.hpp"
 #include "kaira/shared/math.hpp"
 
 #include <entt.hpp>
 
+#include <cstdint>
 #include <string_view>
 
 namespace kaira::runtime
@@ -23,6 +25,14 @@ struct SpriteSheetUvRect {
 
 /// computes the normalized UV rect for a 0-based row-major frame inside a `columns x rows` grid
 [[nodiscard]] SpriteSheetUvRect computeSheetFrameUv(int frameIndex, int columns, int rows);
+
+/// maps a local `[0, 1]` UV rect into the pixel-space `atlasRegion` of a texture when `useAtlas` is enabled
+[[nodiscard]] SpriteSheetUvRect resolveSpriteUvRect(shared::Vec2 localUvMin,
+                                                    shared::Vec2 localUvMax,
+                                                    bool useAtlas,
+                                                    const shared::SpriteAtlasRegion &atlasRegion,
+                                                    std::uint32_t textureWidth,
+                                                    std::uint32_t textureHeight);
 
 /// starts playing `clipName` on `entity`; returns false if the entity lacks the animation component or clip
 bool playSpriteAnimation(RuntimeScene &scene, entt::entity entity, std::string_view clipName, bool restart = false);

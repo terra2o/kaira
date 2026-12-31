@@ -128,6 +128,32 @@ SpriteSheetUvRect computeSheetFrameUv(int frameIndex, int columns, int rows)
     };
 }
 
+SpriteSheetUvRect resolveSpriteUvRect(shared::Vec2 localUvMin,
+                                      shared::Vec2 localUvMax,
+                                      bool useAtlas,
+                                      const shared::SpriteAtlasRegion &atlasRegion,
+                                      std::uint32_t textureWidth,
+                                      std::uint32_t textureHeight)
+{
+    if (!useAtlas || atlasRegion.width <= 0.0f || atlasRegion.height <= 0.0f || textureWidth == 0 || textureHeight == 0) {
+        return {localUvMin, localUvMax};
+    }
+
+    const float invW = 1.0f / static_cast<float>(textureWidth);
+    const float invH = 1.0f / static_cast<float>(textureHeight);
+    const float atlasMinU = std::clamp(atlasRegion.x * invW, 0.0f, 1.0f);
+    const float atlasMinV = std::clamp(atlasRegion.y * invH, 0.0f, 1.0f);
+    const float atlasMaxU = std::clamp((atlasRegion.x + atlasRegion.width) * invW, 0.0f, 1.0f);
+    const float atlasMaxV = std::clamp((atlasRegion.y + atlasRegion.height) * invH, 0.0f, 1.0f);
+    const float spanU = atlasMaxU - atlasMinU;
+    const float spanV = atlasMaxV - atlasMinV;
+
+    return {
+        {atlasMinU + localUvMin.x * spanU, atlasMinV + localUvMin.y * spanV},
+        {atlasMinU + localUvMax.x * spanU, atlasMinV + localUvMax.y * spanV},
+    };
+}
+
 bool playSpriteAnimation(RuntimeScene &scene, entt::entity entity, std::string_view clipName, bool restart)
 {
     auto &registry = scene.registry();
