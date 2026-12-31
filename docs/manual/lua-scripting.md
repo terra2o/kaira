@@ -141,7 +141,6 @@ Read edge-triggered presses in `onUpdate`, then step movement inside `onFixedUpd
 exports {
     moveSpeed = { type = "float", default = 6.0, min = 0, max = 50 },
     jumpSpeed = { type = "float", default = 10.0, min = 0, max = 50 },
-    gravity = { type = "float", default = 24.0, min = 0, max = 100 },
 }
 
 local vx = 0.0
@@ -163,8 +162,9 @@ function onFixedUpdate(fixedDt)
         dir = dir - 1.0
     end
 
+    local gx, gy = physics.getGravity()
     vx = dir * props.moveSpeed
-    vy = vy - props.gravity * fixedDt
+    vy = vy + gy * fixedDt
 
     if jumpQueued then
         jumpQueued = false
@@ -183,6 +183,8 @@ function onFixedUpdate(fixedDt)
     end
 end
 ```
+
+`physics.getGravity()` returns the project's configured world gravity from `project.kaira` (defaulting to `0, -9.81` m/s^2). Adjust `gravity` in **Project Settings** rather than hardcoding a per-script value. If you want a character to fall faster than rigid bodies, multiply `gy` by a local scale factor in the script.
 
 ### Playing Sound Effects and Music
 

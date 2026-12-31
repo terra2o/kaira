@@ -183,8 +183,8 @@ Gamepad slot indices are 0-based (`0` through `input.getGamepadCount() - 1`). Ne
 | Function | Returns | Description |
 | --- | --- | --- |
 | `physics.raycast(originX, originY, deltaX, deltaY)` | `table` or `nil` | Casts a closest-hit ray along `(deltaX, deltaY)`. Returns `{ entity, x, y, normalX, normalY, fraction }` on hit, or `nil` on miss. |
-| `physics.getGravity()` | `number, number` | Returns world gravity `gx, gy` in m/s^2 (`0, 0` if no physics world). |
-| `physics.setGravity(gx, gy)` | none | Sets world gravity `gx, gy` in m/s^2. |
+| `physics.getGravity()` | `number, number` | Returns world gravity `gx, gy` in m/s^2 (`0, 0` if no physics world). Initialized from `gravity` in `project.kaira` (default `0, -9.81`). |
+| `physics.setGravity(gx, gy)` | none | Sets world gravity `gx, gy` in m/s^2 at runtime, overriding the `project.kaira` default. |
 
 ## `tween` Module and `Tween` Handle
 

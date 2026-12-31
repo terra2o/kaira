@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <kaira/shared/math.hpp>
+
 #include <string>
 
 namespace kaira::shared
@@ -14,6 +16,8 @@ inline constexpr const char *kProjectManifestFilename = "project.kaira";
 inline constexpr int kMinProjectFormatVersion = 1;
 /// current `project.kaira` format version
 inline constexpr int kProjectFormatVersion = 1;
+/// default 2D physics world gravity in m/s^2
+inline constexpr Vec2 kDefaultGravity{0.0f, -9.81f};
 
 /// default sampling filter applied to loaded textures
 enum class TextureFilter {
@@ -28,6 +32,7 @@ struct Project {
     std::string kairaVersion; ///< Kaira version that created or saved the project
     std::string entryScene; ///< project-relative path to the startup `.kscene` file
     TextureFilter textureFilter = TextureFilter::Linear; ///< default texture sampling mode for this project
+    Vec2 gravity = kDefaultGravity; ///< default 2D physics world gravity in m/s^2
 };
 
 } // namespace kaira::shared

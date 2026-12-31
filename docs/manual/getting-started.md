@@ -15,9 +15,13 @@ Every Kaira project lives in a folder described by a plain-text `project.kaira` 
 [project]
 format_version = 1
 name = "My Game"
-kaira_version = "0.42.0"
+kaira_version = "0.81.0"
 entry_scene = "scenes/main.kscene"
+texture_filter = linear
+gravity = 0 -9.81
 ```
+
+Configure the project name, entry scene, default texture filter, and default physics world gravity in **Project Settings** (`project.kaira`). The `gravity` setting initializes the 2D physics world in m/s^2 at startup (`0 -9.81` by default). Use `physics.setGravity(gx, gy)` from Lua if you need to override it at runtime.
 
 Scenes are stored as plain-text `.kscene` files containing a tree of 2D entities with transforms and optional components. A typical project layout looks like:
 

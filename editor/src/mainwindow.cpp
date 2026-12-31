@@ -37,6 +37,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDockWidget>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -679,6 +680,7 @@ void MainWindow::onNewProject()
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
     m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
+    m_viewportWindow->setGravity(m_project.gravity);
     m_uiWorkspace->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     resetSceneView();
@@ -772,6 +774,7 @@ bool MainWindow::openProjectFromPath(const QString &path)
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
     m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
+    m_viewportWindow->setGravity(m_project.gravity);
     m_uiWorkspace->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
@@ -846,6 +849,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_hierarchyWidget->setProjectRoot(projectDir());
     m_viewportWindow->setProjectRoot(projectDir());
     m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
+    m_viewportWindow->setGravity(m_project.gravity);
     m_uiWorkspace->setProjectRoot(projectDir());
     m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
     updateActionStates();
@@ -1345,6 +1349,23 @@ void MainWindow::onProjectSettings()
     filterCombo->setCurrentIndex(currentFilterIdx >= 0 ? currentFilterIdx : 0);
     form->addRow(i18n("Default Texture Filter"), filterCombo);
 
+    auto *gravityLayout = new QHBoxLayout();
+    auto *gravityXSpin = new QDoubleSpinBox(&dialog);
+    gravityXSpin->setRange(-10000.0, 10000.0);
+    gravityXSpin->setDecimals(2);
+    gravityXSpin->setSingleStep(0.5);
+    gravityXSpin->setSuffix(i18n(" m/s^2"));
+    gravityXSpin->setValue(static_cast<double>(m_project.gravity.x));
+    auto *gravityYSpin = new QDoubleSpinBox(&dialog);
+    gravityYSpin->setRange(-10000.0, 10000.0);
+    gravityYSpin->setDecimals(2);
+    gravityYSpin->setSingleStep(0.5);
+    gravityYSpin->setSuffix(i18n(" m/s^2"));
+    gravityYSpin->setValue(static_cast<double>(m_project.gravity.y));
+    gravityLayout->addWidget(gravityXSpin);
+    gravityLayout->addWidget(gravityYSpin);
+    form->addRow(i18n("Gravity (X / Y)"), gravityLayout);
+
     layout->addLayout(form);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -1363,11 +1384,16 @@ void MainWindow::onProjectSettings()
     }
     m_project.entryScene = entrySceneEdit->text().trimmed().toStdString();
     m_project.textureFilter = static_cast<kaira::shared::TextureFilter>(filterCombo->currentData().toInt());
+    m_project.gravity = {
+        static_cast<float>(gravityXSpin->value()),
+        static_cast<float>(gravityYSpin->value()),
+    };
 
     if (!saveProjectToPath(m_projectPath)) {
         m_project = previousProject;
         return;
     }
+    m_viewportWindow->setGravity(m_project.gravity);
     updateWindowTitle();
 }
 

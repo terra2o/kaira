@@ -50,9 +50,9 @@ The **Camera 2D** component defines an orthographic view into the scene:
 
 ## Rigid Body 2D and Collider 2D
 
-2D physics is powered by **Box2D v3**:
+2D physics uses **Box2D v3**. Configure the project's default world gravity (`gx`, `gy` in m/s^2, defaulting to `0, -9.81`) in **Project Settings** (`gravity` in `project.kaira`).
 
-- **Rigid Body 2D**: body type (`static`, `kinematic`, or `dynamic`), `gravityScale`, `mass`, `linearDamping`, `friction`, `restitution`, and `fixedRotation`.
+- Rigid Body 2D: body type (`static`, `kinematic`, or `dynamic`), `gravityScale` (multiplier applied to world gravity), `mass`, `linearDamping`, `friction`, `restitution`, and `fixedRotation`.
 - **Collider 2D**: shape (`box` or `circle`), local offset (`ox`, `oy`), `width`/`height` or `radius`, and `isTrigger`.
 
 A `Collider 2D` must be a child of a `Rigid Body 2D` entity. There is no standalone static body fallback for unparented colliders, which is why the Inspector displays an orphan warning when a `Collider 2D` has no parent `Rigid Body 2D`. Use the **Add Child Collider 2D** button on a rigid body to attach shapes quickly.

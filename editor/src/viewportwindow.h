@@ -32,6 +32,8 @@ public:
     void setProjectRoot(const QString &path);
     /// sets the default texture sampling filter used when loading textures
     void setDefaultTextureFilter(kaira::shared::TextureFilter filter);
+    /// sets the default 2D physics world gravity in m/s^2
+    void setGravity(kaira::shared::Vec2 gravity);
     /// registers a callback receiving Lua script log and error messages
     void setScriptLogCallback(kaira::runtime::ScriptEngine::LogCallback callback);
     /// updates collision debug visualization options for the viewport
@@ -121,6 +123,7 @@ private:
     QString m_projectRoot;
     kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
     kaira::runtime::CollisionDebugOptions m_collisionDebugOptions{};
+    kaira::shared::Vec2 m_gravity = kaira::shared::kDefaultGravity;
     kaira::shared::EntityId m_selectedEntityId = kaira::shared::kInvalidEntityId;
     PropertyAnimationPreviewState m_animPreview{};
     ParticlePreviewState m_particlePreview{};

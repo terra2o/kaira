@@ -165,6 +165,14 @@ void ViewportWindow::setDefaultTextureFilter(kaira::shared::TextureFilter filter
     }
 }
 
+void ViewportWindow::setGravity(kaira::shared::Vec2 gravity)
+{
+    m_gravity = gravity;
+    if (m_engine.isInitialized()) {
+        m_engine.physics().setGravity(gravity);
+    }
+}
+
 void ViewportWindow::onWatchedFileChanged(const QString &path)
 {
     if (!m_engine.isInitialized()) {
@@ -617,6 +625,7 @@ bool ViewportWindow::initEngine()
     m_engine.setUseSceneCamera(false);
     m_engine.camera().zoom = kDefaultViewportZoom;
     m_engine.setCollisionDebugOptions(m_collisionDebugOptions);
+    m_engine.physics().setGravity(m_gravity);
     if (m_scriptLogCallback) {
         m_engine.scripts().setLogCallback(m_scriptLogCallback);
     }

@@ -17,6 +17,7 @@ name = "My Game"
 kaira_version = "0.10.0"
 entry_scene = "scenes/main.kscene"
 texture_filter = linear
+gravity = 0 -9.81
 ```
 
 Required keys in `[project]`:
@@ -27,6 +28,7 @@ Optional keys:
 - `kaira_version`: version string
 - `entry_scene`: project-relative path to the startup `.kscene` file
 - `texture_filter`: default texture sampling mode (`linear` or `nearest`; defaults to `linear`)
+- `gravity`: default 2D physics world gravity as two finite floats `<gx> <gy>` in m/s^2 (defaults to `0 -9.81`)
 
 Unknown sections are ignored for forward compatibility.
 

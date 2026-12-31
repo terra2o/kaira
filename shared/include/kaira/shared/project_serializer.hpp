@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <locale>
@@ -145,6 +146,18 @@ parseProjectEntry(const std::string &key, const std::string &rawValue, std::size
         }
         return {true, {}};
     }
+    if (key == "gravity") {
+        std::istringstream iss(rawValue);
+        iss.imbue(std::locale::classic());
+        float gx = 0.0f;
+        float gy = 0.0f;
+        std::string trailing;
+        if (!(iss >> gx >> gy) || (iss >> trailing) || !std::isfinite(gx) || !std::isfinite(gy)) {
+            return {false, "invalid gravity on line " + std::to_string(lineNumber) + " (expected '<gx> <gy>')"};
+        }
+        loaded.gravity = {gx, gy};
+        return {true, {}};
+    }
     return {true, {}};
 }
 
@@ -168,6 +181,7 @@ inline ProjectIoResult saveProject(const Project &project, const std::string &pa
     out << "kaira_version = " << std::quoted(project.kairaVersion) << '\n';
     out << "entry_scene = " << std::quoted(project.entryScene) << '\n';
     out << "texture_filter = " << (project.textureFilter == TextureFilter::Nearest ? "nearest" : "linear") << '\n';
+    out << "gravity = " << project.gravity.x << ' ' << project.gravity.y << '\n';
 
     if (!out.good()) {
         return {false, "write error while saving project"};

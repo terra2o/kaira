@@ -115,6 +115,7 @@ int main(int argc, char *argv[])
     std::filesystem::path scenePath;
     std::filesystem::path projectArgPath;
     kaira::shared::TextureFilter defaultTextureFilter = kaira::shared::TextureFilter::Linear;
+    kaira::shared::Vec2 defaultGravity = kaira::shared::kDefaultGravity;
     kaira::shared::Scene fallbackScene;
     kaira::runtime::CollisionDebugOptions collisionDebugOptions;
 
@@ -144,6 +145,7 @@ int main(int argc, char *argv[])
             windowTitle = project.name;
         }
         defaultTextureFilter = project.textureFilter;
+        defaultGravity = project.gravity;
 
         if (!project.entryScene.empty()) {
             scenePath = project.entryScene;
@@ -178,6 +180,7 @@ int main(int argc, char *argv[])
     if (!projectDir.empty()) {
         engine.resources().setProjectRoot(projectDir);
         engine.resources().setDefaultTextureFilter(defaultTextureFilter);
+        engine.physics().setGravity(defaultGravity);
         engine.scripts().setBasePath(projectDir.string());
     }
 

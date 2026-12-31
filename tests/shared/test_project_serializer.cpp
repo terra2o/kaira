@@ -3,6 +3,7 @@
 
 #include <kaira/shared/project_serializer.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -58,6 +59,7 @@ void testRoundTrip()
     saved.kairaVersion = "0.34.0";
     saved.entryScene = "scenes/main.kscene";
     saved.textureFilter = kaira::shared::TextureFilter::Nearest;
+    saved.gravity = {1.5f, -20.0f};
 
     const auto saveRes = kaira::shared::saveProject(saved, tmp.string());
     CHECK(saveRes.ok);
@@ -72,6 +74,8 @@ void testRoundTrip()
     CHECK(loaded.kairaVersion == saved.kairaVersion);
     CHECK(loaded.entryScene == saved.entryScene);
     CHECK(loaded.textureFilter == kaira::shared::TextureFilter::Nearest);
+    CHECK(std::fabs(loaded.gravity.x - 1.5f) < 1e-5f);
+    CHECK(std::fabs(loaded.gravity.y - (-20.0f)) < 1e-5f);
 }
 
 void testCommentsAndUnknownSection()
@@ -94,6 +98,8 @@ void testCommentsAndUnknownSection()
     CHECK(res.ok);
     CHECK(loaded.name == "PlainName");
     CHECK(loaded.entryScene == "main.kscene");
+    CHECK(std::fabs(loaded.gravity.x - kaira::shared::kDefaultGravity.x) < 1e-5f);
+    CHECK(std::fabs(loaded.gravity.y - kaira::shared::kDefaultGravity.y) < 1e-5f);
 }
 
 void testMissingFile()
@@ -139,6 +145,14 @@ void testUnsupportedVersionAndMalformedLines()
     TempFile tmpBadFilter("kaira_test_project_badfilter.kaira");
     writeText(tmpBadFilter.path, "[project]\nformat_version = 1\nname = Test\ntexture_filter = anisotropic\n");
     CHECK(!kaira::shared::loadProject(tmpBadFilter.string(), loaded).ok);
+
+    TempFile tmpBadGravity("kaira_test_project_badgravity.kaira");
+    writeText(tmpBadGravity.path, "[project]\nformat_version = 1\nname = Test\ngravity = 0.0\n");
+    CHECK(!kaira::shared::loadProject(tmpBadGravity.string(), loaded).ok);
+
+    TempFile tmpNonFiniteGravity("kaira_test_project_nan_gravity.kaira");
+    writeText(tmpNonFiniteGravity.path, "[project]\nformat_version = 1\nname = Test\ngravity = nan -9.81\n");
+    CHECK(!kaira::shared::loadProject(tmpNonFiniteGravity.string(), loaded).ok);
 }
 
 } // namespace

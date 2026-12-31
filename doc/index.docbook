@@ -80,6 +80,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <title>Projects and Scenes</title>
   <para>
     Each &kaira; project is described by a <filename>project.kaira</filename> manifest.
+    Open <guimenuitem>Project Settings...</guimenuitem> to edit the project name, entry
+    scene, default texture filter (<guilabel>Linear</guilabel> or <guilabel>Nearest</guilabel>),
+    and default 2D physics world gravity (<guilabel>Gravity (X / Y)</guilabel> in m/s^2,
+    defaulting to <literal>0 -9.81</literal>).
     Scenes are stored as plain-text <filename>.kscene</filename> files containing a
     hierarchy of 2D entities with position, rotation, and scale transforms.
     The window title displays the active project and scene along with a modified
