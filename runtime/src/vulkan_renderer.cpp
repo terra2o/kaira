@@ -943,6 +943,31 @@ VulkanTexture *VulkanRenderer::loadTexture(const std::string &path, shared::Text
     return texture;
 }
 
+VulkanTexture *VulkanRenderer::loadTextureFromMemory(const uint8_t *data, size_t size, const std::string &sourceName, shared::TextureFilter filter)
+{
+    if (m_device == VK_NULL_HANDLE || m_commandPool == VK_NULL_HANDLE) {
+        return nullptr;
+    }
+
+    auto *texture = new VulkanTexture();
+    TextureSamplerOptions options{};
+    options.filter = (filter == shared::TextureFilter::Nearest) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    options.addressMode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+
+    if (!createTextureFromMemory(m_physicalDevice, m_device, m_commandPool, m_graphicsQueue, data, size, sourceName, options, *texture)) {
+        delete texture;
+        return nullptr;
+    }
+
+    if (!allocateTextureDescriptorSet(*texture)) {
+        destroyTexture(m_device, *texture);
+        delete texture;
+        return nullptr;
+    }
+
+    return texture;
+}
+
 void VulkanRenderer::destroyLoadedTexture(VulkanTexture *texture)
 {
     if (!texture) {

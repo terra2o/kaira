@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "kaira/runtime/engine.hpp"
+#include "kaira/runtime/zip_asset_source.hpp"
 #include "kaira/shared/project_serializer.hpp"
 #include "kaira/shared/scene.hpp"
 #include "kaira/shared/scene_serializer.hpp"
@@ -10,6 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -114,23 +116,68 @@ int main(int argc, char *argv[])
     std::filesystem::path projectDir;
     std::filesystem::path scenePath;
     std::filesystem::path projectArgPath;
+    std::filesystem::path packArgPath;
     kaira::shared::TextureFilter defaultTextureFilter = kaira::shared::TextureFilter::Linear;
     kaira::shared::Vec2 defaultGravity = kaira::shared::kDefaultGravity;
     kaira::shared::Scene fallbackScene;
     kaira::runtime::CollisionDebugOptions collisionDebugOptions;
+    std::shared_ptr<kaira::runtime::ZipAssetSource> packSource;
 
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
+        if (arg == "--pack" && i + 1 < argc) {
+            packArgPath = std::filesystem::path(argv[++i]);
+            continue;
+        }
+        if (arg.starts_with("--pack=")) {
+            packArgPath = std::filesystem::path(arg.substr(std::string_view("--pack=").size()));
+            continue;
+        }
         if (arg.starts_with("--")) {
             parseCollisionArg(arg, collisionDebugOptions);
             continue;
         }
-        if (projectArgPath.empty()) {
-            projectArgPath = std::filesystem::path(argv[i]);
+        const std::filesystem::path candidate(argv[i]);
+        if (packArgPath.empty() && projectArgPath.empty()) {
+            const std::string ext = candidate.extension().string();
+            if (ext == ".zip" || ext == ".ZIP") {
+                packArgPath = candidate;
+            } else {
+                projectArgPath = candidate;
+            }
         }
     }
 
-    if (!projectArgPath.empty()) {
+    if (!packArgPath.empty()) {
+        packSource = std::make_shared<kaira::runtime::ZipAssetSource>();
+        std::string openError;
+        if (!packSource->open(packArgPath, &openError)) {
+            std::cerr << "failed to open pack '" << packArgPath.string() << "': " << openError << '\n';
+            return 1;
+        }
+
+        std::string projectText;
+        if (!packSource->readTextFile("project.kaira", projectText, &openError)) {
+            std::cerr << "failed to read project.kaira from pack '" << packArgPath.string() << "': " << openError << '\n';
+            return 1;
+        }
+
+        kaira::shared::Project project;
+        const auto projectResult = kaira::shared::loadProjectFromString(projectText, project);
+        if (!projectResult.ok) {
+            std::cerr << "failed to parse project.kaira in pack '" << packArgPath.string() << "': " << projectResult.error << '\n';
+            return 1;
+        }
+
+        if (!project.name.empty()) {
+            windowTitle = project.name;
+        }
+        defaultTextureFilter = project.textureFilter;
+        defaultGravity = project.gravity;
+        if (!project.entryScene.empty()) {
+            scenePath = project.entryScene;
+        }
+    } else if (!projectArgPath.empty()) {
         std::error_code ec;
         const std::filesystem::path absProjectPath = std::filesystem::absolute(projectArgPath, ec);
         projectDir = ec ? projectArgPath.parent_path() : absProjectPath.parent_path();
@@ -177,7 +224,11 @@ int main(int argc, char *argv[])
             std::cout << message << std::endl;
         }
     });
-    if (!projectDir.empty()) {
+    if (packSource) {
+        engine.resources().setAssetSource(packSource);
+        engine.resources().setDefaultTextureFilter(defaultTextureFilter);
+        engine.physics().setGravity(defaultGravity);
+    } else if (!projectDir.empty()) {
         engine.resources().setProjectRoot(projectDir);
         engine.resources().setDefaultTextureFilter(defaultTextureFilter);
         engine.physics().setGravity(defaultGravity);

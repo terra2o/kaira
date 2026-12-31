@@ -25,6 +25,10 @@ add_executable(test_resource_cache runtime/test_resource_cache.cpp)
 target_link_libraries(test_resource_cache PRIVATE kaira::runtime)
 add_test(NAME runtime.resource_cache COMMAND test_resource_cache)
 
+add_executable(test_asset_source runtime/test_asset_source.cpp)
+target_link_libraries(test_asset_source PRIVATE kaira::runtime kaira_miniz)
+add_test(NAME runtime.asset_source COMMAND test_asset_source)
+
 add_executable(test_font_loader runtime/test_font_loader.cpp)
 target_link_libraries(test_font_loader PRIVATE kaira::runtime)
 add_test(NAME runtime.font_loader COMMAND test_font_loader)

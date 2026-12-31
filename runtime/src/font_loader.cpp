@@ -116,20 +116,35 @@ bool FontLoader::load(const std::string &path, FontResource &outResource, std::s
         return false;
     }
 
+    return loadFromMemory(std::move(bytes), path, outResource, outError);
+}
+
+bool FontLoader::loadFromMemory(std::vector<uint8_t> data, const std::string &sourceName, FontResource &outResource, std::string *outError)
+{
+    if (data.empty()) {
+        setError(outError, "font data is empty: " + sourceName);
+        return false;
+    }
+
+    if (data.size() > static_cast<size_t>(std::numeric_limits<FT_Long>::max())) {
+        setError(outError, "font data is too large for FreeType: " + sourceName);
+        return false;
+    }
+
     if (!ensureLibrary(outError)) {
         return false;
     }
 
     ScopedFtFace scopedFace;
-    const FT_Error err = FT_New_Memory_Face(static_cast<FT_Library>(m_library), bytes.data(), static_cast<FT_Long>(bytes.size()), 0, &scopedFace.face);
+    const FT_Error err = FT_New_Memory_Face(static_cast<FT_Library>(m_library), data.data(), static_cast<FT_Long>(data.size()), 0, &scopedFace.face);
     if (err != 0 || scopedFace.face == nullptr) {
-        setError(outError, "FreeType failed to parse font '" + path + "' (error " + std::to_string(err) + ")");
+        setError(outError, "FreeType failed to parse font '" + sourceName + "' (error " + std::to_string(err) + ")");
         return false;
     }
 
     const FT_Face face = scopedFace.face;
     FontResource loaded;
-    loaded.path = path;
+    loaded.path = sourceName;
     loaded.familyName = face->family_name != nullptr ? std::string(face->family_name) : std::string{};
     loaded.styleName = face->style_name != nullptr ? std::string(face->style_name) : std::string{};
     loaded.numFaces = static_cast<int32_t>(face->num_faces);
@@ -138,7 +153,7 @@ bool FontLoader::load(const std::string &path, FontResource &outResource, std::s
     loaded.ascender = static_cast<int32_t>(face->ascender);
     loaded.descender = static_cast<int32_t>(face->descender);
     loaded.height = static_cast<int32_t>(face->height);
-    loaded.data = std::move(bytes);
+    loaded.data = std::move(data);
 
     outResource = std::move(loaded);
     return true;

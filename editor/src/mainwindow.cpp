@@ -484,6 +484,10 @@ void MainWindow::setupActions()
     connect(m_exportProjectAction, &QAction::triggered, this, &MainWindow::onExportProject);
     actions->addAction(QStringLiteral("project_export"), m_exportProjectAction);
 
+    m_runPackAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")), i18n("Run Exported Pack..."), this);
+    connect(m_runPackAction, &QAction::triggered, this, &MainWindow::onRunExportedPack);
+    actions->addAction(QStringLiteral("project_run_pack"), m_runPackAction);
+
     m_runAssetPipelineAction = new QAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Build Assets"), this);
     connect(m_runAssetPipelineAction, &QAction::triggered, this, &MainWindow::onRunAssetPipeline);
     actions->addAction(QStringLiteral("project_build_assets"), m_runAssetPipelineAction);
@@ -1473,6 +1477,40 @@ void MainWindow::onExportProject()
                       i18n("Exporting Game Bundle..."),
                       i18n("Export Finished"),
                       i18n("Exported game bundle to %1", outputPath));
+}
+
+void MainWindow::onRunExportedPack()
+{
+    const QString packPath =
+        QFileDialog::getOpenFileName(this, i18n("Run Exported Pack"), m_hasProject ? projectDir() : QString(), i18n("ZIP Archive (*.zip)"));
+    if (packPath.isEmpty()) {
+        return;
+    }
+
+    const QString runnerPath = findRuntimeRunner();
+    if (runnerPath.isEmpty()) {
+        const QString msg = i18n("Could not locate kaira_runtime_runner.");
+        m_outputDock->show();
+        m_outputDock->raise();
+        m_outputWidget->appendMessage(msg, OutputLogWidget::LogLevel::Error);
+        KMessageBox::error(this, msg, i18n("Failed to Run Pack"));
+        return;
+    }
+
+    if (m_runnerProcess->state() != QProcess::NotRunning) {
+        m_runnerProcess->terminate();
+        if (!m_runnerProcess->waitForFinished(1500)) {
+            m_runnerProcess->kill();
+            m_runnerProcess->waitForFinished(1000);
+        }
+    }
+
+    m_outputDock->show();
+    m_outputDock->raise();
+    m_outputWidget->appendMessage(i18n("Launching pack: %1", packPath), OutputLogWidget::LogLevel::Info);
+    m_runnerProcess->setWorkingDirectory(QFileInfo(packPath).absolutePath());
+    m_runnerProcess->start(runnerPath, {QStringLiteral("--pack"), packPath});
+    updateActionStates();
 }
 
 void MainWindow::onRunAssetPipeline()

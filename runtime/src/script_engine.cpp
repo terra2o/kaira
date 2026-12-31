@@ -4012,7 +4012,21 @@ void ScriptEngine::bindScene(RuntimeScene &scene)
 
         const int envRef = createEntityEnvironment(scene, entity, &script.properties);
 
-        if (luaL_loadfile(m_lua, resolvedPath.string().c_str()) != LUA_OK) {
+        int loadStatus = LUA_OK;
+        if (m_resources && m_resources->isPacked()) {
+            std::string source;
+            std::string readError;
+            if (!m_resources->readAssetText(script.scriptPath, source, &readError)) {
+                logMessage(ScriptLogLevel::Error, "lua load error (" + script.scriptPath + "): " + readError);
+                luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
+                continue;
+            }
+            const std::string chunkName = "@" + script.scriptPath;
+            loadStatus = luaL_loadbufferx(m_lua, source.data(), source.size(), chunkName.c_str(), "t");
+        } else {
+            loadStatus = luaL_loadfile(m_lua, resolvedPath.string().c_str());
+        }
+        if (loadStatus != LUA_OK) {
             logMessage(ScriptLogLevel::Error, "lua load error (" + script.scriptPath + "): " + lua_tostring(m_lua, -1));
             lua_pop(m_lua, 1);
             luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
@@ -4187,7 +4201,21 @@ void ScriptEngine::bindSpawnedEntities(RuntimeScene &scene, std::span<const entt
             }
 
             const int envRef = createEntityEnvironment(scene, entity, &script->properties);
-            if (luaL_loadfile(m_lua, resolvedPath.string().c_str()) != LUA_OK) {
+            int loadStatus = LUA_OK;
+            if (m_resources && m_resources->isPacked()) {
+                std::string source;
+                std::string readError;
+                if (!m_resources->readAssetText(script->scriptPath, source, &readError)) {
+                    logMessage(ScriptLogLevel::Error, "lua load error (" + script->scriptPath + "): " + readError);
+                    luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
+                    continue;
+                }
+                const std::string chunkName = "@" + script->scriptPath;
+                loadStatus = luaL_loadbufferx(m_lua, source.data(), source.size(), chunkName.c_str(), "t");
+            } else {
+                loadStatus = luaL_loadfile(m_lua, resolvedPath.string().c_str());
+            }
+            if (loadStatus != LUA_OK) {
                 logMessage(ScriptLogLevel::Error, "lua load error (" + script->scriptPath + "): " + lua_tostring(m_lua, -1));
                 lua_pop(m_lua, 1);
                 luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
@@ -4322,7 +4350,21 @@ bool ScriptEngine::loadAndBindScript(RuntimeScene &scene, entt::entity entity, c
     }
 
     const int envRef = createEntityEnvironment(scene, entity, &script.properties);
-    if (luaL_loadfile(m_lua, resolvedPath.string().c_str()) != LUA_OK) {
+    int loadStatus = LUA_OK;
+    if (m_resources && m_resources->isPacked()) {
+        std::string source;
+        std::string readError;
+        if (!m_resources->readAssetText(script.scriptPath, source, &readError)) {
+            logMessage(ScriptLogLevel::Error, "lua load error (" + script.scriptPath + "): " + readError);
+            luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);
+            return false;
+        }
+        const std::string chunkName = "@" + script.scriptPath;
+        loadStatus = luaL_loadbufferx(m_lua, source.data(), source.size(), chunkName.c_str(), "t");
+    } else {
+        loadStatus = luaL_loadfile(m_lua, resolvedPath.string().c_str());
+    }
+    if (loadStatus != LUA_OK) {
         logMessage(ScriptLogLevel::Error, "lua load error (" + script.scriptPath + "): " + lua_tostring(m_lua, -1));
         lua_pop(m_lua, 1);
         luaL_unref(m_lua, LUA_REGISTRYINDEX, envRef);

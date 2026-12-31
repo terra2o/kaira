@@ -115,7 +115,14 @@ file(GLOB KAIRA_LUA_SOURCES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party
 file(GLOB KAIRA_TMXLITE_SOURCES CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/third_party/tmxlite/src/*.cpp"
     "${PROJECT_SOURCE_DIR}/third_party/tmxlite/src/detail/pugixml.cpp"
-    "${PROJECT_SOURCE_DIR}/third_party/tmxlite/src/miniz.c"
+)
+
+add_library(kaira_miniz STATIC
+    "${PROJECT_SOURCE_DIR}/third_party/miniz/miniz.c"
+)
+target_include_directories(kaira_miniz
+    PUBLIC
+        "${PROJECT_SOURCE_DIR}/third_party/miniz"
 )
 
 add_library(kaira_tmxlite STATIC ${KAIRA_TMXLITE_SOURCES})
@@ -126,6 +133,7 @@ target_include_directories(kaira_tmxlite
         ${PROJECT_SOURCE_DIR}/third_party/tmxlite/src
 )
 target_compile_definitions(kaira_tmxlite PUBLIC TMXLITE_STATIC)
+target_link_libraries(kaira_tmxlite PRIVATE kaira_miniz)
 
 set(KAIRA_PREV_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
@@ -142,8 +150,10 @@ else()
 endif()
 
 add_library(kaira_runtime STATIC
+    src/asset_source.cpp
     src/audio_engine.cpp
     src/camera2d_helpers.cpp
+    src/directory_asset_source.cpp
     src/engine.cpp
     src/font_loader.cpp
     src/frame_timer.cpp
@@ -173,6 +183,7 @@ add_library(kaira_runtime STATIC
     src/vulkan_buffer.cpp
     src/vulkan_renderer.cpp
     src/vulkan_texture.cpp
+    src/zip_asset_source.cpp
     ${KAIRA_LUA_SOURCES}
 )
 add_library(kaira::runtime ALIAS kaira_runtime)
@@ -194,6 +205,7 @@ target_link_libraries(kaira_runtime
     PUBLIC
         kaira::shared
     PRIVATE
+        kaira_miniz
         kaira_tmxlite
         rmlui_core
         SDL3::SDL3

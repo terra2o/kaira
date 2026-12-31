@@ -61,7 +61,14 @@ void RmlFileInterface::setResourceManager(ResourceManager *resources)
 Rml::FileHandle RmlFileInterface::registerHandle(OpenHandle handle)
 {
     const uint64_t id = m_nextHandle++;
-    m_handles.emplace(id, handle);
+    if (!handle.ownedData.empty()) {
+        handle.memory = std::string_view(reinterpret_cast<const char *>(handle.ownedData.data()), handle.ownedData.size());
+    }
+    auto [it, inserted] = m_handles.emplace(id, std::move(handle));
+    (void)inserted;
+    if (!it->second.ownedData.empty()) {
+        it->second.memory = std::string_view(reinterpret_cast<const char *>(it->second.ownedData.data()), it->second.ownedData.size());
+    }
     return static_cast<Rml::FileHandle>(id);
 }
 
@@ -87,10 +94,19 @@ Rml::FileHandle RmlFileInterface::Open(const Rml::String &path)
     if (uri.starts_with(kBuiltinUiTemplatePrefix)) {
         const std::string_view overrideRel = builtinTemplateOverridePath(uri);
         if (!overrideRel.empty() && m_resources != nullptr) {
-            const std::string resolved = m_resources->resolveAssetPath(overrideRel);
-            if (isExistingRegularFile(resolved)) {
-                if (std::FILE *fp = std::fopen(resolved.c_str(), "rb")) {
-                    return registerHandle(OpenHandle{.file = fp});
+            if (m_resources->isPacked()) {
+                std::vector<uint8_t> bytes;
+                if (m_resources->readAssetBytes(overrideRel, bytes)) {
+                    OpenHandle handle;
+                    handle.ownedData = std::move(bytes);
+                    return registerHandle(std::move(handle));
+                }
+            } else {
+                const std::string resolved = m_resources->resolveAssetPath(overrideRel);
+                if (isExistingRegularFile(resolved)) {
+                    if (std::FILE *fp = std::fopen(resolved.c_str(), "rb")) {
+                        return registerHandle(OpenHandle{.file = fp});
+                    }
                 }
             }
         }
@@ -98,6 +114,16 @@ Rml::FileHandle RmlFileInterface::Open(const Rml::String &path)
         const std::string_view embedded = lookupBuiltinUiTemplate(uri);
         if (!embedded.empty()) {
             return registerHandle(OpenHandle{.memory = embedded});
+        }
+        return 0;
+    }
+
+    if (m_resources != nullptr && m_resources->isPacked()) {
+        std::vector<uint8_t> bytes;
+        if (m_resources->readAssetBytes(uri, bytes)) {
+            OpenHandle handle;
+            handle.ownedData = std::move(bytes);
+            return registerHandle(std::move(handle));
         }
         return 0;
     }

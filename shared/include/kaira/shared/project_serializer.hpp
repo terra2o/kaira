@@ -13,6 +13,7 @@
 #include <locale>
 #include <sstream>
 #include <string>
+#include <string_view>
 
 namespace kaira::shared
 {
@@ -260,14 +261,9 @@ inline ProjectIoResult saveProject(const Project &project, const std::string &pa
     return {true, {}};
 }
 
-/// reads and validates a `project.kaira` manifest from `path` into `outProject`
-inline ProjectIoResult loadProject(const std::string &path, Project &outProject)
+/// reads and validates a `project.kaira` manifest from `in` into `outProject`
+inline ProjectIoResult loadProjectFromStream(std::istream &in, Project &outProject)
 {
-    std::ifstream in(path);
-    if (!in.is_open()) {
-        return {false, "failed to open file for reading"};
-    }
-
     in.imbue(std::locale::classic());
 
     Project loaded;
@@ -337,6 +333,23 @@ inline ProjectIoResult loadProject(const std::string &path, Project &outProject)
 
     outProject = std::move(loaded);
     return {true, {}, loadedVersion, migrated};
+}
+
+/// reads and validates a `project.kaira` manifest from UTF-8 text into `outProject`
+inline ProjectIoResult loadProjectFromString(std::string_view text, Project &outProject)
+{
+    std::istringstream in{std::string(text)};
+    return loadProjectFromStream(in, outProject);
+}
+
+/// reads and validates a `project.kaira` manifest from `path` into `outProject`
+inline ProjectIoResult loadProject(const std::string &path, Project &outProject)
+{
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        return {false, "failed to open file for reading"};
+    }
+    return loadProjectFromStream(in, outProject);
 }
 
 } // namespace kaira::shared

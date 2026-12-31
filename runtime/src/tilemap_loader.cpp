@@ -334,21 +334,14 @@ void collectLayer(const tmx::Layer &layer, const std::vector<tmx::Tileset> &tile
 
 } // namespace
 
-bool loadTmxMap(const std::filesystem::path &tmxPath, const std::filesystem::path &projectRoot, shared::TilemapData &outData, std::string *outError)
+bool convertLoadedMap(const tmx::Map &map,
+                      const std::string &sourceName,
+                      const std::filesystem::path &projectRoot,
+                      shared::TilemapData &outData,
+                      std::string *outError)
 {
-    if (tmxPath.empty()) {
-        setError(outError, "tilemap path is empty");
-        return false;
-    }
-
-    tmx::Map map;
-    if (!map.load(tmxPath.string())) {
-        setError(outError, "failed to load TMX map: " + tmxPath.string());
-        return false;
-    }
-
     if (map.getOrientation() != tmx::Orientation::Orthogonal) {
-        setError(outError, "only orthogonal TMX maps are currently supported: " + tmxPath.string());
+        setError(outError, "only orthogonal TMX maps are currently supported: " + sourceName);
         return false;
     }
 
@@ -372,6 +365,43 @@ bool loadTmxMap(const std::filesystem::path &tmxPath, const std::filesystem::pat
 
     outData = std::move(data);
     return true;
+}
+
+bool loadTmxMap(const std::filesystem::path &tmxPath, const std::filesystem::path &projectRoot, shared::TilemapData &outData, std::string *outError)
+{
+    if (tmxPath.empty()) {
+        setError(outError, "tilemap path is empty");
+        return false;
+    }
+
+    tmx::Map map;
+    if (!map.load(tmxPath.string())) {
+        setError(outError, "failed to load TMX map: " + tmxPath.string());
+        return false;
+    }
+
+    return convertLoadedMap(map, tmxPath.string(), projectRoot, outData, outError);
+}
+
+bool loadTmxMapFromString(const std::string &xmlText,
+                          const std::filesystem::path &workingDir,
+                          const std::filesystem::path &projectRoot,
+                          const std::string &sourceName,
+                          shared::TilemapData &outData,
+                          std::string *outError)
+{
+    if (xmlText.empty()) {
+        setError(outError, "tilemap data is empty: " + sourceName);
+        return false;
+    }
+
+    tmx::Map map;
+    if (!map.loadFromString(xmlText, workingDir.string())) {
+        setError(outError, "failed to parse TMX map: " + sourceName);
+        return false;
+    }
+
+    return convertLoadedMap(map, sourceName, projectRoot, outData, outError);
 }
 
 } // namespace kaira::runtime

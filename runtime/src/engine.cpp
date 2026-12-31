@@ -132,6 +132,25 @@ bool Engine::init(const char *title, int width, int height)
                 outResource.backend = texture;
                 return true;
             },
+        .loadFromMemory =
+            [this](const uint8_t *data,
+                   size_t size,
+                   const std::string &sourceName,
+                   shared::TextureFilter filter,
+                   TextureResource &outResource,
+                   std::string *outError) {
+                VulkanTexture *texture = m_impl->renderer.loadTextureFromMemory(data, size, sourceName, filter);
+                if (!texture) {
+                    if (outError) {
+                        *outError = "failed to load texture from memory: " + sourceName;
+                    }
+                    return false;
+                }
+                outResource.width = texture->width;
+                outResource.height = texture->height;
+                outResource.backend = texture;
+                return true;
+            },
         .destroy =
             [this](TextureResource &resource) {
                 m_impl->renderer.destroyLoadedTexture(static_cast<VulkanTexture *>(resource.backend));
@@ -238,6 +257,25 @@ bool Engine::initEmbedded(const NativeWindowHandle &handle)
                 if (!texture) {
                     if (outError) {
                         *outError = "failed to load texture: " + path;
+                    }
+                    return false;
+                }
+                outResource.width = texture->width;
+                outResource.height = texture->height;
+                outResource.backend = texture;
+                return true;
+            },
+        .loadFromMemory =
+            [this](const uint8_t *data,
+                   size_t size,
+                   const std::string &sourceName,
+                   shared::TextureFilter filter,
+                   TextureResource &outResource,
+                   std::string *outError) {
+                VulkanTexture *texture = m_impl->renderer.loadTextureFromMemory(data, size, sourceName, filter);
+                if (!texture) {
+                    if (outError) {
+                        *outError = "failed to load texture from memory: " + sourceName;
                     }
                     return false;
                 }
@@ -402,7 +440,7 @@ void startSceneAudioSources(const RuntimeScene &scene, const ResourceManager &re
 bool Engine::loadScene(const std::string &path, std::string *outError, const SceneLoadOptions &options)
 {
     shared::Scene resolved;
-    if (!RuntimeScene::loadResolvedFromFile(path, resolved, outError)) {
+    if (!RuntimeScene::loadResolvedFromSource(path, m_impl->resources, resolved, outError)) {
         return false;
     }
 

@@ -53,6 +53,7 @@ private Q_SLOTS:
     bool onSaveProjectAs();
     void onBuildProject();
     void onExportProject();
+    void onRunExportedPack();
     void onRunAssetPipeline();
     void onProjectSettings();
     void onCloseProject();
@@ -118,6 +119,7 @@ private:
     QAction *m_saveAsAction = nullptr;
     QAction *m_buildProjectAction = nullptr;
     QAction *m_exportProjectAction = nullptr;
+    QAction *m_runPackAction = nullptr;
     QAction *m_runAssetPipelineAction = nullptr;
     QAction *m_projectSettingsAction = nullptr;
     QAction *m_closeProjectAction = nullptr;

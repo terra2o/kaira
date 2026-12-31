@@ -12,6 +12,7 @@
       <Action name="file_save_as"/>
       <Action name="project_build_cpp"/>
       <Action name="project_export"/>
+      <Action name="project_run_pack"/>
       <Action name="project_build_assets"/>
       <Action name="project_settings"/>
       <Action name="file_close"/>

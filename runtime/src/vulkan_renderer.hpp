@@ -45,6 +45,8 @@ public:
     void addOverlayTriangle(shared::Vec2 p0, shared::Vec2 p1, shared::Vec2 p2, shared::Vec4 color);
     [[nodiscard]] shared::Camera2D resolveActiveCamera() const;
     VulkanTexture *loadTexture(const std::string &path, shared::TextureFilter filter = shared::TextureFilter::Linear);
+    VulkanTexture *
+    loadTextureFromMemory(const uint8_t *data, size_t size, const std::string &sourceName, shared::TextureFilter filter = shared::TextureFilter::Linear);
     void destroyLoadedTexture(VulkanTexture *texture);
     bool createCustomSpritePipeline(ShaderResource &resource, std::string *outError = nullptr);
     void destroyCustomSpritePipeline(ShaderResource &resource);

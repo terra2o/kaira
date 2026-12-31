@@ -276,23 +276,19 @@ bool createTextureFromRgba(VkPhysicalDevice physicalDevice,
     return true;
 }
 
-bool createTextureFromFile(VkPhysicalDevice physicalDevice,
-                           VkDevice device,
-                           VkCommandPool commandPool,
-                           VkQueue queue,
-                           const std::string &path,
-                           const TextureSamplerOptions &samplerOptions,
-                           VulkanTexture &outTexture)
+namespace
 {
-    int width = 0;
-    int height = 0;
-    int channels = 0;
-    stbi_uc *pixels = stbi_load(path.c_str(), &width, &height, &channels, STBI_rgb_alpha);
-    if (pixels == nullptr) {
-        SDL_Log("failed to load texture '%s': %s", path.c_str(), stbi_failure_reason());
-        return false;
-    }
 
+bool uploadDecodedPixels(VkPhysicalDevice physicalDevice,
+                         VkDevice device,
+                         VkCommandPool commandPool,
+                         VkQueue queue,
+                         stbi_uc *pixels,
+                         int width,
+                         int height,
+                         const TextureSamplerOptions &samplerOptions,
+                         VulkanTexture &outTexture)
+{
     if (samplerOptions.premultiplyAlpha && width > 0 && height > 0) {
         const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
         for (size_t i = 0; i < pixelCount; ++i) {
@@ -314,6 +310,55 @@ bool createTextureFromFile(VkPhysicalDevice physicalDevice,
                                           outTexture);
     stbi_image_free(pixels);
     return ok;
+}
+
+} // namespace
+
+bool createTextureFromFile(VkPhysicalDevice physicalDevice,
+                           VkDevice device,
+                           VkCommandPool commandPool,
+                           VkQueue queue,
+                           const std::string &path,
+                           const TextureSamplerOptions &samplerOptions,
+                           VulkanTexture &outTexture)
+{
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    stbi_uc *pixels = stbi_load(path.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+    if (pixels == nullptr) {
+        SDL_Log("failed to load texture '%s': %s", path.c_str(), stbi_failure_reason());
+        return false;
+    }
+
+    return uploadDecodedPixels(physicalDevice, device, commandPool, queue, pixels, width, height, samplerOptions, outTexture);
+}
+
+bool createTextureFromMemory(VkPhysicalDevice physicalDevice,
+                             VkDevice device,
+                             VkCommandPool commandPool,
+                             VkQueue queue,
+                             const uint8_t *data,
+                             size_t size,
+                             const std::string &sourceName,
+                             const TextureSamplerOptions &samplerOptions,
+                             VulkanTexture &outTexture)
+{
+    if (data == nullptr || size == 0) {
+        SDL_Log("failed to load texture '%s': buffer is empty", sourceName.c_str());
+        return false;
+    }
+
+    int width = 0;
+    int height = 0;
+    int channels = 0;
+    stbi_uc *pixels = stbi_load_from_memory(data, static_cast<int>(size), &width, &height, &channels, STBI_rgb_alpha);
+    if (pixels == nullptr) {
+        SDL_Log("failed to load texture '%s' from memory: %s", sourceName.c_str(), stbi_failure_reason());
+        return false;
+    }
+
+    return uploadDecodedPixels(physicalDevice, device, commandPool, queue, pixels, width, height, samplerOptions, outTexture);
 }
 
 void destroyTexture(VkDevice device, VulkanTexture &texture)

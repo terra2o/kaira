@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "kaira/runtime/asset_source.hpp"
 #include "kaira/runtime/resource_cache.hpp"
 #include "kaira/runtime/resource_handle.hpp"
 #include "kaira/shared/components.hpp"
@@ -71,6 +72,14 @@ struct TilemapResource {
 struct TextureBackend {
     /// loads a texture from `path` using `filter` and populates `outResource`; returns false on failure
     std::function<bool(const std::string &path, shared::TextureFilter filter, TextureResource &outResource, std::string *outError)> load;
+    /// optional hook to load a texture from raw encoded bytes (used when reading from packed asset sources)
+    std::function<bool(const uint8_t *data,
+                       size_t size,
+                       const std::string &sourceName,
+                       shared::TextureFilter filter,
+                       TextureResource &outResource,
+                       std::string *outError)>
+        loadFromMemory;
     /// releases renderer-owned data associated with `resource`
     std::function<void(TextureResource &resource)> destroy;
 };
@@ -97,6 +106,19 @@ public:
     void setTextureBackend(TextureBackend backend);
     /// installs the shader backend callbacks (must outlive any loaded shaders)
     void setShaderBackend(ShaderBackend backend);
+
+    /// installs an explicit asset source (e.g. a `ZipAssetSource` for packed builds)
+    void setAssetSource(std::shared_ptr<AssetSource> source);
+    /// returns the active asset source, or nullptr if unset
+    [[nodiscard]] std::shared_ptr<AssetSource> assetSource() const;
+    /// returns true when the active asset source is archive-backed
+    [[nodiscard]] bool isPacked() const;
+    /// returns true when `path` exists in the active asset source (or on disk if absolute)
+    [[nodiscard]] bool assetExists(std::string_view path) const;
+    /// reads raw binary bytes for `path` through the active asset source
+    bool readAssetBytes(std::string_view path, std::vector<uint8_t> &outData, std::string *outError = nullptr) const;
+    /// reads UTF-8 text for `path` through the active asset source
+    bool readAssetText(std::string_view path, std::string &outText, std::string *outError = nullptr) const;
 
     /// sets the base directory (typically the folder containing `project.kaira`) used to resolve relative asset paths
     void setProjectRoot(std::filesystem::path root);
@@ -168,6 +190,7 @@ public:
 
 private:
     std::filesystem::path m_projectRoot;
+    std::shared_ptr<AssetSource> m_assetSource;
     shared::TextureFilter m_defaultTextureFilter = shared::TextureFilter::Linear;
     TextureBackend m_textureBackend;
     ShaderBackend m_shaderBackend;

@@ -3,8 +3,11 @@
 
 #include "kaira/runtime/resource_manager.hpp"
 #include "font_loader.hpp"
+#include "kaira/runtime/directory_asset_source.hpp"
 #include "kaira/runtime/tilemap_loader.hpp"
 #include "shader_loader.hpp"
+
+#include <fstream>
 
 namespace kaira::runtime
 {
@@ -38,9 +41,91 @@ void ResourceManager::setShaderBackend(ShaderBackend backend)
     m_shaderBackend = std::move(backend);
 }
 
+void ResourceManager::setAssetSource(std::shared_ptr<AssetSource> source)
+{
+    m_assetSource = std::move(source);
+}
+
+std::shared_ptr<AssetSource> ResourceManager::assetSource() const
+{
+    return m_assetSource;
+}
+
+bool ResourceManager::isPacked() const
+{
+    return m_assetSource && m_assetSource->isPacked();
+}
+
+bool ResourceManager::assetExists(std::string_view path) const
+{
+    if (path.empty()) {
+        return false;
+    }
+
+    const std::filesystem::path input(path);
+    if (m_assetSource && !input.is_absolute()) {
+        return m_assetSource->exists(path);
+    }
+
+    const std::string resolved = resolveAssetPath(path);
+    std::error_code ec;
+    return std::filesystem::is_regular_file(resolved, ec) && !ec;
+}
+
+bool ResourceManager::readAssetBytes(std::string_view path, std::vector<uint8_t> &outData, std::string *outError) const
+{
+    if (path.empty()) {
+        setError(outError, "asset path is empty");
+        return false;
+    }
+
+    const std::filesystem::path input(path);
+    if (m_assetSource && !input.is_absolute()) {
+        return m_assetSource->readFile(path, outData, outError);
+    }
+
+    const std::string resolved = resolveAssetPath(path);
+    std::ifstream in(resolved, std::ios::binary | std::ios::ate);
+    if (!in.is_open()) {
+        setError(outError, "failed to open asset file: " + resolved);
+        return false;
+    }
+
+    const std::streampos endPos = in.tellg();
+    if (endPos < 0) {
+        setError(outError, "failed to determine asset file size: " + resolved);
+        return false;
+    }
+
+    const std::size_t size = static_cast<std::size_t>(endPos);
+    outData.resize(size);
+    in.seekg(0, std::ios::beg);
+    if (size > 0 && !in.read(reinterpret_cast<char *>(outData.data()), static_cast<std::streamsize>(size))) {
+        outData.clear();
+        setError(outError, "failed to read asset file: " + resolved);
+        return false;
+    }
+
+    return true;
+}
+
+bool ResourceManager::readAssetText(std::string_view path, std::string &outText, std::string *outError) const
+{
+    std::vector<uint8_t> bytes;
+    if (!readAssetBytes(path, bytes, outError)) {
+        return false;
+    }
+
+    outText.assign(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+    return true;
+}
+
 void ResourceManager::setProjectRoot(std::filesystem::path root)
 {
     m_projectRoot = root.empty() ? std::filesystem::path{} : std::move(root).lexically_normal();
+    if (!m_projectRoot.empty() && !isPacked()) {
+        m_assetSource = std::make_shared<DirectoryAssetSource>(m_projectRoot);
+    }
 }
 
 void ResourceManager::setDefaultTextureFilter(shared::TextureFilter filter)
@@ -78,6 +163,10 @@ std::string ResourceManager::resolveAssetPath(std::string_view path) const
         return input.lexically_normal().string();
     }
 
+    if (isPacked()) {
+        return normalizeAssetPath(path);
+    }
+
     if (!m_projectRoot.empty()) {
         return (m_projectRoot / input).lexically_normal().string();
     }
@@ -105,14 +194,20 @@ TextureHandle ResourceManager::loadTexture(const std::string &path, std::string 
         return cached;
     }
 
-    if (!m_textureBackend.load) {
-        setError(outError, "no texture backend is registered");
-        return {};
-    }
-
     TextureResource resource;
     resource.path = resolvedPath;
-    if (!m_textureBackend.load(resolvedPath, resolvedFilter, resource, outError)) {
+    if (isPacked() && m_textureBackend.loadFromMemory) {
+        std::vector<uint8_t> bytes;
+        if (!readAssetBytes(path, bytes, outError)) {
+            return {};
+        }
+        if (!m_textureBackend.loadFromMemory(bytes.data(), bytes.size(), resolvedPath, resolvedFilter, resource, outError)) {
+            return {};
+        }
+    } else if (!m_textureBackend.load) {
+        setError(outError, "no texture backend is registered");
+        return {};
+    } else if (!m_textureBackend.load(resolvedPath, resolvedFilter, resource, outError)) {
         return {};
     }
 
@@ -135,7 +230,15 @@ FontHandle ResourceManager::loadFont(const std::string &path, std::string *outEr
     if (!m_fontLoader) {
         m_fontLoader = std::make_unique<FontLoader>();
     }
-    if (!m_fontLoader->load(resolvedPath, resource, outError)) {
+    if (isPacked()) {
+        std::vector<uint8_t> bytes;
+        if (!readAssetBytes(path, bytes, outError)) {
+            return {};
+        }
+        if (!m_fontLoader->loadFromMemory(std::move(bytes), resolvedPath, resource, outError)) {
+            return {};
+        }
+    } else if (!m_fontLoader->load(resolvedPath, resource, outError)) {
         return {};
     }
 
@@ -172,7 +275,16 @@ ShaderHandle ResourceManager::loadShader(const std::string &path, std::string *o
     }
 
     ShaderResource resource;
-    if (!loadSpirvShader(resolvedPath, resource, outError)) {
+    if (isPacked()) {
+        std::vector<uint8_t> bytes;
+        if (!readAssetBytes(path, bytes, outError)) {
+            return {};
+        }
+        if (!parseSpirvBytes(bytes.data(), bytes.size(), resource, outError)) {
+            return {};
+        }
+        resource.path = resolvedPath;
+    } else if (!loadSpirvShader(resolvedPath, resource, outError)) {
         return {};
     }
 
@@ -197,7 +309,16 @@ bool ResourceManager::reloadShader(const std::string &path, std::string *outErro
     }
 
     ShaderResource fresh;
-    if (!loadSpirvShader(resolvedPath, fresh, outError)) {
+    if (isPacked()) {
+        std::vector<uint8_t> bytes;
+        if (!readAssetBytes(path, bytes, outError)) {
+            return false;
+        }
+        if (!parseSpirvBytes(bytes.data(), bytes.size(), fresh, outError)) {
+            return false;
+        }
+        fresh.path = resolvedPath;
+    } else if (!loadSpirvShader(resolvedPath, fresh, outError)) {
         return false;
     }
 
@@ -233,7 +354,15 @@ TilemapHandle ResourceManager::loadTilemap(const std::string &path, std::string 
 
     TilemapResource resource;
     resource.path = resolvedPath;
-    if (!loadTmxMap(resolvedPath, m_projectRoot, resource.data, outError)) {
+    if (isPacked()) {
+        std::string xmlText;
+        if (!readAssetText(path, xmlText, outError)) {
+            return {};
+        }
+        if (!loadTmxMapFromString(xmlText, std::filesystem::path(resolvedPath).parent_path(), m_projectRoot, resolvedPath, resource.data, outError)) {
+            return {};
+        }
+    } else if (!loadTmxMap(resolvedPath, m_projectRoot, resource.data, outError)) {
         return {};
     }
 
@@ -254,7 +383,15 @@ bool ResourceManager::reloadTilemap(const std::string &path, std::string *outErr
     }
 
     shared::TilemapData fresh;
-    if (!loadTmxMap(resolvedPath, m_projectRoot, fresh, outError)) {
+    if (isPacked()) {
+        std::string xmlText;
+        if (!readAssetText(path, xmlText, outError)) {
+            return false;
+        }
+        if (!loadTmxMapFromString(xmlText, std::filesystem::path(resolvedPath).parent_path(), m_projectRoot, resolvedPath, fresh, outError)) {
+            return false;
+        }
+    } else if (!loadTmxMap(resolvedPath, m_projectRoot, fresh, outError)) {
         return false;
     }
 

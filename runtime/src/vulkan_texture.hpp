@@ -65,6 +65,16 @@ bool createTextureFromFile(VkPhysicalDevice physicalDevice,
                            const TextureSamplerOptions &samplerOptions,
                            VulkanTexture &outTexture);
 
+bool createTextureFromMemory(VkPhysicalDevice physicalDevice,
+                             VkDevice device,
+                             VkCommandPool commandPool,
+                             VkQueue queue,
+                             const uint8_t *data,
+                             size_t size,
+                             const std::string &sourceName,
+                             const TextureSamplerOptions &samplerOptions,
+                             VulkanTexture &outTexture);
+
 void destroyTexture(VkDevice device, VulkanTexture &texture);
 
 } // namespace kaira::runtime

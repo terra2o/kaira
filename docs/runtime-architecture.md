@@ -78,6 +78,15 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 - `ResourceManager` (`runtime/include/kaira/runtime/resource_manager.hpp`) owns caches for textures, fonts, audio clips, and shaders with explicit `unload*()` and `clear()` lifetime management. `Engine` exposes it via `resources()`, binds its `TextureBackend` and `ShaderBackend` to `VulkanRenderer` on init, and clears it before `VulkanRenderer::shutdown()`.
 - Fonts are loaded and validated with FreeType via a private `FontLoader` (`runtime/src/font_loader.hpp`) owned lazily by `ResourceManager`, populating `FontResource` metrics and retaining raw file bytes in memory for future UI/asset-packing consumers. Shaders are loaded and validated as precompiled SPIR-V binaries via `shader_loader.hpp` (`parseSpirvBytes()` / `loadSpirvShader()`), populating `ShaderResource` header metadata and word buffers with `reloadShader()` support. Audio clip entries still store metadata placeholders.
 
+## Asset Sources & Packing
+
+- `AssetSource` (`runtime/include/kaira/runtime/asset_source.hpp`) provides a read-only abstraction (`exists()`, `readFile()`, `readTextFile()`, `listFiles()`, `isPacked()`) for project assets. `normalizeAssetPath()` converts separators to `/`, strips leading `./` and `/`, and rejects `..` parent traversal.
+- `DirectoryAssetSource` (`runtime/include/kaira/runtime/directory_asset_source.hpp`) serves loose project directories during development and is installed automatically by `ResourceManager::setProjectRoot()`.
+- `ZipAssetSource` (`runtime/include/kaira/runtime/zip_asset_source.hpp`) reads ZIP archives through vendored `miniz` 3.0.2 (`third_party/miniz/`, MIT). `runtime/CMakeLists.txt` compiles a single `kaira_miniz` static target shared by `kaira_tmxlite` and `kaira_runtime`.
+- `ResourceManager` exposes `setAssetSource()`, `assetSource()`, `isPacked()`, `assetExists()`, `readAssetBytes()`, and `readAssetText()`. When a packed source is active, textures (`stbi_load_from_memory`), fonts (`FT_New_Memory_Face`), shaders (`parseSpirvBytes()`), tilemaps (`tmxlite::Map::loadFromString()`), scenes/prefabs (`shared::loadSceneFromString()`), Lua scripts (`luaL_loadbufferx`), and RmlUi files all read bytes through the archive.
+- `kaira_runtime_runner` accepts `--pack <archive.zip>` (or a positional `.zip` argument), reads `project.kaira` from the archive root via `shared::loadProjectFromString()`, installs the `ZipAssetSource`, and launches `project.entryScene`. In Kaira Editor, `File -> Run Exported Pack...` launches `kaira_runtime_runner --pack <archive.zip>` with output piped to `OutputLogWidget`.
+- Known limitations: `tmxlite::Map::loadFromString()` still resolves external `.tsx` tilesets from disk (embedded tilesets work from ZIP packs), and audio clip decoding/streaming from memory is deferred to roadmap 6.2.
+
 ## Audio
 
 - `AudioEngine` (`runtime/include/kaira/runtime/audio_engine.hpp`) wraps `miniaudio` (`third_party/miniaudio/miniaudio.h`, MIT-0 / Public Domain) behind a Pimpl so `miniaudio.h` stays private to `runtime/src/audio_engine.cpp`.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "kaira/runtime/runtime_scene.hpp"
+#include "kaira/runtime/resource_manager.hpp"
 
 #include "kaira/runtime/camera2d_helpers.hpp"
 #include "kaira/shared/scene.hpp"
@@ -319,6 +320,52 @@ bool RuntimeScene::loadResolvedFromFile(const std::string &path, shared::Scene &
             resolvedPath = baseDir / resolvedPath;
         }
         return shared::loadScene(resolvedPath.string(), childScene);
+    };
+
+    const auto resolveResult = shared::resolveScene(loaded, loader, path);
+    if (!resolveResult.ok) {
+        if (outError != nullptr) {
+            *outError = resolveResult.error;
+        }
+        return false;
+    }
+
+    outScene = std::move(resolveResult.resolved.scene);
+    return true;
+}
+
+bool RuntimeScene::loadResolvedFromSource(const std::string &path, const ResourceManager &resources, shared::Scene &outScene, std::string *outError)
+{
+    if (!resources.isPacked()) {
+        return loadResolvedFromFile(resources.resolveAssetPath(path), outScene, outError);
+    }
+
+    std::string sceneText;
+    if (!resources.readAssetText(path, sceneText, outError)) {
+        return false;
+    }
+
+    shared::Scene loaded;
+    const auto result = shared::loadSceneFromString(sceneText, loaded);
+    if (!result.ok) {
+        if (outError != nullptr) {
+            *outError = result.error;
+        }
+        return false;
+    }
+
+    const std::filesystem::path baseDir = std::filesystem::path(normalizeAssetPath(path)).parent_path();
+    const auto loader = [&baseDir, &resources](const std::string &scenePath, shared::Scene &childScene) -> shared::SceneIoResult {
+        std::filesystem::path resolvedPath(scenePath);
+        if (resolvedPath.is_relative() && !baseDir.empty()) {
+            resolvedPath = baseDir / resolvedPath;
+        }
+        std::string childText;
+        std::string readError;
+        if (!resources.readAssetText(resolvedPath.generic_string(), childText, &readError)) {
+            return {false, readError};
+        }
+        return shared::loadSceneFromString(childText, childScene);
     };
 
     const auto resolveResult = shared::resolveScene(loaded, loader, path);

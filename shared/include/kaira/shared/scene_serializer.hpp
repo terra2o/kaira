@@ -11,6 +11,7 @@
 #include <locale>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <variant>
 
 namespace kaira::shared
@@ -1211,14 +1212,9 @@ inline SceneIoResult saveScene(const Scene &scene, const std::string &path)
     return {true, {}};
 }
 
-/// reads and validates a `.kscene` file from `path` into `outScene`
-inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
+/// reads and validates a `.kscene` document from `in` into `outScene`
+inline SceneIoResult loadSceneFromStream(std::istream &in, Scene &outScene)
 {
-    std::ifstream in(path);
-    if (!in.is_open()) {
-        return {false, "failed to open file for reading"};
-    }
-
     in.imbue(std::locale::classic());
 
     int loadedVersion = 0;
@@ -1246,6 +1242,23 @@ inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
 
     outScene = std::move(loaded);
     return {true, {}, loadedVersion, migrated};
+}
+
+/// reads and validates a `.kscene` document from UTF-8 text into `outScene`
+inline SceneIoResult loadSceneFromString(std::string_view text, Scene &outScene)
+{
+    std::istringstream in{std::string(text)};
+    return loadSceneFromStream(in, outScene);
+}
+
+/// reads and validates a `.kscene` file from `path` into `outScene`
+inline SceneIoResult loadScene(const std::string &path, Scene &outScene)
+{
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        return {false, "failed to open file for reading"};
+    }
+    return loadSceneFromStream(in, outScene);
 }
 
 } // namespace kaira::shared

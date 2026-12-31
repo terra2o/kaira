@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace kaira::runtime
 {
@@ -31,6 +32,7 @@ private:
     struct OpenHandle {
         std::FILE *file = nullptr;
         std::string_view memory;
+        std::vector<uint8_t> ownedData;
         size_t offset = 0;
     };
 

@@ -19,6 +19,8 @@
 namespace kaira::runtime
 {
 
+class ResourceManager;
+
 /// persistent scene identifier component matching `kaira::shared::EntityId`
 struct IdComponent {
     shared::EntityId id = shared::kInvalidEntityId; ///< unique entity id within the scene
@@ -307,6 +309,8 @@ public:
 
     /// loads and resolves a `.kscene` file into `outScene` without modifying the active registry
     static bool loadResolvedFromFile(const std::string &path, shared::Scene &outScene, std::string *outError = nullptr);
+    /// loads a `.kscene` (and any referenced prefabs) through `resources` when an asset source is active
+    static bool loadResolvedFromSource(const std::string &path, const ResourceManager &resources, shared::Scene &outScene, std::string *outError = nullptr);
     /// clears the current registry and instantiates all entities from `scene`
     bool instantiate(const shared::Scene &scene);
     /// clears the current registry, instantiates all entities from `scene`, and records `sourcePath`

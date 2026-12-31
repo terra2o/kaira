@@ -15,4 +15,12 @@ namespace kaira::runtime
 /// texture paths inside `outData.tilesets` are normalized relative to `projectRoot` when provided
 bool loadTmxMap(const std::filesystem::path &tmxPath, const std::filesystem::path &projectRoot, shared::TilemapData &outData, std::string *outError = nullptr);
 
+/// parses a Tiled `.tmx` map from XML text using `workingDir` for relative tileset/image lookups
+bool loadTmxMapFromString(const std::string &xmlText,
+                          const std::filesystem::path &workingDir,
+                          const std::filesystem::path &projectRoot,
+                          const std::string &sourceName,
+                          shared::TilemapData &outData,
+                          std::string *outError = nullptr);
+
 } // namespace kaira::runtime
