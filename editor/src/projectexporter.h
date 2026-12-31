@@ -15,6 +15,7 @@ struct ExportOptions {
     QString projectDir;
     QString outputPath;
     QStringList extraExcludes;
+    bool cookAssets = false;
     std::function<void(int current, int total, const QString &relativePath)> onProgress;
 };
 

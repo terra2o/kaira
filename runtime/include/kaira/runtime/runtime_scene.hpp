@@ -309,7 +309,8 @@ public:
 
     /// loads and resolves a `.kscene` file into `outScene` without modifying the active registry
     static bool loadResolvedFromFile(const std::string &path, shared::Scene &outScene, std::string *outError = nullptr);
-    /// loads a `.kscene` (and any referenced prefabs) through `resources` when an asset source is active
+    /// loads a `.kscene` (and any referenced prefabs) through `resources` when an asset source is active;
+    /// prefers cooked `.ksceneb` files when reading from a packed archive and falls back to plain-text `.kscene`
     static bool loadResolvedFromSource(const std::string &path, const ResourceManager &resources, shared::Scene &outScene, std::string *outError = nullptr);
     /// clears the current registry and instantiates all entities from `scene`
     bool instantiate(const shared::Scene &scene);
@@ -367,6 +368,13 @@ public:
                                           bool applyRootTransform = false,
                                           shared::EntityId parentId = shared::kInvalidEntityId,
                                           std::string *outError = nullptr);
+    /// loads and resolves a prefab through `resources` (preferring `.ksceneb` when packed) and appends it into this scene
+    SpawnResult instantiatePrefabFromSource(const std::string &path,
+                                            const ResourceManager &resources,
+                                            const shared::Transform &rootTransform = {},
+                                            bool applyRootTransform = false,
+                                            shared::EntityId parentId = shared::kInvalidEntityId,
+                                            std::string *outError = nullptr);
     /// collects `root` and all of its descendants in breadth-first order
     [[nodiscard]] std::vector<entt::entity> collectSubtree(entt::entity root) const;
     /// removes the given entities from the registry and id lookup map, returning their `EntityId`s

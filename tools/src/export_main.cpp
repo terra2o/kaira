@@ -64,12 +64,14 @@ int main(int argc, char *argv[])
     const QCommandLineOption outputOption({QStringLiteral("o"), QStringLiteral("output")}, i18n("Output archive path (.zip, .tar.gz, or .tgz)."), i18n("file"));
     const QCommandLineOption excludeOption(QStringLiteral("exclude"), i18n("Exclude paths containing the given substring (may be repeated)."), i18n("pattern"));
     const QCommandLineOption validateOption(QStringLiteral("validate"), i18n("Validate project.kaira and entry scene before exporting."));
+    const QCommandLineOption cookOption(QStringLiteral("cook"), i18n("Serialize project.kaira and .kscene files to cooked binary format inside the archive."));
     const QCommandLineOption progressOption(QStringLiteral("progress"), i18n("Print machine-readable [current/total] progress lines."));
 
     parser.addOption(projectOption);
     parser.addOption(outputOption);
     parser.addOption(excludeOption);
     parser.addOption(validateOption);
+    parser.addOption(cookOption);
     parser.addOption(progressOption);
     parser.process(app);
 
@@ -93,6 +95,7 @@ int main(int argc, char *argv[])
     options.projectDir = projectDir;
     options.outputPath = outputPath;
     options.extraExcludes = parser.values(excludeOption);
+    options.cookAssets = parser.isSet(cookOption);
     if (showProgress) {
         options.onProgress = [&out](int current, int total, const QString &relativePath) {
             out << '[' << current << '/' << total << "] " << relativePath << '\n';

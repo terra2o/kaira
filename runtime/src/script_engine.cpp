@@ -4319,9 +4319,14 @@ entt::entity ScriptEngine::spawnPrefab(const std::string &path, const shared::Tr
         return entt::null;
     }
 
-    const std::string resolvedPath = resolvePrefabPath(path);
     std::string error;
-    const SpawnResult spawned = m_scene->instantiatePrefabFromFile(resolvedPath, rootTransform, applyRootTransform, parentId, &error);
+    SpawnResult spawned;
+    if (m_resources && m_resources->isPacked()) {
+        spawned = m_scene->instantiatePrefabFromSource(path, *m_resources, rootTransform, applyRootTransform, parentId, &error);
+    } else {
+        const std::string resolvedPath = resolvePrefabPath(path);
+        spawned = m_scene->instantiatePrefabFromFile(resolvedPath, rootTransform, applyRootTransform, parentId, &error);
+    }
     if (spawned.root == entt::null) {
         logMessage(ScriptLogLevel::Error, "failed to spawn prefab '" + path + "': " + (error.empty() ? "empty or invalid scene" : error));
         return entt::null;

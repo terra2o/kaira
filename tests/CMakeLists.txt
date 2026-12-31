@@ -13,6 +13,10 @@ add_executable(test_scene_resolver shared/test_scene_resolver.cpp)
 target_link_libraries(test_scene_resolver PRIVATE kaira::shared)
 add_test(NAME shared.scene_resolver COMMAND test_scene_resolver)
 
+add_executable(test_binary_serializer shared/test_binary_serializer.cpp)
+target_link_libraries(test_binary_serializer PRIVATE kaira::shared)
+add_test(NAME shared.binary_serializer COMMAND test_binary_serializer)
+
 add_executable(test_shared_math shared/test_shared_math.cpp)
 target_link_libraries(test_shared_math PRIVATE kaira::shared)
 add_test(NAME shared.math COMMAND test_shared_math)

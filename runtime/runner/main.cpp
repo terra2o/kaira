@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/engine.hpp"
 #include "kaira/runtime/zip_asset_source.hpp"
+#include "kaira/shared/project_binary_serializer.hpp"
 #include "kaira/shared/project_serializer.hpp"
 #include "kaira/shared/scene.hpp"
 #include "kaira/shared/scene_serializer.hpp"
@@ -156,17 +157,32 @@ int main(int argc, char *argv[])
             return 1;
         }
 
-        std::string projectText;
-        if (!packSource->readTextFile("project.kaira", projectText, &openError)) {
-            std::cerr << "failed to read project.kaira from pack '" << packArgPath.string() << "': " << openError << '\n';
-            return 1;
-        }
-
         kaira::shared::Project project;
-        const auto projectResult = kaira::shared::loadProjectFromString(projectText, project);
-        if (!projectResult.ok) {
-            std::cerr << "failed to parse project.kaira in pack '" << packArgPath.string() << "': " << projectResult.error << '\n';
-            return 1;
+        if (packSource->exists(kaira::shared::kBinaryProjectManifestFilename)) {
+            std::vector<std::uint8_t> projectBytes;
+            if (!packSource->readFile(kaira::shared::kBinaryProjectManifestFilename, projectBytes, &openError)) {
+                std::cerr << "failed to read " << kaira::shared::kBinaryProjectManifestFilename << " from pack '" << packArgPath.string() << "': " << openError
+                          << '\n';
+                return 1;
+            }
+            const auto projectResult = kaira::shared::loadProjectBinaryFromBytes(projectBytes, project);
+            if (!projectResult.ok) {
+                std::cerr << "failed to parse " << kaira::shared::kBinaryProjectManifestFilename << " in pack '" << packArgPath.string()
+                          << "': " << projectResult.error << '\n';
+                return 1;
+            }
+        } else {
+            std::string projectText;
+            if (!packSource->readTextFile("project.kaira", projectText, &openError)) {
+                std::cerr << "failed to read project.kaira from pack '" << packArgPath.string() << "': " << openError << '\n';
+                return 1;
+            }
+
+            const auto projectResult = kaira::shared::loadProjectFromString(projectText, project);
+            if (!projectResult.ok) {
+                std::cerr << "failed to parse project.kaira in pack '" << packArgPath.string() << "': " << projectResult.error << '\n';
+                return 1;
+            }
         }
 
         if (!project.name.empty()) {

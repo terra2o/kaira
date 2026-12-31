@@ -6,6 +6,7 @@
 
 #include "kaira/runtime/camera2d_helpers.hpp"
 #include "kaira/shared/scene.hpp"
+#include "kaira/shared/scene_binary_serializer.hpp"
 #include "kaira/shared/scene_resolver.hpp"
 #include "kaira/shared/scene_serializer.hpp"
 
@@ -300,6 +301,27 @@ bool hasParentCycle(entt::registry &registry,
     return false;
 }
 
+shared::SceneIoResult loadSceneFromPackedSource(const std::string &path, const ResourceManager &resources, shared::Scene &outScene)
+{
+    const std::string normalizedPath = normalizeAssetPath(path);
+    const std::string cookedPath = shared::binaryScenePathFor(normalizedPath);
+    if (!cookedPath.empty() && resources.assetExists(cookedPath)) {
+        std::vector<std::uint8_t> cookedBytes;
+        std::string readError;
+        if (!resources.readAssetBytes(cookedPath, cookedBytes, &readError)) {
+            return {false, readError};
+        }
+        return shared::loadSceneBinaryFromBytes(cookedBytes, outScene);
+    }
+
+    std::string sceneText;
+    std::string readError;
+    if (!resources.readAssetText(normalizedPath, sceneText, &readError)) {
+        return {false, readError};
+    }
+    return shared::loadSceneFromString(sceneText, outScene);
+}
+
 } // namespace
 
 bool RuntimeScene::loadResolvedFromFile(const std::string &path, shared::Scene &outScene, std::string *outError)
@@ -340,13 +362,8 @@ bool RuntimeScene::loadResolvedFromSource(const std::string &path, const Resourc
         return loadResolvedFromFile(resources.resolveAssetPath(path), outScene, outError);
     }
 
-    std::string sceneText;
-    if (!resources.readAssetText(path, sceneText, outError)) {
-        return false;
-    }
-
     shared::Scene loaded;
-    const auto result = shared::loadSceneFromString(sceneText, loaded);
+    const auto result = loadSceneFromPackedSource(path, resources, loaded);
     if (!result.ok) {
         if (outError != nullptr) {
             *outError = result.error;
@@ -360,12 +377,7 @@ bool RuntimeScene::loadResolvedFromSource(const std::string &path, const Resourc
         if (resolvedPath.is_relative() && !baseDir.empty()) {
             resolvedPath = baseDir / resolvedPath;
         }
-        std::string childText;
-        std::string readError;
-        if (!resources.readAssetText(resolvedPath.generic_string(), childText, &readError)) {
-            return {false, readError};
-        }
-        return shared::loadSceneFromString(childText, childScene);
+        return loadSceneFromPackedSource(resolvedPath.generic_string(), resources, childScene);
     };
 
     const auto resolveResult = shared::resolveScene(loaded, loader, path);
@@ -621,6 +633,20 @@ SpawnResult RuntimeScene::instantiatePrefabFromFile(const std::string &path,
 {
     shared::Scene resolved;
     if (!loadResolvedFromFile(path, resolved, outError)) {
+        return {};
+    }
+    return instantiatePrefab(resolved, rootTransform, applyRootTransform, parentId);
+}
+
+SpawnResult RuntimeScene::instantiatePrefabFromSource(const std::string &path,
+                                                      const ResourceManager &resources,
+                                                      const shared::Transform &rootTransform,
+                                                      bool applyRootTransform,
+                                                      shared::EntityId parentId,
+                                                      std::string *outError)
+{
+    shared::Scene resolved;
+    if (!loadResolvedFromSource(path, resources, resolved, outError)) {
         return {};
     }
     return instantiatePrefab(resolved, rootTransform, applyRootTransform, parentId);

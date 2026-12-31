@@ -40,7 +40,7 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `13` (`kSceneFormatVersion`).
+Current format version: `14` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
@@ -109,3 +109,15 @@ Lines:
 - `occluder_vertex <x> <y>`: local-space vertex belonging to the preceding `light_occluder2d` (for `polygon` shapes)
 
 Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.
+
+## Cooked Binary Formats (`project.kairab` and `.ksceneb`)
+
+Exported archives built with `kaira_export --cook` serialize `project.kaira` and `.kscene` files into little-endian, versioned binary files defined in `shared/` (pure C++20, zero Qt/KF dependencies):
+
+- `shared/include/kaira/shared/binary_io.hpp`: little-endian stream/span reader and writer primitives with IEEE-754 float serialization (`std::bit_cast`), 64 MiB string limits, and 1,000,000-element container caps.
+- `shared/include/kaira/shared/project_binary_serializer.hpp`: `project.kairab` (magic `"KPRB"`, format version `1`, reserved `u32` flags, schema version, all `Project` fields). Rejects bad magic, unsupported versions, truncated buffers, invalid enum tags, and trailing bytes.
+- `shared/include/kaira/shared/scene_binary_serializer.hpp`: `.ksceneb` (magic `"KSCB"`, format version `1`, reserved `u32` flags, scene metadata and lighting settings, entity list, transforms, signal connections, and all 18 `ComponentData` types keyed by explicit stable `u8` tags).
+
+`kaira_export --cook` replaces `project.kaira` with `project.kairab` and each `.kscene` with its `.ksceneb` counterpart (mapped via `binaryScenePathFor()`), while copying textures, audio, fonts, precompiled SPIR-V shaders, tilemaps, Lua scripts, and RmlUi files verbatim into the archive.
+
+When reading from a packed `AssetSource`, `kaira_runtime_runner` and `RuntimeScene::loadResolvedFromSource()` / `instantiatePrefabFromSource()` check for `project.kairab` and `.ksceneb` first and fall back to plain-text `project.kaira` and `.kscene` when absent. A cooked file that exists but fails validation returns an error instead of falling back silently.

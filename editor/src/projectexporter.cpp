@@ -3,18 +3,26 @@
 
 #include "projectexporter.h"
 
+#include <kaira/shared/project_binary_serializer.hpp>
+#include <kaira/shared/project_serializer.hpp>
+#include <kaira/shared/scene_binary_serializer.hpp>
+#include <kaira/shared/scene_serializer.hpp>
+
 #include <KArchive>
 #include <KLocalizedString>
 #include <KTar>
 #include <KZip>
 
+#include <QByteArray>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QSet>
 #include <QStringList>
 
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace
 {
@@ -90,6 +98,51 @@ QList<FileEntry> collectProjectFiles(const QString &projectDir, const QString &o
     return files;
 }
 
+QString writeCookedProject(KArchive &archive, const FileEntry &entry)
+{
+    kaira::shared::Project project;
+    const auto loadResult = kaira::shared::loadProject(entry.absolutePath.toStdString(), project);
+    if (!loadResult.ok) {
+        return i18n("Failed to parse %1 while cooking: %2", entry.relativePath, QString::fromStdString(loadResult.error));
+    }
+
+    std::vector<std::uint8_t> cookedBytes;
+    const auto saveResult = kaira::shared::saveProjectBinaryToBytes(project, cookedBytes);
+    if (!saveResult.ok) {
+        return i18n("Failed to cook %1: %2", entry.relativePath, QString::fromStdString(saveResult.error));
+    }
+
+    const QString targetPath = QString::fromUtf8(kaira::shared::kBinaryProjectManifestFilename);
+    const QByteArray payload(reinterpret_cast<const char *>(cookedBytes.data()), static_cast<qsizetype>(cookedBytes.size()));
+    if (!archive.writeFile(targetPath, payload)) {
+        return i18n("Failed to write cooked file to archive: %1", targetPath);
+    }
+    return {};
+}
+
+QString writeCookedScene(KArchive &archive, const FileEntry &entry)
+{
+    kaira::shared::Scene scene;
+    const auto loadResult = kaira::shared::loadScene(entry.absolutePath.toStdString(), scene);
+    if (!loadResult.ok) {
+        return i18n("Failed to parse %1 while cooking: %2", entry.relativePath, QString::fromStdString(loadResult.error));
+    }
+
+    std::vector<std::uint8_t> cookedBytes;
+    const auto saveResult = kaira::shared::saveSceneBinaryToBytes(scene, cookedBytes);
+    if (!saveResult.ok) {
+        return i18n("Failed to cook %1: %2", entry.relativePath, QString::fromStdString(saveResult.error));
+    }
+
+    const std::string targetUtf8 = kaira::shared::binaryScenePathFor(entry.relativePath.toStdString());
+    const QString targetPath = QString::fromStdString(targetUtf8);
+    const QByteArray payload(reinterpret_cast<const char *>(cookedBytes.data()), static_cast<qsizetype>(cookedBytes.size()));
+    if (!archive.writeFile(targetPath, payload)) {
+        return i18n("Failed to write cooked file to archive: %1", targetPath);
+    }
+    return {};
+}
+
 QString addFilesToArchive(KArchive &archive, const QList<FileEntry> &files, const exporter::ExportOptions &options)
 {
     const int total = static_cast<int>(files.size());
@@ -97,6 +150,23 @@ QString addFilesToArchive(KArchive &archive, const QList<FileEntry> &files, cons
         const FileEntry &entry = files.at(i);
         if (options.onProgress) {
             options.onProgress(i + 1, total, entry.relativePath);
+        }
+
+        if (options.cookAssets) {
+            if (entry.relativePath == QLatin1String("project.kaira")) {
+                const QString cookError = writeCookedProject(archive, entry);
+                if (!cookError.isEmpty()) {
+                    return cookError;
+                }
+                continue;
+            }
+            if (entry.relativePath.endsWith(QLatin1String(".kscene"), Qt::CaseInsensitive)) {
+                const QString cookError = writeCookedScene(archive, entry);
+                if (!cookError.isEmpty()) {
+                    return cookError;
+                }
+                continue;
+            }
         }
 
         if (!archive.addLocalFile(entry.absolutePath, entry.relativePath)) {
