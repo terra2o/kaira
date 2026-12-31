@@ -86,10 +86,12 @@ private:
     void setupRunnerProcess();
     void applySettings();
     void applyCollisionDebugSettings();
+    void commitFocusedInput();
     void updateWindowTitle();
     void updateActionStates();
     void resetSceneView();
     bool maybeSaveChanges();
+    bool saveProjectAndScene();
     QString projectDir() const;
     QString resolveScenePath(const QString &path) const;
     QString findRuntimeRunner() const;

@@ -31,6 +31,7 @@
 #include <KSharedConfig>
 #include <KStandardAction>
 
+#include <QAbstractSpinBox>
 #include <QAction>
 #include <QActionGroup>
 #include <QComboBox>
@@ -123,8 +124,14 @@ MainWindow::MainWindow(QWidget *parent)
     setAutoSaveSettings();
     m_autoSaveTimer = new QTimer(this);
     connect(m_autoSaveTimer, &QTimer::timeout, this, [this]() {
-        if (m_hasProject && m_isDirty) {
-            onSaveProject();
+        if (!m_hasProject) {
+            return;
+        }
+        if (m_scriptEditor != nullptr && m_scriptEditor->hasModifiedFiles()) {
+            m_scriptEditor->saveAllModified();
+        }
+        if (m_isDirty) {
+            saveProjectAndScene();
         }
     });
     applySettings();
@@ -223,6 +230,13 @@ void MainWindow::setupViewport()
         }
     });
     connect(m_scriptEditor, &ScriptEditorWidget::fileSaved, m_uiWorkspace, &UiWorkspaceWidget::reloadIfWatching);
+    connect(m_scriptEditor, &ScriptEditorWidget::modifiedStateChanged, this, [this](bool) {
+        updateActionStates();
+        updateWindowTitle();
+    });
+    connect(m_scriptEditor, &ScriptEditorWidget::currentFileChanged, this, [this](const QString &) {
+        updateActionStates();
+    });
 
     workspaceLayout->addWidget(m_centerStack, 1);
     setCentralWidget(workspaceRoot);
@@ -882,13 +896,8 @@ bool MainWindow::openProjectFromPath(const QString &path)
     return true;
 }
 
-bool MainWindow::onSaveProject()
+bool MainWindow::saveProjectAndScene()
 {
-    if (m_centerStack != nullptr && m_centerStack->currentWidget() == m_scriptEditor && m_scriptEditor != nullptr
-        && !m_scriptEditor->currentFilePath().isEmpty()) {
-        return m_scriptEditor->saveCurrentFile();
-    }
-
     if (!m_hasProject) {
         return false;
     }
@@ -897,6 +906,33 @@ bool MainWindow::onSaveProject()
         return onSaveProjectAs();
     }
     return saveProjectToPath(m_projectPath);
+}
+
+bool MainWindow::onSaveProject()
+{
+    commitFocusedInput();
+
+    bool ok = true;
+    const bool onScriptTab = (m_centerStack != nullptr && m_centerStack->currentWidget() == m_scriptEditor);
+
+    if (m_scriptEditor != nullptr) {
+        if (m_scriptEditor->hasModifiedFiles()) {
+            if (!m_scriptEditor->saveAllModified()) {
+                ok = false;
+            }
+        } else if (onScriptTab && !m_scriptEditor->currentFilePath().isEmpty() && !m_hasProject) {
+            return m_scriptEditor->saveCurrentFile();
+        }
+    }
+
+    if (!m_hasProject) {
+        return ok && m_scriptEditor != nullptr && !m_scriptEditor->currentFilePath().isEmpty();
+    }
+
+    if (!saveProjectAndScene()) {
+        return false;
+    }
+    return ok;
 }
 
 bool MainWindow::onSaveProjectAs()
@@ -1114,6 +1150,8 @@ void MainWindow::onOpenScene()
 
 bool MainWindow::onSaveScene()
 {
+    commitFocusedInput();
+
     if (m_scenePath.isEmpty()) {
         return onSaveSceneAs();
     }
@@ -1122,6 +1160,8 @@ bool MainWindow::onSaveScene()
 
 bool MainWindow::onSaveSceneAs()
 {
+    commitFocusedInput();
+
     QString startPath = m_scenePath;
     if (startPath.isEmpty()) {
         const QString savedDir = KairaEditorSettings::lastSceneDir();
@@ -1232,8 +1272,29 @@ void MainWindow::resetSceneView()
     }
 }
 
+void MainWindow::commitFocusedInput()
+{
+    QWidget *focused = focusWidget();
+    if (focused == nullptr) {
+        return;
+    }
+    if (auto *spin = qobject_cast<QAbstractSpinBox *>(focused)) {
+        spin->interpretText();
+        spin->clearFocus();
+        return;
+    }
+    if (qobject_cast<QLineEdit *>(focused) != nullptr) {
+        if (auto *parentSpin = qobject_cast<QAbstractSpinBox *>(focused->parentWidget())) {
+            parentSpin->interpretText();
+        }
+        focused->clearFocus();
+    }
+}
+
 bool MainWindow::maybeSaveChanges()
 {
+    commitFocusedInput();
+
     if (m_scriptEditor != nullptr && !m_scriptEditor->closeAllTabs()) {
         return false;
     }
@@ -1359,10 +1420,12 @@ void MainWindow::onBuildProject()
         return;
     }
 
-    if (m_scriptEditor != nullptr) {
-        m_scriptEditor->saveAllModified();
+    commitFocusedInput();
+
+    if (m_scriptEditor != nullptr && !m_scriptEditor->saveAllModified()) {
+        return;
     }
-    if (m_isDirty && !onSaveProject()) {
+    if (m_isDirty && !saveProjectAndScene()) {
         return;
     }
 
@@ -1385,10 +1448,12 @@ void MainWindow::onPlayProject()
         return;
     }
 
-    if (m_scriptEditor != nullptr) {
-        m_scriptEditor->saveAllModified();
+    commitFocusedInput();
+
+    if (m_scriptEditor != nullptr && !m_scriptEditor->saveAllModified()) {
+        return;
     }
-    if (m_isDirty && !onSaveProject()) {
+    if (m_isDirty && !saveProjectAndScene()) {
         return;
     }
 
@@ -1434,7 +1499,12 @@ void MainWindow::onExportProject()
         return;
     }
 
-    if (m_isDirty && !onSaveProject()) {
+    commitFocusedInput();
+
+    if (m_scriptEditor != nullptr && !m_scriptEditor->saveAllModified()) {
+        return;
+    }
+    if (m_isDirty && !saveProjectAndScene()) {
         return;
     }
 
@@ -1771,9 +1841,10 @@ void MainWindow::updateActionStates()
 {
     const bool isRunning = m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning;
     const bool isBuilding = m_projectBuilder != nullptr && m_projectBuilder->isBuilding();
+    const bool hasOpenScript = m_scriptEditor != nullptr && !m_scriptEditor->currentFilePath().isEmpty();
 
     if (m_saveAction != nullptr) {
-        m_saveAction->setEnabled(m_hasProject);
+        m_saveAction->setEnabled(m_hasProject || hasOpenScript);
     }
     if (m_saveAsAction != nullptr) {
         m_saveAsAction->setEnabled(m_hasProject);
@@ -1815,9 +1886,12 @@ void MainWindow::updateActionStates()
 
 void MainWindow::updateWindowTitle()
 {
+    const bool hasUnsavedScripts = m_scriptEditor != nullptr && m_scriptEditor->hasModifiedFiles();
+    const bool modified = m_isDirty || hasUnsavedScripts;
+
     if (!m_hasProject) {
-        setWindowTitle(m_isDirty ? i18n("Kaira[*]") : i18n("Kaira"));
-        setWindowModified(m_isDirty);
+        setWindowTitle(modified ? i18n("Kaira[*]") : i18n("Kaira"));
+        setWindowModified(modified);
         return;
     }
 
@@ -1828,5 +1902,5 @@ void MainWindow::updateWindowTitle()
     } else {
         setWindowTitle(i18n("%1 - Kaira[*]", projectName));
     }
-    setWindowModified(m_isDirty);
+    setWindowModified(modified);
 }
