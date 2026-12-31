@@ -10,6 +10,7 @@
       <Separator/>
       <Action name="file_save"/>
       <Action name="file_save_as"/>
+      <Action name="project_build_cpp"/>
       <Action name="project_export"/>
       <Action name="project_build_assets"/>
       <Action name="project_settings"/>
@@ -63,6 +64,7 @@
     <Action name="edit_undo"/>
     <Action name="edit_redo"/>
     <Separator/>
+    <Action name="project_build_cpp"/>
     <Action name="scene_play"/>
     <Action name="scene_stop"/>
   </ToolBar>

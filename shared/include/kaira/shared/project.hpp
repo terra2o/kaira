@@ -25,6 +25,13 @@ enum class TextureFilter {
     Nearest, ///< crisp pixel-art nearest-neighbor filtering
 };
 
+/// scripting backend used when building and launching a project
+enum class ScriptingMode {
+    Lua, ///< Lua scripts executed by `kaira_runtime_runner` (default)
+    Cpp, ///< standalone C++20 executable with Lua disabled
+    Hybrid, ///< standalone C++20 executable with Lua enabled
+};
+
 /// metadata describing a Kaira project (`project.kaira`)
 struct Project {
     int formatVersion = kProjectFormatVersion; ///< manifest schema version
@@ -33,6 +40,10 @@ struct Project {
     std::string entryScene; ///< project-relative path to the startup `.kscene` file
     TextureFilter textureFilter = TextureFilter::Linear; ///< default texture sampling mode for this project
     Vec2 gravity = kDefaultGravity; ///< default 2D physics world gravity in m/s^2
+    ScriptingMode scriptingMode = ScriptingMode::Lua; ///< active scripting backend for this project
+    std::string cppBuildDir; ///< optional project-relative CMake build directory
+    std::string cppTarget; ///< optional CMake target name (empty builds default target)
+    std::string cppExecutable; ///< optional executable path relative to build dir or project root
 };
 
 } // namespace kaira::shared

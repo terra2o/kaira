@@ -18,6 +18,8 @@ class InspectorWidget;
 class JobManager;
 class KRecentFilesAction;
 class OutputLogWidget;
+class ProjectBuilder;
+struct ProjectBuildOptions;
 class QAction;
 class QActionGroup;
 class QDockWidget;
@@ -49,6 +51,7 @@ private Q_SLOTS:
     void onOpenRecentProject(const QUrl &url);
     bool onSaveProject();
     bool onSaveProjectAs();
+    void onBuildProject();
     void onExportProject();
     void onRunAssetPipeline();
     void onProjectSettings();
@@ -89,6 +92,10 @@ private:
     QString projectDir() const;
     QString resolveScenePath(const QString &path) const;
     QString findRuntimeRunner() const;
+    QString resolveKairaSourceDir() const;
+    ProjectBuildOptions currentBuildOptions() const;
+    bool isCppProject() const;
+    void launchExecutable(const QString &executablePath, bool isCustomCppBinary);
     bool openProjectFromPath(const QString &path);
     bool saveProjectToPath(const QString &path);
     bool loadSceneFromPath(const QString &path);
@@ -104,9 +111,12 @@ private:
     QUndoStack *m_undoStack = nullptr;
     JobManager *m_jobManager = nullptr;
     ToolRunner *m_toolRunner = nullptr;
+    ProjectBuilder *m_projectBuilder = nullptr;
+    bool m_launchAfterBuild = false;
 
     QAction *m_saveAction = nullptr;
     QAction *m_saveAsAction = nullptr;
+    QAction *m_buildProjectAction = nullptr;
     QAction *m_exportProjectAction = nullptr;
     QAction *m_runAssetPipelineAction = nullptr;
     QAction *m_projectSettingsAction = nullptr;

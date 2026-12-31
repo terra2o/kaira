@@ -3,12 +3,14 @@
 
 #include "mainwindow.h"
 #include "animationtimelinewidget.h"
+#include "cppprojecttemplate.h"
 #include "filesystemwidget.h"
 #include "inspectorwidget.h"
 #include "jobmanager.h"
 #include "kairaeditorsettings.h"
 #include "notifications.h"
 #include "outputlogwidget.h"
+#include "projectbuilder.h"
 #include "projectexporter.h"
 #include "scenehierarchywidget.h"
 #include "scripteditorwidget.h"
@@ -38,6 +40,7 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -48,6 +51,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QProcess>
+#include <QPushButton>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTimer>
@@ -78,6 +82,19 @@ MainWindow::MainWindow(QWidget *parent)
     setupViewport();
     setupDocks();
     setupActions();
+
+    m_projectBuilder = new ProjectBuilder(m_outputWidget, this);
+    connect(m_projectBuilder, &ProjectBuilder::buildStarted, this, [this]() {
+        updateActionStates();
+    });
+    connect(m_projectBuilder, &ProjectBuilder::buildFinished, this, [this](bool success, const QString &executablePath, const QString &) {
+        const bool shouldLaunch = m_launchAfterBuild;
+        m_launchAfterBuild = false;
+        updateActionStates();
+        if (shouldLaunch && success && !executablePath.isEmpty()) {
+            launchExecutable(executablePath, true);
+        }
+    });
 
     connect(m_jobManager, &JobManager::jobStarted, this, [this](const QString &label) {
         if (m_outputWidget != nullptr) {
@@ -118,6 +135,9 @@ MainWindow::~MainWindow()
 {
     if (m_jobManager != nullptr) {
         m_jobManager->shutdown();
+    }
+    if (m_projectBuilder != nullptr) {
+        m_projectBuilder->cancel();
     }
     if (m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning) {
         m_runnerProcess->terminate();
@@ -455,6 +475,11 @@ void MainWindow::setupActions()
     m_saveAction = KStandardAction::save(this, &MainWindow::onSaveProject, actions);
     m_saveAsAction = KStandardAction::saveAs(this, &MainWindow::onSaveProjectAs, actions);
 
+    m_buildProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Build Project"), this);
+    m_buildProjectAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B));
+    connect(m_buildProjectAction, &QAction::triggered, this, &MainWindow::onBuildProject);
+    actions->addAction(QStringLiteral("project_build_cpp"), m_buildProjectAction);
+
     m_exportProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("document-export")), i18n("Export Game Bundle..."), this);
     connect(m_exportProjectAction, &QAction::triggered, this, &MainWindow::onExportProject);
     actions->addAction(QStringLiteral("project_export"), m_exportProjectAction);
@@ -622,18 +647,57 @@ void MainWindow::setupRunnerProcess()
 
 void MainWindow::onNewProject()
 {
-    bool ok = false;
-    const QString projectName =
-        QInputDialog::getText(this, i18n("New Project"), i18n("Project name:"), QLineEdit::Normal, QStringLiteral("NewGame"), &ok).trimmed();
-    if (!ok || projectName.isEmpty()) {
+    QDialog dialog(this);
+    dialog.setWindowTitle(i18n("New Project"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout();
+
+    auto *nameEdit = new QLineEdit(QStringLiteral("NewGame"), &dialog);
+    form->addRow(i18n("Project Name:"), nameEdit);
+
+    auto *dirLayout = new QHBoxLayout();
+    auto *parentDirEdit = new QLineEdit(&dialog);
+    auto *browseButton = new QPushButton(i18n("Browse..."), &dialog);
+    connect(browseButton, &QPushButton::clicked, &dialog, [&dialog, parentDirEdit]() {
+        const QString picked = QFileDialog::getExistingDirectory(&dialog, i18n("Select Parent Directory"), parentDirEdit->text());
+        if (!picked.isEmpty()) {
+            parentDirEdit->setText(picked);
+        }
+    });
+    dirLayout->addWidget(parentDirEdit, 1);
+    dirLayout->addWidget(browseButton);
+    form->addRow(i18n("Parent Directory:"), dirLayout);
+
+    auto *modeCombo = new QComboBox(&dialog);
+    modeCombo->addItem(i18n("Lua (kaira_runtime_runner)"), static_cast<int>(kaira::shared::ScriptingMode::Lua));
+    modeCombo->addItem(i18n("C++20 (standalone executable, Lua disabled)"), static_cast<int>(kaira::shared::ScriptingMode::Cpp));
+    modeCombo->addItem(i18n("Hybrid (C++20 + Lua)"), static_cast<int>(kaira::shared::ScriptingMode::Hybrid));
+    form->addRow(i18n("Scripting Mode:"), modeCombo);
+
+    layout->addLayout(form);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() != QDialog::Accepted) {
         return;
     }
 
-    const QString parentDir = QFileDialog::getExistingDirectory(this, i18n("Select Parent Directory"));
+    const QString projectName = nameEdit->text().trimmed();
+    QString parentDir = parentDirEdit->text().trimmed();
+    if (projectName.isEmpty()) {
+        return;
+    }
     if (parentDir.isEmpty()) {
-        return;
+        parentDir = QFileDialog::getExistingDirectory(this, i18n("Select Parent Directory"));
+        if (parentDir.isEmpty()) {
+            return;
+        }
     }
 
+    const auto scriptingMode = static_cast<kaira::shared::ScriptingMode>(modeCombo->currentData().toInt());
     const QString projectDirPath = QDir(parentDir).filePath(projectName);
     QDir dir;
     if (!dir.mkpath(projectDirPath)) {
@@ -650,6 +714,37 @@ void MainWindow::onNewProject()
     created.name = projectName.toStdString();
     created.kairaVersion = KAIRA_VERSION;
     created.entryScene = kDefaultSceneRelativePath;
+    created.scriptingMode = scriptingMode;
+
+    if (scriptingMode != kaira::shared::ScriptingMode::Lua) {
+        const QString targetName = ProjectBuilder::sanitizeTargetName(projectName);
+        created.cppTarget = targetName.toStdString();
+
+        const QString srcDirPath = QDir(projectDirPath).filePath(QStringLiteral("src"));
+        if (!dir.mkpath(srcDirPath)) {
+            KMessageBox::error(this, i18n("Could not create src directory:\n%1", srcDirPath), i18n("Failed to Create Project"));
+            return;
+        }
+
+        const QString cmakePath = QDir(projectDirPath).filePath(QStringLiteral("CMakeLists.txt"));
+        QFile cmakeFile(cmakePath);
+        if (!cmakeFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+            KMessageBox::error(this, i18n("Could not create CMakeLists.txt:\n%1", cmakePath), i18n("Failed to Create Project"));
+            return;
+        }
+        cmakeFile.write(cppprojecttemplate::generateCMakeLists(targetName, targetName));
+        cmakeFile.close();
+
+        const QString mainCppPath = QDir(srcDirPath).filePath(QStringLiteral("main.cpp"));
+        QFile mainCppFile(mainCppPath);
+        if (!mainCppFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+            KMessageBox::error(this, i18n("Could not create src/main.cpp:\n%1", mainCppPath), i18n("Failed to Create Project"));
+            return;
+        }
+        const bool enableLua = (scriptingMode == kaira::shared::ScriptingMode::Hybrid);
+        mainCppFile.write(cppprojecttemplate::generateMainCpp(enableLua));
+        mainCppFile.close();
+    }
 
     kaira::shared::Scene defaultScene;
     defaultScene.name = "Main";
@@ -1194,6 +1289,84 @@ QString MainWindow::findRuntimeRunner() const
     return QStandardPaths::findExecutable(QStringLiteral("kaira_runtime_runner"));
 }
 
+QString MainWindow::resolveKairaSourceDir() const
+{
+    const QString configured = KairaEditorSettings::kairaSourcePath().trimmed();
+    if (!configured.isEmpty()) {
+        return configured;
+    }
+
+#ifdef KAIRA_DEFAULT_SOURCE_DIR
+    const QString defaultDir = QString::fromUtf8(KAIRA_DEFAULT_SOURCE_DIR);
+    if (!defaultDir.isEmpty() && QFileInfo::exists(QDir(defaultDir).filePath(QStringLiteral("CMakeLists.txt")))) {
+        return defaultDir;
+    }
+#endif
+
+    return {};
+}
+
+ProjectBuildOptions MainWindow::currentBuildOptions() const
+{
+    ProjectBuildOptions options;
+    options.buildType = KairaEditorSettings::defaultBuildType();
+    options.cmakePath = KairaEditorSettings::cMakePath();
+    options.kairaSourceDir = resolveKairaSourceDir();
+    options.cCompilerPath = KairaEditorSettings::cCompilerPath();
+    options.cppCompilerPath = KairaEditorSettings::cppCompilerPath();
+    if (!m_project.cppTarget.empty()) {
+        options.targetName = QString::fromStdString(m_project.cppTarget);
+    }
+    return options;
+}
+
+bool MainWindow::isCppProject() const
+{
+    return m_hasProject && m_project.scriptingMode != kaira::shared::ScriptingMode::Lua;
+}
+
+void MainWindow::launchExecutable(const QString &executablePath, bool isCustomCppBinary)
+{
+    m_outputDock->show();
+    m_outputDock->raise();
+    m_outputWidget->appendMessage(i18n("Launching %1...", executablePath), OutputLogWidget::LogLevel::Info);
+
+    m_runnerProcess->setWorkingDirectory(projectDir());
+    m_runnerProcess->setProcessChannelMode(QProcess::SeparateChannels);
+    QStringList args{m_projectPath};
+    if (!isCustomCppBinary && KairaEditorSettings::runWithVisibleCollisions()) {
+        args.append(QStringLiteral("--debug-collisions"));
+        args.append(QStringLiteral("--collision-fill=%1").arg(KairaEditorSettings::collisionDrawFill() ? 1 : 0));
+        args.append(QStringLiteral("--collision-fill-alpha=%1").arg(KairaEditorSettings::collisionFillAlpha(), 0, 'f', 3));
+        args.append(QStringLiteral("--collision-color-static=%1").arg(KairaEditorSettings::collisionColorStatic().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-dynamic=%1").arg(KairaEditorSettings::collisionColorDynamic().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-kinematic=%1").arg(KairaEditorSettings::collisionColorKinematic().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-trigger=%1").arg(KairaEditorSettings::collisionColorTrigger().name(QColor::HexArgb)));
+        args.append(QStringLiteral("--collision-color-tilemap=%1").arg(KairaEditorSettings::collisionColorTilemap().name(QColor::HexArgb)));
+    }
+    m_runnerProcess->start(executablePath, args);
+    updateActionStates();
+}
+
+void MainWindow::onBuildProject()
+{
+    if (!isCppProject() || m_projectBuilder == nullptr || m_projectBuilder->isBuilding()) {
+        return;
+    }
+
+    if (m_scriptEditor != nullptr) {
+        m_scriptEditor->saveAllModified();
+    }
+    if (m_isDirty && !onSaveProject()) {
+        return;
+    }
+
+    m_outputDock->show();
+    m_outputDock->raise();
+    m_outputWidget->clear();
+    m_projectBuilder->build(projectDir(), m_project, currentBuildOptions());
+}
+
 void MainWindow::onPlayProject()
 {
     if (!m_hasProject || m_projectPath.isEmpty()) {
@@ -1203,8 +1376,33 @@ void MainWindow::onPlayProject()
     if (m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning) {
         return;
     }
+    if (m_projectBuilder != nullptr && m_projectBuilder->isBuilding()) {
+        return;
+    }
 
+    if (m_scriptEditor != nullptr) {
+        m_scriptEditor->saveAllModified();
+    }
     if (m_isDirty && !onSaveProject()) {
+        return;
+    }
+
+    if (isCppProject()) {
+        const ProjectBuildOptions options = currentBuildOptions();
+        const QString buildDir = ProjectBuilder::buildDirForProject(projectDir(), m_project, options.buildType);
+        const QString exePath = ProjectBuilder::findExecutable(projectDir(), buildDir, m_project, options.buildType);
+
+        if (exePath.isEmpty() || ProjectBuilder::needsRebuild(projectDir(), buildDir, exePath)) {
+            m_launchAfterBuild = true;
+            m_outputWidget->clear();
+            m_outputDock->show();
+            m_outputDock->raise();
+            m_projectBuilder->build(projectDir(), m_project, options);
+            return;
+        }
+
+        m_outputWidget->clear();
+        launchExecutable(exePath, true);
         return;
     }
 
@@ -1215,25 +1413,7 @@ void MainWindow::onPlayProject()
     }
 
     m_outputWidget->clear();
-    m_outputDock->show();
-    m_outputDock->raise();
-    m_outputWidget->appendMessage(i18n("Launching %1...", runnerPath), OutputLogWidget::LogLevel::Info);
-
-    m_runnerProcess->setWorkingDirectory(projectDir());
-    m_runnerProcess->setProcessChannelMode(QProcess::SeparateChannels);
-    QStringList args{m_projectPath};
-    if (KairaEditorSettings::runWithVisibleCollisions()) {
-        args.append(QStringLiteral("--debug-collisions"));
-        args.append(QStringLiteral("--collision-fill=%1").arg(KairaEditorSettings::collisionDrawFill() ? 1 : 0));
-        args.append(QStringLiteral("--collision-fill-alpha=%1").arg(KairaEditorSettings::collisionFillAlpha(), 0, 'f', 3));
-        args.append(QStringLiteral("--collision-color-static=%1").arg(KairaEditorSettings::collisionColorStatic().name(QColor::HexArgb)));
-        args.append(QStringLiteral("--collision-color-dynamic=%1").arg(KairaEditorSettings::collisionColorDynamic().name(QColor::HexArgb)));
-        args.append(QStringLiteral("--collision-color-kinematic=%1").arg(KairaEditorSettings::collisionColorKinematic().name(QColor::HexArgb)));
-        args.append(QStringLiteral("--collision-color-trigger=%1").arg(KairaEditorSettings::collisionColorTrigger().name(QColor::HexArgb)));
-        args.append(QStringLiteral("--collision-color-tilemap=%1").arg(KairaEditorSettings::collisionColorTilemap().name(QColor::HexArgb)));
-    }
-    m_runnerProcess->start(runnerPath, args);
-    updateActionStates();
+    launchExecutable(runnerPath, false);
 }
 
 void MainWindow::onStopProject()
@@ -1366,6 +1546,26 @@ void MainWindow::onProjectSettings()
     gravityLayout->addWidget(gravityYSpin);
     form->addRow(i18n("Gravity (X / Y)"), gravityLayout);
 
+    auto *scriptingModeCombo = new QComboBox(&dialog);
+    scriptingModeCombo->addItem(i18n("Lua (kaira_runtime_runner)"), static_cast<int>(kaira::shared::ScriptingMode::Lua));
+    scriptingModeCombo->addItem(i18n("C++20 (standalone executable, Lua disabled)"), static_cast<int>(kaira::shared::ScriptingMode::Cpp));
+    scriptingModeCombo->addItem(i18n("Hybrid (C++20 + Lua)"), static_cast<int>(kaira::shared::ScriptingMode::Hybrid));
+    const int currentModeIdx = scriptingModeCombo->findData(static_cast<int>(m_project.scriptingMode));
+    scriptingModeCombo->setCurrentIndex(currentModeIdx >= 0 ? currentModeIdx : 0);
+    form->addRow(i18n("Scripting Mode"), scriptingModeCombo);
+
+    auto *buildDirEdit = new QLineEdit(QString::fromStdString(m_project.cppBuildDir), &dialog);
+    buildDirEdit->setPlaceholderText(i18n("build/<build-type>"));
+    form->addRow(i18n("C++ Build Directory"), buildDirEdit);
+
+    auto *targetEdit = new QLineEdit(QString::fromStdString(m_project.cppTarget), &dialog);
+    targetEdit->setPlaceholderText(i18n("Default CMake target"));
+    form->addRow(i18n("C++ CMake Target"), targetEdit);
+
+    auto *executableEdit = new QLineEdit(QString::fromStdString(m_project.cppExecutable), &dialog);
+    executableEdit->setPlaceholderText(i18n("Auto-detect from target/project name"));
+    form->addRow(i18n("C++ Executable Path"), executableEdit);
+
     layout->addLayout(form);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -1388,12 +1588,17 @@ void MainWindow::onProjectSettings()
         static_cast<float>(gravityXSpin->value()),
         static_cast<float>(gravityYSpin->value()),
     };
+    m_project.scriptingMode = static_cast<kaira::shared::ScriptingMode>(scriptingModeCombo->currentData().toInt());
+    m_project.cppBuildDir = buildDirEdit->text().trimmed().toStdString();
+    m_project.cppTarget = targetEdit->text().trimmed().toStdString();
+    m_project.cppExecutable = executableEdit->text().trimmed().toStdString();
 
     if (!saveProjectToPath(m_projectPath)) {
         m_project = previousProject;
         return;
     }
     m_viewportWindow->setGravity(m_project.gravity);
+    updateActionStates();
     updateWindowTitle();
 }
 
@@ -1462,12 +1667,16 @@ void MainWindow::applyCollisionDebugSettings()
 void MainWindow::updateActionStates()
 {
     const bool isRunning = m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning;
+    const bool isBuilding = m_projectBuilder != nullptr && m_projectBuilder->isBuilding();
 
     if (m_saveAction != nullptr) {
         m_saveAction->setEnabled(m_hasProject);
     }
     if (m_saveAsAction != nullptr) {
         m_saveAsAction->setEnabled(m_hasProject);
+    }
+    if (m_buildProjectAction != nullptr) {
+        m_buildProjectAction->setEnabled(isCppProject() && !isBuilding);
     }
     if (m_exportProjectAction != nullptr) {
         m_exportProjectAction->setEnabled(m_hasProject);
@@ -1494,7 +1703,7 @@ void MainWindow::updateActionStates()
         m_saveSceneAsAction->setEnabled(m_hasProject);
     }
     if (m_playAction != nullptr) {
-        m_playAction->setEnabled(m_hasProject && !isRunning);
+        m_playAction->setEnabled(m_hasProject && !isRunning && !isBuilding);
     }
     if (m_stopAction != nullptr) {
         m_stopAction->setEnabled(isRunning);

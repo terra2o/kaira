@@ -269,8 +269,14 @@ void ScriptEditorWidget::applyFallbackHighlighting(KTextEditor::Document *doc, c
         return;
     }
 
-    const QString suffix = QFileInfo(path).suffix().toLower();
-    if (suffix == QStringLiteral("kscene") || suffix == QStringLiteral("kaira")) {
+    const QFileInfo info(path);
+    const QString suffix = info.suffix().toLower();
+    if (info.fileName().compare(QStringLiteral("CMakeLists.txt"), Qt::CaseInsensitive) == 0 || suffix == QStringLiteral("cmake")) {
+        doc->setHighlightingMode(QStringLiteral("CMake"));
+    } else if (suffix == QStringLiteral("cpp") || suffix == QStringLiteral("cc") || suffix == QStringLiteral("cxx") || suffix == QStringLiteral("hpp")
+               || suffix == QStringLiteral("hxx") || suffix == QStringLiteral("hh") || suffix == QStringLiteral("h")) {
+        doc->setHighlightingMode(QStringLiteral("C++"));
+    } else if (suffix == QStringLiteral("kscene") || suffix == QStringLiteral("kaira")) {
         doc->setHighlightingMode(QStringLiteral("JSON"));
     } else if (suffix == QStringLiteral("rml")) {
         doc->setHighlightingMode(QStringLiteral("XML"));

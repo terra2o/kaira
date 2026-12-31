@@ -29,6 +29,10 @@ Optional keys:
 - `entry_scene`: project-relative path to the startup `.kscene` file
 - `texture_filter`: default texture sampling mode (`linear` or `nearest`; defaults to `linear`)
 - `gravity`: default 2D physics world gravity as two finite floats `<gx> <gy>` in m/s^2 (defaults to `0 -9.81`)
+- `scripting_mode`: active scripting backend (`lua`, `cpp`, or `hybrid`; defaults to `lua`)
+- `cpp_build_dir`: optional project-relative (or absolute) CMake build directory for C++/hybrid projects (defaults to `build/<build-type>` in the editor)
+- `cpp_target`: optional CMake target name built for C++/hybrid projects (empty builds the default target)
+- `cpp_executable`: optional executable path relative to the build directory or project root for C++/hybrid projects
 
 Unknown sections are ignored for forward compatibility.
 

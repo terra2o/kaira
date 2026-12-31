@@ -11,6 +11,7 @@
 #include <KUrlRequester>
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QIcon>
@@ -26,6 +27,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
 
     addPage(createGeneralPage(), i18n("General"), QStringLiteral("preferences-system"), i18n("General editor preferences"));
     addPage(createPathsPage(), i18n("Paths"), QStringLiteral("folder"), i18n("External tool paths"));
+    addPage(createBuildPage(), i18n("Build"), QStringLiteral("run-build"), i18n("C++ project build settings"));
     addPage(createViewportPage(), i18n("Viewport"), QStringLiteral("view-grid"), i18n("Viewport navigation settings"));
     addPage(createDebugPage(), i18n("Debug"), QStringLiteral("debug-run"), i18n("Collision debug visualization settings"));
     addTextEditorPages();
@@ -61,6 +63,47 @@ QWidget *SettingsDialog::createPathsPage()
     runnerRequester->setMode(KFile::File | KFile::ExistingOnly | KFile::LocalOnly);
     runnerRequester->setPlaceholderText(i18n("Auto-detect kaira_runtime_runner"));
     layout->addRow(i18n("Runtime runner:"), runnerRequester);
+
+    auto *kairaSourceRequester = new KUrlRequester(page);
+    kairaSourceRequester->setObjectName(QStringLiteral("kcfg_KairaSourcePath"));
+    kairaSourceRequester->setMode(KFile::Directory | KFile::ExistingOnly | KFile::LocalOnly);
+    kairaSourceRequester->setPlaceholderText(i18n("Auto-detect Kaira source directory"));
+    layout->addRow(i18n("Kaira source directory:"), kairaSourceRequester);
+
+    return page;
+}
+
+QWidget *SettingsDialog::createBuildPage()
+{
+    auto *page = new QWidget(this);
+    auto *layout = new QFormLayout(page);
+
+    auto *buildTypeCombo = new QComboBox(page);
+    buildTypeCombo->setObjectName(QStringLiteral("kcfg_DefaultBuildType"));
+    buildTypeCombo->setEditable(false);
+    buildTypeCombo->addItem(QStringLiteral("Debug"));
+    buildTypeCombo->addItem(QStringLiteral("Release"));
+    buildTypeCombo->addItem(QStringLiteral("RelWithDebInfo"));
+    buildTypeCombo->setProperty("kcfg_property", QByteArray("currentText"));
+    layout->addRow(i18n("Build type:"), buildTypeCombo);
+
+    auto *cmakeRequester = new KUrlRequester(page);
+    cmakeRequester->setObjectName(QStringLiteral("kcfg_CMakePath"));
+    cmakeRequester->setMode(KFile::File | KFile::ExistingOnly | KFile::LocalOnly);
+    cmakeRequester->setPlaceholderText(i18n("Auto-detect cmake from PATH"));
+    layout->addRow(i18n("CMake executable:"), cmakeRequester);
+
+    auto *cCompilerRequester = new KUrlRequester(page);
+    cCompilerRequester->setObjectName(QStringLiteral("kcfg_CCompilerPath"));
+    cCompilerRequester->setMode(KFile::File | KFile::ExistingOnly | KFile::LocalOnly);
+    cCompilerRequester->setPlaceholderText(i18n("Use CMake default"));
+    layout->addRow(i18n("C compiler:"), cCompilerRequester);
+
+    auto *cppCompilerRequester = new KUrlRequester(page);
+    cppCompilerRequester->setObjectName(QStringLiteral("kcfg_CppCompilerPath"));
+    cppCompilerRequester->setMode(KFile::File | KFile::ExistingOnly | KFile::LocalOnly);
+    cppCompilerRequester->setPlaceholderText(i18n("Use CMake default"));
+    layout->addRow(i18n("C++ compiler:"), cppCompilerRequester);
 
     return page;
 }

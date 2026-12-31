@@ -46,7 +46,9 @@ add_executable(kaira_editor
     src/jobmanager.cpp
     src/thumbnailprovider.cpp
     src/assetmetadataprovider.cpp
+    src/cppprojecttemplate.cpp
     src/outputlogwidget.cpp
+    src/projectbuilder.cpp
     src/projectexporter.cpp
     src/scripteditorwidget.cpp
     src/toolrunner.cpp
@@ -84,6 +86,7 @@ target_link_libraries(kaira_editor PRIVATE
 
 target_compile_definitions(kaira_editor PRIVATE
     KAIRA_VERSION="${PROJECT_VERSION}"
+    KAIRA_DEFAULT_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 
 install(FILES src/kaira_editor.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})

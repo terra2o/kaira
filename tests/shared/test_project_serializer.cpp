@@ -60,6 +60,10 @@ void testRoundTrip()
     saved.entryScene = "scenes/main.kscene";
     saved.textureFilter = kaira::shared::TextureFilter::Nearest;
     saved.gravity = {1.5f, -20.0f};
+    saved.scriptingMode = kaira::shared::ScriptingMode::Hybrid;
+    saved.cppBuildDir = "build/custom";
+    saved.cppTarget = "my_game";
+    saved.cppExecutable = "bin/my_game";
 
     const auto saveRes = kaira::shared::saveProject(saved, tmp.string());
     CHECK(saveRes.ok);
@@ -76,6 +80,16 @@ void testRoundTrip()
     CHECK(loaded.textureFilter == kaira::shared::TextureFilter::Nearest);
     CHECK(std::fabs(loaded.gravity.x - 1.5f) < 1e-5f);
     CHECK(std::fabs(loaded.gravity.y - (-20.0f)) < 1e-5f);
+    CHECK(loaded.scriptingMode == kaira::shared::ScriptingMode::Hybrid);
+    CHECK(loaded.cppBuildDir == "build/custom");
+    CHECK(loaded.cppTarget == "my_game");
+    CHECK(loaded.cppExecutable == "bin/my_game");
+
+    saved.scriptingMode = kaira::shared::ScriptingMode::Cpp;
+    CHECK(kaira::shared::saveProject(saved, tmp.string()).ok);
+    kaira::shared::Project loadedCpp;
+    CHECK(kaira::shared::loadProject(tmp.string(), loadedCpp).ok);
+    CHECK(loadedCpp.scriptingMode == kaira::shared::ScriptingMode::Cpp);
 }
 
 void testCommentsAndUnknownSection()
@@ -100,6 +114,10 @@ void testCommentsAndUnknownSection()
     CHECK(loaded.entryScene == "main.kscene");
     CHECK(std::fabs(loaded.gravity.x - kaira::shared::kDefaultGravity.x) < 1e-5f);
     CHECK(std::fabs(loaded.gravity.y - kaira::shared::kDefaultGravity.y) < 1e-5f);
+    CHECK(loaded.scriptingMode == kaira::shared::ScriptingMode::Lua);
+    CHECK(loaded.cppBuildDir.empty());
+    CHECK(loaded.cppTarget.empty());
+    CHECK(loaded.cppExecutable.empty());
 }
 
 void testMissingFile()
@@ -153,6 +171,10 @@ void testUnsupportedVersionAndMalformedLines()
     TempFile tmpNonFiniteGravity("kaira_test_project_nan_gravity.kaira");
     writeText(tmpNonFiniteGravity.path, "[project]\nformat_version = 1\nname = Test\ngravity = nan -9.81\n");
     CHECK(!kaira::shared::loadProject(tmpNonFiniteGravity.string(), loaded).ok);
+
+    TempFile tmpBadScriptingMode("kaira_test_project_bad_scripting_mode.kaira");
+    writeText(tmpBadScriptingMode.path, "[project]\nformat_version = 1\nname = Test\nscripting_mode = python\n");
+    CHECK(!kaira::shared::loadProject(tmpBadScriptingMode.string(), loaded).ok);
 }
 
 } // namespace

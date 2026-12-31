@@ -44,6 +44,8 @@ private Q_SLOTS:
     void onNewFolder();
     void onNewScene();
     void onNewScript();
+    void onNewCppModule();
+    void onCreateCppStarter();
     void onNewShader();
     void onNewUiDocument();
     void onNewUiStylesheet();

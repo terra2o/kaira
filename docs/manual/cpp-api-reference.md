@@ -146,7 +146,8 @@ Headers: `shared/include/kaira/shared/project.hpp`, `shared/include/kaira/shared
 
 | Symbol | Purpose |
 | --- | --- |
-| `kaira::shared::Project` | Metadata struct matching `project.kaira` (`name`, `entryScene`, `textureFilter`, `gravity`, `formatVersion`, `kairaVersion`). |
+| `kaira::shared::Project` | Metadata struct matching `project.kaira` (`name`, `entryScene`, `textureFilter`, `gravity`, `scriptingMode`, `cppBuildDir`, `cppTarget`, `cppExecutable`, `formatVersion`, `kairaVersion`). |
+| `kaira::shared::ScriptingMode` | `Lua`, `Cpp`, or `Hybrid` project execution mode. |
 | `kaira::shared::loadProject` / `saveProject` | Reads or writes `project.kaira` and returns `ProjectIoResult`. |
 | `kaira::shared::loadScene` / `saveScene` | Reads or writes a `.kscene` file into a `kaira::shared::Scene` and returns `SceneIoResult`. |
 | `kaira::shared::TextureFilter` | `Linear` or `Nearest` default sampling filter. |

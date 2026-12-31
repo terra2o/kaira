@@ -107,6 +107,36 @@ inline ProjectIoResult migrateProject(Project &project, int fromVersion)
     return {true, {}, fromVersion, fromVersion < kProjectFormatVersion};
 }
 
+inline std::string scriptingModeToString(ScriptingMode mode)
+{
+    switch (mode) {
+    case ScriptingMode::Cpp:
+        return "cpp";
+    case ScriptingMode::Hybrid:
+        return "hybrid";
+    case ScriptingMode::Lua:
+        return "lua";
+    }
+    return "lua";
+}
+
+inline bool parseScriptingMode(const std::string &value, ScriptingMode &outMode)
+{
+    if (value == "lua") {
+        outMode = ScriptingMode::Lua;
+        return true;
+    }
+    if (value == "cpp") {
+        outMode = ScriptingMode::Cpp;
+        return true;
+    }
+    if (value == "hybrid") {
+        outMode = ScriptingMode::Hybrid;
+        return true;
+    }
+    return false;
+}
+
 inline ProjectIoResult
 parseProjectEntry(const std::string &key, const std::string &rawValue, std::size_t lineNumber, Project &loaded, bool &sawFormatVersion, bool &sawName)
 {
@@ -158,6 +188,34 @@ parseProjectEntry(const std::string &key, const std::string &rawValue, std::size
         loaded.gravity = {gx, gy};
         return {true, {}};
     }
+    if (key == "scripting_mode") {
+        std::string modeName;
+        if (!parseQuotedOrRawString(rawValue, modeName)) {
+            return {false, "invalid scripting_mode on line " + std::to_string(lineNumber)};
+        }
+        if (!parseScriptingMode(modeName, loaded.scriptingMode)) {
+            return {false, "invalid scripting_mode '" + modeName + "' on line " + std::to_string(lineNumber) + " (expected lua, cpp, or hybrid)"};
+        }
+        return {true, {}};
+    }
+    if (key == "cpp_build_dir") {
+        if (!parseQuotedOrRawString(rawValue, loaded.cppBuildDir)) {
+            return {false, "invalid cpp_build_dir on line " + std::to_string(lineNumber)};
+        }
+        return {true, {}};
+    }
+    if (key == "cpp_target") {
+        if (!parseQuotedOrRawString(rawValue, loaded.cppTarget)) {
+            return {false, "invalid cpp_target on line " + std::to_string(lineNumber)};
+        }
+        return {true, {}};
+    }
+    if (key == "cpp_executable") {
+        if (!parseQuotedOrRawString(rawValue, loaded.cppExecutable)) {
+            return {false, "invalid cpp_executable on line " + std::to_string(lineNumber)};
+        }
+        return {true, {}};
+    }
     return {true, {}};
 }
 
@@ -182,6 +240,18 @@ inline ProjectIoResult saveProject(const Project &project, const std::string &pa
     out << "entry_scene = " << std::quoted(project.entryScene) << '\n';
     out << "texture_filter = " << (project.textureFilter == TextureFilter::Nearest ? "nearest" : "linear") << '\n';
     out << "gravity = " << project.gravity.x << ' ' << project.gravity.y << '\n';
+    if (project.scriptingMode != ScriptingMode::Lua) {
+        out << "scripting_mode = " << detail::scriptingModeToString(project.scriptingMode) << '\n';
+    }
+    if (!project.cppBuildDir.empty()) {
+        out << "cpp_build_dir = " << std::quoted(project.cppBuildDir) << '\n';
+    }
+    if (!project.cppTarget.empty()) {
+        out << "cpp_target = " << std::quoted(project.cppTarget) << '\n';
+    }
+    if (!project.cppExecutable.empty()) {
+        out << "cpp_executable = " << std::quoted(project.cppExecutable) << '\n';
+    }
 
     if (!out.good()) {
         return {false, "write error while saving project"};

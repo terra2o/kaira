@@ -88,3 +88,29 @@ target_include_directories(test_rmlui_backend PRIVATE
 )
 target_link_libraries(test_rmlui_backend PRIVATE kaira::runtime)
 add_test(NAME runtime.rmlui_backend COMMAND test_rmlui_backend)
+
+if(KAIRA_BUILD_EDITOR)
+    find_package(ECM REQUIRED NO_MODULE)
+    set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
+    find_package(Qt6 REQUIRED COMPONENTS Widgets)
+    find_package(KF6 REQUIRED COMPONENTS I18n Notifications)
+
+    add_executable(test_project_builder
+        editor/test_project_builder.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/cppprojecttemplate.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/notifications.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/outputlogwidget.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/projectbuilder.cpp
+    )
+    set_target_properties(test_project_builder PROPERTIES AUTOMOC ON)
+    target_include_directories(test_project_builder PRIVATE
+        ${CMAKE_SOURCE_DIR}/editor/src
+    )
+    target_link_libraries(test_project_builder PRIVATE
+        kaira::shared
+        Qt6::Widgets
+        KF6::I18n
+        KF6::Notifications
+    )
+    add_test(NAME editor.project_builder COMMAND test_project_builder)
+endif()

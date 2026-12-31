@@ -30,6 +30,7 @@ protected:
 private:
     QWidget *createGeneralPage();
     QWidget *createPathsPage();
+    QWidget *createBuildPage();
     QWidget *createViewportPage();
     QWidget *createDebugPage();
     void addTextEditorPages();

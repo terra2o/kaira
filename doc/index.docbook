@@ -107,21 +107,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     non-orthogonal orientations are not currently supported.
   </para>
   <para>
-    Use <guibutton>Play</guibutton> (<keycap>F5</keycap>) on the toolbar to automatically
-    save pending changes and launch the active project in <command>kaira_runtime_runner</command>.
-    Use <guibutton>Stop</guibutton> to terminate the running instance.
+    Use <guibutton>Build Project</guibutton> (<keycombo><keycap>Ctrl</keycap><keycap>Shift</keycap><keycap>B</keycap></keycombo>)
+    to configure and compile C++20 or hybrid projects in the background. Compiler stdout and stderr
+    stream into the <guilabel>Output</guilabel> panel. Use <guibutton>Play</guibutton> (<keycap>F5</keycap>)
+    on the toolbar to save pending changes and launch the active project. For Lua projects, the editor
+    launches <command>kaira_runtime_runner</command>. For C++20 and hybrid projects, the editor rebuilds
+    first when source files change or the executable is missing, aborts launch on build errors, and then
+    runs the compiled executable. Use <guibutton>Stop</guibutton> to terminate the running instance.
   </para>
   <para>
-    To write gameplay in C++20 instead of Lua, add &kaira; via CMake
-    <literal>add_subdirectory</literal> with <literal>KAIRA_BUILD_EDITOR=OFF</literal>
-    and link your executable against <literal>kaira::runtime</literal> (which
-    transitively links <literal>kaira::shared</literal> with no Qt or KDE Frameworks
-    dependencies). Load <filename>project.kaira</filename> with
-    <literal>kaira::shared::loadProject</literal>, drive
-    <literal>kaira::runtime::Engine</literal> with
-    <literal>setUpdateCallback</literal> and <literal>setFixedUpdateCallback</literal>,
-    and disable Lua with <literal>setScriptsEnabled(false)</literal> if your game runs
-    entirely in C++. See <filename>docs/manual/cpp-development.md</filename> and
+    When creating a project from <menuchoice><guimenu>File</guimenu><guimenuitem>New Project...</guimenuitem></menuchoice>,
+    choose <guilabel>Lua</guilabel>, <guilabel>C++20</guilabel> (with <literal>setScriptsEnabled(false)</literal>),
+    or <guilabel>Hybrid (C++20 + Lua)</guilabel>. You can also run <guimenuitem>Create Starter C++ Setup...</guimenuitem>
+    or <guimenuitem>New C++ Class/Module...</guimenuitem> from the <guilabel>FileSystem</guilabel> panel.
+    Double-clicking <filename>.cpp</filename>, <filename>.hpp</filename>, <filename>.h</filename>,
+    <filename>.cmake</filename>, or <filename>CMakeLists.txt</filename> opens the file in the built-in
+    <guilabel>Script</guilabel> editor with syntax highlighting. Configure <guilabel>Scripting Mode</guilabel>,
+    <guilabel>C++ Build Directory</guilabel>, <guilabel>C++ CMake Target</guilabel>, and
+    <guilabel>C++ Executable Path</guilabel> in <guimenuitem>Project Settings...</guimenuitem>.
+    See <filename>docs/manual/cpp-development.md</filename> and
     <filename>docs/manual/cpp-api-reference.md</filename> for full setup and examples.
     Generate complete header documentation with
     <literal>-DKAIRA_BUILD_DOCS=ON</literal> and the <literal>docs</literal> CMake target.
@@ -158,7 +162,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <para>Open the configuration dialog from the <guimenu>Settings</guimenu> menu to customize &kaira; Editor:</para>
 <itemizedlist>
   <listitem><para><guilabel>General</guilabel>: Enable or disable automatic saving and set the auto-save interval.</para></listitem>
-  <listitem><para><guilabel>Paths</guilabel>: Override the path to <command>kaira_runtime_runner</command> if it is not in the default build location or <envar>PATH</envar>.</para></listitem>
+  <listitem><para><guilabel>Paths</guilabel>: Override the path to <command>kaira_runtime_runner</command> and the &kaira; source directory used for C++ project builds.</para></listitem>
+  <listitem><para><guilabel>Build</guilabel>: Choose the default CMake build type (<literal>Debug</literal>, <literal>Release</literal>, or <literal>RelWithDebInfo</literal>) and optional overrides for the <command>cmake</command>, C compiler, and C++ compiler executables.</para></listitem>
   <listitem><para><guilabel>Viewport</guilabel>: Adjust the mouse wheel zoom step multiplier. The viewport defaults to 50x zoom and supports zooming between 0.05x and 100x.</para></listitem>
   <listitem><para><guilabel>Debug</guilabel>: Toggle collision debug overlays for the viewport and game runs, control translucent shape fills and opacity, and customize default debug colors for static, dynamic, kinematic, trigger/sensor, and tilemap collision shapes. Individual <guilabel>Collider 2D</guilabel> components can also enable <guilabel>Custom Debug Color</guilabel> in the inspector to override the default color. The same toggles are available directly from the <guimenu>Debug</guimenu> menu.</para></listitem>
   <listitem><para><guilabel>Script Editor</guilabel>: Configure KTextEditor appearance, fonts, color themes, editing, indentation, and open/save options.</para></listitem>

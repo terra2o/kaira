@@ -27,6 +27,28 @@
       <label>Custom path to kaira_runtime_runner executable</label>
       <default></default>
     </entry>
+    <entry name="KairaSourcePath" type="String">
+      <label>Path to the Kaira source directory for C++ project builds</label>
+      <default></default>
+    </entry>
+  </group>
+  <group name="Build">
+    <entry name="DefaultBuildType" type="String">
+      <label>Default CMake build type for C++ projects</label>
+      <default>Debug</default>
+    </entry>
+    <entry name="CMakePath" type="String">
+      <label>Custom path to CMake executable</label>
+      <default></default>
+    </entry>
+    <entry name="CCompilerPath" type="String">
+      <label>Optional C compiler path override</label>
+      <default></default>
+    </entry>
+    <entry name="CppCompilerPath" type="String">
+      <label>Optional C++ compiler path override</label>
+      <default></default>
+    </entry>
   </group>
   <group name="Viewport">
     <entry name="ZoomStep" type="Double">

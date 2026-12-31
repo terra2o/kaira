@@ -3,7 +3,9 @@
 
 #include "filesystemwidget.h"
 #include "assetmetadataprovider.h"
+#include "cppprojecttemplate.h"
 #include "jobmanager.h"
+#include "projectbuilder.h"
 #include "thumbnailprovider.h"
 
 #include <kaira/runtime/ui_context.hpp>
@@ -127,6 +129,8 @@ FileSystemWidget::FileSystemWidget(QWidget *parent)
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-x-c++src")), i18n("New C++ Class/Module..."), this, &FileSystemWidget::onNewCppModule);
+    newMenu->addAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Create Starter C++ Setup..."), this, &FileSystemWidget::onCreateCppStarter);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-xml")), i18n("New UI Document..."), this, &FileSystemWidget::onNewUiDocument);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("text-css")), i18n("New UI Stylesheet..."), this, &FileSystemWidget::onNewUiStylesheet);
     newMenu->addAction(QIcon::fromTheme(QStringLiteral("document-new-from-template")),
@@ -294,12 +298,13 @@ void FileSystemWidget::onDoubleClicked(const QModelIndex &proxyIndex)
     }
 
     static const QStringList kTextExtensions = {
-        QStringLiteral("kaira"), QStringLiteral("rml"),  QStringLiteral("rcss"), QStringLiteral("xml"),  QStringLiteral("css"),
-        QStringLiteral("glsl"),  QStringLiteral("vert"), QStringLiteral("frag"), QStringLiteral("comp"), QStringLiteral("lua"),
-        QStringLiteral("py"),    QStringLiteral("js"),   QStringLiteral("json"), QStringLiteral("toml"), QStringLiteral("yaml"),
+        QStringLiteral("kaira"), QStringLiteral("rml"),  QStringLiteral("rcss"), QStringLiteral("xml"),  QStringLiteral("css"),  QStringLiteral("glsl"),
+        QStringLiteral("vert"),  QStringLiteral("frag"), QStringLiteral("comp"), QStringLiteral("lua"),  QStringLiteral("cpp"),  QStringLiteral("cc"),
+        QStringLiteral("cxx"),   QStringLiteral("c"),    QStringLiteral("hpp"),  QStringLiteral("hxx"),  QStringLiteral("hh"),   QStringLiteral("h"),
+        QStringLiteral("cmake"), QStringLiteral("py"),   QStringLiteral("js"),   QStringLiteral("json"), QStringLiteral("toml"), QStringLiteral("yaml"),
         QStringLiteral("yml"),   QStringLiteral("txt"),  QStringLiteral("md"),   QStringLiteral("cfg"),  QStringLiteral("ini"),
     };
-    if (kTextExtensions.contains(suffix)) {
+    if (kTextExtensions.contains(suffix) || info.fileName().compare(QStringLiteral("CMakeLists.txt"), Qt::CaseInsensitive) == 0) {
         Q_EMIT fileOpenRequested(path);
     }
 }
@@ -317,6 +322,8 @@ void FileSystemWidget::onContextMenuRequested(const QPoint &pos)
     menu.addAction(QIcon::fromTheme(QStringLiteral("folder-new")), i18n("New Folder..."), this, &FileSystemWidget::onNewFolder);
     menu.addAction(QIcon::fromTheme(QStringLiteral("document-new")), i18n("New Scene..."), this, &FileSystemWidget::onNewScene);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("New Lua Script..."), this, &FileSystemWidget::onNewScript);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-c++src")), i18n("New C++ Class/Module..."), this, &FileSystemWidget::onNewCppModule);
+    menu.addAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Create Starter C++ Setup..."), this, &FileSystemWidget::onCreateCppStarter);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-csrc")), i18n("New Sprite Shader..."), this, &FileSystemWidget::onNewShader);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-xml")), i18n("New UI Document..."), this, &FileSystemWidget::onNewUiDocument);
     menu.addAction(QIcon::fromTheme(QStringLiteral("text-css")), i18n("New UI Stylesheet..."), this, &FileSystemWidget::onNewUiStylesheet);
@@ -453,6 +460,95 @@ void FileSystemWidget::onNewScript()
     file.close();
 
     Q_EMIT fileOpenRequested(targetPath);
+}
+
+void FileSystemWidget::onNewCppModule()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    bool ok = false;
+    const QString rawName =
+        QInputDialog::getText(this, i18n("New C++ Class/Module"), i18n("Class name:"), QLineEdit::Normal, QStringLiteral("PlayerController"), &ok).trimmed();
+    if (!ok || rawName.isEmpty()) {
+        return;
+    }
+
+    QString className = rawName;
+    className.replace(QLatin1Char(' '), QLatin1Char('_'));
+    const QString baseFileName = className.toLower();
+    const QString headerFileName = baseFileName + QStringLiteral(".hpp");
+    const QString sourceFileName = baseFileName + QStringLiteral(".cpp");
+    const QString targetDir = selectedDirectory();
+    const QString headerPath = QDir(targetDir).filePath(headerFileName);
+    const QString sourcePath = QDir(targetDir).filePath(sourceFileName);
+
+    if (QFileInfo::exists(headerPath) || QFileInfo::exists(sourcePath)) {
+        KMessageBox::error(this, i18n("A file named '%1' or '%2' already exists.", headerFileName, sourceFileName), i18n("New C++ Class/Module"));
+        return;
+    }
+
+    QFile headerFile(headerPath);
+    if (!headerFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create '%1'.", headerFileName), i18n("New C++ Class/Module"));
+        return;
+    }
+    headerFile.write(cppprojecttemplate::generateHeader(className));
+    headerFile.close();
+
+    QFile sourceFile(sourcePath);
+    if (!sourceFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create '%1'.", sourceFileName), i18n("New C++ Class/Module"));
+        return;
+    }
+    sourceFile.write(cppprojecttemplate::generateSource(className, headerFileName));
+    sourceFile.close();
+
+    Q_EMIT fileOpenRequested(sourcePath);
+}
+
+void FileSystemWidget::onCreateCppStarter()
+{
+    if (m_rootPath.isEmpty()) {
+        return;
+    }
+
+    const QString projectName = QFileInfo(m_rootPath).fileName();
+    const QString targetName = ProjectBuilder::sanitizeTargetName(projectName);
+    const QString cmakePath = QDir(m_rootPath).filePath(QStringLiteral("CMakeLists.txt"));
+    const QString srcDirPath = QDir(m_rootPath).filePath(QStringLiteral("src"));
+    const QString mainCppPath = QDir(srcDirPath).filePath(QStringLiteral("main.cpp"));
+
+    if (QFileInfo::exists(cmakePath) || QFileInfo::exists(mainCppPath)) {
+        KMessageBox::information(this,
+                                 i18n("Starter C++ files already exist in this project (CMakeLists.txt or src/main.cpp)."),
+                                 i18n("Create Starter C++ Setup"));
+        return;
+    }
+
+    if (!QDir().mkpath(srcDirPath)) {
+        KMessageBox::error(this, i18n("Could not create src directory:\n%1", srcDirPath), i18n("Create Starter C++ Setup"));
+        return;
+    }
+
+    QFile cmakeFile(cmakePath);
+    if (!cmakeFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create CMakeLists.txt."), i18n("Create Starter C++ Setup"));
+        return;
+    }
+    cmakeFile.write(cppprojecttemplate::generateCMakeLists(targetName, targetName));
+    cmakeFile.close();
+
+    QFile mainCppFile(mainCppPath);
+    if (!mainCppFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+        KMessageBox::error(this, i18n("Failed to create src/main.cpp."), i18n("Create Starter C++ Setup"));
+        return;
+    }
+    mainCppFile.write(cppprojecttemplate::generateMainCpp(true));
+    mainCppFile.close();
+
+    Q_EMIT fileOpenRequested(mainCppPath);
 }
 
 void FileSystemWidget::onNewUiDocument()
