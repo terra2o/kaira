@@ -460,9 +460,11 @@ bool Engine::loadScene(const std::string &path, std::string *outError, const Sce
         m_impl->audio.stopMusic();
     }
     const bool ok = m_impl->runtimeScene.instantiate(resolved, path);
+    if (ok) {
+        initializeSpriteAnimations(m_impl->runtimeScene);
+    }
     if (ok && m_impl->scriptsEnabled) {
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
-        initializeSpriteAnimations(m_impl->runtimeScene);
         initializeParticleEmitters(m_impl->runtimeScene);
         initializeCameras(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
@@ -480,9 +482,11 @@ bool Engine::instantiateScene(const shared::Scene &scene)
     m_impl->audio.stopAllSources();
     m_impl->audio.stopMusic();
     const bool ok = m_impl->runtimeScene.instantiate(scene);
+    if (ok) {
+        initializeSpriteAnimations(m_impl->runtimeScene);
+    }
     if (ok && m_impl->scriptsEnabled) {
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
-        initializeSpriteAnimations(m_impl->runtimeScene);
         initializeParticleEmitters(m_impl->runtimeScene);
         initializeCameras(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);

@@ -75,9 +75,9 @@ public:
     void setUseSceneCamera(bool enabled);
     /// returns true when the renderer uses the scene's primary `Camera2DComponent` if present
     [[nodiscard]] bool useSceneCamera() const;
-    /// loads a `.kscene` file and instantiates it as the active runtime scene
+    /// loads a `.kscene` file, instantiates it as the active runtime scene, and applies initial sprite animation frame UVs
     bool loadScene(const std::string &path, std::string *outError = nullptr, const SceneLoadOptions &options = {});
-    /// instantiates an in-memory `kaira::shared::Scene` as the active runtime scene
+    /// instantiates an in-memory `kaira::shared::Scene` as the active runtime scene and applies initial sprite animation frame UVs
     bool instantiateScene(const shared::Scene &scene);
     /// returns the active runtime scene
     [[nodiscard]] RuntimeScene &runtimeScene();
