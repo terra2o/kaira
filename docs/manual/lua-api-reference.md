@@ -57,7 +57,23 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:getScale()` | `number, number` | Returns local `x, y` scale. |
 | `node:setScale(x, y)` | none | Sets local `x, y` scale. |
 | `node:setColor(r, g, b, [a=1.0])` | none | Sets the entity's `Sprite` RGBA tint color (no-op if no sprite). |
-| `node:setVisible(visible)` | none | Sets the entity's `Sprite` visibility boolean (no-op if no sprite). |
+| `node:getColor()` | `r, g, b, a \| nil` | Returns the sprite's RGBA tint color, or `nil` if no sprite is present. |
+| `node:setVisible(visible)` | none | Sets the entity's `Sprite` or `Tilemap` visibility boolean (no-op if neither is present). |
+| `node:isVisible()` | `boolean` | Returns `true` when the entity's `Sprite` or `Tilemap` is visible. |
+| `node:setFlipX(flip)` | `boolean` | Sets horizontal mirroring on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `node:getFlipX()` | `boolean` | Returns `true` when the sprite is mirrored horizontally. |
+| `node:setFlipY(flip)` | `boolean` | Sets vertical mirroring on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `node:getFlipY()` | `boolean` | Returns `true` when the sprite is mirrored vertically. |
+| `node:setSpriteSize(width, height)` | `boolean` | Sets the base world-space dimensions on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `node:getSpriteSize()` | `width, height \| nil` | Returns the sprite's base world-space dimensions, or `nil` if no sprite is present. |
+| `node:setSpriteLayer(layer)` | `boolean` | Sets the draw order sorting layer on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `node:getSpriteLayer()` | `integer \| nil` | Returns the sprite's sorting layer, or `nil` if no sprite is present. |
+| `node:setTexture(path)` | `boolean` | Sets the sprite's texture path (`nil` or `""` clears to a solid quad). Returns `false` if no sprite is present. |
+| `node:getTexture()` | `string \| nil` | Returns the sprite's texture path, or `nil` if unset or no sprite is present. |
+| `node:setTilemapTint(r, g, b, [a=1.0])` | `boolean` | Sets the global RGBA tint color on the entity's `Tilemap`. Returns `false` if no tilemap is present. |
+| `node:getTilemapTint()` | `r, g, b, a \| nil` | Returns the tilemap's RGBA tint color, or `nil` if no tilemap is present. |
+| `node:setTilemapBaseLayer(layer)` | `boolean` | Sets the starting draw order layer on the entity's `Tilemap`. Returns `false` if no tilemap is present. |
+| `node:getTilemapBaseLayer()` | `integer \| nil` | Returns the tilemap's base sorting layer, or `nil` if no tilemap is present. |
 | `node:getShader()` | `string \| nil` | Returns the sprite's custom SPIR-V fragment shader path, or `nil` when using the default shader or when no sprite is present. |
 | `node:setShader(path)` | `boolean` | Sets the sprite's custom `.spv` fragment shader path (`nil` or `""` resets to the default shader). Returns `false` if no sprite is present. |
 | `node:getShaderParam(name)` | `number \| x, y \| x, y, z, w \| nil` | Returns unpacked numeric values for the named sprite shader parameter, or `nil` if unset or no sprite is present. |
@@ -85,6 +101,20 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:setLightIntensity(intensity)` | `boolean` | Sets the brightness multiplier on a `PointLight2D` or `DirectionalLight2D`. |
 | `node:setLightRadius(radius)` | `boolean` | Sets the world-space attenuation radius on a `PointLight2D`. |
 | `node:setLightCastShadows(castShadows)` | `boolean` | Enables or disables stencil shadow casting on a `PointLight2D`. |
+| `node:getLightColor()` | `r, g, b \| nil` | Returns linear RGB color for a `PointLight2D` or `DirectionalLight2D`, or `nil` if no light is present. |
+| `node:getLightIntensity()` | `number \| nil` | Returns the brightness multiplier for a light component, or `nil` if no light is present. |
+| `node:getLightRadius()` | `number \| nil` | Returns the world-space attenuation radius for a `PointLight2D`, or `nil` if missing. |
+| `node:setLightFalloff(falloff)` | `boolean` | Sets the radial attenuation exponent on a `PointLight2D` (clamped to >= `0.01`). |
+| `node:getLightFalloff()` | `number \| nil` | Returns the radial attenuation exponent for a `PointLight2D`, or `nil` if missing. |
+| `node:getLightCastShadows()` | `boolean` | Returns `true` when the `PointLight2D` casts shadows. |
+| `node:setOccluderEnabled(enabled)` | `boolean` | Enables or disables a `LightOccluder2D` on this node. |
+| `node:isOccluderEnabled()` | `boolean` | Returns `true` when the node has an enabled `LightOccluder2D`. |
+| `node:setCameraZoom(zoom)` | `boolean` | Sets the orthographic zoom factor on a `Camera2D` (clamped to >= `0.01`). |
+| `node:getCameraZoom()` | `number \| nil` | Returns the zoom factor on a `Camera2D`, or `nil` if missing. |
+| `node:setCameraIgnoreRotation(ignore)` | `boolean` | Toggles whether a `Camera2D` ignores parent rotation. |
+| `node:isCameraIgnoreRotation()` | `boolean` | Returns `true` when the `Camera2D` ignores parent rotation. |
+| `node:setCameraPrimary(primary)` | `boolean` | Marks or unmarks a `Camera2D` as primary. Passing `true` clears `primary` on all other cameras in the scene. |
+| `node:isCameraPrimary()` | `boolean` | Returns `true` when the `Camera2D` is marked primary. |
 | `node:setCameraFollowTarget(targetNode, [snap=false])` | `boolean` | Sets the runtime follow target for a `Camera2D` node (`nil` clears the target). |
 | `node:snapCameraToTarget()` | `boolean` | Immediately snaps camera smoothing to the follow target or own transform. |
 | `node:setCameraSmoothing(enabled, [speed])` | `boolean` | Enables or disables exponential camera position smoothing and sets its decay speed (1/s). |
@@ -97,6 +127,10 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:pausePropertyAnimation()` | none | Pauses property animation playback while preserving the current time. |
 | `node:stopPropertyAnimation()` | none | Stops property animation playback and resets time back to `0`. |
 | `node:seekPropertyAnimation(time)` | none | Seeks the active property animation clip to `time` seconds and applies all tracks. |
+| `node:getPropertyAnimation()` | `string \| nil` | Returns the active property animation clip name, or `nil` if none is selected. |
+| `node:isPropertyAnimationPlaying()` | `boolean` | Returns `true` while property animation playback is active. |
+| `node:setPropertyAnimationSpeedScale(scale)` | `boolean` | Sets the runtime speed multiplier on the entity's `AnimationPlayer`. |
+| `node:getPropertyAnimationSpeedScale()` | `number \| nil` | Returns the runtime speed multiplier on the entity's `AnimationPlayer`, or `nil` if missing. |
 | `node:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
 | `node:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
 | `node:getAngularVelocity()` | `number` | Returns angular velocity in radians per second from the entity's Box2D body (`0` if none). |

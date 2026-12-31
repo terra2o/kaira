@@ -1945,6 +1945,171 @@ end
         fs::remove_all(tempDir, ec);
     }
 
+    // editor-equivalent Node property getters and setters
+    {
+        kaira::runtime::RuntimeScene scene;
+        const entt::entity spriteEntity = scene.createEntity("SpriteNode");
+        auto &sprite = scene.addComponent<kaira::runtime::SpriteComponent>(spriteEntity);
+        sprite.color = {0.2f, 0.4f, 0.6f, 0.8f};
+        sprite.size = {2.0f, 3.0f};
+        sprite.layer = 5;
+        sprite.texturePath = "textures/hero.png";
+
+        const entt::entity tilemapEntity = scene.createEntity("TilemapNode");
+        auto &tilemap = scene.addComponent<kaira::runtime::TilemapComponent>(tilemapEntity);
+        tilemap.tint = {1.0f, 1.0f, 1.0f, 1.0f};
+        tilemap.baseLayer = 1;
+        tilemap.visible = true;
+
+        const entt::entity lightEntity = scene.createEntity("LightNode");
+        auto &light = scene.addComponent<kaira::runtime::PointLight2DComponent>(lightEntity);
+        light.color = {1.0f, 0.5f, 0.25f, 1.0f};
+        light.intensity = 2.5f;
+        light.radius = 6.0f;
+        light.falloff = 1.5f;
+        light.castShadows = true;
+
+        const entt::entity occEntity = scene.createEntity("OccluderNode");
+        scene.addComponent<kaira::runtime::LightOccluder2DComponent>(occEntity);
+
+        const entt::entity camA = scene.createEntity("CamA");
+        auto &camAComp = scene.addComponent<kaira::runtime::Camera2DComponent>(camA);
+        camAComp.zoom = 1.0f;
+        camAComp.primary = true;
+        const entt::entity camB = scene.createEntity("CamB");
+        auto &camBComp = scene.addComponent<kaira::runtime::Camera2DComponent>(camB);
+        camBComp.zoom = 2.0f;
+        camBComp.primary = false;
+
+        const entt::entity animEntity = scene.createEntity("AnimNode");
+        auto &player = scene.addComponent<kaira::runtime::AnimationPlayerComponent>(animEntity);
+        kaira::shared::PropertyAnimationClip clip;
+        clip.name = "bump";
+        clip.duration = 1.0f;
+        clip.loop = false;
+        clip.speed = 1.0f;
+        player.clips.push_back(std::move(clip));
+
+        logs.clear();
+        errors.clear();
+        scripts.bindScene(scene);
+        const entt::entity driver = scripts.createNode("Driver");
+        check(scripts.loadScriptString(scene,
+                                       driver,
+                                       R"lua(
+function onReady()
+local sp = scene.findNodeByName("SpriteNode")
+assert(sp ~= nil)
+local r, g, b, a = sp:getColor()
+assert(math.abs(r - 0.2) < 0.001 and math.abs(a - 0.8) < 0.001)
+sp:setColor(0.9, 0.8, 0.7, 0.5)
+r, g, b, a = sp:getColor()
+assert(math.abs(r - 0.9) < 0.001 and math.abs(a - 0.5) < 0.001)
+
+assert(sp:isVisible() == true)
+sp:setVisible(false)
+assert(sp:isVisible() == false)
+
+assert(sp:getFlipX() == false and sp:getFlipY() == false)
+assert(sp:setFlipX(true) and sp:setFlipY(true))
+assert(sp:getFlipX() == true and sp:getFlipY() == true)
+
+local w, h = sp:getSpriteSize()
+assert(math.abs(w - 2.0) < 0.001 and math.abs(h - 3.0) < 0.001)
+assert(sp:setSpriteSize(4.0, 5.0))
+w, h = sp:getSpriteSize()
+assert(math.abs(w - 4.0) < 0.001 and math.abs(h - 5.0) < 0.001)
+
+assert(sp:getSpriteLayer() == 5)
+assert(sp:setSpriteLayer(9))
+assert(sp:getSpriteLayer() == 9)
+
+assert(sp:getTexture() == "textures/hero.png")
+assert(sp:setTexture("textures/alt.png"))
+assert(sp:getTexture() == "textures/alt.png")
+assert(sp:setTexture(nil))
+assert(sp:getTexture() == nil)
+
+local tm = scene.findNodeByName("TilemapNode")
+assert(tm:isVisible() == true)
+tm:setVisible(false)
+assert(tm:isVisible() == false)
+assert(tm:setTilemapTint(0.5, 0.6, 0.7, 0.8))
+local tr, tg, tb, ta = tm:getTilemapTint()
+assert(math.abs(tr - 0.5) < 0.001 and math.abs(ta - 0.8) < 0.001)
+assert(tm:getTilemapBaseLayer() == 1)
+assert(tm:setTilemapBaseLayer(-3))
+assert(tm:getTilemapBaseLayer() == -3)
+
+local lt = scene.findNodeByName("LightNode")
+local lr, lg, lb = lt:getLightColor()
+assert(math.abs(lr - 1.0) < 0.001 and math.abs(lg - 0.5) < 0.001 and math.abs(lb - 0.25) < 0.001)
+assert(math.abs(lt:getLightIntensity() - 2.5) < 0.001)
+assert(math.abs(lt:getLightRadius() - 6.0) < 0.001)
+assert(math.abs(lt:getLightFalloff() - 1.5) < 0.001)
+assert(lt:setLightFalloff(2.25))
+assert(math.abs(lt:getLightFalloff() - 2.25) < 0.001)
+assert(lt:getLightCastShadows() == true)
+
+local oc = scene.findNodeByName("OccluderNode")
+assert(oc:isOccluderEnabled() == true)
+assert(oc:setOccluderEnabled(false))
+assert(oc:isOccluderEnabled() == false)
+
+local ca = scene.findNodeByName("CamA")
+local cb = scene.findNodeByName("CamB")
+assert(ca:isCameraPrimary() == true and cb:isCameraPrimary() == false)
+assert(cb:setCameraPrimary(true))
+assert(ca:isCameraPrimary() == false and cb:isCameraPrimary() == true)
+assert(cb:setCameraZoom(3.5))
+assert(math.abs(cb:getCameraZoom() - 3.5) < 0.001)
+assert(cb:isCameraIgnoreRotation() == false)
+assert(cb:setCameraIgnoreRotation(true))
+assert(cb:isCameraIgnoreRotation() == true)
+
+local an = scene.findNodeByName("AnimNode")
+assert(an:getPropertyAnimation() == nil)
+assert(an:isPropertyAnimationPlaying() == false)
+assert(math.abs(an:getPropertyAnimationSpeedScale() - 1.0) < 0.001)
+assert(an:setPropertyAnimationSpeedScale(2.5))
+assert(math.abs(an:getPropertyAnimationSpeedScale() - 2.5) < 0.001)
+assert(an:playPropertyAnimation("bump", true))
+assert(an:getPropertyAnimation() == "bump")
+assert(an:isPropertyAnimationPlaying() == true)
+
+-- negative checks on a node without these components
+assert(not oc:setFlipX(true))
+assert(not oc:getFlipX())
+assert(oc:getColor() == nil)
+assert(oc:getSpriteSize() == nil)
+assert(oc:getSpriteLayer() == nil)
+assert(oc:getTexture() == nil)
+assert(oc:getTilemapTint() == nil)
+assert(oc:getTilemapBaseLayer() == nil)
+assert(oc:getLightColor() == nil)
+assert(oc:getLightIntensity() == nil)
+assert(oc:getLightRadius() == nil)
+assert(oc:getLightFalloff() == nil)
+assert(oc:getCameraZoom() == nil)
+assert(oc:getPropertyAnimation() == nil)
+assert(oc:getPropertyAnimationSpeedScale() == nil)
+log("editor_props_ok")
+end
+)lua",
+                                       "node_editor_properties.lua"),
+              "load node editor properties Lua test script");
+        check(errors.empty(), "node editor properties script had no errors");
+        bool sawEditorPropsOk = false;
+        for (const auto &entry : logs) {
+            if (entry == "editor_props_ok") {
+                sawEditorPropsOk = true;
+            }
+        }
+        check(sawEditorPropsOk, "node editor properties assertions ran and passed");
+
+        scripts.clearScene();
+    }
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

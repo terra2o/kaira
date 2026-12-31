@@ -1556,16 +1556,261 @@ int nodeSetColor(lua_State *L)
     return 0;
 }
 
+int nodeGetColor(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            lua_pushnumber(L, sprite->color.x);
+            lua_pushnumber(L, sprite->color.y);
+            lua_pushnumber(L, sprite->color.z);
+            lua_pushnumber(L, sprite->color.w);
+            return 4;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
 int nodeSetVisible(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
     const bool visible = lua_toboolean(L, 2) != 0;
     if (node->scene && node->scene->registry().valid(node->entity)) {
-        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+        auto &registry = node->scene->registry();
+        if (auto *sprite = registry.try_get<SpriteComponent>(node->entity)) {
             sprite->visible = visible;
+        }
+        if (auto *tilemap = registry.try_get<TilemapComponent>(node->entity)) {
+            tilemap->visible = visible;
         }
     }
     return 0;
+}
+
+int nodeIsVisible(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool visible = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        const auto &registry = node->scene->registry();
+        if (const auto *sprite = registry.try_get<SpriteComponent>(node->entity)) {
+            visible = sprite->visible;
+        } else if (const auto *tilemap = registry.try_get<TilemapComponent>(node->entity)) {
+            visible = tilemap->visible;
+        }
+    }
+    lua_pushboolean(L, visible ? 1 : 0);
+    return 1;
+}
+
+int nodeSetFlipX(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool flipX = lua_toboolean(L, 2) != 0;
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->flipX = flipX;
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetFlipX(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool flipX = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            flipX = sprite->flipX;
+        }
+    }
+    lua_pushboolean(L, flipX ? 1 : 0);
+    return 1;
+}
+
+int nodeSetFlipY(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool flipY = lua_toboolean(L, 2) != 0;
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->flipY = flipY;
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetFlipY(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool flipY = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            flipY = sprite->flipY;
+        }
+    }
+    lua_pushboolean(L, flipY ? 1 : 0);
+    return 1;
+}
+
+int nodeSetSpriteSize(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto w = static_cast<float>(luaL_checknumber(L, 2));
+    const auto h = static_cast<float>(luaL_checknumber(L, 3));
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->size = {w, h};
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetSpriteSize(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            lua_pushnumber(L, sprite->size.x);
+            lua_pushnumber(L, sprite->size.y);
+            return 2;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeSetSpriteLayer(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const int layer = static_cast<int>(luaL_checkinteger(L, 2));
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->layer = layer;
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetSpriteLayer(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            lua_pushinteger(L, sprite->layer);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeSetTexture(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    std::string texturePath;
+    if (!lua_isnoneornil(L, 2)) {
+        texturePath = luaL_checkstring(L, 2);
+    }
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            sprite->texturePath = std::move(texturePath);
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetTexture(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *sprite = node->scene->registry().try_get<SpriteComponent>(node->entity)) {
+            if (!sprite->texturePath.empty()) {
+                lua_pushlstring(L, sprite->texturePath.data(), sprite->texturePath.size());
+                return 1;
+            }
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeSetTilemapTint(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const auto r = static_cast<float>(luaL_checknumber(L, 2));
+    const auto g = static_cast<float>(luaL_checknumber(L, 3));
+    const auto b = static_cast<float>(luaL_checknumber(L, 4));
+    const auto a = static_cast<float>(luaL_optnumber(L, 5, 1.0));
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *tilemap = node->scene->registry().try_get<TilemapComponent>(node->entity)) {
+            tilemap->tint = {r, g, b, a};
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetTilemapTint(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *tilemap = node->scene->registry().try_get<TilemapComponent>(node->entity)) {
+            lua_pushnumber(L, tilemap->tint.x);
+            lua_pushnumber(L, tilemap->tint.y);
+            lua_pushnumber(L, tilemap->tint.z);
+            lua_pushnumber(L, tilemap->tint.w);
+            return 4;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeSetTilemapBaseLayer(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const int baseLayer = static_cast<int>(luaL_checkinteger(L, 2));
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *tilemap = node->scene->registry().try_get<TilemapComponent>(node->entity)) {
+            tilemap->baseLayer = baseLayer;
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetTilemapBaseLayer(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *tilemap = node->scene->registry().try_get<TilemapComponent>(node->entity)) {
+            lua_pushinteger(L, tilemap->baseLayer);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
 }
 
 int nodeGetShader(lua_State *L)
@@ -1996,6 +2241,219 @@ int nodeSetLightCastShadows(lua_State *L)
     return 1;
 }
 
+int nodeGetLightColor(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        const auto &registry = node->scene->registry();
+        if (const auto *point = registry.try_get<PointLight2DComponent>(node->entity)) {
+            lua_pushnumber(L, point->color.x);
+            lua_pushnumber(L, point->color.y);
+            lua_pushnumber(L, point->color.z);
+            return 3;
+        }
+        if (const auto *dir = registry.try_get<DirectionalLight2DComponent>(node->entity)) {
+            lua_pushnumber(L, dir->color.x);
+            lua_pushnumber(L, dir->color.y);
+            lua_pushnumber(L, dir->color.z);
+            return 3;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeGetLightIntensity(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        const auto &registry = node->scene->registry();
+        if (const auto *point = registry.try_get<PointLight2DComponent>(node->entity)) {
+            lua_pushnumber(L, point->intensity);
+            return 1;
+        }
+        if (const auto *dir = registry.try_get<DirectionalLight2DComponent>(node->entity)) {
+            lua_pushnumber(L, dir->intensity);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeGetLightRadius(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *point = node->scene->registry().try_get<PointLight2DComponent>(node->entity)) {
+            lua_pushnumber(L, point->radius);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeSetLightFalloff(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float falloff = static_cast<float>(luaL_checknumber(L, 2));
+    bool updated = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *point = node->scene->registry().try_get<PointLight2DComponent>(node->entity)) {
+            point->falloff = std::max(0.01f, falloff);
+            updated = true;
+        }
+    }
+    lua_pushboolean(L, updated ? 1 : 0);
+    return 1;
+}
+
+int nodeGetLightFalloff(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *point = node->scene->registry().try_get<PointLight2DComponent>(node->entity)) {
+            lua_pushnumber(L, point->falloff);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeGetLightCastShadows(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool castShadows = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *point = node->scene->registry().try_get<PointLight2DComponent>(node->entity)) {
+            castShadows = point->castShadows;
+        }
+    }
+    lua_pushboolean(L, castShadows ? 1 : 0);
+    return 1;
+}
+
+int nodeSetOccluderEnabled(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool enabled = lua_toboolean(L, 2) != 0;
+    bool updated = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *occluder = node->scene->registry().try_get<LightOccluder2DComponent>(node->entity)) {
+            occluder->enabled = enabled;
+            updated = true;
+        }
+    }
+    lua_pushboolean(L, updated ? 1 : 0);
+    return 1;
+}
+
+int nodeIsOccluderEnabled(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool enabled = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *occluder = node->scene->registry().try_get<LightOccluder2DComponent>(node->entity)) {
+            enabled = occluder->enabled;
+        }
+    }
+    lua_pushboolean(L, enabled ? 1 : 0);
+    return 1;
+}
+
+int nodeSetCameraZoom(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float zoom = static_cast<float>(luaL_checknumber(L, 2));
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *cam = node->scene->registry().try_get<Camera2DComponent>(node->entity)) {
+            cam->zoom = std::max(0.01f, zoom);
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetCameraZoom(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *cam = node->scene->registry().try_get<Camera2DComponent>(node->entity)) {
+            lua_pushnumber(L, cam->zoom);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeSetCameraIgnoreRotation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool ignore = lua_toboolean(L, 2) != 0;
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *cam = node->scene->registry().try_get<Camera2DComponent>(node->entity)) {
+            cam->ignoreRotation = ignore;
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeIsCameraIgnoreRotation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool ignore = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *cam = node->scene->registry().try_get<Camera2DComponent>(node->entity)) {
+            ignore = cam->ignoreRotation;
+        }
+    }
+    lua_pushboolean(L, ignore ? 1 : 0);
+    return 1;
+}
+
+int nodeSetCameraPrimary(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool primary = lua_toboolean(L, 2) != 0;
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        auto &registry = node->scene->registry();
+        if (auto *cam = registry.try_get<Camera2DComponent>(node->entity)) {
+            if (primary) {
+                auto view = registry.view<Camera2DComponent>();
+                for (const entt::entity other : view) {
+                    view.get<Camera2DComponent>(other).primary = false;
+                }
+            }
+            cam->primary = primary;
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeIsCameraPrimary(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool primary = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *cam = node->scene->registry().try_get<Camera2DComponent>(node->entity)) {
+            primary = cam->primary;
+        }
+    }
+    lua_pushboolean(L, primary ? 1 : 0);
+    return 1;
+}
+
 int nodeSetCameraFollowTarget(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -2153,6 +2611,62 @@ int nodeSeekPropertyAnimation(lua_State *L)
         seekPropertyAnimation(*node->scene, node->entity, time, bridge ? bridge->self : nullptr);
     }
     return 0;
+}
+
+int nodeGetPropertyAnimation(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *player = node->scene->registry().try_get<AnimationPlayerComponent>(node->entity)) {
+            if (!player->currentClip.empty()) {
+                lua_pushlstring(L, player->currentClip.data(), player->currentClip.size());
+                return 1;
+            }
+        }
+    }
+    lua_pushnil(L);
+    return 1;
+}
+
+int nodeIsPropertyAnimationPlaying(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    bool playing = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *player = node->scene->registry().try_get<AnimationPlayerComponent>(node->entity)) {
+            playing = player->playing;
+        }
+    }
+    lua_pushboolean(L, playing ? 1 : 0);
+    return 1;
+}
+
+int nodeSetPropertyAnimationSpeedScale(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float scale = static_cast<float>(luaL_checknumber(L, 2));
+    bool ok = false;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (auto *player = node->scene->registry().try_get<AnimationPlayerComponent>(node->entity)) {
+            player->speedScale = scale;
+            ok = true;
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeGetPropertyAnimationSpeedScale(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *player = node->scene->registry().try_get<AnimationPlayerComponent>(node->entity)) {
+            lua_pushnumber(L, player->speedScale);
+            return 1;
+        }
+    }
+    lua_pushnil(L);
+    return 1;
 }
 
 int nodeGetVelocity(lua_State *L)
@@ -3652,7 +4166,23 @@ const luaL_Reg kNodeMethods[] = {
     {"getScale", nodeGetScale},
     {"setScale", nodeSetScale},
     {"setColor", nodeSetColor},
+    {"getColor", nodeGetColor},
     {"setVisible", nodeSetVisible},
+    {"isVisible", nodeIsVisible},
+    {"setFlipX", nodeSetFlipX},
+    {"getFlipX", nodeGetFlipX},
+    {"setFlipY", nodeSetFlipY},
+    {"getFlipY", nodeGetFlipY},
+    {"setSpriteSize", nodeSetSpriteSize},
+    {"getSpriteSize", nodeGetSpriteSize},
+    {"setSpriteLayer", nodeSetSpriteLayer},
+    {"getSpriteLayer", nodeGetSpriteLayer},
+    {"setTexture", nodeSetTexture},
+    {"getTexture", nodeGetTexture},
+    {"setTilemapTint", nodeSetTilemapTint},
+    {"getTilemapTint", nodeGetTilemapTint},
+    {"setTilemapBaseLayer", nodeSetTilemapBaseLayer},
+    {"getTilemapBaseLayer", nodeGetTilemapBaseLayer},
     {"getShader", nodeGetShader},
     {"setShader", nodeSetShader},
     {"getShaderParam", nodeGetShaderParam},
@@ -3680,6 +4210,20 @@ const luaL_Reg kNodeMethods[] = {
     {"setLightIntensity", nodeSetLightIntensity},
     {"setLightRadius", nodeSetLightRadius},
     {"setLightCastShadows", nodeSetLightCastShadows},
+    {"getLightColor", nodeGetLightColor},
+    {"getLightIntensity", nodeGetLightIntensity},
+    {"getLightRadius", nodeGetLightRadius},
+    {"setLightFalloff", nodeSetLightFalloff},
+    {"getLightFalloff", nodeGetLightFalloff},
+    {"getLightCastShadows", nodeGetLightCastShadows},
+    {"setOccluderEnabled", nodeSetOccluderEnabled},
+    {"isOccluderEnabled", nodeIsOccluderEnabled},
+    {"setCameraZoom", nodeSetCameraZoom},
+    {"getCameraZoom", nodeGetCameraZoom},
+    {"setCameraIgnoreRotation", nodeSetCameraIgnoreRotation},
+    {"isCameraIgnoreRotation", nodeIsCameraIgnoreRotation},
+    {"setCameraPrimary", nodeSetCameraPrimary},
+    {"isCameraPrimary", nodeIsCameraPrimary},
     {"setCameraFollowTarget", nodeSetCameraFollowTarget},
     {"snapCameraToTarget", nodeSnapCameraToTarget},
     {"setCameraSmoothing", nodeSetCameraSmoothing},
@@ -3692,6 +4236,10 @@ const luaL_Reg kNodeMethods[] = {
     {"pausePropertyAnimation", nodePausePropertyAnimation},
     {"stopPropertyAnimation", nodeStopPropertyAnimation},
     {"seekPropertyAnimation", nodeSeekPropertyAnimation},
+    {"getPropertyAnimation", nodeGetPropertyAnimation},
+    {"isPropertyAnimationPlaying", nodeIsPropertyAnimationPlaying},
+    {"setPropertyAnimationSpeedScale", nodeSetPropertyAnimationSpeedScale},
+    {"getPropertyAnimationSpeedScale", nodeGetPropertyAnimationSpeedScale},
     {"getVelocity", nodeGetVelocity},
     {"setVelocity", nodeSetVelocity},
     {"getAngularVelocity", nodeGetAngularVelocity},
