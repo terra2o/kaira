@@ -419,6 +419,49 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     camForm->addRow(QString(), m_camPrimary);
     m_camIgnoreRotation = new QCheckBox(i18n("Ignore Rotation"), m_cameraGroup);
     camForm->addRow(QString(), m_camIgnoreRotation);
+
+    m_camSmoothingEnabled = new QCheckBox(i18n("Position Smoothing"), m_cameraGroup);
+    camForm->addRow(QString(), m_camSmoothingEnabled);
+    m_camSmoothingSpeed = createSpinBox(5.0, 0.5);
+    m_camSmoothingSpeed->setRange(0.0, 100.0);
+    camForm->addRow(i18n("Smoothing Speed"), m_camSmoothingSpeed);
+    m_camFollowOffsetX = createSpinBox(0.0, 1.0);
+    m_camFollowOffsetY = createSpinBox(0.0, 1.0);
+    auto *camOffsetRow = new QHBoxLayout();
+    camOffsetRow->addWidget(m_camFollowOffsetX);
+    camOffsetRow->addWidget(m_camFollowOffsetY);
+    camForm->addRow(i18n("Follow Offset (X, Y)"), camOffsetRow);
+
+    m_camLimitsEnabled = new QCheckBox(i18n("Enable Limits"), m_cameraGroup);
+    camForm->addRow(QString(), m_camLimitsEnabled);
+    m_camLimitLeft = createSpinBox(-10000.0, 10.0);
+    m_camLimitLeft->setRange(-1000000.0, 1000000.0);
+    m_camLimitRight = createSpinBox(10000.0, 10.0);
+    m_camLimitRight->setRange(-1000000.0, 1000000.0);
+    auto *camLimitXRow = new QHBoxLayout();
+    camLimitXRow->addWidget(m_camLimitLeft);
+    camLimitXRow->addWidget(m_camLimitRight);
+    camForm->addRow(i18n("Limits (L, R)"), camLimitXRow);
+    m_camLimitBottom = createSpinBox(-10000.0, 10.0);
+    m_camLimitBottom->setRange(-1000000.0, 1000000.0);
+    m_camLimitTop = createSpinBox(10000.0, 10.0);
+    m_camLimitTop->setRange(-1000000.0, 1000000.0);
+    auto *camLimitYRow = new QHBoxLayout();
+    camLimitYRow->addWidget(m_camLimitBottom);
+    camLimitYRow->addWidget(m_camLimitTop);
+    camForm->addRow(i18n("Limits (B, T)"), camLimitYRow);
+
+    m_camShakeMaxOffset = createSpinBox(16.0, 1.0);
+    m_camShakeMaxOffset->setRange(0.0, 10000.0);
+    camForm->addRow(i18n("Shake Max Offset"), m_camShakeMaxOffset);
+    m_camShakeMaxRotation = createSpinBox(0.05, 0.01);
+    m_camShakeMaxRotation->setRange(0.0, 3.1416);
+    m_camShakeMaxRotation->setDecimals(3);
+    m_camShakeMaxRotation->setSuffix(i18n(" rad"));
+    camForm->addRow(i18n("Shake Max Rotation"), m_camShakeMaxRotation);
+    m_camShakeDecay = createSpinBox(1.5, 0.1);
+    m_camShakeDecay->setRange(0.0, 100.0);
+    camForm->addRow(i18n("Shake Decay"), m_camShakeDecay);
     componentsLayout->addWidget(m_cameraGroup);
 
     // collider 2d section
@@ -1763,6 +1806,27 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_camFar, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
     connect(m_camPrimary, &QCheckBox::toggled, this, &InspectorWidget::onCameraEdited);
     connect(m_camIgnoreRotation, &QCheckBox::toggled, this, &InspectorWidget::onCameraEdited);
+    connect(m_camSmoothingEnabled, &QCheckBox::toggled, this, [this](bool checked) {
+        m_camSmoothingSpeed->setEnabled(checked);
+        onCameraEdited();
+    });
+    connect(m_camSmoothingSpeed, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camFollowOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camFollowOffsetY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camLimitsEnabled, &QCheckBox::toggled, this, [this](bool checked) {
+        m_camLimitLeft->setEnabled(checked);
+        m_camLimitRight->setEnabled(checked);
+        m_camLimitBottom->setEnabled(checked);
+        m_camLimitTop->setEnabled(checked);
+        onCameraEdited();
+    });
+    connect(m_camLimitLeft, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camLimitRight, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camLimitBottom, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camLimitTop, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camShakeMaxOffset, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camShakeMaxRotation, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
+    connect(m_camShakeDecay, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
 
     connect(m_colShape, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onColliderEdited);
     connect(m_colOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onColliderEdited);
@@ -2034,6 +2098,23 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_camFar->setValue(camera->farPlane);
         m_camPrimary->setChecked(camera->primary);
         m_camIgnoreRotation->setChecked(camera->ignoreRotation);
+        m_camSmoothingEnabled->setChecked(camera->positionSmoothingEnabled);
+        m_camSmoothingSpeed->setValue(camera->positionSmoothingSpeed);
+        m_camSmoothingSpeed->setEnabled(camera->positionSmoothingEnabled);
+        m_camFollowOffsetX->setValue(camera->followOffset.x);
+        m_camFollowOffsetY->setValue(camera->followOffset.y);
+        m_camLimitsEnabled->setChecked(camera->limitsEnabled);
+        m_camLimitLeft->setValue(camera->limitLeft);
+        m_camLimitRight->setValue(camera->limitRight);
+        m_camLimitBottom->setValue(camera->limitBottom);
+        m_camLimitTop->setValue(camera->limitTop);
+        m_camLimitLeft->setEnabled(camera->limitsEnabled);
+        m_camLimitRight->setEnabled(camera->limitsEnabled);
+        m_camLimitBottom->setEnabled(camera->limitsEnabled);
+        m_camLimitTop->setEnabled(camera->limitsEnabled);
+        m_camShakeMaxOffset->setValue(camera->shakeMaxOffset);
+        m_camShakeMaxRotation->setValue(camera->shakeMaxRotation);
+        m_camShakeDecay->setValue(camera->shakeDecay);
     }
 
     const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
@@ -3718,6 +3799,17 @@ void InspectorWidget::onCameraEdited()
     newVal.farPlane = static_cast<float>(m_camFar->value());
     newVal.primary = m_camPrimary->isChecked();
     newVal.ignoreRotation = m_camIgnoreRotation->isChecked();
+    newVal.positionSmoothingEnabled = m_camSmoothingEnabled->isChecked();
+    newVal.positionSmoothingSpeed = static_cast<float>(m_camSmoothingSpeed->value());
+    newVal.followOffset = {static_cast<float>(m_camFollowOffsetX->value()), static_cast<float>(m_camFollowOffsetY->value())};
+    newVal.limitsEnabled = m_camLimitsEnabled->isChecked();
+    newVal.limitLeft = static_cast<float>(m_camLimitLeft->value());
+    newVal.limitRight = static_cast<float>(m_camLimitRight->value());
+    newVal.limitBottom = static_cast<float>(m_camLimitBottom->value());
+    newVal.limitTop = static_cast<float>(m_camLimitTop->value());
+    newVal.shakeMaxOffset = static_cast<float>(m_camShakeMaxOffset->value());
+    newVal.shakeMaxRotation = static_cast<float>(m_camShakeMaxRotation->value());
+    newVal.shakeDecay = static_cast<float>(m_camShakeDecay->value());
 
     if (m_undoStack != nullptr) {
         m_undoStack->push(new SetComponentCommand<kaira::shared::Camera2DComponent>(m_scene,

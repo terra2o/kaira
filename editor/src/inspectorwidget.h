@@ -225,6 +225,18 @@ private:
     QDoubleSpinBox *m_camFar = nullptr;
     QCheckBox *m_camPrimary = nullptr;
     QCheckBox *m_camIgnoreRotation = nullptr;
+    QCheckBox *m_camSmoothingEnabled = nullptr;
+    QDoubleSpinBox *m_camSmoothingSpeed = nullptr;
+    QDoubleSpinBox *m_camFollowOffsetX = nullptr;
+    QDoubleSpinBox *m_camFollowOffsetY = nullptr;
+    QCheckBox *m_camLimitsEnabled = nullptr;
+    QDoubleSpinBox *m_camLimitLeft = nullptr;
+    QDoubleSpinBox *m_camLimitRight = nullptr;
+    QDoubleSpinBox *m_camLimitBottom = nullptr;
+    QDoubleSpinBox *m_camLimitTop = nullptr;
+    QDoubleSpinBox *m_camShakeMaxOffset = nullptr;
+    QDoubleSpinBox *m_camShakeMaxRotation = nullptr;
+    QDoubleSpinBox *m_camShakeDecay = nullptr;
 
     // collider 2d section
     QGroupBox *m_colliderGroup = nullptr;

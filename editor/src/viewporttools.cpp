@@ -31,6 +31,7 @@ const kaira::shared::Vec4 kColorHighlight{1.0f, 1.0f, 0.55f, 1.0f};
 const kaira::shared::Vec4 kColorParticleGizmo{1.0f, 0.65f, 0.2f, 0.85f};
 const kaira::shared::Vec4 kColorParticleCone{0.4f, 0.85f, 1.0f, 0.65f};
 const kaira::shared::Vec4 kColorOccluderGizmo{0.92f, 0.35f, 0.85f, 0.9f};
+const kaira::shared::Vec4 kColorCameraLimitsGizmo{0.30f, 0.85f, 0.95f, 0.85f};
 constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 
 float screenUnit(const kaira::shared::Camera2D &camera)
@@ -413,6 +414,18 @@ void drawSelectionAndGizmo(kaira::runtime::Engine &engine,
         const float cross = 8.0f * unit;
         engine.addOverlayLine({origin.x - cross, origin.y}, {origin.x + cross, origin.y}, 1.5f * unit, kColorSelection);
         engine.addOverlayLine({origin.x, origin.y - cross}, {origin.x, origin.y + cross}, 1.5f * unit, kColorSelection);
+    }
+
+    if (const auto *camera = entity->getComponent<kaira::shared::Camera2DComponent>(); camera != nullptr && camera->limitsEnabled) {
+        const float left = std::min(camera->limitLeft, camera->limitRight);
+        const float right = std::max(camera->limitLeft, camera->limitRight);
+        const float bottom = std::min(camera->limitBottom, camera->limitTop);
+        const float top = std::max(camera->limitBottom, camera->limitTop);
+        const float thickness = 1.6f * unit;
+        engine.addOverlayLine({left, bottom}, {right, bottom}, thickness, kColorCameraLimitsGizmo);
+        engine.addOverlayLine({right, bottom}, {right, top}, thickness, kColorCameraLimitsGizmo);
+        engine.addOverlayLine({right, top}, {left, top}, thickness, kColorCameraLimitsGizmo);
+        engine.addOverlayLine({left, top}, {left, bottom}, thickness, kColorCameraLimitsGizmo);
     }
 
     if (const auto *pointLight = entity->getComponent<kaira::shared::PointLight2DComponent>()) {
