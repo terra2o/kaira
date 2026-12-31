@@ -112,6 +112,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     Use <guibutton>Stop</guibutton> to terminate the running instance.
   </para>
   <para>
+    To write gameplay in C++20 instead of Lua, add &kaira; via CMake
+    <literal>add_subdirectory</literal> with <literal>KAIRA_BUILD_EDITOR=OFF</literal>
+    and link your executable against <literal>kaira::runtime</literal> (which
+    transitively links <literal>kaira::shared</literal> with no Qt or KDE Frameworks
+    dependencies). Load <filename>project.kaira</filename> with
+    <literal>kaira::shared::loadProject</literal>, drive
+    <literal>kaira::runtime::Engine</literal> with
+    <literal>setUpdateCallback</literal> and <literal>setFixedUpdateCallback</literal>,
+    and disable Lua with <literal>setScriptsEnabled(false)</literal> if your game runs
+    entirely in C++. See <filename>docs/manual/cpp-development.md</filename> and
+    <filename>docs/manual/cpp-api-reference.md</filename> for full setup and examples.
+    Generate complete header documentation with
+    <literal>-DKAIRA_BUILD_DOCS=ON</literal> and the <literal>docs</literal> CMake target.
+  </para>
+  <para>
     Switch to the <guilabel>UI</guilabel> workspace (<keycombo><keycap>Ctrl</keycap><keycap>3</keycap></keycombo>)
     to preview <filename>.rml</filename> UI documents and inspect <filename>.ttf</filename>, <filename>.otf</filename>,
     or <filename>.ttc</filename> fonts using the embedded RmlUi renderer and FreeType metrics. The sidebar lets you

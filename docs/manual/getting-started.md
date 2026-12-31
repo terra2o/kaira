@@ -48,6 +48,8 @@ Click **Play** (`F5`) on the main toolbar to save any pending changes and launch
 - Standard output, errors, Lua logs, and the exit code appear in the **Output** panel.
 - Click **Stop** to terminate the running game instance.
 
+If you write gameplay in C++20 instead of Lua, link your own executable against `kaira::runtime` and run it directly. See [C++ Development](cpp-development.md).
+
 ## Exporting a Game Bundle
 
 Use **File -> Export Game Bundle...** to package the active project into a `.zip` or `.tar.gz` archive using `KArchive`.

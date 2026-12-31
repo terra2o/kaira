@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Lua Scripting
 
-Kaira uses **Lua 5.4** (vendored in `third_party/lua`) for gameplay scripting. Each scripted entity gets its own isolated Lua environment table backed by the global engine modules.
+Kaira uses **Lua 5.4** (vendored in `third_party/lua`) for gameplay scripting. Each scripted entity gets its own isolated Lua environment table backed by the global engine modules. If you prefer to write gameplay in C++20 instead of (or alongside) Lua, see [C++ Development](cpp-development.md).
 
 ## How Scripting Works in Kaira
 
