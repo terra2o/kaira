@@ -225,6 +225,7 @@ private:
     QDoubleSpinBox *m_camFar = nullptr;
     QCheckBox *m_camPrimary = nullptr;
     QCheckBox *m_camIgnoreRotation = nullptr;
+    QComboBox *m_camFollowTarget = nullptr;
     QCheckBox *m_camSmoothingEnabled = nullptr;
     QDoubleSpinBox *m_camSmoothingSpeed = nullptr;
     QDoubleSpinBox *m_camFollowOffsetX = nullptr;

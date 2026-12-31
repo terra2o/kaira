@@ -81,6 +81,7 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                             camera.shakeMaxOffset,
                                             camera.shakeMaxRotation,
                                             camera.shakeDecay,
+                                            camera.followTarget,
                                         });
 }
 
@@ -497,6 +498,13 @@ RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Trans
             });
             if (sigComp->connections.empty()) {
                 m_registry.remove<SignalConnectionsComponent>(handle);
+            }
+        }
+
+        if (auto *cam = m_registry.try_get<Camera2DComponent>(handle)) {
+            if (cam->followTarget != shared::kInvalidEntityId) {
+                const auto targetIt = localToNewId.find(cam->followTarget);
+                cam->followTarget = (targetIt != localToNewId.end()) ? targetIt->second : shared::kInvalidEntityId;
             }
         }
 

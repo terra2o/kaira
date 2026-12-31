@@ -108,6 +108,31 @@ void testFollowAndBoundsInScene()
     check(approxEqual(midCam.smoothedPosition.x, 0.0f) && approxEqual(midCam.smoothedPosition.y, 0.0f), "fallback tracks camera entity transform");
 }
 
+void testAuthoredFollowTarget()
+{
+    kaira::shared::Scene authored;
+    auto &player = authored.createEntity("Player");
+    player.transform.position = {80.0f, -30.0f};
+    const kaira::shared::EntityId playerId = player.id;
+
+    auto &camEntityData = authored.createEntity("Camera");
+    kaira::shared::Camera2DComponent camComp;
+    camComp.primary = true;
+    camComp.followTarget = playerId;
+    camComp.followOffset = {5.0f, 10.0f};
+    camEntityData.setComponent(camComp);
+
+    kaira::runtime::RuntimeScene scene;
+    check(scene.instantiate(authored), "instantiate authored followTarget scene");
+    kaira::runtime::initializeCameras(scene);
+
+    const auto built = scene.buildPrimaryCamera(200.0f, 100.0f);
+    check(built.has_value(), "buildPrimaryCamera returns value for authored followTarget");
+    if (built) {
+        check(approxEqual(built->position.x, 85.0f) && approxEqual(built->position.y, -20.0f), "authored followTarget and offset applied on instantiate");
+    }
+}
+
 void testTraumaAndTimedShake()
 {
     kaira::shared::Scene authored;
@@ -155,6 +180,7 @@ int main()
     testClampCameraPosition();
     testSmoothFollowPosition();
     testFollowAndBoundsInScene();
+    testAuthoredFollowTarget();
     testTraumaAndTimedShake();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

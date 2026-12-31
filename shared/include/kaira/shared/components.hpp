@@ -71,6 +71,7 @@ struct Camera2DComponent {
     float shakeMaxOffset = 16.0f; ///< maximum translational screen shake offset in world units at trauma 1
     float shakeMaxRotation = 0.05f; ///< maximum rotational screen shake offset in radians at trauma 1
     float shakeDecay = 1.5f; ///< trauma drained per second
+    std::uint64_t followTarget = 0; ///< authored entity id to follow (`0` = none)
 };
 
 /// supported geometric shapes for a 2D collider

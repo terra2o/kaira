@@ -74,7 +74,7 @@ Lines:
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
 - `sprite_shader "<shader_path>"`: optional project-relative SPIR-V fragment shader path belonging to the preceding `sprite`
 - `sprite_param "<name>" <float|vec2|vec4> <value...>`: optional named fragment push-constant parameter belonging to the preceding `sprite`
-- `camera2d <zoom> <near> <far> <primary> [ignoreRotation [smoothingEnabled smoothingSpeed offsetX offsetY [limitsEnabled left right bottom top [shakeMaxOffset shakeMaxRotation shakeDecay]]]]`: optional 2D orthographic camera component (trailing gameplay helper groups are optional when reading older scenes)
+- `camera2d <zoom> <near> <far> <primary> [ignoreRotation [smoothingEnabled smoothingSpeed offsetX offsetY [limitsEnabled left right bottom top [shakeMaxOffset shakeMaxRotation shakeDecay [followTarget]]]]]`: optional 2D orthographic camera component (trailing gameplay helper groups are optional when reading older scenes; `followTarget` is `0` for none)
 - `collider2d <box|circle> <ox> <oy> <w> <h> <radius> <isTrigger>`: optional 2D collider component
 - `area2d <monitoring> <monitorable> [collisionLayer collisionMask]`: optional 2D sensor/trigger area component
 - `characterbody2d <grounded|floating> <upX> <upY> <floorMaxAngle> <floorSnapLength> <floorStopOnSlope> <slideOnCeiling> <wallMinSlideAngle> <safeMargin> [collisionLayer collisionMask]`: optional 2D script-driven character body component

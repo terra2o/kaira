@@ -420,6 +420,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_camIgnoreRotation = new QCheckBox(i18n("Ignore Rotation"), m_cameraGroup);
     camForm->addRow(QString(), m_camIgnoreRotation);
 
+    m_camFollowTarget = new QComboBox(m_cameraGroup);
+    camForm->addRow(i18n("Follow Target"), m_camFollowTarget);
+
     m_camSmoothingEnabled = new QCheckBox(i18n("Position Smoothing"), m_cameraGroup);
     camForm->addRow(QString(), m_camSmoothingEnabled);
     m_camSmoothingSpeed = createSpinBox(5.0, 0.5);
@@ -1806,6 +1809,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_camFar, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onCameraEdited);
     connect(m_camPrimary, &QCheckBox::toggled, this, &InspectorWidget::onCameraEdited);
     connect(m_camIgnoreRotation, &QCheckBox::toggled, this, &InspectorWidget::onCameraEdited);
+    connect(m_camFollowTarget, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onCameraEdited);
     connect(m_camSmoothingEnabled, &QCheckBox::toggled, this, [this](bool checked) {
         m_camSmoothingSpeed->setEnabled(checked);
         onCameraEdited();
@@ -2098,6 +2102,17 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
         m_camFar->setValue(camera->farPlane);
         m_camPrimary->setChecked(camera->primary);
         m_camIgnoreRotation->setChecked(camera->ignoreRotation);
+        m_camFollowTarget->clear();
+        m_camFollowTarget->addItem(i18n("(None)"), QVariant::fromValue<qulonglong>(kaira::shared::kInvalidEntityId));
+        for (const auto &candidate : m_scene->entities) {
+            if (candidate.id == m_entityId) {
+                continue;
+            }
+            const QString label = i18n("%1 (#%2)", QString::fromStdString(candidate.name), candidate.id);
+            m_camFollowTarget->addItem(label, QVariant::fromValue<qulonglong>(candidate.id));
+        }
+        const int targetIdx = m_camFollowTarget->findData(QVariant::fromValue<qulonglong>(camera->followTarget));
+        m_camFollowTarget->setCurrentIndex(targetIdx >= 0 ? targetIdx : 0);
         m_camSmoothingEnabled->setChecked(camera->positionSmoothingEnabled);
         m_camSmoothingSpeed->setValue(camera->positionSmoothingSpeed);
         m_camSmoothingSpeed->setEnabled(camera->positionSmoothingEnabled);
@@ -3799,6 +3814,7 @@ void InspectorWidget::onCameraEdited()
     newVal.farPlane = static_cast<float>(m_camFar->value());
     newVal.primary = m_camPrimary->isChecked();
     newVal.ignoreRotation = m_camIgnoreRotation->isChecked();
+    newVal.followTarget = m_camFollowTarget->currentData().toULongLong();
     newVal.positionSmoothingEnabled = m_camSmoothingEnabled->isChecked();
     newVal.positionSmoothingSpeed = static_cast<float>(m_camSmoothingSpeed->value());
     newVal.followOffset = {static_cast<float>(m_camFollowOffsetX->value()), static_cast<float>(m_camFollowOffsetY->value())};

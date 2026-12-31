@@ -196,6 +196,7 @@ void testRoundTripWithComponentsAndHierarchy()
     cam.shakeMaxOffset = 20.0f;
     cam.shakeMaxRotation = 0.08f;
     cam.shakeDecay = 2.5f;
+    cam.followTarget = rootId;
     child.setComponent(cam);
     const kaira::shared::EntityId childId = child.id;
 
@@ -387,6 +388,7 @@ void testRoundTripWithComponentsAndHierarchy()
             CHECK(approxEqual(lcam->shakeMaxOffset, 20.0f));
             CHECK(approxEqual(lcam->shakeMaxRotation, 0.08f));
             CHECK(approxEqual(lcam->shakeDecay, 2.5f));
+            CHECK(lcam->followTarget == rootId);
         }
     }
 

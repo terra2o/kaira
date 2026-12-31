@@ -208,7 +208,9 @@ inline SceneIoResult parseCamera2DLine(std::istringstream &iss, std::size_t line
             int limitsEnabled = 0;
             if (iss >> limitsEnabled >> camera.limitLeft >> camera.limitRight >> camera.limitBottom >> camera.limitTop) {
                 camera.limitsEnabled = intToBool(limitsEnabled);
-                iss >> camera.shakeMaxOffset >> camera.shakeMaxRotation >> camera.shakeDecay;
+                if (iss >> camera.shakeMaxOffset >> camera.shakeMaxRotation >> camera.shakeDecay) {
+                    iss >> camera.followTarget;
+                }
             }
         }
     }
@@ -988,7 +990,7 @@ inline void writeComponent(std::ostream &out, const Camera2DComponent &camera)
         << boolToInt(camera.ignoreRotation) << ' ' << boolToInt(camera.positionSmoothingEnabled) << ' ' << camera.positionSmoothingSpeed << ' '
         << camera.followOffset.x << ' ' << camera.followOffset.y << ' ' << boolToInt(camera.limitsEnabled) << ' ' << camera.limitLeft << ' '
         << camera.limitRight << ' ' << camera.limitBottom << ' ' << camera.limitTop << ' ' << camera.shakeMaxOffset << ' ' << camera.shakeMaxRotation << ' '
-        << camera.shakeDecay << '\n';
+        << camera.shakeDecay << ' ' << camera.followTarget << '\n';
 }
 
 inline void writeComponent(std::ostream &out, const Collider2DComponent &collider)
