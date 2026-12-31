@@ -4,6 +4,7 @@
 #include "kaira/runtime/script_engine.hpp"
 
 #include "kaira/runtime/audio_engine.hpp"
+#include "kaira/runtime/camera2d_helpers.hpp"
 #include "kaira/runtime/input.hpp"
 #include "kaira/runtime/particle_system.hpp"
 #include "kaira/runtime/physics_world.hpp"
@@ -1901,6 +1902,121 @@ int nodeSetLightCastShadows(lua_State *L)
     return 1;
 }
 
+int nodeSetCameraFollowTarget(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    shared::EntityId targetId = shared::kInvalidEntityId;
+    if (!lua_isnoneornil(L, 2)) {
+        const auto *targetNode = checkNode(L, 2);
+        if (targetNode->scene && targetNode->scene->registry().valid(targetNode->entity)) {
+            if (const auto *idComp = targetNode->scene->registry().try_get<IdComponent>(targetNode->entity)) {
+                targetId = idComp->id;
+            }
+        }
+    }
+    const bool snap = lua_toboolean(L, 3) != 0;
+    const bool ok = (node->scene != nullptr) && setCameraFollowTarget(*node->scene, node->entity, targetId, snap);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeSnapCameraToTarget(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool ok = (node->scene != nullptr) && snapCameraToTarget(*node->scene, node->entity);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeSetCameraSmoothing(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool enabled = lua_toboolean(L, 2) != 0;
+    float speed = 5.0f;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *cam = node->scene->registry().try_get<Camera2DComponent>(node->entity)) {
+            speed = cam->positionSmoothingSpeed;
+        }
+    }
+    if (!lua_isnoneornil(L, 3)) {
+        speed = static_cast<float>(luaL_checknumber(L, 3));
+    }
+    const bool ok = (node->scene != nullptr) && setCameraSmoothing(*node->scene, node->entity, enabled, speed);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeSetCameraFollowOffset(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float x = static_cast<float>(luaL_checknumber(L, 2));
+    const float y = static_cast<float>(luaL_checknumber(L, 3));
+    const bool ok = (node->scene != nullptr) && setCameraFollowOffset(*node->scene, node->entity, shared::Vec2{x, y});
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeSetCameraLimits(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool enabled = lua_toboolean(L, 2) != 0;
+    float left = -10000.0f;
+    float right = 10000.0f;
+    float bottom = -10000.0f;
+    float top = 10000.0f;
+    if (node->scene && node->scene->registry().valid(node->entity)) {
+        if (const auto *cam = node->scene->registry().try_get<Camera2DComponent>(node->entity)) {
+            left = cam->limitLeft;
+            right = cam->limitRight;
+            bottom = cam->limitBottom;
+            top = cam->limitTop;
+        }
+    }
+    if (!lua_isnoneornil(L, 3)) {
+        left = static_cast<float>(luaL_checknumber(L, 3));
+    }
+    if (!lua_isnoneornil(L, 4)) {
+        right = static_cast<float>(luaL_checknumber(L, 4));
+    }
+    if (!lua_isnoneornil(L, 5)) {
+        bottom = static_cast<float>(luaL_checknumber(L, 5));
+    }
+    if (!lua_isnoneornil(L, 6)) {
+        top = static_cast<float>(luaL_checknumber(L, 6));
+    }
+    const bool ok = (node->scene != nullptr) && setCameraLimits(*node->scene, node->entity, enabled, left, right, bottom, top);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeAddCameraTrauma(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float amount = static_cast<float>(luaL_checknumber(L, 2));
+    const bool ok = (node->scene != nullptr) && addCameraTrauma(*node->scene, node->entity, amount);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeShakeCamera(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const float offsetMagnitude = static_cast<float>(luaL_checknumber(L, 2));
+    const float duration = static_cast<float>(luaL_checknumber(L, 3));
+    const float maxRotation = lua_isnoneornil(L, 4) ? 0.0f : static_cast<float>(luaL_checknumber(L, 4));
+    const bool ok = (node->scene != nullptr) && triggerCameraShake(*node->scene, node->entity, offsetMagnitude, duration, maxRotation);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int nodeStopCameraShake(lua_State *L)
+{
+    const auto *node = checkNode(L, 1);
+    const bool ok = (node->scene != nullptr) && stopCameraShake(*node->scene, node->entity);
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
 int nodePlayPropertyAnimation(lua_State *L)
 {
     const auto *node = checkNode(L, 1);
@@ -2864,6 +2980,14 @@ const luaL_Reg kNodeMethods[] = {
     {"setLightIntensity", nodeSetLightIntensity},
     {"setLightRadius", nodeSetLightRadius},
     {"setLightCastShadows", nodeSetLightCastShadows},
+    {"setCameraFollowTarget", nodeSetCameraFollowTarget},
+    {"snapCameraToTarget", nodeSnapCameraToTarget},
+    {"setCameraSmoothing", nodeSetCameraSmoothing},
+    {"setCameraFollowOffset", nodeSetCameraFollowOffset},
+    {"setCameraLimits", nodeSetCameraLimits},
+    {"addCameraTrauma", nodeAddCameraTrauma},
+    {"shakeCamera", nodeShakeCamera},
+    {"stopCameraShake", nodeStopCameraShake},
     {"playPropertyAnimation", nodePlayPropertyAnimation},
     {"pausePropertyAnimation", nodePausePropertyAnimation},
     {"stopPropertyAnimation", nodeStopPropertyAnimation},

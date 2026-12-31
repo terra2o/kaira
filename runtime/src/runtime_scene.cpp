@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/runtime_scene.hpp"
 
+#include "kaira/runtime/camera2d_helpers.hpp"
 #include "kaira/shared/scene.hpp"
 #include "kaira/shared/scene_resolver.hpp"
 #include "kaira/shared/scene_serializer.hpp"
@@ -69,6 +70,17 @@ void emplaceComponent(entt::registry &registry, entt::entity handle, const share
                                             camera.farPlane,
                                             camera.primary,
                                             camera.ignoreRotation,
+                                            camera.positionSmoothingEnabled,
+                                            camera.positionSmoothingSpeed,
+                                            camera.followOffset,
+                                            camera.limitsEnabled,
+                                            camera.limitLeft,
+                                            camera.limitRight,
+                                            camera.limitBottom,
+                                            camera.limitTop,
+                                            camera.shakeMaxOffset,
+                                            camera.shakeMaxRotation,
+                                            camera.shakeDecay,
                                         });
 }
 
@@ -657,10 +669,38 @@ std::optional<shared::Camera2D> RuntimeScene::buildPrimaryCamera(float viewportW
     camera.nearPlane = camComp.nearPlane;
     camera.farPlane = camComp.farPlane;
 
-    if (const auto *world = m_registry.try_get<WorldTransformComponent>(cameraEntity)) {
+    if (camComp.positionSmoothingEnabled && camComp.hasSmoothedPosition) {
+        camera.position = camComp.smoothedPosition;
+    } else if (camComp.followTarget != shared::kInvalidEntityId) {
+        const entt::entity targetEntity = findEntity(camComp.followTarget);
+        if (targetEntity != entt::null) {
+            if (const auto *targetWorld = m_registry.try_get<WorldTransformComponent>(targetEntity)) {
+                camera.position = shared::Vec2(targetWorld->world[2][0], targetWorld->world[2][1]) + camComp.followOffset;
+            }
+        } else if (const auto *world = m_registry.try_get<WorldTransformComponent>(cameraEntity)) {
+            camera.position = shared::Vec2(world->world[2][0], world->world[2][1]);
+        }
+    } else if (const auto *world = m_registry.try_get<WorldTransformComponent>(cameraEntity)) {
         camera.position = shared::Vec2(world->world[2][0], world->world[2][1]);
+    }
+
+    if (const auto *world = m_registry.try_get<WorldTransformComponent>(cameraEntity)) {
         camera.rotation = camComp.ignoreRotation ? 0.0f : std::atan2(world->world[0][1], world->world[0][0]);
     }
+
+    if (camComp.limitsEnabled) {
+        camera.position = clampCameraPosition(camera.position,
+                                              viewportWidth,
+                                              viewportHeight,
+                                              camComp.zoom,
+                                              camComp.limitLeft,
+                                              camComp.limitRight,
+                                              camComp.limitBottom,
+                                              camComp.limitTop);
+    }
+
+    camera.position += camComp.shakeOffset;
+    camera.rotation += camComp.shakeRotation;
 
     return camera;
 }

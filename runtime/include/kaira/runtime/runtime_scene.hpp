@@ -92,6 +92,27 @@ struct Camera2DComponent {
     float farPlane = 1.0f; ///< far clipping plane distance
     bool primary = false; ///< marks the active scene camera when true
     bool ignoreRotation = false; ///< keep upright even when a parent entity rotates
+    bool positionSmoothingEnabled = false; ///< interpolate camera position exponentially each frame
+    float positionSmoothingSpeed = 5.0f; ///< exponential smoothing rate (higher snaps faster)
+    shared::Vec2 followOffset{0.0f, 0.0f}; ///< world-space offset applied to the follow target position
+    bool limitsEnabled = false; ///< clamp visible viewport edges inside the world-space limit rect
+    float limitLeft = -10000.0f; ///< minimum world X coordinate visible in the viewport
+    float limitRight = 10000.0f; ///< maximum world X coordinate visible in the viewport
+    float limitBottom = -10000.0f; ///< minimum world Y coordinate visible in the viewport
+    float limitTop = 10000.0f; ///< maximum world Y coordinate visible in the viewport
+    float shakeMaxOffset = 16.0f; ///< maximum translational screen shake offset in world units at trauma 1
+    float shakeMaxRotation = 0.05f; ///< maximum rotational screen shake offset in radians at trauma 1
+    float shakeDecay = 1.5f; ///< trauma drained per second
+    shared::EntityId followTarget = shared::kInvalidEntityId; ///< runtime target entity id to follow
+    bool hasSmoothedPosition = false; ///< true once `smoothedPosition` has been initialized
+    shared::Vec2 smoothedPosition{0.0f, 0.0f}; ///< current interpolated world position
+    float trauma = 0.0f; ///< current shake trauma in `[0, 1]`
+    float shakeTime = 0.0f; ///< accumulated time driving shake oscillation
+    shared::Vec2 shakeOffset{0.0f, 0.0f}; ///< computed per-frame world-space shake offset
+    float shakeRotation = 0.0f; ///< computed per-frame Z rotation shake offset in radians
+    float activeShakeOffset = -1.0f; ///< temporary offset override set by `triggerCameraShake` (`< 0` uses `shakeMaxOffset`)
+    float activeShakeRotation = -1.0f; ///< temporary rotation override set by `triggerCameraShake` (`< 0` uses `shakeMaxRotation`)
+    float activeShakeDecay = -1.0f; ///< temporary decay override set by `triggerCameraShake` (`< 0` uses `shakeDecay`)
 };
 
 /// runtime 2D collider component describing shape and trigger behavior

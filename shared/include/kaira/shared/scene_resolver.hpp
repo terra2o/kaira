@@ -183,6 +183,61 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 camera->ignoreRotation = *v;
                 return true;
             }
+        } else if (key == "camera2d.positionSmoothingEnabled") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                camera->positionSmoothingEnabled = *v;
+                return true;
+            }
+        } else if (key == "camera2d.positionSmoothingSpeed") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->positionSmoothingSpeed = *v;
+                return true;
+            }
+        } else if (key == "camera2d.followOffset") {
+            if (const auto *v = std::get_if<Vec2>(&prop.value)) {
+                camera->followOffset = *v;
+                return true;
+            }
+        } else if (key == "camera2d.limitsEnabled") {
+            if (const auto *v = std::get_if<bool>(&prop.value)) {
+                camera->limitsEnabled = *v;
+                return true;
+            }
+        } else if (key == "camera2d.limitLeft") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->limitLeft = *v;
+                return true;
+            }
+        } else if (key == "camera2d.limitRight") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->limitRight = *v;
+                return true;
+            }
+        } else if (key == "camera2d.limitBottom") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->limitBottom = *v;
+                return true;
+            }
+        } else if (key == "camera2d.limitTop") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->limitTop = *v;
+                return true;
+            }
+        } else if (key == "camera2d.shakeMaxOffset") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->shakeMaxOffset = *v;
+                return true;
+            }
+        } else if (key == "camera2d.shakeMaxRotation") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->shakeMaxRotation = *v;
+                return true;
+            }
+        } else if (key == "camera2d.shakeDecay") {
+            if (const auto *v = std::get_if<float>(&prop.value)) {
+                camera->shakeDecay = *v;
+                return true;
+            }
         }
     }
 

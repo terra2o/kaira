@@ -69,6 +69,10 @@ add_executable(test_lighting2d runtime/test_lighting2d.cpp)
 target_link_libraries(test_lighting2d PRIVATE kaira::runtime)
 add_test(NAME runtime.lighting2d COMMAND test_lighting2d)
 
+add_executable(test_camera2d_helpers runtime/test_camera2d_helpers.cpp)
+target_link_libraries(test_camera2d_helpers PRIVATE kaira::runtime)
+add_test(NAME runtime.camera2d_helpers COMMAND test_camera2d_helpers)
+
 add_executable(test_property_animation runtime/test_property_animation.cpp)
 target_link_libraries(test_property_animation PRIVATE kaira::runtime)
 add_test(NAME runtime.property_animation COMMAND test_property_animation)

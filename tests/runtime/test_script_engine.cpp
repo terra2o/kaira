@@ -1710,6 +1710,49 @@ end
         scripts.clearScene();
     }
 
+    // camera2d helper Lua bindings
+    {
+        kaira::shared::Scene authored;
+        auto &camEntityData = authored.createEntity("Camera");
+        kaira::shared::Camera2DComponent camComp;
+        camComp.primary = true;
+        camEntityData.setComponent(camComp);
+        const kaira::shared::EntityId camId = camEntityData.id;
+        auto &targetEntityData = authored.createEntity("Player");
+        targetEntityData.transform.position = {40.0f, 20.0f};
+
+        kaira::runtime::RuntimeScene scene;
+        check(scene.instantiate(authored), "instantiate Lua camera test scene");
+        const entt::entity camEntity = scene.findEntity(camId);
+
+        check(scripts.loadScriptString(scene,
+                                       camEntity,
+                                       R"lua(
+function onReady()
+    local player = scene.findNodeByName("Player")
+    assert(node:setCameraFollowOffset(5, -5))
+    assert(node:setCameraSmoothing(true, 8))
+    assert(node:setCameraLimits(true, -100, 100, -80, 80))
+    assert(node:setCameraFollowTarget(player, true))
+    assert(node:snapCameraToTarget())
+    assert(node:addCameraTrauma(0.5))
+    assert(node:shakeCamera(10, 0.25, 0.03))
+    assert(node:stopCameraShake())
+    assert(node:setCameraFollowTarget(nil, false))
+end
+)lua",
+                                       "camera_helpers.lua"),
+              "load camera helpers Lua test script");
+
+        const auto &cam = scene.registry().get<kaira::runtime::Camera2DComponent>(camEntity);
+        check(cam.positionSmoothingEnabled && approxEqual(cam.positionSmoothingSpeed, 8.0f), "Lua configured camera smoothing");
+        check(approxEqual(cam.followOffset.x, 5.0f) && approxEqual(cam.followOffset.y, -5.0f), "Lua set camera follow offset");
+        check(cam.limitsEnabled && approxEqual(cam.limitLeft, -100.0f) && approxEqual(cam.limitTop, 80.0f), "Lua set camera limits");
+        check(cam.followTarget == kaira::shared::kInvalidEntityId, "Lua cleared camera follow target");
+        check(approxEqual(cam.trauma, 0.0f), "Lua stopped camera shake");
+        scripts.clearScene();
+    }
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -184,6 +184,18 @@ void testRoundTripWithComponentsAndHierarchy()
     cam.nearPlane = -2.0f;
     cam.farPlane = 10.0f;
     cam.primary = true;
+    cam.ignoreRotation = true;
+    cam.positionSmoothingEnabled = true;
+    cam.positionSmoothingSpeed = 7.5f;
+    cam.followOffset = {12.0f, -6.0f};
+    cam.limitsEnabled = true;
+    cam.limitLeft = -500.0f;
+    cam.limitRight = 800.0f;
+    cam.limitBottom = -300.0f;
+    cam.limitTop = 400.0f;
+    cam.shakeMaxOffset = 20.0f;
+    cam.shakeMaxRotation = 0.08f;
+    cam.shakeDecay = 2.5f;
     child.setComponent(cam);
     const kaira::shared::EntityId childId = child.id;
 
@@ -362,6 +374,19 @@ void testRoundTripWithComponentsAndHierarchy()
             CHECK(approxEqual(lcam->nearPlane, -2.0f));
             CHECK(approxEqual(lcam->farPlane, 10.0f));
             CHECK(lcam->primary);
+            CHECK(lcam->ignoreRotation);
+            CHECK(lcam->positionSmoothingEnabled);
+            CHECK(approxEqual(lcam->positionSmoothingSpeed, 7.5f));
+            CHECK(approxEqual(lcam->followOffset.x, 12.0f));
+            CHECK(approxEqual(lcam->followOffset.y, -6.0f));
+            CHECK(lcam->limitsEnabled);
+            CHECK(approxEqual(lcam->limitLeft, -500.0f));
+            CHECK(approxEqual(lcam->limitRight, 800.0f));
+            CHECK(approxEqual(lcam->limitBottom, -300.0f));
+            CHECK(approxEqual(lcam->limitTop, 400.0f));
+            CHECK(approxEqual(lcam->shakeMaxOffset, 20.0f));
+            CHECK(approxEqual(lcam->shakeMaxRotation, 0.08f));
+            CHECK(approxEqual(lcam->shakeDecay, 2.5f));
         }
     }
 

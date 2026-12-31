@@ -3,6 +3,7 @@
 
 #include "kaira/runtime/engine.hpp"
 #include "input_state.hpp"
+#include "kaira/runtime/camera2d_helpers.hpp"
 #include "kaira/runtime/particle_system.hpp"
 #include "kaira/runtime/property_animation.hpp"
 #include "kaira/runtime/sprite_animation.hpp"
@@ -417,6 +418,7 @@ bool Engine::loadScene(const std::string &path, std::string *outError, const Sce
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
         initializeSpriteAnimations(m_impl->runtimeScene);
         initializeParticleEmitters(m_impl->runtimeScene);
+        initializeCameras(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
         initializePropertyAnimations(m_impl->runtimeScene, &m_impl->scripts);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
@@ -436,6 +438,7 @@ bool Engine::instantiateScene(const shared::Scene &scene)
         m_impl->physics.syncFromScene(m_impl->runtimeScene, &m_impl->resources);
         initializeSpriteAnimations(m_impl->runtimeScene);
         initializeParticleEmitters(m_impl->runtimeScene);
+        initializeCameras(m_impl->runtimeScene);
         m_impl->scripts.bindScene(m_impl->runtimeScene);
         initializePropertyAnimations(m_impl->runtimeScene, &m_impl->scripts);
         startSceneAudioSources(m_impl->runtimeScene, m_impl->resources, m_impl->audio);
@@ -690,6 +693,7 @@ uint32_t Engine::update()
         m_impl->scripts.flushPendingSceneChange();
     }
     m_impl->runtimeScene.updateWorldTransforms();
+    updateCameras(m_impl->runtimeScene, dt);
     m_impl->physics.syncAnimatableBodies(m_impl->runtimeScene);
     return steps;
 }

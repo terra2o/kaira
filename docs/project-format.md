@@ -66,7 +66,7 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `13` (v5 through v12 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `14` (v5 through v13 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
 - `lighting <enabled> <r> <g> <b> <a> <intensity> [quality|performance]`: optional scene-level 2D lighting settings (booleans stored as `0`/`1`; omitted trailing quality token defaults to `quality`)
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
@@ -74,7 +74,7 @@ Lines:
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
 - `sprite_shader "<shader_path>"`: optional project-relative SPIR-V fragment shader path belonging to the preceding `sprite`
 - `sprite_param "<name>" <float|vec2|vec4> <value...>`: optional named fragment push-constant parameter belonging to the preceding `sprite`
-- `camera2d <zoom> <near> <far> <primary> [ignoreRotation]`: optional 2D orthographic camera component
+- `camera2d <zoom> <near> <far> <primary> [ignoreRotation [smoothingEnabled smoothingSpeed offsetX offsetY [limitsEnabled left right bottom top [shakeMaxOffset shakeMaxRotation shakeDecay]]]]`: optional 2D orthographic camera component (trailing gameplay helper groups are optional when reading older scenes)
 - `collider2d <box|circle> <ox> <oy> <w> <h> <radius> <isTrigger>`: optional 2D collider component
 - `area2d <monitoring> <monitorable> [collisionLayer collisionMask]`: optional 2D sensor/trigger area component
 - `characterbody2d <grounded|floating> <upX> <upY> <floorMaxAngle> <floorSnapLength> <floorStopOnSlope> <slideOnCeiling> <wallMinSlideAngle> <safeMargin> [collisionLayer collisionMask]`: optional 2D script-driven character body component

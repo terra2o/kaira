@@ -103,7 +103,7 @@ The editor passes platform handles (`Wayland`, `X11`, `Win32`, `Metal`) via `Nat
 ## Runtime Components
 
 - `SpriteComponent`: resolves and loads referenced textures through `ResourceManager` for textured rendering via `VulkanRenderer`.
-- `Camera2DComponent`: selects the primary active camera for rendering and honors `ignoreRotation` when computing the view transform.
+- `Camera2DComponent`: selects the primary active camera for rendering, honors `ignoreRotation` when computing the view transform, and supports exponential smooth follow (with optional runtime `followTarget` and `followOffset`), world-space viewport bounds clamping, and trauma-based screen shake via `camera2d_helpers.hpp`. `initializeCameras()` runs on scene load/instantiation and `updateCameras()` advances smoothing and shake state each frame in `Engine::update()`.
 - `Collider2DComponent`: attaches as a shape to its parent body (`Area2DComponent`, `CharacterBody2DComponent`, `StaticBody2DComponent`, `AnimatableBody2DComponent`, or `RigidBody2DComponent`); there is no standalone static body fallback for unparented colliders.
 - `Area2DComponent`: sensor-only static body that forces attached colliders to `isSensor = true`. `Engine` resolves child `Collider2D` shapes to their owning area/body entity and emits `body_entered` / `body_exited` (or `area_entered` / `area_exited` when the visitor owns an `Area2DComponent`) through `SignalDispatcher`.
 - `CharacterBody2DComponent`: kinematic query-backed body moved via `PhysicsWorld2D::moveAndSlide()` (and Lua `node:moveAndSlide()`) with iterative sliding and floor/wall/ceiling classification.

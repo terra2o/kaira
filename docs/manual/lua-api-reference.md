@@ -68,6 +68,14 @@ Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
 | `node:setLightIntensity(intensity)` | `boolean` | Sets the brightness multiplier on a `PointLight2D` or `DirectionalLight2D`. |
 | `node:setLightRadius(radius)` | `boolean` | Sets the world-space attenuation radius on a `PointLight2D`. |
 | `node:setLightCastShadows(castShadows)` | `boolean` | Enables or disables stencil shadow casting on a `PointLight2D`. |
+| `node:setCameraFollowTarget(targetNode, [snap=false])` | `boolean` | Sets the runtime follow target for a `Camera2D` node (`nil` clears the target). |
+| `node:snapCameraToTarget()` | `boolean` | Immediately snaps camera smoothing to the follow target or own transform. |
+| `node:setCameraSmoothing(enabled, [speed])` | `boolean` | Enables or disables exponential camera position smoothing and sets its decay speed (1/s). |
+| `node:setCameraFollowOffset(x, y)` | `boolean` | Sets the world-space offset added to the camera follow target position. |
+| `node:setCameraLimits(enabled, [left, right, bottom, top])` | `boolean` | Configures world-space bounds clamping keeping viewport edges inside the limit rect. |
+| `node:addCameraTrauma(amount)` | `boolean` | Adds shake trauma in `[0, 1]` to the camera (uses squared falloff). |
+| `node:shakeCamera(offsetMagnitude, duration, [maxRotation=0])` | `boolean` | Triggers a timed screen shake with temporary offset/rotation overrides. |
+| `node:stopCameraShake()` | `boolean` | Immediately clears camera screen shake and trauma. |
 | `node:playPropertyAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimationPlayer` component; returns `false` if missing. |
 | `node:pausePropertyAnimation()` | none | Pauses property animation playback while preserving the current time. |
 | `node:stopPropertyAnimation()` | none | Stops property animation playback and resets time back to `0`. |

@@ -17,7 +17,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 13;
+inline constexpr int kSceneFormatVersion = 14;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -55,8 +55,8 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 12 && version != 11 && version != 10 && version != 9 && version != 8 && version != 7 && version != 6
-        && version != 5) {
+    if (version != kSceneFormatVersion && version != 13 && version != 12 && version != 11 && version != 10 && version != 9 && version != 8 && version != 7
+        && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -202,6 +202,15 @@ inline SceneIoResult parseCamera2DLine(std::istringstream &iss, std::size_t line
     int ignoreRotation = 0;
     if (iss >> ignoreRotation) {
         camera.ignoreRotation = intToBool(ignoreRotation);
+        int smoothingEnabled = 0;
+        if (iss >> smoothingEnabled >> camera.positionSmoothingSpeed >> camera.followOffset.x >> camera.followOffset.y) {
+            camera.positionSmoothingEnabled = intToBool(smoothingEnabled);
+            int limitsEnabled = 0;
+            if (iss >> limitsEnabled >> camera.limitLeft >> camera.limitRight >> camera.limitBottom >> camera.limitTop) {
+                camera.limitsEnabled = intToBool(limitsEnabled);
+                iss >> camera.shakeMaxOffset >> camera.shakeMaxRotation >> camera.shakeDecay;
+            }
+        }
     }
     entity.setComponent(camera);
     return {true, {}};
@@ -976,7 +985,10 @@ inline void writeComponent(std::ostream &out, const AnimatedSprite2DComponent &a
 inline void writeComponent(std::ostream &out, const Camera2DComponent &camera)
 {
     out << "  camera2d" << ' ' << camera.zoom << ' ' << camera.nearPlane << ' ' << camera.farPlane << ' ' << boolToInt(camera.primary) << ' '
-        << boolToInt(camera.ignoreRotation) << '\n';
+        << boolToInt(camera.ignoreRotation) << ' ' << boolToInt(camera.positionSmoothingEnabled) << ' ' << camera.positionSmoothingSpeed << ' '
+        << camera.followOffset.x << ' ' << camera.followOffset.y << ' ' << boolToInt(camera.limitsEnabled) << ' ' << camera.limitLeft << ' '
+        << camera.limitRight << ' ' << camera.limitBottom << ' ' << camera.limitTop << ' ' << camera.shakeMaxOffset << ' ' << camera.shakeMaxRotation << ' '
+        << camera.shakeDecay << '\n';
 }
 
 inline void writeComponent(std::ostream &out, const Collider2DComponent &collider)

@@ -60,6 +60,17 @@ struct Camera2DComponent {
     float farPlane = 1.0f; ///< far clipping plane distance
     bool primary = false; ///< marks the active scene camera when true
     bool ignoreRotation = false; ///< keep upright even when a parent entity rotates
+    bool positionSmoothingEnabled = false; ///< interpolate camera position exponentially each frame
+    float positionSmoothingSpeed = 5.0f; ///< exponential smoothing rate (higher snaps faster)
+    Vec2 followOffset{0.0f, 0.0f}; ///< world-space offset applied to the follow target position
+    bool limitsEnabled = false; ///< clamp visible viewport edges inside the world-space limit rect
+    float limitLeft = -10000.0f; ///< minimum world X coordinate visible in the viewport
+    float limitRight = 10000.0f; ///< maximum world X coordinate visible in the viewport
+    float limitBottom = -10000.0f; ///< minimum world Y coordinate visible in the viewport
+    float limitTop = 10000.0f; ///< maximum world Y coordinate visible in the viewport
+    float shakeMaxOffset = 16.0f; ///< maximum translational screen shake offset in world units at trauma 1
+    float shakeMaxRotation = 0.05f; ///< maximum rotational screen shake offset in radians at trauma 1
+    float shakeDecay = 1.5f; ///< trauma drained per second
 };
 
 /// supported geometric shapes for a 2D collider

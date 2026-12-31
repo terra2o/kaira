@@ -143,6 +143,7 @@ endif()
 
 add_library(kaira_runtime STATIC
     src/audio_engine.cpp
+    src/camera2d_helpers.cpp
     src/engine.cpp
     src/font_loader.cpp
     src/frame_timer.cpp
