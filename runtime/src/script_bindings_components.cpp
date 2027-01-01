@@ -136,6 +136,245 @@ void readOptionalVec4(lua_State *L, int tableIndex, const char *key, shared::Vec
     lua_pop(L, 1);
 }
 
+bool readOverrideValueAt(lua_State *L, int index, shared::OverrideValue &out)
+{
+    const int absIndex = lua_absindex(L, index);
+    const int type = lua_type(L, absIndex);
+    if (type == LUA_TBOOLEAN) {
+        out = lua_toboolean(L, absIndex) != 0;
+        return true;
+    }
+    if (type == LUA_TNUMBER) {
+        if (lua_isinteger(L, absIndex)) {
+            out = static_cast<int>(lua_tointeger(L, absIndex));
+        } else {
+            out = static_cast<float>(lua_tonumber(L, absIndex));
+        }
+        return true;
+    }
+    if (type == LUA_TSTRING) {
+        std::size_t len = 0;
+        const char *str = lua_tolstring(L, absIndex, &len);
+        out.emplace<std::string>(str, len);
+        return true;
+    }
+    if (type == LUA_TTABLE) {
+        float v4[4]{};
+        if (readVecFromTable(L, absIndex, 4, v4)) {
+            out = shared::Vec4{v4[0], v4[1], v4[2], v4[3]};
+            return true;
+        }
+        float v2[2]{};
+        if (readVecFromTable(L, absIndex, 2, v2)) {
+            out = shared::Vec2{v2[0], v2[1]};
+            return true;
+        }
+        shared::Vec4 named4{};
+        lua_getfield(L, absIndex, "w");
+        const bool hasW = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, absIndex, "a");
+        const bool hasA = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+        if (hasW || hasA) {
+            readOptionalFloat(L, absIndex, "r", named4.x);
+            readOptionalFloat(L, absIndex, "g", named4.y);
+            readOptionalFloat(L, absIndex, "b", named4.z);
+            readOptionalFloat(L, absIndex, "a", named4.w);
+            readOptionalFloat(L, absIndex, "x", named4.x);
+            readOptionalFloat(L, absIndex, "y", named4.y);
+            readOptionalFloat(L, absIndex, "z", named4.z);
+            readOptionalFloat(L, absIndex, "w", named4.w);
+            out = named4;
+            return true;
+        }
+        shared::Vec2 named2{};
+        lua_getfield(L, absIndex, "x");
+        const bool hasX = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, absIndex, "y");
+        const bool hasY = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+        if (hasX || hasY) {
+            readOptionalFloat(L, absIndex, "x", named2.x);
+            readOptionalFloat(L, absIndex, "y", named2.y);
+            out = named2;
+            return true;
+        }
+    }
+    return false;
+}
+
+void readOptionalShaderParams(lua_State *L, int tableIndex, const char *key, std::vector<shared::SpriteShaderParam> &out)
+{
+    lua_getfield(L, tableIndex, key);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    const int paramsIdx = lua_absindex(L, -1);
+    lua_pushnil(L);
+    while (lua_next(L, paramsIdx) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING) {
+            shared::OverrideValue parsed;
+            if (readOverrideValueAt(L, -1, parsed)) {
+                shared::SpriteShaderParam param;
+                param.name = lua_tostring(L, -2);
+                if (const auto *f = std::get_if<float>(&parsed)) {
+                    param.value = *f;
+                    out.push_back(std::move(param));
+                } else if (const auto *i = std::get_if<int>(&parsed)) {
+                    param.value = static_cast<float>(*i);
+                    out.push_back(std::move(param));
+                } else if (const auto *v2 = std::get_if<shared::Vec2>(&parsed)) {
+                    param.value = *v2;
+                    out.push_back(std::move(param));
+                } else if (const auto *v4 = std::get_if<shared::Vec4>(&parsed)) {
+                    param.value = *v4;
+                    out.push_back(std::move(param));
+                }
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+}
+
+void readOptionalSpriteClips(lua_State *L, int tableIndex, const char *key, std::vector<shared::SpriteAnimationClip> &out)
+{
+    lua_getfield(L, tableIndex, key);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    const int clipsIdx = lua_absindex(L, -1);
+    const lua_Integer count = static_cast<lua_Integer>(lua_rawlen(L, clipsIdx));
+    out.reserve(static_cast<std::size_t>(count));
+    for (lua_Integer i = 1; i <= count; ++i) {
+        lua_rawgeti(L, clipsIdx, i);
+        if (lua_istable(L, -1)) {
+            const int clipIdx = lua_absindex(L, -1);
+            shared::SpriteAnimationClip clip;
+            readOptionalString(L, clipIdx, "name", clip.name);
+            readOptionalInt(L, clipIdx, "startFrame", clip.startFrame);
+            readOptionalInt(L, clipIdx, "endFrame", clip.endFrame);
+            readOptionalFloat(L, clipIdx, "fps", clip.fps);
+            readOptionalBool(L, clipIdx, "loop", clip.loop);
+            if (!clip.name.empty()) {
+                out.push_back(std::move(clip));
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+}
+
+void readOptionalPropertyTracks(lua_State *L, int tableIndex, const char *key, std::vector<shared::PropertyAnimationTrack> &out)
+{
+    lua_getfield(L, tableIndex, key);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    const int tracksIdx = lua_absindex(L, -1);
+    const lua_Integer trackCount = static_cast<lua_Integer>(lua_rawlen(L, tracksIdx));
+    out.reserve(static_cast<std::size_t>(trackCount));
+    for (lua_Integer i = 1; i <= trackCount; ++i) {
+        lua_rawgeti(L, tracksIdx, i);
+        if (lua_istable(L, -1)) {
+            const int trackIdx = lua_absindex(L, -1);
+            shared::PropertyAnimationTrack track;
+            readOptionalEntityId(L, trackIdx, "targetEntityId", track.targetEntityId);
+            readOptionalString(L, trackIdx, "propertyPath", track.propertyPath);
+            std::string interp;
+            readOptionalString(L, trackIdx, "interpolation", interp);
+            if (interp == "step") {
+                track.interpolation = shared::PropertyAnimationInterpolation::Step;
+            } else if (interp == "linear") {
+                track.interpolation = shared::PropertyAnimationInterpolation::Linear;
+            }
+
+            lua_getfield(L, trackIdx, "keyframes");
+            if (lua_istable(L, -1)) {
+                const int keysIdx = lua_absindex(L, -1);
+                const lua_Integer keyCount = static_cast<lua_Integer>(lua_rawlen(L, keysIdx));
+                track.keyframes.reserve(static_cast<std::size_t>(keyCount));
+                for (lua_Integer k = 1; k <= keyCount; ++k) {
+                    lua_rawgeti(L, keysIdx, k);
+                    if (lua_istable(L, -1)) {
+                        const int keyIdx = lua_absindex(L, -1);
+                        shared::PropertyKeyframe kf;
+                        readOptionalFloat(L, keyIdx, "time", kf.time);
+                        lua_getfield(L, keyIdx, "value");
+                        if (readOverrideValueAt(L, -1, kf.value)) {
+                            track.keyframes.push_back(std::move(kf));
+                        }
+                        lua_pop(L, 1);
+                    }
+                    lua_pop(L, 1);
+                }
+            }
+            lua_pop(L, 1);
+
+            if (!track.propertyPath.empty()) {
+                out.push_back(std::move(track));
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+}
+
+void readOptionalPropertyClips(lua_State *L, int tableIndex, const char *key, std::vector<shared::PropertyAnimationClip> &out)
+{
+    lua_getfield(L, tableIndex, key);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    const int clipsIdx = lua_absindex(L, -1);
+    const lua_Integer count = static_cast<lua_Integer>(lua_rawlen(L, clipsIdx));
+    out.reserve(static_cast<std::size_t>(count));
+    for (lua_Integer i = 1; i <= count; ++i) {
+        lua_rawgeti(L, clipsIdx, i);
+        if (lua_istable(L, -1)) {
+            const int clipIdx = lua_absindex(L, -1);
+            shared::PropertyAnimationClip clip;
+            readOptionalString(L, clipIdx, "name", clip.name);
+            readOptionalFloat(L, clipIdx, "duration", clip.duration);
+            readOptionalBool(L, clipIdx, "loop", clip.loop);
+            readOptionalFloat(L, clipIdx, "speed", clip.speed);
+            readOptionalPropertyTracks(L, clipIdx, "tracks", clip.tracks);
+            if (!clip.name.empty()) {
+                out.push_back(std::move(clip));
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+}
+
+void readOptionalScriptProperties(lua_State *L, int tableIndex, const char *key, std::vector<shared::ScriptProperty> &out)
+{
+    lua_getfield(L, tableIndex, key);
+    if (!lua_istable(L, -1)) {
+        lua_pop(L, 1);
+        return;
+    }
+    const int propsIdx = lua_absindex(L, -1);
+    lua_pushnil(L);
+    while (lua_next(L, propsIdx) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING) {
+            shared::OverrideValue parsed;
+            if (readOverrideValueAt(L, -1, parsed)) {
+                out.push_back(shared::ScriptProperty{lua_tostring(L, -2), std::move(parsed)});
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+}
+
 shared::SpriteComponent parseSpriteComponent(lua_State *L, int opts)
 {
     shared::SpriteComponent c;
@@ -148,6 +387,7 @@ shared::SpriteComponent parseSpriteComponent(lua_State *L, int opts)
         readOptionalBool(L, opts, "flipY", c.flipY);
         readOptionalBool(L, opts, "visible", c.visible);
         readOptionalString(L, opts, "shaderPath", c.shaderPath);
+        readOptionalShaderParams(L, opts, "shaderParams", c.shaderParams);
         readOptionalBool(L, opts, "useAtlas", c.useAtlas);
         shared::Vec4 atlasVec{c.atlasRegion.x, c.atlasRegion.y, c.atlasRegion.width, c.atlasRegion.height};
         readOptionalVec4(L, opts, "atlasRegion", atlasVec);
@@ -164,6 +404,7 @@ shared::AnimatedSprite2DComponent parseAnimatedSprite2DComponent(lua_State *L, i
         readOptionalInt(L, opts, "rows", c.rows);
         readOptionalString(L, opts, "defaultClip", c.defaultClip);
         readOptionalBool(L, opts, "autoplay", c.autoplay);
+        readOptionalSpriteClips(L, opts, "clips", c.clips);
     }
     return c;
 }
@@ -174,6 +415,7 @@ shared::AnimationPlayerComponent parseAnimationPlayerComponent(lua_State *L, int
     if (opts != 0) {
         readOptionalString(L, opts, "defaultClip", c.defaultClip);
         readOptionalBool(L, opts, "autoplay", c.autoplay);
+        readOptionalPropertyClips(L, opts, "clips", c.clips);
     }
     return c;
 }
@@ -325,6 +567,7 @@ shared::ScriptComponent parseScriptComponent(lua_State *L, int opts)
     shared::ScriptComponent c;
     if (opts != 0) {
         readOptionalString(L, opts, "scriptPath", c.scriptPath);
+        readOptionalScriptProperties(L, opts, "properties", c.properties);
     }
     return c;
 }
@@ -339,6 +582,15 @@ shared::TilemapComponent parseTilemapComponent(lua_State *L, int opts)
         readOptionalBool(L, opts, "generateCollision", c.generateCollision);
         readOptionalBool(L, opts, "visible", c.visible);
         readOptionalVec4(L, opts, "tint", c.tint);
+        std::string filter;
+        readOptionalString(L, opts, "textureFilter", filter);
+        if (filter == "linear") {
+            c.textureFilter = shared::TextureFilterOverride::Linear;
+        } else if (filter == "nearest") {
+            c.textureFilter = shared::TextureFilterOverride::Nearest;
+        } else if (filter == "inherit") {
+            c.textureFilter = shared::TextureFilterOverride::Inherit;
+        }
     }
     return c;
 }

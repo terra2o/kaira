@@ -1939,6 +1939,109 @@ end
         check(sawDynReady, "Lua addComponent script called onReady");
         check(sawDynDestroy, "Lua removeComponent script called onDestroy");
 
+        // verify previously omitted addComponent option fields
+        {
+            std::ofstream out(tempDir / "props.lua");
+            out << R"lua(
+exports {
+    speed = { type = "float", default = 1.0 },
+    tag = { type = "string", default = "default" },
+}
+function onReady()
+    log("props_ready:" .. tostring(props.speed) .. ":" .. tostring(props.tag))
+end
+)lua";
+        }
+        const entt::entity richDriver = scripts.createNode("RichDriver");
+        check(scripts.loadScriptString(scene,
+                                       richDriver,
+                                       R"lua(
+function onReady()
+    local rich = scene.createNode("Rich", 0.0, 0.0, 0.0)
+    assert(rich:addComponent("sprite", {
+        shaderParams = {
+            strength = 0.75,
+            offset = { 0.5, 0.25 },
+            tint = { 1.0, 0.5, 0.25, 1.0 },
+        },
+    }))
+    assert(rich:addComponent("animated_sprite2d", {
+        columns = 4,
+        rows = 2,
+        defaultClip = "run",
+        autoplay = true,
+        clips = {
+            { name = "idle", startFrame = 0, endFrame = 1, fps = 6, loop = true },
+            { name = "run", startFrame = 2, endFrame = 5, fps = 12, loop = true },
+        },
+    }))
+    assert(rich:addComponent("animation_player", {
+        defaultClip = "slide",
+        autoplay = false,
+        clips = {
+            {
+                name = "slide",
+                duration = 2.0,
+                loop = true,
+                speed = 1.5,
+                tracks = {
+                    {
+                        propertyPath = "pos",
+                        interpolation = "linear",
+                        keyframes = {
+                            { time = 0.0, value = { 0.0, 0.0 } },
+                            { time = 2.0, value = { 4.0, 0.0 } },
+                        },
+                    },
+                },
+            },
+        },
+    }))
+    assert(rich:addComponent("tilemap", {
+        mapPath = "maps/level.tmx",
+        textureFilter = "nearest",
+    }))
+    assert(rich:addComponent("script", {
+        scriptPath = "props.lua",
+        properties = {
+            speed = 9.5,
+            tag = "enemy",
+        },
+    }))
+end
+)lua",
+                                       "rich_components.lua"),
+              "load rich addComponent options test script");
+
+        const entt::entity richEntity = [&scene]() {
+            const auto view = scene.registry().view<kaira::runtime::NameComponent>();
+            for (const entt::entity e : view) {
+                if (view.get<kaira::runtime::NameComponent>(e).name == "Rich") {
+                    return e;
+                }
+            }
+            return entt::entity{entt::null};
+        }();
+        check(richEntity != entt::null, "Rich node created");
+        const auto &richSprite = scene.registry().get<kaira::runtime::SpriteComponent>(richEntity);
+        check(richSprite.shaderParams.size() == 3, "Lua sprite shaderParams parsed");
+        const auto &richAnim = scene.registry().get<kaira::runtime::AnimatedSprite2DComponent>(richEntity);
+        check(richAnim.clips.size() == 2 && richAnim.clips[1].name == "run", "Lua animated_sprite2d clips parsed");
+        const auto &richPlayer = scene.registry().get<kaira::runtime::AnimationPlayerComponent>(richEntity);
+        check(richPlayer.clips.size() == 1 && richPlayer.clips[0].tracks.size() == 1 && richPlayer.clips[0].tracks[0].keyframes.size() == 2,
+              "Lua animation_player clips/tracks/keyframes parsed");
+        const auto &richTilemap = scene.registry().get<kaira::runtime::TilemapComponent>(richEntity);
+        check(richTilemap.textureFilter == kaira::shared::TextureFilterOverride::Nearest, "Lua tilemap textureFilter parsed");
+        const auto &richScript = scene.registry().get<kaira::runtime::ScriptComponent>(richEntity);
+        check(richScript.properties.size() == 2, "Lua script properties parsed");
+        bool sawPropsReady = false;
+        for (const auto &entry : logs) {
+            if (entry == "props_ready:9.5:enemy") {
+                sawPropsReady = true;
+            }
+        }
+        check(sawPropsReady, "Lua addComponent script applied property overrides before onReady");
+
         scripts.clearScene();
         scripts.setPhysics(nullptr);
         scripts.setBasePath({});
