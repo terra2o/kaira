@@ -15,7 +15,7 @@ Every Kaira project lives in a folder described by a plain-text `project.kaira` 
 [project]
 format_version = 1
 name = "My Game"
-kaira_version = "0.91.0"
+kaira_version = "0.92.0"
 entry_scene = "scenes/main.kscene"
 texture_filter = linear
 gravity = 0 -9.81
@@ -37,7 +37,7 @@ my-game/
     jump.wav
 ```
 
-You can create or open a project from the **File** menu, and create or open individual scenes from the **Scene** menu. The window title shows the active project and scene along with a modified indicator when there are unsaved changes. If you try to close or switch projects/scenes with unsaved work, the editor prompts you to save or discard.
+You can create or open a project from the **File** menu, and create or open individual scenes from the **Scene** menu or the **FileSystem** panel. Each open scene lives in its own tab above the 2D viewport toolbar with an independent undo stack; opening a scene that is already open switches to its existing tab instead of reloading it. The tab label and window title display a modified indicator when there are unsaved changes. Closing a modified tab, project, or window prompts you to save or discard changes for each dirty scene tab.
 
 When opening a `.kscene` file saved in an older format version, the editor offers a convert-on-open prompt to migrate it to the current format.
 

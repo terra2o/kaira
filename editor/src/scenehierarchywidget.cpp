@@ -567,6 +567,11 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }
 
+void SceneHierarchyWidget::setUndoStack(QUndoStack *undoStack)
+{
+    m_undoStack = undoStack;
+}
+
 void SceneHierarchyWidget::setProjectRoot(const QString &path)
 {
     m_projectRoot = path;

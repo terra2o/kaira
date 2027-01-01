@@ -1938,6 +1938,11 @@ void InspectorWidget::applyMode(Mode mode)
     m_form->setRowVisible(m_entityCountLabel, isScene);
 }
 
+void InspectorWidget::setUndoStack(QUndoStack *undoStack)
+{
+    m_undoStack = undoStack;
+}
+
 void InspectorWidget::setProjectRoot(const QString &path)
 {
     m_projectRoot = path;

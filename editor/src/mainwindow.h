@@ -7,6 +7,7 @@
 #include <kaira/shared/scene.hpp>
 
 #include <KXmlGuiWindow>
+#include <QList>
 #include <QString>
 
 class QWidget;
@@ -25,7 +26,9 @@ class QActionGroup;
 class QDockWidget;
 class QProcess;
 class QStackedWidget;
+class QTabBar;
 class QTimer;
+class QUndoGroup;
 class QUndoStack;
 class QUrl;
 class SceneHierarchyWidget;
@@ -66,6 +69,9 @@ private Q_SLOTS:
     void onStopProject();
     void onSceneModified();
     void onOpenSceneFromBrowser(const QString &path);
+    void onSceneTabChanged(int index);
+    void onSceneTabCloseRequested(int index);
+    void onSceneTabMoved(int from, int to);
     void onOpenFileInScriptEditor(const QString &path);
     void onPreviewUiDocument(const QString &path);
     void onPreviewFont(const QString &path);
@@ -76,6 +82,26 @@ private Q_SLOTS:
     void onSettingsChanged();
 
 private:
+    struct OpenSceneTab {
+        kaira::shared::Scene scene;
+        QString path;
+        QUndoStack *undoStack = nullptr;
+        bool isDirty = false;
+    };
+
+    void setupSceneTabs(QVBoxLayout *parentLayout);
+    QUndoStack *createSceneUndoStack();
+    void bindActiveUndoStack(QUndoStack *stack);
+    void syncActiveSceneTab();
+    void switchToSceneTab(int index);
+    void updateSceneTabBar();
+    QString sceneTabTitle(const OpenSceneTab &tab) const;
+    int findSceneTabByPath(const QString &absolutePath) const;
+    bool openSceneInTab(const QString &path);
+    bool loadSceneInto(const QString &path, kaira::shared::Scene &outScene, QString &outAbsolutePath);
+    bool hasAnyDirtySceneTab() const;
+    void resetSceneTabsToSingle(kaira::shared::Scene scene, const QString &path, bool dirty);
+
     void setupViewport();
     void setupViewportToolbar(QVBoxLayout *parentLayout);
     void setupWorkspaceSwitcher(QVBoxLayout *parentLayout);
@@ -112,6 +138,11 @@ private:
 
     kaira::shared::Scene m_scene;
     QString m_scenePath;
+    QList<OpenSceneTab> m_sceneTabs;
+    int m_activeSceneTab = 0;
+    bool m_updatingSceneTabs = false;
+    QTabBar *m_sceneTabBar = nullptr;
+    QUndoGroup *m_undoGroup = nullptr;
     QUndoStack *m_undoStack = nullptr;
     JobManager *m_jobManager = nullptr;
     ToolRunner *m_toolRunner = nullptr;

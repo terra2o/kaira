@@ -86,9 +86,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     defaulting to <literal>0 -9.81</literal>).
     Scenes are stored as plain-text <filename>.kscene</filename> files containing a
     hierarchy of 2D entities with position, rotation, and scale transforms.
+    The editor opens each scene in its own tab above the 2D viewport toolbar with an independent undo
+    stack. Opening a scene that is already open switches to its existing tab. Drag tabs to reorder
+    them, click the <guibutton>+</guibutton> button to create a new scene tab, and close individual
+    tabs with their close button.
     The window title displays the active project and scene along with a modified
     indicator when there are unsaved changes, and the editor prompts to save or
-    discard changes before closing or switching projects and scenes.
+    discard changes before closing modified tabs, projects, or the window.
     When opening a scene saved in an older format, the editor shows a
     convert-on-open prompt to migrate it to the current format.
   </para>

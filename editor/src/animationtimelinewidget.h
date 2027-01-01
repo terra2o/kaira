@@ -32,6 +32,7 @@ public:
     explicit AnimationTimelineWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void setScene(kaira::shared::Scene *scene);
+    void setUndoStack(QUndoStack *undoStack);
     void setEntity(kaira::shared::EntityId id);
     void refreshEntity(kaira::shared::EntityId id);
     void focusClip(const QString &clipName);

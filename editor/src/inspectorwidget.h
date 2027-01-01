@@ -31,6 +31,7 @@ public:
     explicit InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void setEntity(kaira::shared::EntityId id);
+    void setUndoStack(QUndoStack *undoStack);
     void setProjectRoot(const QString &path);
     void setSceneSelected();
     void refreshEntity(kaira::shared::EntityId id);

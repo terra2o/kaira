@@ -20,6 +20,7 @@ public:
     explicit SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void rebuild();
+    void setUndoStack(QUndoStack *undoStack);
     void setProjectRoot(const QString &path);
     void refreshEntityName(kaira::shared::EntityId id);
     void refreshSceneName();

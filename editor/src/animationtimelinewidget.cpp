@@ -748,6 +748,11 @@ AnimationTimelineWidget::AnimationTimelineWidget(kaira::shared::Scene *scene, QU
     showEmptyState(i18n("Select an entity with an Animation Player component to edit property animations."));
 }
 
+void AnimationTimelineWidget::setUndoStack(QUndoStack *undoStack)
+{
+    m_undoStack = undoStack;
+}
+
 void AnimationTimelineWidget::setScene(kaira::shared::Scene *scene)
 {
     stopPreview();

@@ -56,8 +56,10 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QTabBar>
 #include <QTimer>
 #include <QToolButton>
+#include <QUndoGroup>
 #include <QUndoStack>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -75,11 +77,11 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_jobManager = new JobManager(this);
 
-    m_undoStack = new QUndoStack(this);
-    connect(m_undoStack, &QUndoStack::cleanChanged, this, [this](bool clean) {
-        m_isDirty = !clean;
-        updateWindowTitle();
-    });
+    m_undoGroup = new QUndoGroup(this);
+    m_undoStack = createSceneUndoStack();
+    m_sceneTabs.append({{}, {}, m_undoStack, false});
+    m_activeSceneTab = 0;
+    m_undoGroup->setActiveStack(m_undoStack);
 
     setupViewport();
     setupDocks();
@@ -208,6 +210,7 @@ void MainWindow::setupViewport()
     auto *layout = new QVBoxLayout(wrapper);
     layout->setContentsMargins(4, 2, 4, 4);
     layout->setSpacing(2);
+    setupSceneTabs(layout);
     setupViewportToolbar(layout);
     auto *container = QWidget::createWindowContainer(m_viewportWindow, wrapper);
     container->setObjectName(QStringLiteral("ViewportContainer"));
@@ -240,6 +243,306 @@ void MainWindow::setupViewport()
 
     workspaceLayout->addWidget(m_centerStack, 1);
     setCentralWidget(workspaceRoot);
+}
+
+void MainWindow::setupSceneTabs(QVBoxLayout *parentLayout)
+{
+    auto *row = new QWidget(this);
+    auto *rowLayout = new QHBoxLayout(row);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(2);
+
+    m_sceneTabBar = new QTabBar(row);
+    m_sceneTabBar->setDocumentMode(true);
+    m_sceneTabBar->setTabsClosable(true);
+    m_sceneTabBar->setMovable(true);
+    m_sceneTabBar->setExpanding(false);
+    m_sceneTabBar->setElideMode(Qt::ElideMiddle);
+    connect(m_sceneTabBar, &QTabBar::currentChanged, this, &MainWindow::onSceneTabChanged);
+    connect(m_sceneTabBar, &QTabBar::tabCloseRequested, this, &MainWindow::onSceneTabCloseRequested);
+    connect(m_sceneTabBar, &QTabBar::tabMoved, this, &MainWindow::onSceneTabMoved);
+    rowLayout->addWidget(m_sceneTabBar, 1);
+
+    auto *addTabButton = new QToolButton(row);
+    addTabButton->setIcon(QIcon::fromTheme(QStringLiteral("tab-new")));
+    addTabButton->setToolTip(i18n("New Scene Tab"));
+    addTabButton->setAutoRaise(true);
+    connect(addTabButton, &QToolButton::clicked, this, &MainWindow::onNewScene);
+    rowLayout->addWidget(addTabButton);
+
+    parentLayout->addWidget(row);
+    updateSceneTabBar();
+}
+
+QUndoStack *MainWindow::createSceneUndoStack()
+{
+    auto *stack = new QUndoStack(this);
+    if (m_undoGroup != nullptr) {
+        m_undoGroup->addStack(stack);
+    }
+    connect(stack, &QUndoStack::cleanChanged, this, [this, stack](bool clean) {
+        for (int i = 0; i < m_sceneTabs.size(); ++i) {
+            if (m_sceneTabs[i].undoStack != stack) {
+                continue;
+            }
+            m_sceneTabs[i].isDirty = !clean;
+            if (i == m_activeSceneTab) {
+                m_isDirty = !clean;
+            }
+            break;
+        }
+        updateSceneTabBar();
+        updateWindowTitle();
+    });
+    return stack;
+}
+
+void MainWindow::bindActiveUndoStack(QUndoStack *stack)
+{
+    m_undoStack = stack;
+    if (m_undoGroup != nullptr) {
+        m_undoGroup->setActiveStack(stack);
+    }
+    if (m_viewportWindow != nullptr) {
+        m_viewportWindow->setUndoStack(stack);
+    }
+    if (m_hierarchyWidget != nullptr) {
+        m_hierarchyWidget->setUndoStack(stack);
+    }
+    if (m_inspectorWidget != nullptr) {
+        m_inspectorWidget->setUndoStack(stack);
+    }
+    if (m_animationWidget != nullptr) {
+        m_animationWidget->setUndoStack(stack);
+    }
+}
+
+void MainWindow::syncActiveSceneTab()
+{
+    if (m_activeSceneTab < 0 || m_activeSceneTab >= m_sceneTabs.size()) {
+        return;
+    }
+    m_sceneTabs[m_activeSceneTab].scene = m_scene;
+    m_sceneTabs[m_activeSceneTab].path = m_scenePath;
+    m_sceneTabs[m_activeSceneTab].isDirty = m_isDirty;
+}
+
+void MainWindow::switchToSceneTab(int index)
+{
+    if (index < 0 || index >= m_sceneTabs.size() || index == m_activeSceneTab) {
+        return;
+    }
+    commitFocusedInput();
+    syncActiveSceneTab();
+    m_activeSceneTab = index;
+    m_scene = m_sceneTabs[index].scene;
+    m_scenePath = m_sceneTabs[index].path;
+    m_isDirty = m_sceneTabs[index].isDirty;
+    bindActiveUndoStack(m_sceneTabs[index].undoStack);
+    resetSceneView();
+    updateSceneTabBar();
+    updateWindowTitle();
+}
+
+QString MainWindow::sceneTabTitle(const OpenSceneTab &tab) const
+{
+    QString title;
+    if (!tab.path.isEmpty()) {
+        title = QFileInfo(tab.path).completeBaseName();
+    } else if (!tab.scene.name.empty()) {
+        title = QString::fromStdString(tab.scene.name);
+    } else {
+        title = i18n("Untitled Scene");
+    }
+    if (tab.isDirty) {
+        title += QStringLiteral(" *");
+    }
+    return title;
+}
+
+void MainWindow::updateSceneTabBar()
+{
+    if (m_sceneTabBar == nullptr) {
+        return;
+    }
+    if (m_activeSceneTab >= 0 && m_activeSceneTab < m_sceneTabs.size()) {
+        m_sceneTabs[m_activeSceneTab].path = m_scenePath;
+        m_sceneTabs[m_activeSceneTab].isDirty = m_isDirty;
+        if (m_sceneTabs[m_activeSceneTab].path.isEmpty()) {
+            m_sceneTabs[m_activeSceneTab].scene.name = m_scene.name;
+        }
+    }
+
+    m_updatingSceneTabs = true;
+    while (m_sceneTabBar->count() > m_sceneTabs.size()) {
+        m_sceneTabBar->removeTab(m_sceneTabBar->count() - 1);
+    }
+    while (m_sceneTabBar->count() < m_sceneTabs.size()) {
+        m_sceneTabBar->addTab(QString());
+    }
+    for (int i = 0; i < m_sceneTabs.size(); ++i) {
+        m_sceneTabBar->setTabText(i, sceneTabTitle(m_sceneTabs[i]));
+        m_sceneTabBar->setTabToolTip(i, m_sceneTabs[i].path.isEmpty() ? i18n("Unsaved scene") : m_sceneTabs[i].path);
+    }
+    if (m_activeSceneTab >= 0 && m_activeSceneTab < m_sceneTabBar->count()) {
+        m_sceneTabBar->setCurrentIndex(m_activeSceneTab);
+    }
+    m_sceneTabBar->setVisible(m_hasProject || m_sceneTabs.size() > 1 || !m_scenePath.isEmpty());
+    m_updatingSceneTabs = false;
+}
+
+int MainWindow::findSceneTabByPath(const QString &absolutePath) const
+{
+    const QString target = QFileInfo(absolutePath).absoluteFilePath();
+    for (int i = 0; i < m_sceneTabs.size(); ++i) {
+        const QString &tabPath = (i == m_activeSceneTab) ? m_scenePath : m_sceneTabs[i].path;
+        if (!tabPath.isEmpty() && QFileInfo(tabPath).absoluteFilePath() == target) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool MainWindow::hasAnyDirtySceneTab() const
+{
+    for (int i = 0; i < m_sceneTabs.size(); ++i) {
+        const bool dirty = (i == m_activeSceneTab) ? m_isDirty : m_sceneTabs[i].isDirty;
+        if (dirty) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MainWindow::resetSceneTabsToSingle(kaira::shared::Scene scene, const QString &path, bool dirty)
+{
+    for (auto &tab : m_sceneTabs) {
+        if (tab.undoStack != nullptr) {
+            if (m_undoGroup != nullptr) {
+                m_undoGroup->removeStack(tab.undoStack);
+            }
+            delete tab.undoStack;
+        }
+    }
+    m_sceneTabs.clear();
+    QUndoStack *stack = createSceneUndoStack();
+    m_scene = std::move(scene);
+    m_scenePath = path;
+    m_isDirty = dirty;
+    m_sceneTabs.append({m_scene, m_scenePath, stack, m_isDirty});
+    m_activeSceneTab = 0;
+    bindActiveUndoStack(stack);
+    updateSceneTabBar();
+}
+
+void MainWindow::onSceneTabChanged(int index)
+{
+    if (m_updatingSceneTabs) {
+        return;
+    }
+    switchToSceneTab(index);
+}
+
+void MainWindow::onSceneTabMoved(int from, int to)
+{
+    if (m_updatingSceneTabs || from < 0 || to < 0 || from >= m_sceneTabs.size() || to >= m_sceneTabs.size() || from == to) {
+        return;
+    }
+    m_sceneTabs.move(from, to);
+    m_activeSceneTab = m_sceneTabBar->currentIndex();
+}
+
+void MainWindow::onSceneTabCloseRequested(int index)
+{
+    if (index < 0 || index >= m_sceneTabs.size()) {
+        return;
+    }
+
+    if (index != m_activeSceneTab) {
+        switchToSceneTab(index);
+    }
+
+    if (m_isDirty) {
+        const QString name = sceneTabTitle(m_sceneTabs[index]).remove(QStringLiteral(" *"));
+        const auto reply = KMessageBox::warningTwoActionsCancel(this,
+                                                                i18n("Scene '%1' has unsaved changes. Save before closing?", name),
+                                                                i18n("Unsaved Changes"),
+                                                                KStandardGuiItem::save(),
+                                                                KStandardGuiItem::discard());
+        if (reply == KMessageBox::Cancel) {
+            return;
+        }
+        if (reply == KMessageBox::PrimaryAction && !onSaveScene()) {
+            return;
+        }
+    }
+
+    if (m_sceneTabs.size() <= 1) {
+        resetSceneTabsToSingle({}, {}, false);
+        resetSceneView();
+        updateWindowTitle();
+        return;
+    }
+
+    QUndoStack *removedStack = m_sceneTabs[index].undoStack;
+    m_sceneTabs.removeAt(index);
+    if (removedStack != nullptr) {
+        if (m_undoGroup != nullptr) {
+            m_undoGroup->removeStack(removedStack);
+        }
+        delete removedStack;
+    }
+
+    const int nextIndex = std::min(index, static_cast<int>(m_sceneTabs.size()) - 1);
+    m_activeSceneTab = nextIndex;
+    m_scene = m_sceneTabs[nextIndex].scene;
+    m_scenePath = m_sceneTabs[nextIndex].path;
+    m_isDirty = m_sceneTabs[nextIndex].isDirty;
+    bindActiveUndoStack(m_sceneTabs[nextIndex].undoStack);
+    resetSceneView();
+    updateSceneTabBar();
+    updateWindowTitle();
+}
+
+bool MainWindow::openSceneInTab(const QString &path)
+{
+    const QString absPath = QFileInfo(path).absoluteFilePath();
+    const int existingIndex = findSceneTabByPath(absPath);
+    if (existingIndex >= 0) {
+        switchToSceneTab(existingIndex);
+        onSwitchToViewport();
+        return true;
+    }
+
+    kaira::shared::Scene loaded;
+    QString resolvedPath;
+    if (!loadSceneInto(absPath, loaded, resolvedPath)) {
+        return false;
+    }
+
+    const bool replaceEmptyTab = (m_sceneTabs.size() == 1 && m_scenePath.isEmpty() && !m_isDirty && m_scene.entities.empty() && m_scene.name.empty());
+    if (replaceEmptyTab) {
+        resetSceneTabsToSingle(std::move(loaded), resolvedPath, false);
+        resetSceneView();
+        onSwitchToViewport();
+        updateWindowTitle();
+        return true;
+    }
+
+    syncActiveSceneTab();
+    QUndoStack *stack = createSceneUndoStack();
+    m_sceneTabs.append({loaded, resolvedPath, stack, false});
+    const int newIndex = static_cast<int>(m_sceneTabs.size()) - 1;
+    m_activeSceneTab = newIndex;
+    m_scene = std::move(loaded);
+    m_scenePath = resolvedPath;
+    m_isDirty = false;
+    bindActiveUndoStack(stack);
+    resetSceneView();
+    updateSceneTabBar();
+    onSwitchToViewport();
+    updateWindowTitle();
+    return true;
 }
 
 void MainWindow::setupViewportToolbar(QVBoxLayout *parentLayout)
@@ -429,17 +732,8 @@ void MainWindow::setupDocks()
         onOpenFileInScriptEditor(resolved);
     });
     connect(m_inspectorWidget, &InspectorWidget::openSceneRequested, this, [this](const QString &scenePath) {
-        if (!maybeSaveChanges()) {
-            return;
-        }
         const QString resolved = QFileInfo(scenePath).isAbsolute() ? scenePath : QDir(projectDir()).filePath(scenePath);
-        if (loadSceneFromPath(resolved)) {
-            m_isDirty = false;
-            m_undoStack->clear();
-            m_undoStack->setClean();
-            resetSceneView();
-            updateWindowTitle();
-        }
+        openSceneInTab(resolved);
     });
 
     m_viewportWindow->setScriptLogCallback([this](kaira::runtime::ScriptLogLevel level, const std::string &message) {
@@ -517,12 +811,12 @@ void MainWindow::setupActions()
     KStandardAction::preferences(this, &MainWindow::onOpenSettings, actions);
     KStandardAction::quit(this, &MainWindow::close, actions);
 
-    QAction *undoAction = m_undoStack->createUndoAction(this, i18n("&Undo"));
+    QAction *undoAction = m_undoGroup->createUndoAction(this, i18n("&Undo"));
     undoAction->setShortcuts(QKeySequence::Undo);
     undoAction->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
     actions->addAction(QStringLiteral("edit_undo"), undoAction);
 
-    QAction *redoAction = m_undoStack->createRedoAction(this, i18n("&Redo"));
+    QAction *redoAction = m_undoGroup->createRedoAction(this, i18n("&Redo"));
     redoAction->setShortcuts(QKeySequence::Redo);
     redoAction->setIcon(QIcon::fromTheme(QStringLiteral("edit-redo")));
     actions->addAction(QStringLiteral("edit_redo"), redoAction);
@@ -790,12 +1084,8 @@ void MainWindow::onNewProject()
 
     m_project = std::move(created);
     m_projectPath = QFileInfo(manifestPath).absoluteFilePath();
-    m_scene = std::move(defaultScene);
-    m_scenePath = QFileInfo(scenePath).absoluteFilePath();
     m_hasProject = true;
-    m_isDirty = false;
-    m_undoStack->clear();
-    m_undoStack->setClean();
+    resetSceneTabsToSingle(std::move(defaultScene), QFileInfo(scenePath).absoluteFilePath(), false);
     m_fileSystemWidget->setRootPath(projectDir());
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
@@ -880,16 +1170,15 @@ bool MainWindow::openProjectFromPath(const QString &path)
         }
     }
 
-    m_scene.clear();
-    m_scenePath.clear();
+    kaira::shared::Scene entryScene;
+    QString entryAbsPath;
     if (!m_project.entryScene.empty()) {
         const QString entryPath = resolveScenePath(QString::fromStdString(m_project.entryScene));
-        loadSceneFromPath(entryPath);
+        loadSceneInto(entryPath, entryScene, entryAbsPath);
     }
 
+    resetSceneTabsToSingle(std::move(entryScene), entryAbsPath, false);
     resetSceneView();
-    m_undoStack->clear();
-    m_undoStack->setClean();
     m_fileSystemWidget->setRootPath(projectDir());
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
@@ -987,6 +1276,7 @@ bool MainWindow::saveProjectToPath(const QString &path)
     m_hasProject = true;
     m_isDirty = false;
     m_undoStack->setClean();
+    updateSceneTabBar();
     m_fileSystemWidget->setRootPath(projectDir());
     m_inspectorWidget->setProjectRoot(projectDir());
     m_hierarchyWidget->setProjectRoot(projectDir());
@@ -1008,12 +1298,8 @@ void MainWindow::onCloseProject()
 
     m_project = {};
     m_projectPath.clear();
-    m_scene.clear();
-    m_scenePath.clear();
     m_hasProject = false;
-    m_isDirty = false;
-    m_undoStack->clear();
-    m_undoStack->setClean();
+    resetSceneTabsToSingle({}, {}, false);
     m_fileSystemWidget->clearRootPath();
     m_inspectorWidget->setProjectRoot(QString());
     m_hierarchyWidget->setProjectRoot(QString());
@@ -1026,18 +1312,7 @@ void MainWindow::onCloseProject()
 
 void MainWindow::onOpenSceneFromBrowser(const QString &path)
 {
-    if (!maybeSaveChanges()) {
-        return;
-    }
-
-    if (loadSceneFromPath(path)) {
-        m_isDirty = false;
-        m_undoStack->clear();
-        m_undoStack->setClean();
-        resetSceneView();
-        onSwitchToViewport();
-        updateWindowTitle();
-    }
+    openSceneInTab(path);
 }
 
 void MainWindow::onOpenFileInScriptEditor(const QString &path)
@@ -1113,31 +1388,32 @@ void MainWindow::onSwitchToUiWorkspace()
 
 void MainWindow::onNewScene()
 {
-    if (!maybeSaveChanges()) {
-        return;
-    }
-
     bool ok = false;
     const QString sceneName = QInputDialog::getText(this, i18n("New Scene"), i18n("Scene name:"), QLineEdit::Normal, QStringLiteral("NewScene"), &ok).trimmed();
     if (!ok || sceneName.isEmpty()) {
         return;
     }
 
-    m_scene.clear();
-    m_scene.name = sceneName.toStdString();
+    kaira::shared::Scene newScene;
+    newScene.name = sceneName.toStdString();
+
+    syncActiveSceneTab();
+    QUndoStack *stack = createSceneUndoStack();
+    m_sceneTabs.append({newScene, {}, stack, true});
+    const int newIndex = static_cast<int>(m_sceneTabs.size()) - 1;
+    m_activeSceneTab = newIndex;
+    m_scene = std::move(newScene);
     m_scenePath.clear();
-    m_undoStack->clear();
     m_isDirty = true;
+    bindActiveUndoStack(stack);
     resetSceneView();
+    updateSceneTabBar();
+    onSwitchToViewport();
     updateWindowTitle();
 }
 
 void MainWindow::onOpenScene()
 {
-    if (!maybeSaveChanges()) {
-        return;
-    }
-
     const QString lastSceneDir = KairaEditorSettings::lastSceneDir();
     const QString startDir = lastSceneDir.isEmpty() ? projectDir() : lastSceneDir;
 
@@ -1146,13 +1422,7 @@ void MainWindow::onOpenScene()
         return;
     }
 
-    if (loadSceneFromPath(path)) {
-        m_isDirty = false;
-        m_undoStack->clear();
-        m_undoStack->setClean();
-        resetSceneView();
-        updateWindowTitle();
-    }
+    openSceneInTab(path);
 }
 
 bool MainWindow::onSaveScene()
@@ -1190,7 +1460,7 @@ bool MainWindow::onSaveSceneAs()
     return saveSceneToPath(targetPath);
 }
 
-bool MainWindow::loadSceneFromPath(const QString &path)
+bool MainWindow::loadSceneInto(const QString &path, kaira::shared::Scene &outScene, QString &outAbsolutePath)
 {
     kaira::shared::Scene loaded;
     const auto result = kaira::shared::loadScene(path.toStdString(), loaded);
@@ -1199,9 +1469,8 @@ bool MainWindow::loadSceneFromPath(const QString &path)
         return false;
     }
 
-    m_scene = std::move(loaded);
-    m_scenePath = QFileInfo(path).absoluteFilePath();
-    KairaEditorSettings::setLastSceneDir(QFileInfo(m_scenePath).absolutePath());
+    const QString absPath = QFileInfo(path).absoluteFilePath();
+    KairaEditorSettings::setLastSceneDir(QFileInfo(absPath).absolutePath());
     KairaEditorSettings::self()->save();
 
     if (result.migrated) {
@@ -1210,28 +1479,36 @@ bool MainWindow::loadSceneFromPath(const QString &path)
                                                                 "Convert and save it to the new format now?\n%3",
                                                                 result.loadedVersion,
                                                                 kaira::shared::kSceneFormatVersion,
-                                                                m_scenePath),
+                                                                absPath),
                                                            i18n("Convert Scene Format"),
                                                            KGuiItem(i18n("Convert")),
                                                            KGuiItem(i18n("Not Now")));
         if (reply == KMessageBox::PrimaryAction) {
-            const auto saveResult = kaira::shared::saveScene(m_scene, m_scenePath.toStdString());
+            const auto saveResult = kaira::shared::saveScene(loaded, absPath.toStdString());
             if (!saveResult.ok) {
                 KMessageBox::error(this,
-                                   i18n("Could not save converted scene:\n%1\n\n%2", m_scenePath, QString::fromStdString(saveResult.error)),
+                                   i18n("Could not save converted scene:\n%1\n\n%2", absPath, QString::fromStdString(saveResult.error)),
                                    i18n("Failed to Convert Scene"));
             } else if (m_outputWidget != nullptr) {
                 m_outputWidget->appendMessage(
-                    i18n("Converted scene format from v%1 to v%2 (%3).", result.loadedVersion, kaira::shared::kSceneFormatVersion, m_scenePath),
+                    i18n("Converted scene format from v%1 to v%2 (%3).", result.loadedVersion, kaira::shared::kSceneFormatVersion, absPath),
                     OutputLogWidget::LogLevel::Info);
             }
         } else if (m_outputWidget != nullptr) {
             m_outputWidget->appendMessage(
-                i18n("Opened scene format v%1 in memory (%2). Saving will write v%3.", result.loadedVersion, m_scenePath, kaira::shared::kSceneFormatVersion),
+                i18n("Opened scene format v%1 in memory (%2). Saving will write v%3.", result.loadedVersion, absPath, kaira::shared::kSceneFormatVersion),
                 OutputLogWidget::LogLevel::Info);
         }
     }
+
+    outScene = std::move(loaded);
+    outAbsolutePath = absPath;
     return true;
+}
+
+bool MainWindow::loadSceneFromPath(const QString &path)
+{
+    return loadSceneInto(path, m_scene, m_scenePath);
 }
 
 bool MainWindow::saveSceneToPath(const QString &path)
@@ -1245,6 +1522,7 @@ bool MainWindow::saveSceneToPath(const QString &path)
     m_scenePath = QFileInfo(path).absoluteFilePath();
     m_isDirty = false;
     m_undoStack->setClean();
+    updateSceneTabBar();
     KairaEditorSettings::setLastSceneDir(QFileInfo(m_scenePath).absolutePath());
     KairaEditorSettings::self()->save();
 
@@ -1306,20 +1584,32 @@ bool MainWindow::maybeSaveChanges()
         return false;
     }
 
-    if (!m_isDirty) {
-        return true;
-    }
+    syncActiveSceneTab();
+    for (int i = 0; i < m_sceneTabs.size(); ++i) {
+        if (!m_sceneTabs[i].isDirty) {
+            continue;
+        }
+        if (i != m_activeSceneTab) {
+            switchToSceneTab(i);
+        }
+        const QString name = sceneTabTitle(m_sceneTabs[i]).remove(QStringLiteral(" *"));
+        const auto reply = KMessageBox::warningTwoActionsCancel(this,
+                                                                i18n("Scene '%1' has unsaved changes. Do you want to save them before continuing?", name),
+                                                                i18n("Unsaved Changes"),
+                                                                KStandardGuiItem::save(),
+                                                                KStandardGuiItem::discard());
 
-    const auto reply = KMessageBox::warningTwoActionsCancel(this,
-                                                            i18n("There are unsaved changes. Do you want to save them before continuing?"),
-                                                            i18n("Unsaved Changes"),
-                                                            KStandardGuiItem::save(),
-                                                            KStandardGuiItem::discard());
-
-    if (reply == KMessageBox::PrimaryAction) {
-        return m_hasProject ? onSaveProject() : onSaveScene();
+        if (reply == KMessageBox::Cancel) {
+            return false;
+        }
+        if (reply == KMessageBox::PrimaryAction) {
+            const bool saved = (i == 0 && m_hasProject && !m_scenePath.isEmpty()) ? onSaveProject() : onSaveScene();
+            if (!saved) {
+                return false;
+            }
+        }
     }
-    return reply == KMessageBox::SecondaryAction;
+    return true;
 }
 
 QString MainWindow::projectDir() const
@@ -1721,6 +2011,7 @@ void MainWindow::onRunAssetPipeline()
 void MainWindow::onSceneModified()
 {
     m_isDirty = true;
+    updateSceneTabBar();
     updateWindowTitle();
 }
 
@@ -1939,7 +2230,7 @@ void MainWindow::updateActionStates()
 void MainWindow::updateWindowTitle()
 {
     const bool hasUnsavedScripts = m_scriptEditor != nullptr && m_scriptEditor->hasModifiedFiles();
-    const bool modified = m_isDirty || hasUnsavedScripts;
+    const bool modified = hasAnyDirtySceneTab() || hasUnsavedScripts;
 
     if (!m_hasProject) {
         setWindowTitle(modified ? i18n("Kaira[*]") : i18n("Kaira"));

@@ -11,6 +11,8 @@ Kaira's editor is built with Qt6 Widgets and KDE Frameworks 6 so it follows your
 
 The **2D** view (`Ctrl+1`) embeds the Vulkan game runtime directly inside the editor window.
 
+Above the viewport toolbar, a scene tab bar keeps multiple `.kscene` files open at once, each with its own undo stack and dirty indicator. Drag tabs to reorder them, click the `+` button to create a new scene tab, or click a tab's close button to close it. Opening a scene that is already open switches to its existing tab.
+
 Above the viewport, a compact toolbar provides transform tools:
 
 - **Select** (`Q`): select entities without showing a transform gizmo.
