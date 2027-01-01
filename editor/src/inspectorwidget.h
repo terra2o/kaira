@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class KColorButton;
+class QAbstractSpinBox;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -20,6 +21,7 @@ class QMenu;
 class QPushButton;
 class QSpinBox;
 class QTimer;
+class QToolButton;
 class QUndoStack;
 class QVBoxLayout;
 
@@ -36,6 +38,12 @@ public:
     void setSceneSelected();
     void refreshEntity(kaira::shared::EntityId id);
     void refresh();
+
+    static void makeCompactSpinBox(QAbstractSpinBox *box, int minWidth = 48);
+    static void makeCompactComboBox(QComboBox *combo, int minWidth = 64);
+    static void makeCompactLineEdit(QLineEdit *edit, int minWidth = 48);
+    static void configureCompactForm(QFormLayout *form);
+    static QWidget *makeLabeledRow(const QString &labelText, QWidget *field, QWidget *parent);
 
 Q_SIGNALS:
     void entityRenamed(kaira::shared::EntityId id);
@@ -224,8 +232,8 @@ private:
     QWidget *m_animClipsContainer = nullptr;
     QLabel *m_animPreviewLabel = nullptr;
     QComboBox *m_animPreviewClip = nullptr;
-    QPushButton *m_animPreviewPlayButton = nullptr;
-    QPushButton *m_animPreviewStopButton = nullptr;
+    QToolButton *m_animPreviewPlayButton = nullptr;
+    QToolButton *m_animPreviewStopButton = nullptr;
     QLabel *m_animPreviewFrameLabel = nullptr;
     QTimer *m_animPreviewTimer = nullptr;
     int m_animPreviewFrame = 0;
@@ -423,8 +431,8 @@ private:
 
     // light occluder 2d section
     QGroupBox *m_occluderGroup = nullptr;
-    QPushButton *m_occluderMatchColliderBtn = nullptr;
-    QPushButton *m_occluderMatchSpriteBtn = nullptr;
+    QToolButton *m_occluderMatchColliderBtn = nullptr;
+    QToolButton *m_occluderMatchSpriteBtn = nullptr;
     QCheckBox *m_occluderEnabled = nullptr;
     QComboBox *m_occluderShape = nullptr;
     QDoubleSpinBox *m_occluderOffsetX = nullptr;

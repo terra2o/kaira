@@ -58,7 +58,7 @@ void InspectorWidget::stopPreviewTimer()
     }
     if (m_animPreviewPlayButton != nullptr) {
         m_animPreviewPlayButton->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-start")));
-        m_animPreviewPlayButton->setText(i18n("Play"));
+        m_animPreviewPlayButton->setToolTip(i18n("Play"));
     }
 }
 
@@ -153,6 +153,7 @@ void InspectorWidget::rebuildAnimationClipsList(const kaira::shared::AnimatedSpr
 
         auto *topLine = new QHBoxLayout();
         auto *nameEdit = new QLineEdit(QString::fromStdString(clip.name), rowFrame);
+        makeCompactLineEdit(nameEdit);
         nameEdit->setPlaceholderText(i18n("Clip name"));
         topLine->addWidget(nameEdit, 1);
 
@@ -169,14 +170,18 @@ void InspectorWidget::rebuildAnimationClipsList(const kaira::shared::AnimatedSpr
         auto *paramsLine = new QHBoxLayout();
         auto *startSpin = new QSpinBox(rowFrame);
         startSpin->setRange(0, maxFrame);
-        startSpin->setPrefix(i18n("From "));
+        startSpin->setPrefix(i18n("S:"));
+        startSpin->setToolTip(i18n("Start frame"));
         startSpin->setValue(std::clamp(clip.startFrame, 0, maxFrame));
+        makeCompactSpinBox(startSpin, 44);
         paramsLine->addWidget(startSpin);
 
         auto *endSpin = new QSpinBox(rowFrame);
         endSpin->setRange(0, maxFrame);
-        endSpin->setPrefix(i18n("To "));
+        endSpin->setPrefix(i18n("E:"));
+        endSpin->setToolTip(i18n("End frame"));
         endSpin->setValue(std::clamp(clip.endFrame, 0, maxFrame));
+        makeCompactSpinBox(endSpin, 44);
         paramsLine->addWidget(endSpin);
 
         auto *fpsSpin = new QDoubleSpinBox(rowFrame);
@@ -184,7 +189,9 @@ void InspectorWidget::rebuildAnimationClipsList(const kaira::shared::AnimatedSpr
         fpsSpin->setSingleStep(1.0);
         fpsSpin->setDecimals(1);
         fpsSpin->setSuffix(i18n(" fps"));
+        fpsSpin->setToolTip(i18n("Frames per second"));
         fpsSpin->setValue(clip.fps);
+        makeCompactSpinBox(fpsSpin, 52);
         paramsLine->addWidget(fpsSpin);
         rowLayout->addLayout(paramsLine);
 
@@ -422,7 +429,7 @@ void InspectorWidget::onPreviewPlayPause()
 
     m_animPreviewPlaying = true;
     m_animPreviewPlayButton->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-pause")));
-    m_animPreviewPlayButton->setText(i18n("Pause"));
+    m_animPreviewPlayButton->setToolTip(i18n("Pause"));
     const int intervalMs = activeClip->fps > 0.0f ? std::max(16, static_cast<int>(std::lround(1000.0 / static_cast<double>(activeClip->fps)))) : 100;
     m_animPreviewTimer->start(intervalMs);
     updatePreviewFrame();

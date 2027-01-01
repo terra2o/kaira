@@ -581,8 +581,10 @@ void InspectorWidget::rebuildOccluderVerticesList(const kaira::shared::LightOccl
         idxLabel->setMinimumWidth(18);
         auto *xSpin = createSpinBox(occluder.polygon[i].x, 0.1);
         xSpin->setRange(-10000.0, 10000.0);
+        makeCompactSpinBox(xSpin);
         auto *ySpin = createSpinBox(occluder.polygon[i].y, 0.1);
         ySpin->setRange(-10000.0, 10000.0);
+        makeCompactSpinBox(ySpin);
         auto *removeBtn = new QToolButton(row);
         removeBtn->setIcon(QIcon::fromTheme(QStringLiteral("list-remove")));
         removeBtn->setAutoRaise(true);

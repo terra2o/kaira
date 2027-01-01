@@ -46,6 +46,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <unordered_set>
@@ -213,14 +214,17 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_editorContainer = new QWidget(scrollContent);
     m_form = new QFormLayout(m_editorContainer);
     m_form->setContentsMargins(4, 4, 4, 4);
+    configureCompactForm(m_form);
 
     m_nameEdit = new QLineEdit(m_editorContainer);
+    makeCompactLineEdit(m_nameEdit);
     m_form->addRow(i18n("Name"), m_nameEdit);
 
     m_idLabel = new QLabel(m_editorContainer);
     m_form->addRow(i18n("ID"), m_idLabel);
 
     m_parentLabel = new QLabel(m_editorContainer);
+    m_parentLabel->setWordWrap(true);
     m_form->addRow(i18n("Parent"), m_parentLabel);
 
     m_entityFlagsRow = new QWidget(m_editorContainer);
@@ -262,6 +266,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     auto *scriptLayout = new QHBoxLayout(m_scriptRow);
     scriptLayout->setContentsMargins(0, 0, 0, 0);
     m_scriptEdit = new QLineEdit(m_scriptRow);
+    makeCompactLineEdit(m_scriptEdit);
     m_scriptEdit->setPlaceholderText(i18n("scripts/player.lua"));
     auto *browseButton = new QToolButton(m_scriptRow);
     browseButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
@@ -314,6 +319,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     sceneLightingOuter->addLayout(sceneLightingHeader);
 
     auto *sceneLightingForm = new QFormLayout();
+    configureCompactForm(sceneLightingForm);
     sceneLightingOuter->addLayout(sceneLightingForm);
     m_sceneLightingEnabled = new QCheckBox(i18n("Enable 2D Lighting"), m_sceneLightingGroup);
     sceneLightingForm->addRow(QString(), m_sceneLightingEnabled);
@@ -323,8 +329,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_sceneAmbientIntensity->setRange(0.0, 10.0);
     sceneLightingForm->addRow(i18n("Ambient Intensity"), m_sceneAmbientIntensity);
     m_sceneLightingQuality = new QComboBox(m_sceneLightingGroup);
-    m_sceneLightingQuality->addItem(i18n("Quality (Full-Res HDR)"), static_cast<int>(kaira::shared::LightingQuality::Quality));
-    m_sceneLightingQuality->addItem(i18n("Performance (Half-Res)"), static_cast<int>(kaira::shared::LightingQuality::Performance));
+    makeCompactComboBox(m_sceneLightingQuality);
+    m_sceneLightingQuality->addItem(i18n("Quality (HDR)"), static_cast<int>(kaira::shared::LightingQuality::Quality));
+    m_sceneLightingQuality->addItem(i18n("Performance (Half)"), static_cast<int>(kaira::shared::LightingQuality::Performance));
     m_sceneLightingQuality->setToolTip(
         i18n("Quality uses a full-resolution HDR lightmap for sharper shadows and smooth gradients. Performance uses a half-resolution RGBA8 lightmap."));
     sceneLightingForm->addRow(i18n("Quality"), m_sceneLightingQuality);
@@ -347,10 +354,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     // sprite section
     m_spriteGroup = new QGroupBox(i18n("Sprite"), m_componentsContainer);
     auto *spriteForm = new QFormLayout(m_spriteGroup);
+    configureCompactForm(spriteForm);
     auto *texRow = new QWidget(m_spriteGroup);
     auto *texLayout = new QHBoxLayout(texRow);
     texLayout->setContentsMargins(0, 0, 0, 0);
     m_spriteTextureEdit = new QLineEdit(texRow);
+    makeCompactLineEdit(m_spriteTextureEdit);
     m_spriteTextureEdit->setPlaceholderText(i18n("textures/sprite.png"));
     auto *browseTexButton = new QToolButton(texRow);
     browseTexButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
@@ -360,16 +369,23 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     spriteForm->addRow(i18n("Texture"), texRow);
 
     auto *colorRow = new QWidget(m_spriteGroup);
-    auto *colorLayout = new QHBoxLayout(colorRow);
+    auto *colorLayout = new QVBoxLayout(colorRow);
     colorLayout->setContentsMargins(0, 0, 0, 0);
+    colorLayout->setSpacing(2);
     m_spriteColorR = createSpinBox(1.0, 0.05);
     m_spriteColorG = createSpinBox(1.0, 0.05);
     m_spriteColorB = createSpinBox(1.0, 0.05);
     m_spriteColorA = createSpinBox(1.0, 0.05);
-    for (auto *c : {m_spriteColorR, m_spriteColorG, m_spriteColorB, m_spriteColorA}) {
-        c->setRange(0.0, 1.0);
-        c->setDecimals(2);
-        colorLayout->addWidget(c);
+    const std::array<std::pair<QString, QDoubleSpinBox *>, 4> spriteColorFields{{
+        {i18n("R"), m_spriteColorR},
+        {i18n("G"), m_spriteColorG},
+        {i18n("B"), m_spriteColorB},
+        {i18n("A"), m_spriteColorA},
+    }};
+    for (const auto &[label, spin] : spriteColorFields) {
+        spin->setRange(0.0, 1.0);
+        spin->setDecimals(2);
+        colorLayout->addWidget(makeLabeledRow(label, spin, colorRow));
     }
     spriteForm->addRow(i18n("Color (RGBA)"), colorRow);
 
@@ -378,6 +394,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     m_spriteLayer = new QSpinBox(m_spriteGroup);
     m_spriteLayer->setRange(-1000, 1000);
+    makeCompactSpinBox(m_spriteLayer);
     spriteForm->addRow(i18n("Layer"), m_spriteLayer);
 
     m_spriteFlipX = new QCheckBox(i18n("Flip X"), m_spriteGroup);
@@ -395,33 +412,34 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     auto *atlasLayout = new QVBoxLayout(m_spriteAtlasRow);
     atlasLayout->setContentsMargins(0, 0, 0, 0);
     atlasLayout->setSpacing(4);
-    auto *atlasCoordsLayout = new QHBoxLayout();
+    auto *atlasCoordsLayout = new QVBoxLayout();
     atlasCoordsLayout->setContentsMargins(0, 0, 0, 0);
+    atlasCoordsLayout->setSpacing(2);
     m_spriteAtlasX = createSpinBox(0.0, 1.0);
     m_spriteAtlasY = createSpinBox(0.0, 1.0);
     m_spriteAtlasW = createSpinBox(0.0, 1.0);
     m_spriteAtlasH = createSpinBox(0.0, 1.0);
-    for (auto *s : {m_spriteAtlasX, m_spriteAtlasY, m_spriteAtlasW, m_spriteAtlasH}) {
-        s->setRange(0.0, 16384.0);
-        s->setDecimals(0);
+    const std::array<std::pair<QString, QDoubleSpinBox *>, 4> atlasFields{{
+        {i18n("X"), m_spriteAtlasX},
+        {i18n("Y"), m_spriteAtlasY},
+        {i18n("W"), m_spriteAtlasW},
+        {i18n("H"), m_spriteAtlasH},
+    }};
+    for (const auto &[label, spin] : atlasFields) {
+        spin->setRange(0.0, 16384.0);
+        spin->setDecimals(0);
+        atlasCoordsLayout->addWidget(makeLabeledRow(label, spin, m_spriteAtlasRow));
     }
-    atlasCoordsLayout->addWidget(new QLabel(i18n("X"), m_spriteAtlasRow));
-    atlasCoordsLayout->addWidget(m_spriteAtlasX);
-    atlasCoordsLayout->addWidget(new QLabel(i18n("Y"), m_spriteAtlasRow));
-    atlasCoordsLayout->addWidget(m_spriteAtlasY);
-    atlasCoordsLayout->addWidget(new QLabel(i18n("W"), m_spriteAtlasRow));
-    atlasCoordsLayout->addWidget(m_spriteAtlasW);
-    atlasCoordsLayout->addWidget(new QLabel(i18n("H"), m_spriteAtlasRow));
-    atlasCoordsLayout->addWidget(m_spriteAtlasH);
     atlasLayout->addLayout(atlasCoordsLayout);
     m_spriteSelectAtlasBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("select-rectangular")), i18n("Select Region..."), m_spriteAtlasRow);
     atlasLayout->addWidget(m_spriteSelectAtlasBtn);
-    spriteForm->addRow(i18n("Atlas Region (px)"), m_spriteAtlasRow);
+    spriteForm->addRow(i18n("Atlas (px)"), m_spriteAtlasRow);
 
     auto *shaderRow = new QWidget(m_spriteGroup);
     auto *shaderLayout = new QHBoxLayout(shaderRow);
     shaderLayout->setContentsMargins(0, 0, 0, 0);
     m_spriteShaderEdit = new QLineEdit(shaderRow);
+    makeCompactLineEdit(m_spriteShaderEdit);
     m_spriteShaderEdit->setPlaceholderText(i18n("shaders/custom.spv"));
     auto *browseShaderButton = new QToolButton(shaderRow);
     browseShaderButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
@@ -463,19 +481,23 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     animOuterLayout->addWidget(m_animNoSpriteWarning);
 
     auto *animForm = new QFormLayout();
+    configureCompactForm(animForm);
     animOuterLayout->addLayout(animForm);
     m_animColumns = new QSpinBox(m_animSpriteGroup);
     m_animColumns->setRange(1, 256);
+    makeCompactSpinBox(m_animColumns);
     animForm->addRow(i18n("Columns"), m_animColumns);
 
     m_animRows = new QSpinBox(m_animSpriteGroup);
     m_animRows->setRange(1, 256);
+    makeCompactSpinBox(m_animRows);
     animForm->addRow(i18n("Rows"), m_animRows);
 
     m_animAutoplay = new QCheckBox(i18n("Autoplay"), m_animSpriteGroup);
     animForm->addRow(QString(), m_animAutoplay);
 
     m_animDefaultClip = new QComboBox(m_animSpriteGroup);
+    makeCompactComboBox(m_animDefaultClip);
     animForm->addRow(i18n("Default Clip"), m_animDefaultClip);
 
     auto *clipsHeaderRow = new QHBoxLayout();
@@ -504,10 +526,17 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *previewControls = new QHBoxLayout();
     m_animPreviewClip = new QComboBox(previewBox);
+    makeCompactComboBox(m_animPreviewClip);
     previewControls->addWidget(m_animPreviewClip, 1);
-    m_animPreviewPlayButton = new QPushButton(QIcon::fromTheme(QStringLiteral("media-playback-start")), i18n("Play"), previewBox);
+    m_animPreviewPlayButton = new QToolButton(previewBox);
+    m_animPreviewPlayButton->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-start")));
+    m_animPreviewPlayButton->setToolTip(i18n("Play"));
+    m_animPreviewPlayButton->setAutoRaise(true);
     previewControls->addWidget(m_animPreviewPlayButton);
-    m_animPreviewStopButton = new QPushButton(QIcon::fromTheme(QStringLiteral("media-playback-stop")), i18n("Stop"), previewBox);
+    m_animPreviewStopButton = new QToolButton(previewBox);
+    m_animPreviewStopButton->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-stop")));
+    m_animPreviewStopButton->setToolTip(i18n("Stop"));
+    m_animPreviewStopButton->setAutoRaise(true);
     previewControls->addWidget(m_animPreviewStopButton);
     previewLayout->addLayout(previewControls);
 
@@ -557,9 +586,11 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     apOuterLayout->addLayout(apHeaderLayout);
 
     auto *apForm = new QFormLayout();
+    configureCompactForm(apForm);
     m_animPlayerAutoplay = new QCheckBox(i18n("Autoplay"), m_animPlayerGroup);
     apForm->addRow(QString(), m_animPlayerAutoplay);
     m_animPlayerDefaultClip = new QComboBox(m_animPlayerGroup);
+    makeCompactComboBox(m_animPlayerDefaultClip);
     apForm->addRow(i18n("Default Clip"), m_animPlayerDefaultClip);
     m_animPlayerClipCount = new QLabel(QStringLiteral("0"), m_animPlayerGroup);
     apForm->addRow(i18n("Clips"), m_animPlayerClipCount);
@@ -578,6 +609,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     // camera 2d section
     m_cameraGroup = new QGroupBox(i18n("Camera 2D"), m_componentsContainer);
     auto *camForm = new QFormLayout(m_cameraGroup);
+    configureCompactForm(camForm);
     m_camZoom = createSpinBox(1.0, 0.1);
     m_camZoom->setRange(0.01, 100.0);
     camForm->addRow(i18n("Zoom"), m_camZoom);
@@ -591,6 +623,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     camForm->addRow(QString(), m_camIgnoreRotation);
 
     m_camFollowTarget = new QComboBox(m_cameraGroup);
+    makeCompactComboBox(m_camFollowTarget);
     camForm->addRow(i18n("Follow Target"), m_camFollowTarget);
 
     m_camSmoothingEnabled = new QCheckBox(i18n("Position Smoothing"), m_cameraGroup);
@@ -631,7 +664,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_camShakeMaxRotation->setRange(0.0, 3.1416);
     m_camShakeMaxRotation->setDecimals(3);
     m_camShakeMaxRotation->setSuffix(i18n(" rad"));
-    camForm->addRow(i18n("Shake Max Rotation"), m_camShakeMaxRotation);
+    camForm->addRow(i18n("Shake Rot."), m_camShakeMaxRotation);
     m_camShakeDecay = createSpinBox(1.5, 0.1);
     m_camShakeDecay->setRange(0.0, 100.0);
     camForm->addRow(i18n("Shake Decay"), m_camShakeDecay);
@@ -652,8 +685,10 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
     colOuterLayout->addWidget(m_colNoBodyWarning);
     auto *colForm = new QFormLayout();
+    configureCompactForm(colForm);
     colOuterLayout->addLayout(colForm);
     m_colShape = new QComboBox(m_colliderGroup);
+    makeCompactComboBox(m_colShape);
     m_colShape->addItem(i18n("Box"), static_cast<int>(kaira::shared::Collider2DShape::Box));
     m_colShape->addItem(i18n("Circle"), static_cast<int>(kaira::shared::Collider2DShape::Circle));
     colForm->addRow(i18n("Shape"), m_colShape);
@@ -732,6 +767,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     });
 
     auto *areaForm = new QFormLayout();
+    configureCompactForm(areaForm);
     m_areaMonitoring = new QCheckBox(i18n("Monitoring"), m_areaGroup);
     areaForm->addRow(QString(), m_areaMonitoring);
     m_areaMonitorable = new QCheckBox(i18n("Monitorable"), m_areaGroup);
@@ -793,7 +829,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     });
 
     auto *cbForm = new QFormLayout();
+    configureCompactForm(cbForm);
     m_cbMotionMode = new QComboBox(m_characterBodyGroup);
+    makeCompactComboBox(m_cbMotionMode);
     m_cbMotionMode->addItem(i18n("Grounded"), static_cast<int>(kaira::shared::CharacterBody2DMotionMode::Grounded));
     m_cbMotionMode->addItem(i18n("Floating"), static_cast<int>(kaira::shared::CharacterBody2DMotionMode::Floating));
     cbForm->addRow(i18n("Motion Mode"), m_cbMotionMode);
@@ -815,7 +853,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     m_cbWallMinSlideAngle = createSpinBox(15.0, 1.0);
     m_cbWallMinSlideAngle->setRange(0.0, 90.0);
-    cbForm->addRow(i18n("Wall Min Slide Angle"), m_cbWallMinSlideAngle);
+    cbForm->addRow(i18n("Wall Angle"), m_cbWallMinSlideAngle);
 
     m_cbSafeMargin = createSpinBox(0.005, 0.001);
     m_cbSafeMargin->setRange(0.0, 1.0);
@@ -882,6 +920,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     });
 
     auto *sbForm = new QFormLayout();
+    configureCompactForm(sbForm);
     m_sbFriction = createSpinBox(0.6, 0.05);
     m_sbFriction->setRange(0.0, 10.0);
     sbForm->addRow(i18n("Friction"), m_sbFriction);
@@ -893,9 +932,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     auto *sbLinRow = new QHBoxLayout();
     sbLinRow->addWidget(m_sbConstLinX);
     sbLinRow->addWidget(m_sbConstLinY);
-    sbForm->addRow(i18n("Constant Linear Vel"), sbLinRow);
+    sbForm->addRow(i18n("Linear Vel"), sbLinRow);
     m_sbConstAng = createSpinBox(0.0, 0.1);
-    sbForm->addRow(i18n("Constant Angular Vel"), m_sbConstAng);
+    sbForm->addRow(i18n("Angular Vel"), m_sbConstAng);
     sbOuterLayout->addLayout(sbForm);
     componentsLayout->addWidget(m_staticBodyGroup);
 
@@ -953,6 +992,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     });
 
     auto *abForm = new QFormLayout();
+    configureCompactForm(abForm);
     m_abFriction = createSpinBox(0.6, 0.05);
     m_abFriction->setRange(0.0, 10.0);
     abForm->addRow(i18n("Friction"), m_abFriction);
@@ -1018,6 +1058,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     });
 
     auto *rbForm = new QFormLayout();
+    configureCompactForm(rbForm);
     m_rbGravityScale = createSpinBox(1.0, 0.1);
     rbForm->addRow(i18n("Gravity Scale"), m_rbGravityScale);
 
@@ -1090,10 +1131,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     audioOuterLayout->addLayout(audioHeaderLayout);
 
     auto *audioForm = new QFormLayout();
+    configureCompactForm(audioForm);
     auto *audioPathRow = new QWidget(m_audioSourceGroup);
     auto *audioPathLayout = new QHBoxLayout(audioPathRow);
     audioPathLayout->setContentsMargins(0, 0, 0, 0);
     m_audioPathEdit = new QLineEdit(audioPathRow);
+    makeCompactLineEdit(m_audioPathEdit);
     m_audioPathEdit->setPlaceholderText(i18n("audio/sound.wav"));
     auto *browseAudioButton = new QToolButton(audioPathRow);
     browseAudioButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
@@ -1154,10 +1197,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     sceneInstOuterLayout->addLayout(sceneInstHeaderLayout);
 
     auto *sceneInstForm = new QFormLayout();
+    configureCompactForm(sceneInstForm);
     auto *sceneInstPathRow = new QWidget(m_sceneInstanceGroup);
     auto *sceneInstPathLayout = new QHBoxLayout(sceneInstPathRow);
     sceneInstPathLayout->setContentsMargins(0, 0, 0, 0);
     m_sceneInstancePathEdit = new QLineEdit(sceneInstPathRow);
+    makeCompactLineEdit(m_sceneInstancePathEdit);
     m_sceneInstancePathEdit->setPlaceholderText(i18n("scenes/prefab.kscene"));
     auto *browseSceneButton = new QToolButton(sceneInstPathRow);
     browseSceneButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
@@ -1191,14 +1236,15 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     structuralLayout->addWidget(structuralTitle);
 
     m_sceneInstanceTargetCombo = new QComboBox(m_sceneInstanceStructuralWidget);
+    makeCompactComboBox(m_sceneInstanceTargetCombo);
     structuralLayout->addWidget(m_sceneInstanceTargetCombo);
 
     auto *structuralButtonsLayout = new QHBoxLayout();
     structuralButtonsLayout->setContentsMargins(0, 0, 0, 0);
     auto *addCompOverrideBtn = new QToolButton(m_sceneInstanceStructuralWidget);
     addCompOverrideBtn->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
-    addCompOverrideBtn->setText(i18n("Add Component"));
-    addCompOverrideBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addCompOverrideBtn->setToolTip(i18n("Add component override"));
+    addCompOverrideBtn->setAutoRaise(true);
     addCompOverrideBtn->setPopupMode(QToolButton::InstantPopup);
     auto *addCompOverrideMenu = new QMenu(addCompOverrideBtn);
     auto registerAddOverride = [this, addCompOverrideMenu](const QString &label, kaira::shared::OverrideComponentData sample) {
@@ -1231,8 +1277,8 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *removeCompOverrideBtn = new QToolButton(m_sceneInstanceStructuralWidget);
     removeCompOverrideBtn->setIcon(QIcon::fromTheme(QStringLiteral("list-remove")));
-    removeCompOverrideBtn->setText(i18n("Remove Component"));
-    removeCompOverrideBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    removeCompOverrideBtn->setToolTip(i18n("Remove component override"));
+    removeCompOverrideBtn->setAutoRaise(true);
     removeCompOverrideBtn->setPopupMode(QToolButton::InstantPopup);
     m_sceneInstanceRemoveCompMenu = new QMenu(removeCompOverrideBtn);
     removeCompOverrideBtn->setMenu(m_sceneInstanceRemoveCompMenu);
@@ -1364,10 +1410,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     tilemapOuterLayout->addLayout(tilemapHeaderLayout);
 
     auto *tilemapForm = new QFormLayout();
+    configureCompactForm(tilemapForm);
     auto *tilemapPathRow = new QWidget(m_tilemapGroup);
     auto *tilemapPathLayout = new QHBoxLayout(tilemapPathRow);
     tilemapPathLayout->setContentsMargins(0, 0, 0, 0);
     m_tilemapPathEdit = new QLineEdit(tilemapPathRow);
+    makeCompactLineEdit(m_tilemapPathEdit);
     m_tilemapPathEdit->setPlaceholderText(i18n("maps/level1.tmx"));
     auto *browseTilemapButton = new QToolButton(tilemapPathRow);
     browseTilemapButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
@@ -1382,11 +1430,13 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     m_tilemapPixelsPerUnit = createSpinBox(0.0, 1.0);
     m_tilemapPixelsPerUnit->setRange(0.0, 4096.0);
-    m_tilemapPixelsPerUnit->setSpecialValueText(i18n("Auto (tile width)"));
+    m_tilemapPixelsPerUnit->setSpecialValueText(i18n("Auto"));
+    m_tilemapPixelsPerUnit->setToolTip(i18n("0 uses the map tile width automatically"));
     tilemapForm->addRow(i18n("Pixels / Unit"), m_tilemapPixelsPerUnit);
 
     m_tilemapBaseLayer = new QSpinBox(m_tilemapGroup);
     m_tilemapBaseLayer->setRange(-1000, 1000);
+    makeCompactSpinBox(m_tilemapBaseLayer);
     tilemapForm->addRow(i18n("Base Layer"), m_tilemapBaseLayer);
 
     m_tilemapGenerateCollision = new QCheckBox(i18n("Generate Collision"), m_tilemapGroup);
@@ -1398,19 +1448,27 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     tilemapForm->addRow(QString(), m_tilemapVisible);
 
     auto *tilemapTintRow = new QWidget(m_tilemapGroup);
-    auto *tilemapTintLayout = new QHBoxLayout(tilemapTintRow);
+    auto *tilemapTintLayout = new QVBoxLayout(tilemapTintRow);
     tilemapTintLayout->setContentsMargins(0, 0, 0, 0);
+    tilemapTintLayout->setSpacing(2);
     m_tilemapTintR = createSpinBox(1.0, 0.05);
     m_tilemapTintG = createSpinBox(1.0, 0.05);
     m_tilemapTintB = createSpinBox(1.0, 0.05);
     m_tilemapTintA = createSpinBox(1.0, 0.05);
-    for (QDoubleSpinBox *box : {m_tilemapTintR, m_tilemapTintG, m_tilemapTintB, m_tilemapTintA}) {
+    const std::array<std::pair<QString, QDoubleSpinBox *>, 4> tilemapTintFields{{
+        {i18n("R"), m_tilemapTintR},
+        {i18n("G"), m_tilemapTintG},
+        {i18n("B"), m_tilemapTintB},
+        {i18n("A"), m_tilemapTintA},
+    }};
+    for (const auto &[label, box] : tilemapTintFields) {
         box->setRange(0.0, 1.0);
-        tilemapTintLayout->addWidget(box);
+        tilemapTintLayout->addWidget(makeLabeledRow(label, box, tilemapTintRow));
     }
     tilemapForm->addRow(i18n("Tint (RGBA)"), tilemapTintRow);
 
     m_tilemapTextureFilter = new QComboBox(m_tilemapGroup);
+    makeCompactComboBox(m_tilemapTextureFilter);
     m_tilemapTextureFilter->addItem(i18n("Project Default"), static_cast<int>(kaira::shared::TextureFilterOverride::Inherit));
     m_tilemapTextureFilter->addItem(i18n("Linear"), static_cast<int>(kaira::shared::TextureFilterOverride::Linear));
     m_tilemapTextureFilter->addItem(i18n("Nearest"), static_cast<int>(kaira::shared::TextureFilterOverride::Nearest));
@@ -1526,6 +1584,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     // emission subgroup
     auto *emissionGroup = new QGroupBox(i18n("Emission"), m_particleGroup);
     auto *emissionForm = new QFormLayout(emissionGroup);
+    configureCompactForm(emissionForm);
     auto *flagsRow = new QWidget(emissionGroup);
     auto *flagsLayout = new QHBoxLayout(flagsRow);
     flagsLayout->setContentsMargins(0, 0, 0, 0);
@@ -1547,6 +1606,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_particleMaxParticles = new QSpinBox(emissionGroup);
     m_particleMaxParticles->setRange(0, 4096);
     m_particleMaxParticles->setValue(256);
+    makeCompactSpinBox(m_particleMaxParticles);
     emissionForm->addRow(i18n("Max Particles"), m_particleMaxParticles);
 
     m_particleEmissionRate = createSpinBox(20.0, 1.0);
@@ -1555,9 +1615,10 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     m_particleBurstCount = new QSpinBox(emissionGroup);
     m_particleBurstCount->setRange(0, 4096);
+    makeCompactSpinBox(m_particleBurstCount);
     emissionForm->addRow(i18n("Burst Count"), m_particleBurstCount);
 
-    emissionForm->addRow(i18n("Lifetime (min/max)"), makeParticlePair(m_particleLifetimeMin, m_particleLifetimeMax, 0.5, 1.0, 0.05, i18n(" s")));
+    emissionForm->addRow(i18n("Lifetime"), makeParticlePair(m_particleLifetimeMin, m_particleLifetimeMax, 0.5, 1.0, 0.05, i18n(" s")));
     m_particleLifetimeMin->setRange(0.01, 60.0);
     m_particleLifetimeMax->setRange(0.01, 60.0);
     particleOuterLayout->addWidget(emissionGroup);
@@ -1565,6 +1626,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     // spawn & motion subgroup
     auto *motionGroup = new QGroupBox(i18n("Spawn & Motion"), m_particleGroup);
     auto *motionForm = new QFormLayout(motionGroup);
+    configureCompactForm(motionForm);
     motionForm->addRow(i18n("Offset (X/Y)"), makeParticlePair(m_particleOffsetX, m_particleOffsetY, 0.0, 0.0, 0.1));
     motionForm->addRow(i18n("Area (W/H)"), makeParticlePair(m_particleAreaX, m_particleAreaY, 0.0, 0.0, 0.1));
     m_particleAreaX->setRange(0.0, 1000.0);
@@ -1587,13 +1649,14 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_particleDamping->setRange(0.0, 50.0);
     motionForm->addRow(i18n("Damping"), m_particleDamping);
 
-    motionForm->addRow(i18n("Rotation (min/max)"), makeParticlePair(m_particleRotationMin, m_particleRotationMax, 0.0, 0.0, 5.0, QStringLiteral("°")));
-    motionForm->addRow(i18n("Ang. Vel (min/max)"), makeParticlePair(m_particleAngVelMin, m_particleAngVelMax, 0.0, 0.0, 5.0, QStringLiteral("°/s")));
+    motionForm->addRow(i18n("Rotation"), makeParticlePair(m_particleRotationMin, m_particleRotationMax, 0.0, 0.0, 5.0, QStringLiteral("°")));
+    motionForm->addRow(i18n("Ang. Vel"), makeParticlePair(m_particleAngVelMin, m_particleAngVelMax, 0.0, 0.0, 5.0, QStringLiteral("°/s")));
     particleOuterLayout->addWidget(motionGroup);
 
     // appearance subgroup
     auto *appearanceGroup = new QGroupBox(i18n("Appearance"), m_particleGroup);
     auto *appearanceForm = new QFormLayout(appearanceGroup);
+    configureCompactForm(appearanceForm);
     appearanceForm->addRow(i18n("Size (start/end)"), makeParticlePair(m_particleSizeStart, m_particleSizeEnd, 0.25, 0.0, 0.05));
     m_particleSizeStart->setRange(0.0, 100.0);
     m_particleSizeEnd->setRange(0.0, 100.0);
@@ -1608,12 +1671,14 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     m_particleLayer = new QSpinBox(appearanceGroup);
     m_particleLayer->setRange(-10000, 10000);
+    makeCompactSpinBox(m_particleLayer);
     appearanceForm->addRow(i18n("Layer"), m_particleLayer);
 
     auto *particleTexRow = new QWidget(appearanceGroup);
     auto *particleTexLayout = new QHBoxLayout(particleTexRow);
     particleTexLayout->setContentsMargins(0, 0, 0, 0);
     m_particleTextureEdit = new QLineEdit(particleTexRow);
+    makeCompactLineEdit(m_particleTextureEdit);
     m_particleTextureEdit->setPlaceholderText(i18n("Project-relative path (empty = solid quad)"));
     auto *browseParticleTexBtn = new QToolButton(particleTexRow);
     browseParticleTexBtn->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
@@ -1665,6 +1730,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     scriptPropsOuterLayout->addWidget(m_scriptPropsWarning);
 
     m_scriptPropsForm = new QFormLayout();
+    configureCompactForm(m_scriptPropsForm);
     scriptPropsOuterLayout->addLayout(m_scriptPropsForm);
 
     m_scriptPropsUnusedContainer = new QWidget(m_scriptPropsGroup);
@@ -1750,6 +1816,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     pointLightOuter->addWidget(m_pointLightDisabledWarning);
 
     auto *plForm = new QFormLayout();
+    configureCompactForm(plForm);
     pointLightOuter->addLayout(plForm);
     m_pointLightEnabled = new QCheckBox(i18n("Enabled"), m_pointLightGroup);
     plForm->addRow(QString(), m_pointLightEnabled);
@@ -1837,6 +1904,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     dirLightOuter->addWidget(m_dirLightDisabledWarning);
 
     auto *dlForm = new QFormLayout();
+    configureCompactForm(dlForm);
     dirLightOuter->addLayout(dlForm);
     m_dirLightEnabled = new QCheckBox(i18n("Enabled"), m_dirLightGroup);
     dlForm->addRow(QString(), m_dirLightEnabled);
@@ -1851,10 +1919,14 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_occluderGroup = new QGroupBox(i18n("Light Occluder 2D"), m_componentsContainer);
     auto *occluderOuter = new QVBoxLayout(m_occluderGroup);
     auto *occluderHeader = new QHBoxLayout();
-    m_occluderMatchColliderBtn = new QPushButton(i18n("Match Collider"), m_occluderGroup);
-    m_occluderMatchColliderBtn->setToolTip(i18n("Copy shape, offset, and size/radius from sibling Collider 2D"));
-    m_occluderMatchSpriteBtn = new QPushButton(i18n("Match Sprite"), m_occluderGroup);
-    m_occluderMatchSpriteBtn->setToolTip(i18n("Set Box size from sibling Sprite"));
+    m_occluderMatchColliderBtn = new QToolButton(m_occluderGroup);
+    m_occluderMatchColliderBtn->setIcon(QIcon::fromTheme(QStringLiteral("snap-bounding-box")));
+    m_occluderMatchColliderBtn->setAutoRaise(true);
+    m_occluderMatchColliderBtn->setToolTip(i18n("Match Collider: copy shape, offset, and size/radius from sibling Collider 2D"));
+    m_occluderMatchSpriteBtn = new QToolButton(m_occluderGroup);
+    m_occluderMatchSpriteBtn->setIcon(QIcon::fromTheme(QStringLiteral("insert-image")));
+    m_occluderMatchSpriteBtn->setAutoRaise(true);
+    m_occluderMatchSpriteBtn->setToolTip(i18n("Match Sprite: set Box size from sibling Sprite"));
     occluderHeader->addWidget(m_occluderMatchColliderBtn);
     occluderHeader->addWidget(m_occluderMatchSpriteBtn);
     occluderHeader->addStretch();
@@ -1889,10 +1961,12 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     occluderOuter->addLayout(occluderHeader);
 
     auto *occForm = new QFormLayout();
+    configureCompactForm(occForm);
     occluderOuter->addLayout(occForm);
     m_occluderEnabled = new QCheckBox(i18n("Enabled"), m_occluderGroup);
     occForm->addRow(QString(), m_occluderEnabled);
     m_occluderShape = new QComboBox(m_occluderGroup);
+    makeCompactComboBox(m_occluderShape);
     m_occluderShape->addItem(i18n("Box"), static_cast<int>(kaira::shared::LightOccluder2DShape::Box));
     m_occluderShape->addItem(i18n("Circle"), static_cast<int>(kaira::shared::LightOccluder2DShape::Circle));
     m_occluderShape->addItem(i18n("Polygon"), static_cast<int>(kaira::shared::LightOccluder2DShape::Polygon));
@@ -1910,12 +1984,22 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     auto *polyLayout = new QVBoxLayout(m_occluderPolygonContainer);
     polyLayout->setContentsMargins(0, 4, 0, 0);
     auto *polyHeader = new QHBoxLayout();
-    auto *addVertBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Add Vertex"), m_occluderPolygonContainer);
-    auto *resetSquareBtn = new QPushButton(i18n("Square"), m_occluderPolygonContainer);
-    auto *reverseWindingBtn = new QPushButton(i18n("Reverse"), m_occluderPolygonContainer);
+    auto *addVertBtn = new QToolButton(m_occluderPolygonContainer);
+    addVertBtn->setIcon(QIcon::fromTheme(QStringLiteral("polygon-add-nodes"), QIcon::fromTheme(QStringLiteral("list-add"))));
+    addVertBtn->setAutoRaise(true);
+    addVertBtn->setToolTip(i18n("Add vertex"));
+    auto *resetSquareBtn = new QToolButton(m_occluderPolygonContainer);
+    resetSquareBtn->setIcon(QIcon::fromTheme(QStringLiteral("draw-rectangle")));
+    resetSquareBtn->setAutoRaise(true);
+    resetSquareBtn->setToolTip(i18n("Reset polygon to square"));
+    auto *reverseWindingBtn = new QToolButton(m_occluderPolygonContainer);
+    reverseWindingBtn->setIcon(QIcon::fromTheme(QStringLiteral("path-reverse"), QIcon::fromTheme(QStringLiteral("reverse"))));
+    reverseWindingBtn->setAutoRaise(true);
+    reverseWindingBtn->setToolTip(i18n("Reverse polygon winding"));
     polyHeader->addWidget(addVertBtn);
     polyHeader->addWidget(resetSquareBtn);
     polyHeader->addWidget(reverseWindingBtn);
+    polyHeader->addStretch();
     polyLayout->addLayout(polyHeader);
     auto *vertsListWidget = new QWidget(m_occluderPolygonContainer);
     m_occluderVerticesLayout = new QVBoxLayout(vertsListWidget);
@@ -1925,11 +2009,11 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     occluderOuter->addWidget(m_occluderPolygonContainer);
     componentsLayout->addWidget(m_occluderGroup);
 
-    connect(m_occluderMatchColliderBtn, &QPushButton::clicked, this, &InspectorWidget::onMatchOccluderToCollider);
-    connect(m_occluderMatchSpriteBtn, &QPushButton::clicked, this, &InspectorWidget::onMatchOccluderToSprite);
-    connect(addVertBtn, &QPushButton::clicked, this, &InspectorWidget::onAddOccluderVertex);
-    connect(resetSquareBtn, &QPushButton::clicked, this, &InspectorWidget::onResetOccluderSquare);
-    connect(reverseWindingBtn, &QPushButton::clicked, this, &InspectorWidget::onReverseOccluderWinding);
+    connect(m_occluderMatchColliderBtn, &QToolButton::clicked, this, &InspectorWidget::onMatchOccluderToCollider);
+    connect(m_occluderMatchSpriteBtn, &QToolButton::clicked, this, &InspectorWidget::onMatchOccluderToSprite);
+    connect(addVertBtn, &QToolButton::clicked, this, &InspectorWidget::onAddOccluderVertex);
+    connect(resetSquareBtn, &QToolButton::clicked, this, &InspectorWidget::onResetOccluderSquare);
+    connect(reverseWindingBtn, &QToolButton::clicked, this, &InspectorWidget::onReverseOccluderWinding);
 
     // signals section
     m_signalsGroup = new QGroupBox(i18n("Signals"), m_componentsContainer);
@@ -2055,8 +2139,8 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_animAutoplay, &QCheckBox::toggled, this, &InspectorWidget::onAnimatedSpriteEdited);
     connect(m_animDefaultClip, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onAnimatedSpriteEdited);
     connect(addClipButton, &QPushButton::clicked, this, &InspectorWidget::onAddAnimationClip);
-    connect(m_animPreviewPlayButton, &QPushButton::clicked, this, &InspectorWidget::onPreviewPlayPause);
-    connect(m_animPreviewStopButton, &QPushButton::clicked, this, &InspectorWidget::onPreviewStop);
+    connect(m_animPreviewPlayButton, &QToolButton::clicked, this, &InspectorWidget::onPreviewPlayPause);
+    connect(m_animPreviewStopButton, &QToolButton::clicked, this, &InspectorWidget::onPreviewStop);
 
     connect(m_sceneLightingEnabled, &QCheckBox::toggled, this, &InspectorWidget::onSceneLightingEdited);
     connect(m_sceneAmbientColor, &KColorButton::changed, this, &InspectorWidget::onSceneLightingEdited);
@@ -2166,6 +2250,47 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     applyMode(Mode::None);
 }
 
+void InspectorWidget::makeCompactSpinBox(QAbstractSpinBox *box, int minWidth)
+{
+    // qt spin boxes ignore setMinimumWidth() as a shrink override unless policy is Ignored
+    box->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    box->setMinimumWidth(minWidth);
+}
+
+void InspectorWidget::makeCompactComboBox(QComboBox *combo, int minWidth)
+{
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    combo->setMinimumContentsLength(6);
+    combo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    combo->setMinimumWidth(minWidth);
+}
+
+void InspectorWidget::makeCompactLineEdit(QLineEdit *edit, int minWidth)
+{
+    edit->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    edit->setMinimumWidth(minWidth);
+}
+
+void InspectorWidget::configureCompactForm(QFormLayout *form)
+{
+    form->setHorizontalSpacing(6);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+}
+
+QWidget *InspectorWidget::makeLabeledRow(const QString &labelText, QWidget *field, QWidget *parent)
+{
+    auto *row = new QWidget(parent);
+    auto *layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    auto *label = new QLabel(labelText, row);
+    label->setMinimumWidth(14);
+    layout->addWidget(label);
+    layout->addWidget(field, 1);
+    return row;
+}
+
 QDoubleSpinBox *InspectorWidget::createSpinBox(double value, double step)
 {
     auto *box = new QDoubleSpinBox(m_editorContainer);
@@ -2173,6 +2298,7 @@ QDoubleSpinBox *InspectorWidget::createSpinBox(double value, double step)
     box->setDecimals(3);
     box->setSingleStep(step);
     box->setValue(value);
+    makeCompactSpinBox(box);
     return box;
 }
 
@@ -2708,6 +2834,7 @@ void InspectorWidget::rebuildSceneInstanceOverridesList(const kaira::shared::Sce
         rowLayout->setContentsMargins(0, 0, 0, 0);
 
         auto *label = new QLabel(rowText, rowWidget);
+        label->setWordWrap(true);
         rowLayout->addWidget(label, 1);
 
         auto *revertButton = new QToolButton(rowWidget);

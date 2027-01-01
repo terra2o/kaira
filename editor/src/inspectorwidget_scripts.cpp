@@ -46,6 +46,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <unordered_set>
@@ -283,6 +284,7 @@ void addExportPropertyRow(QFormLayout *form,
         }
         const auto *i = std::get_if<int>(&effectiveValue);
         spin->setValue(i ? *i : 0);
+        InspectorWidget::makeCompactSpinBox(spin);
         QObject::connect(spin, &QAbstractSpinBox::editingFinished, parent, [onChanged, spin]() {
             onChanged(spin->value());
         });
@@ -317,6 +319,10 @@ void addExportPropertyRow(QFormLayout *form,
     case kaira::runtime::ScriptPropertyType::Vec4: {
         const auto *v = std::get_if<kaira::shared::Vec4>(&effectiveValue);
         const kaira::shared::Vec4 current = v ? *v : kaira::shared::Vec4{0.0f, 0.0f, 0.0f, 1.0f};
+        auto *vec4Widget = new QWidget(rowWidget);
+        auto *vec4Layout = new QVBoxLayout(vec4Widget);
+        vec4Layout->setContentsMargins(0, 0, 0, 0);
+        vec4Layout->setSpacing(2);
         auto *xSpin = makeSpinBox(current.x, desc.hasStep ? desc.step : 0.1);
         auto *ySpin = makeSpinBox(current.y, desc.hasStep ? desc.step : 0.1);
         auto *zSpin = makeSpinBox(current.z, desc.hasStep ? desc.step : 0.1);
@@ -329,10 +335,17 @@ void addExportPropertyRow(QFormLayout *form,
                 static_cast<float>(wSpin->value()),
             });
         };
-        for (auto *s : {xSpin, ySpin, zSpin, wSpin}) {
-            QObject::connect(s, &QAbstractSpinBox::editingFinished, parent, emitVec4);
-            rowLayout->addWidget(s, 1);
+        const std::array<std::pair<QString, QDoubleSpinBox *>, 4> vec4Fields{{
+            {i18n("X"), xSpin},
+            {i18n("Y"), ySpin},
+            {i18n("Z"), zSpin},
+            {i18n("W"), wSpin},
+        }};
+        for (const auto &[label, spin] : vec4Fields) {
+            QObject::connect(spin, &QAbstractSpinBox::editingFinished, parent, emitVec4);
+            vec4Layout->addWidget(InspectorWidget::makeLabeledRow(label, spin, vec4Widget));
         }
+        rowLayout->addWidget(vec4Widget, 1);
         break;
     }
     case kaira::runtime::ScriptPropertyType::Color: {
@@ -361,6 +374,7 @@ void addExportPropertyRow(QFormLayout *form,
         const QString current = s ? QString::fromStdString(*s) : QString();
         if (!desc.enumOptions.empty()) {
             auto *combo = new QComboBox(rowWidget);
+            InspectorWidget::makeCompactComboBox(combo);
             for (const auto &opt : desc.enumOptions) {
                 combo->addItem(QString::fromStdString(opt));
             }
@@ -374,6 +388,7 @@ void addExportPropertyRow(QFormLayout *form,
             rowLayout->addWidget(combo, 1);
         } else {
             auto *edit = new QLineEdit(current, rowWidget);
+            InspectorWidget::makeCompactLineEdit(edit);
             QObject::connect(edit, &QLineEdit::editingFinished, parent, [onChanged, edit]() {
                 onChanged(edit->text().toStdString());
             });
@@ -721,10 +736,12 @@ void InspectorWidget::updateSceneInstanceScriptOverrides(const kaira::shared::Sc
         auto *entityHeader =
             new QLabel(QStringLiteral("%1 (%2)").arg(entityLabel, QString::fromStdString(script->scriptPath)), m_sceneInstanceScriptOverridesContainer);
         entityHeader->setEnabled(false);
+        entityHeader->setWordWrap(true);
         containerLayout->addWidget(entityHeader);
 
         auto *form = new QFormLayout();
         form->setContentsMargins(6, 0, 0, 0);
+        configureCompactForm(form);
         containerLayout->addLayout(form);
 
         const std::vector<std::uint64_t> targetPath = provIt->second.localPath;

@@ -96,9 +96,11 @@ void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteCompone
         topLine->setContentsMargins(0, 0, 0, 0);
 
         auto *nameEdit = new QLineEdit(QString::fromStdString(param.name), row);
+        makeCompactLineEdit(nameEdit);
         nameEdit->setPlaceholderText(i18n("param name"));
 
         auto *typeCombo = new QComboBox(row);
+        makeCompactComboBox(typeCombo, 56);
         typeCombo->addItem(i18n("float"), 0);
         typeCombo->addItem(i18n("vec2"), 1);
         typeCombo->addItem(i18n("vec4"), 2);
@@ -120,14 +122,14 @@ void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteCompone
         topLine->addWidget(removeButton);
         rowLayout->addLayout(topLine);
 
-        auto *valLine = new QHBoxLayout();
-        valLine->setContentsMargins(0, 0, 0, 0);
-        auto makeParamSpin = [row](double value) {
-            auto *spin = new QDoubleSpinBox(row);
+        auto *valContainer = new QWidget(row);
+        auto makeParamSpin = [valContainer](double value) {
+            auto *spin = new QDoubleSpinBox(valContainer);
             spin->setRange(-100000.0, 100000.0);
             spin->setDecimals(3);
             spin->setSingleStep(0.1);
             spin->setValue(value);
+            makeCompactSpinBox(spin);
             return spin;
         };
 
@@ -195,6 +197,8 @@ void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteCompone
             [&](const auto &v) {
                 using T = std::decay_t<decltype(v)>;
                 if constexpr (std::is_same_v<T, float>) {
+                    auto *valLine = new QHBoxLayout(valContainer);
+                    valLine->setContentsMargins(0, 0, 0, 0);
                     auto *s0 = makeParamSpin(v);
                     valLine->addWidget(s0);
                     connect(s0, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [commitEdit](double val) {
@@ -205,6 +209,8 @@ void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteCompone
                             i18n("Edit Shader Param"));
                     });
                 } else if constexpr (std::is_same_v<T, kaira::shared::Vec2>) {
+                    auto *valLine = new QHBoxLayout(valContainer);
+                    valLine->setContentsMargins(0, 0, 0, 0);
                     auto *s0 = makeParamSpin(v.x);
                     auto *s1 = makeParamSpin(v.y);
                     valLine->addWidget(s0);
@@ -220,14 +226,17 @@ void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteCompone
                     connect(s0, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec2);
                     connect(s1, qOverload<double>(&QDoubleSpinBox::valueChanged), this, applyVec2);
                 } else {
+                    auto *valLayout = new QVBoxLayout(valContainer);
+                    valLayout->setContentsMargins(0, 0, 0, 0);
+                    valLayout->setSpacing(2);
                     auto *s0 = makeParamSpin(v.x);
                     auto *s1 = makeParamSpin(v.y);
                     auto *s2 = makeParamSpin(v.z);
                     auto *s3 = makeParamSpin(v.w);
-                    valLine->addWidget(s0);
-                    valLine->addWidget(s1);
-                    valLine->addWidget(s2);
-                    valLine->addWidget(s3);
+                    valLayout->addWidget(makeLabeledRow(i18n("X"), s0, valContainer));
+                    valLayout->addWidget(makeLabeledRow(i18n("Y"), s1, valContainer));
+                    valLayout->addWidget(makeLabeledRow(i18n("Z"), s2, valContainer));
+                    valLayout->addWidget(makeLabeledRow(i18n("W"), s3, valContainer));
                     auto applyVec4 = [commitEdit, s0, s1, s2, s3]() {
                         const kaira::shared::Vec4 next{
                             static_cast<float>(s0->value()),
@@ -249,7 +258,7 @@ void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteCompone
             },
             param.value);
 
-        rowLayout->addLayout(valLine);
+        rowLayout->addWidget(valContainer);
         m_spriteShaderParamsLayout->addWidget(row);
     }
 }

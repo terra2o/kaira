@@ -56,7 +56,7 @@ The **Scene Hierarchy** dock lists the entity tree for the active `.kscene` file
 
 ## Inspector
 
-The **Inspector** dock displays and edits properties for the currently selected entity:
+The **Inspector** dock displays and edits properties for the currently selected entity. Four-component inputs stack one box per row, forms wrap labels above fields on narrow docks, and toolbar actions on **Animated Sprite 2D** preview, **Scene Instance** overrides, and **Light Occluder 2D** use icon-only buttons with tooltips to reduce horizontal width. Scrollbars stay available whenever the dock narrows past the content minimum width.
 
 - Name and local 2D **Transform** (`position`, `rotation`, `scale`).
 - Type-specific component editors: **Sprite**, **Animated Sprite 2D**, **Animation Player**, **Camera 2D**, **Collider 2D**, **Area 2D**, **Static Body 2D**, **Animatable Body 2D**, **Character Body 2D**, **Rigid Body 2D**, **Audio Source**, **Script**, **Scene Instance**, **Tilemap**, **Particle Emitter 2D**, **Point Light 2D**, **Directional Light 2D**, and **Light Occluder 2D**.
