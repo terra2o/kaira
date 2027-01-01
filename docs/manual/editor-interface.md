@@ -56,11 +56,11 @@ The **Scene Hierarchy** dock lists the entity tree for the active `.kscene` file
 The **Inspector** dock displays and edits properties for the currently selected entity:
 
 - Name and local 2D **Transform** (`position`, `rotation`, `scale`).
-- Type-specific component editors: **Sprite**, **Camera 2D**, **Collider 2D**, **Rigid Body 2D**, **Audio Source**, **Script**, **Scene Instance**, and **Tilemap**.
+- Type-specific component editors: **Sprite**, **Animated Sprite 2D**, **Animation Player**, **Camera 2D**, **Collider 2D**, **Area 2D**, **Static Body 2D**, **Animatable Body 2D**, **Character Body 2D**, **Rigid Body 2D**, **Audio Source**, **Script**, **Scene Instance**, **Tilemap**, **Particle Emitter 2D**, **Point Light 2D**, **Directional Light 2D**, and **Light Occluder 2D**.
 - **Tilemap** picks a project-relative `.tmx` file, opens it in the default application (such as Tiled), overrides texture filtering, and auto-reloads when `.tmx` or `.tsx` files change.
 - **Scene Instance** lets you browse to or open the referenced `.kscene` file, and lists per-instance property overrides with individual revert buttons.
 - **Camera 2D** includes an **Ignore Rotation** toggle.
-- **Rigid Body 2D** includes an **Add Child Collider 2D** button; unparented **Collider 2D** nodes display an orphan warning.
+- Physics body components (**Area 2D**, **Static Body 2D**, **Animatable Body 2D**, **Character Body 2D**, and **Rigid Body 2D**) include an **Add Child Collider 2D** button; unparented **Collider 2D** entities display an orphan warning.
 - **Script** displays editable widgets for every property declared in the script's `exports` table, stored as per-entity overrides in the scene file.
 
 ## Filesystem

@@ -11,11 +11,11 @@ Open **Settings -> Configure Kaira Editor... -> Paths** and set the path to your
 
 ## Orphan `Collider 2D` warning in the Inspector
 
-A `Collider 2D` component only attaches to a parent `Rigid Body 2D`. There is no standalone static body fallback. Select the rigid body and use **Add Child Collider 2D**, or drag the existing collider under a rigid body in the **Scene Hierarchy**.
+A `Collider 2D` component attaches to a parent physics body entity (`Area 2D`, `Static Body 2D`, `Animatable Body 2D`, `Character Body 2D`, or `Rigid Body 2D`). There is no standalone static body fallback. Select the physics body entity and use **Add Child Collider 2D**, or drag the existing collider under a physics body entity in the **Scene Hierarchy**.
 
 ## Older `.kscene` file prompt
 
-When opening a scene saved in an older format version, the editor offers to migrate it to the current format (`kaira_scene 5`). Save the scene after migrating so the prompt does not reappear.
+When opening a scene saved in an older format version, the editor offers to migrate it to the current format (`kaira_scene 14`). Save the scene after migrating so the prompt does not reappear.
 
 ## Script export inspection errors
 

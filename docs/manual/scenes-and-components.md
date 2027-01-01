@@ -49,14 +49,21 @@ The **Camera 2D** component defines an orthographic view into the scene:
 - **Primary**: marks the active camera used when rendering.
 - **Ignore Rotation**: keeps the camera upright even if the entity or its parent rotates.
 
-## Rigid Body 2D and Collider 2D
+## Physics Bodies and Collider 2D
 
 2D physics uses **Box2D v3**. Configure the project's default world gravity (`gx`, `gy` in m/s^2, defaulting to `0, -9.81`) in **Project Settings** (`gravity` in `project.kaira`).
 
-- Rigid Body 2D: body type (`static`, `kinematic`, or `dynamic`), `gravityScale` (multiplier applied to world gravity), `mass`, `linearDamping`, `friction`, `restitution`, and `fixedRotation`.
-- **Collider 2D**: shape (`box` or `circle`), local offset (`ox`, `oy`), `width`/`height` or `radius`, and `isTrigger`.
+Kaira splits physics bodies into five mutually exclusive components on an entity:
 
-A `Collider 2D` must be a child of a `Rigid Body 2D` entity. There is no standalone static body fallback for unparented colliders, which is why the Inspector displays an orphan warning when a `Collider 2D` has no parent `Rigid Body 2D`. Use the **Add Child Collider 2D** button on a rigid body to attach shapes quickly.
+- `Area 2D`: sensor and trigger region with `monitoring`, `monitorable`, and collision layer/mask settings.
+- `Static Body 2D`: immovable geometry with `friction`, `restitution`, constant linear/angular velocity, and collision layer/mask settings.
+- `Animatable Body 2D`: kinematic body driven by scripts or animation, with `friction`, `restitution`, `syncToPhysics`, and collision layer/mask settings.
+- `Character Body 2D`: script-driven character body with grounded/floating mode, up vector, floor/slope settings, wall slide angle, safe margin, and collision layer/mask settings.
+- `Rigid Body 2D`: dynamic rigid body with `gravityScale`, `mass`, `linearDamping`, `angularDamping`, `friction`, `restitution`, `fixedRotation`, `canSleep`, `continuousCollision`, `inertia`, and collision layer/mask settings.
+
+`Collider 2D` stores a shape (`box` or `circle`), local offset (`ox`, `oy`), `width`/`height` or `radius`, and `isTrigger`.
+
+A `Collider 2D` must be a child of a physics body entity (`Area 2D`, `Static Body 2D`, `Animatable Body 2D`, `Character Body 2D`, or `Rigid Body 2D`). There is no standalone static body fallback for unparented colliders, so the Inspector displays an orphan warning when a `Collider 2D` has no parent physics body. Use **Add Child Collider 2D** on a physics body entity to attach shapes.
 
 ## Tilemap
 

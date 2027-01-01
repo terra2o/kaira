@@ -15,7 +15,7 @@ Every Kaira project lives in a folder described by a plain-text `project.kaira` 
 [project]
 format_version = 1
 name = "My Game"
-kaira_version = "0.81.0"
+kaira_version = "0.89.1"
 entry_scene = "scenes/main.kscene"
 texture_filter = linear
 gravity = 0 -9.81
@@ -50,8 +50,8 @@ Click **Play** (`F5`) on the main toolbar to save any pending changes and launch
 
 If you write gameplay in C++20 instead of Lua, link your own executable against `kaira::runtime` and run it directly. See [C++ Development](cpp-development.md).
 
-## Exporting a Game Bundle
+## Exporting a Game
 
-Use **File -> Export Game Bundle...** to package the active project into a `.zip` or `.tar.gz` archive using `KArchive`.
+Open **File -> Export Game...** to package the active project as a `.zip` asset pack or a standalone folder containing the executable and `game.zip`. Enable cooking to convert `project.kaira` and `.kscene` files into binary `project.kairab` and `.ksceneb` files inside the archive.
 
-Exporting runs in the background so the editor stays responsive. Progress and completion are reported in the **Output** panel and via desktop notifications.
+Export runs in the background so the editor stays responsive. The **Output** panel and desktop notifications report progress and completion. Use **File -> Run Exported Pack...** to launch an exported `.zip` archive in `kaira_runtime_runner`.
