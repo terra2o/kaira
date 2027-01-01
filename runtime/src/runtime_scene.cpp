@@ -418,7 +418,7 @@ bool RuntimeScene::instantiate(const shared::Scene &scene, std::string sourcePat
         m_registry.emplace<IdComponent>(handle, src.id);
         m_registry.emplace<NameComponent>(handle, src.name);
         m_registry.emplace<TransformComponent>(handle, src.transform);
-        m_registry.emplace<HierarchyComponent>(handle, src.parent);
+        m_registry.emplace<HierarchyComponent>(handle, src.parent, src.visible, src.enabled);
         m_registry.emplace<WorldTransformComponent>(handle, shared::Mat3(1.0f));
 
         for (const auto &comp : src.components) {
@@ -698,6 +698,50 @@ bool RuntimeScene::isDescendantOf(entt::entity entity, entt::entity ancestor) co
     return false;
 }
 
+bool RuntimeScene::setEntityVisible(entt::entity entity, bool visible)
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+    auto *hierarchy = m_registry.try_get<HierarchyComponent>(entity);
+    if (hierarchy == nullptr) {
+        return false;
+    }
+    hierarchy->visible = visible;
+    return true;
+}
+
+bool RuntimeScene::isEntityVisible(entt::entity entity) const
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+    const auto *hierarchy = m_registry.try_get<HierarchyComponent>(entity);
+    return hierarchy != nullptr ? hierarchy->visible : false;
+}
+
+bool RuntimeScene::setEntityEnabled(entt::entity entity, bool enabled)
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+    auto *hierarchy = m_registry.try_get<HierarchyComponent>(entity);
+    if (hierarchy == nullptr) {
+        return false;
+    }
+    hierarchy->enabled = enabled;
+    return true;
+}
+
+bool RuntimeScene::isEntityEnabled(entt::entity entity) const
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+    const auto *hierarchy = m_registry.try_get<HierarchyComponent>(entity);
+    return hierarchy != nullptr ? hierarchy->enabled : false;
+}
+
 bool RuntimeScene::isEntityVisibleInHierarchy(entt::entity entity) const
 {
     if (entity == entt::null || !m_registry.valid(entity)) {
@@ -707,6 +751,9 @@ bool RuntimeScene::isEntityVisibleInHierarchy(entt::entity entity) const
     entt::entity current = entity;
     std::size_t remaining = m_idToEntity.size();
     while (current != entt::null && remaining > 0) {
+        if (const auto *hierarchy = m_registry.try_get<HierarchyComponent>(current); hierarchy != nullptr && !hierarchy->visible) {
+            return false;
+        }
         if (const auto *sprite = m_registry.try_get<SpriteComponent>(current); sprite != nullptr && !sprite->visible) {
             return false;
         }
@@ -728,6 +775,9 @@ bool RuntimeScene::isEntityEnabledInHierarchy(entt::entity entity) const
     entt::entity current = entity;
     std::size_t remaining = m_idToEntity.size();
     while (current != entt::null && remaining > 0) {
+        if (const auto *hierarchy = m_registry.try_get<HierarchyComponent>(current); hierarchy != nullptr && !hierarchy->enabled) {
+            return false;
+        }
         if (const auto *pointLight = m_registry.try_get<PointLight2DComponent>(current); pointLight != nullptr && !pointLight->enabled) {
             return false;
         }
@@ -775,7 +825,7 @@ RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Trans
         m_registry.emplace<IdComponent>(handle, newId);
         m_registry.emplace<NameComponent>(handle, src.name);
         m_registry.emplace<TransformComponent>(handle, transform);
-        m_registry.emplace<HierarchyComponent>(handle, shared::kInvalidEntityId);
+        m_registry.emplace<HierarchyComponent>(handle, shared::kInvalidEntityId, src.visible, src.enabled);
         m_registry.emplace<WorldTransformComponent>(handle, shared::Mat3(1.0f));
 
         for (const auto &comp : src.components) {

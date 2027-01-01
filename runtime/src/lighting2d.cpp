@@ -64,7 +64,7 @@ shared::Vec4 computeEffectiveAmbient(const RuntimeScene &scene)
     const auto view = registry.view<DirectionalLight2DComponent>();
     for (const entt::entity entity : view) {
         const auto &dir = view.get<DirectionalLight2DComponent>(entity);
-        if (!dir.enabled || dir.intensity <= 0.0f) {
+        if (!dir.enabled || !scene.isEntityEnabledInHierarchy(entity) || dir.intensity <= 0.0f) {
             continue;
         }
         total.x += dir.color.x * dir.intensity;

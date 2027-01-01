@@ -223,6 +223,18 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_parentLabel = new QLabel(m_editorContainer);
     m_form->addRow(i18n("Parent"), m_parentLabel);
 
+    m_entityFlagsRow = new QWidget(m_editorContainer);
+    auto *entityFlagsLayout = new QHBoxLayout(m_entityFlagsRow);
+    entityFlagsLayout->setContentsMargins(0, 0, 0, 0);
+    m_entityVisibleCheck = new QCheckBox(i18n("Visible"), m_entityFlagsRow);
+    m_entityEnabledCheck = new QCheckBox(i18n("Enabled"), m_entityFlagsRow);
+    entityFlagsLayout->addWidget(m_entityVisibleCheck);
+    entityFlagsLayout->addWidget(m_entityEnabledCheck);
+    entityFlagsLayout->addStretch();
+    m_form->addRow(i18n("State"), m_entityFlagsRow);
+    connect(m_entityVisibleCheck, &QCheckBox::toggled, this, &InspectorWidget::onEntityFlagsEdited);
+    connect(m_entityEnabledCheck, &QCheckBox::toggled, this, &InspectorWidget::onEntityFlagsEdited);
+
     m_entityCountLabel = new QLabel(m_editorContainer);
     m_form->addRow(i18n("Entities"), m_entityCountLabel);
 
@@ -2181,6 +2193,7 @@ void InspectorWidget::applyMode(Mode mode)
     const bool isScene = mode == Mode::Scene;
     m_form->setRowVisible(m_idLabel, isEntity);
     m_form->setRowVisible(m_parentLabel, isEntity);
+    m_form->setRowVisible(m_entityFlagsRow, isEntity);
     m_form->setRowVisible(m_posRow, isEntity);
     m_form->setRowVisible(m_rot, isEntity);
     m_form->setRowVisible(m_scaleRow, isEntity);
@@ -2229,6 +2242,8 @@ void InspectorWidget::setEntity(kaira::shared::EntityId id)
     }
 
     const auto &p = entity->transform.position;
+    m_entityVisibleCheck->setChecked(entity->visible);
+    m_entityEnabledCheck->setChecked(entity->enabled);
     m_posX->setValue(p.x);
     m_posY->setValue(p.y);
 
@@ -3084,6 +3099,35 @@ void InspectorWidget::onNameEdited()
     entity->name = newName;
     Q_EMIT entityRenamed(m_entityId);
     Q_EMIT sceneModified();
+}
+
+void InspectorWidget::onEntityFlagsEdited()
+{
+    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    if (entity == nullptr) {
+        return;
+    }
+
+    const bool oldVisible = entity->visible;
+    const bool oldEnabled = entity->enabled;
+    const bool newVisible = m_entityVisibleCheck->isChecked();
+    const bool newEnabled = m_entityEnabledCheck->isChecked();
+    if (oldVisible == newVisible && oldEnabled == newEnabled) {
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetEntityFlagsCommand(m_scene, m_entityId, oldVisible, oldEnabled, newVisible, newEnabled, [this](kaira::shared::EntityId targetId) {
+            refreshEntity(targetId);
+        }));
+    } else {
+        entity->visible = newVisible;
+        entity->enabled = newEnabled;
+        Q_EMIT sceneModified();
+    }
 }
 
 void InspectorWidget::onTransformEdited()

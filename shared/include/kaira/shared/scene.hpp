@@ -72,6 +72,8 @@ struct Entity {
     EntityId id = kInvalidEntityId; ///< unique id within its owning scene
     std::string name; ///< display name
     EntityId parent = kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for root entities
+    bool visible = true; ///< whether this entity and its subtree are rendered
+    bool enabled = true; ///< whether this entity and its subtree are active at runtime
     Transform transform; ///< local 2D transform
     std::vector<ComponentData> components; ///< optional authored components attached to this entity
     std::vector<SignalConnection> signalConnections; ///< authored outgoing signal connections from this entity

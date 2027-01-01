@@ -276,6 +276,12 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
         }
         return false;
     }
+    if (key == "visible") {
+        return assignIf(prop.value, entity.visible);
+    }
+    if (key == "enabled") {
+        return assignIf(prop.value, entity.enabled);
+    }
     if (key == "pos") {
         if (const auto *v = std::get_if<Vec2>(&prop.value)) {
             entity.transform.position = *v;
@@ -810,6 +816,8 @@ inline bool expandEntitiesInto(const Scene &sourceScene,
             continue;
         }
         Entity &created = outResolved.scene.createEntity(src.name, kInvalidEntityId);
+        created.visible = src.visible;
+        created.enabled = src.enabled;
         created.transform = src.transform;
         created.signalConnections = src.signalConnections;
         for (const auto &comp : src.components) {

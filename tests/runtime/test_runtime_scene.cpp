@@ -371,6 +371,25 @@ void testReparentAndChildQueries()
     CHECK(runtimeScene.isEntityEnabledInHierarchy(q));
     pLight.enabled = false;
     CHECK(!runtimeScene.isEntityEnabledInHierarchy(q));
+
+    // entity-level visible and enabled flags propagate even from empty container parents
+    const entt::entity container = runtimeScene.createEntity("Container");
+    const auto containerId = runtimeScene.registry().get<kaira::runtime::IdComponent>(container).id;
+    const entt::entity child = runtimeScene.createEntity("Child", {}, containerId);
+    CHECK(runtimeScene.isEntityVisible(container));
+    CHECK(runtimeScene.isEntityEnabled(container));
+    CHECK(runtimeScene.isEntityVisibleInHierarchy(child));
+    CHECK(runtimeScene.isEntityEnabledInHierarchy(child));
+    CHECK(runtimeScene.setEntityVisible(container, false));
+    CHECK(!runtimeScene.isEntityVisible(container));
+    CHECK(!runtimeScene.isEntityVisibleInHierarchy(child));
+    CHECK(runtimeScene.setEntityVisible(container, true));
+    CHECK(runtimeScene.isEntityVisibleInHierarchy(child));
+    CHECK(runtimeScene.setEntityEnabled(container, false));
+    CHECK(!runtimeScene.isEntityEnabled(container));
+    CHECK(!runtimeScene.isEntityEnabledInHierarchy(child));
+    CHECK(runtimeScene.setEntityEnabled(container, true));
+    CHECK(runtimeScene.isEntityEnabledInHierarchy(child));
 }
 
 } // namespace

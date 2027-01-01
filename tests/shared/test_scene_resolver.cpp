@@ -484,6 +484,13 @@ void testExtendedComponentPropertyOverrides()
     CHECK(entity.getComponent<kaira::shared::StaticBody2DComponent>()->collisionMask == 7u);
     CHECK(entity.getComponent<kaira::shared::AnimatableBody2DComponent>()->collisionLayer == 8u);
     CHECK(entity.getComponent<kaira::shared::RigidBody2DComponent>()->collisionMask == 15u);
+
+    // entity-level visible and enabled overrides
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"visible", false}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"enabled", false}));
+    CHECK(!entity.visible && !entity.enabled);
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"visible", 0}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"enabled", std::string{"no"}}));
 }
 
 } // namespace

@@ -44,9 +44,11 @@ using detail::entityFindChild;
 using detail::entityGetChildren;
 using detail::entityGetParent;
 using detail::entityIsDescendantOf;
+using detail::entityIsEnabled;
 using detail::entityIsEnabledInHierarchy;
 using detail::entityIsValid;
 using detail::entityIsVisibleInHierarchy;
+using detail::entitySetEnabled;
 using detail::entitySetParent;
 using detail::EntityUserdata;
 using detail::getBridge;
@@ -909,6 +911,28 @@ int entityIsDescendantOf(lua_State *L)
     }
     lua_pushboolean(L, ent->scene->isDescendantOf(ent->entity, ancestor->entity) ? 1 : 0);
     return 1;
+}
+
+int entityIsEnabled(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, ent->scene->isEntityEnabled(ent->entity) ? 1 : 0);
+    return 1;
+}
+
+int entitySetEnabled(lua_State *L)
+{
+    auto *ent = checkEntity(L, 1);
+    const bool enabled = lua_toboolean(L, 2) != 0;
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        return 0;
+    }
+    ent->scene->setEntityEnabled(ent->entity, enabled);
+    return 0;
 }
 
 int entityIsVisibleInHierarchy(lua_State *L)
@@ -2447,6 +2471,9 @@ void ScriptEngine::update(double deltaTime)
         if (it == m_instances.end()) {
             continue;
         }
+        if (m_scene != nullptr && !m_scene->isEntityEnabledInHierarchy(entity)) {
+            continue;
+        }
         callLifecycle(it->second, "onUpdate", 1, deltaTime);
     }
     flushPendingDestroys();
@@ -2470,6 +2497,9 @@ void ScriptEngine::fixedUpdate(double fixedDeltaTime)
         }
         const auto it = m_instances.find(entity);
         if (it == m_instances.end()) {
+            continue;
+        }
+        if (m_scene != nullptr && !m_scene->isEntityEnabledInHierarchy(entity)) {
             continue;
         }
         callLifecycle(it->second, "onFixedUpdate", 1, fixedDeltaTime);

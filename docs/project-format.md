@@ -40,12 +40,12 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `15` (`kSceneFormatVersion`).
+Current format version: `16` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
 ```text
-kaira_scene 15
+kaira_scene 16
 name "Main Scene"
 entity 1 0 "Player"
   pos 0 0
@@ -72,10 +72,11 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `15` (v5 through v14 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `16` (v5 through v15 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
 - `lighting <enabled> <r> <g> <b> <a> <intensity> [quality|performance]`: optional scene-level 2D lighting settings (booleans stored as `0`/`1`; omitted trailing quality token defaults to `quality`)
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
+- `visible <0|1>`, `enabled <0|1>`: optional entity-level visibility and active flags (both default to `1`; saved only when `0`)
 - `pos <x> <y>`, `rot <radians>`, `scale <x> <y>`: local 2D transform for the current entity
 - `sprite "<texture_path>" <r> <g> <b> <a> <w> <h> <layer> <flipX> <flipY> <visible>`: optional 2D sprite component (booleans stored as `0`/`1`)
 - `sprite_atlas <x> <y> <width> <height>`: optional pixel-space sub-rectangle belonging to the preceding `sprite` (enables atlas mode when present)
@@ -113,7 +114,7 @@ Lines:
 
 Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.
 
-Supported `override` property keys cover entity fields (`name`, `pos`, `rot`, `scale`) and component prefixes `sprite.`, `animated_sprite2d.`, `animation_player.`, `camera2d.`, `collider2d.`, `area2d.`, `characterbody2d.`, `staticbody2d.`, `animatablebody2d.`, `rigidbody2d.`, `audio_source.`, `script.`, `tilemap.`, `particle_emitter2d.`, `point_light2d.`, `directional_light2d.`, and `light_occluder2d.`. Physics `collisionLayer`/`collisionMask` overrides accept non-negative `int` values; `camera2d.followTarget` and structured vector fields (`shaderParams`, animation `clips`, occluder `polygon`) are excluded.
+Supported `override` property keys cover entity fields (`name`, `visible`, `enabled`, `pos`, `rot`, `scale`) and component prefixes `sprite.`, `animated_sprite2d.`, `animation_player.`, `camera2d.`, `collider2d.`, `area2d.`, `characterbody2d.`, `staticbody2d.`, `animatablebody2d.`, `rigidbody2d.`, `audio_source.`, `script.`, `tilemap.`, `particle_emitter2d.`, `point_light2d.`, `directional_light2d.`, and `light_occluder2d.`. Physics `collisionLayer`/`collisionMask` overrides accept non-negative `int` values; `camera2d.followTarget` and structured vector fields (`shaderParams`, animation `clips`, occluder `polygon`) are excluded.
 
 ## Cooked Binary Formats (`project.kairab` and `.ksceneb`)
 
@@ -121,7 +122,7 @@ Exported archives built with `kaira_export --cook` serialize `project.kaira` and
 
 - `shared/include/kaira/shared/binary_io.hpp`: little-endian stream/span reader and writer primitives with IEEE-754 float serialization (`std::bit_cast`), 64 MiB string limits, and 1,000,000-element container caps.
 - `shared/include/kaira/shared/project_binary_serializer.hpp`: `project.kairab` (magic `"KPRB"`, format version `1`, reserved `u32` flags, schema version, all `Project` fields). Rejects bad magic, unsupported versions, truncated buffers, invalid enum tags, and trailing bytes.
-- `shared/include/kaira/shared/scene_binary_serializer.hpp`: `.ksceneb` (magic `"KSCB"`, format version `2`, reserved `u32` flags, scene metadata and lighting settings, entity list, transforms, signal connections, and all 18 `ComponentData` types keyed by explicit stable `u8` tags; v2 adds `removedComponents` and `addedComponents` lists to `SceneInstanceComponent` overrides while v1 files remain loadable).
+- `shared/include/kaira/shared/scene_binary_serializer.hpp`: `.ksceneb` (magic `"KSCB"`, format version `3`, reserved `u32` flags, scene metadata and lighting settings, entity list, transforms, signal connections, and all 18 `ComponentData` types keyed by explicit stable `u8` tags; v2 adds `removedComponents` and `addedComponents` lists to `SceneInstanceComponent` overrides, and v3 adds entity-level `visible` and `enabled` booleans. Older v1 and v2 files remain loadable).
 
 `kaira_export --cook` replaces `project.kaira` with `project.kairab` and each `.kscene` with its `.ksceneb` counterpart (mapped via `binaryScenePathFor()`), while copying textures, audio, fonts, precompiled SPIR-V shaders, tilemaps, Lua scripts, and RmlUi files verbatim into the archive.
 

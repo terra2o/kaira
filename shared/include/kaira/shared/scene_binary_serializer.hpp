@@ -25,7 +25,7 @@ namespace kaira::shared
 /// file extension for cooked binary scene files
 inline constexpr std::string_view kBinarySceneExtension = ".ksceneb";
 /// current cooked binary scene format version
-inline constexpr std::uint32_t kBinarySceneFormatVersion = 2;
+inline constexpr std::uint32_t kBinarySceneFormatVersion = 3;
 
 /// returns the cooked `.ksceneb` virtual path corresponding to `scenePath`
 [[nodiscard]] inline std::string binaryScenePathFor(std::string_view scenePath)
@@ -851,9 +851,9 @@ inline SceneIoResult writeSceneBinary(const Scene &scene, BinaryWriter &writer)
     }
 
     for (const auto &entity : scene.entities) {
-        if (!writer.writeU64(entity.id) || !writer.writeU64(entity.parent) || !writer.writeString(entity.name) || !writer.writeVec2(entity.transform.position)
-            || !writer.writeF32(entity.transform.rotation) || !writer.writeVec2(entity.transform.scale)
-            || !writer.writeCount(entity.signalConnections.size(), "signal connections")) {
+        if (!writer.writeU64(entity.id) || !writer.writeU64(entity.parent) || !writer.writeString(entity.name) || !writer.writeBool(entity.visible)
+            || !writer.writeBool(entity.enabled) || !writer.writeVec2(entity.transform.position) || !writer.writeF32(entity.transform.rotation)
+            || !writer.writeVec2(entity.transform.scale) || !writer.writeCount(entity.signalConnections.size(), "signal connections")) {
             return {false, writer.error()};
         }
         for (const auto &conn : entity.signalConnections) {
@@ -888,7 +888,7 @@ inline SceneIoResult readSceneBinary(BinaryReader &reader, Scene &outScene)
     if (!reader.readU32(version) || !reader.readU32(flags)) {
         return {false, "truncated binary scene header"};
     }
-    if (version != kBinarySceneFormatVersion && version != 1) {
+    if (version != kBinarySceneFormatVersion && version != 2 && version != 1) {
         return {false, "unsupported binary scene version " + std::to_string(version) + " (expected: " + std::to_string(kBinarySceneFormatVersion) + ")"};
     }
 
@@ -911,8 +911,16 @@ inline SceneIoResult readSceneBinary(BinaryReader &reader, Scene &outScene)
     for (std::uint32_t ei = 0; ei < entityCount; ++ei) {
         Entity entity;
         std::uint32_t signalCount = 0;
-        if (!reader.readU64(entity.id) || !reader.readU64(entity.parent) || !reader.readString(entity.name) || !reader.readVec2(entity.transform.position)
-            || !reader.readF32(entity.transform.rotation) || !reader.readVec2(entity.transform.scale) || !reader.readCount(signalCount, "signal connections")) {
+        if (!reader.readU64(entity.id) || !reader.readU64(entity.parent) || !reader.readString(entity.name)) {
+            return {false, reader.error()};
+        }
+        if (version >= 3) {
+            if (!reader.readBool(entity.visible) || !reader.readBool(entity.enabled)) {
+                return {false, reader.error()};
+            }
+        }
+        if (!reader.readVec2(entity.transform.position) || !reader.readF32(entity.transform.rotation) || !reader.readVec2(entity.transform.scale)
+            || !reader.readCount(signalCount, "signal connections")) {
             return {false, reader.error()};
         }
         if (entity.id == kInvalidEntityId) {

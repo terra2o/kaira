@@ -999,6 +999,49 @@ void testStructuralOverridesRoundTrip()
     CHECK(loadedOv.properties.size() == 1 && loadedOv.properties[0].property == "point_light2d.intensity");
 }
 
+void testEntityVisibleEnabledRoundTripAndV15Migration()
+{
+    kaira::shared::Scene scene;
+    scene.name = "Entity Flags";
+    auto &hidden = scene.createEntity("Hidden");
+    hidden.visible = false;
+    hidden.enabled = true;
+    auto &disabled = scene.createEntity("Disabled");
+    disabled.visible = true;
+    disabled.enabled = false;
+    auto &both = scene.createEntity("BothOff");
+    both.visible = false;
+    both.enabled = false;
+
+    TempFile tmp("kaira_test_entity_flags.kscene");
+    CHECK(kaira::shared::saveScene(scene, tmp.string()).ok);
+
+    kaira::shared::Scene loaded;
+    const auto res = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(res.ok);
+    CHECK(res.loadedVersion == kaira::shared::kSceneFormatVersion);
+    CHECK(loaded.entities.size() == 3);
+    if (loaded.entities.size() == 3) {
+        CHECK(!loaded.entities[0].visible && loaded.entities[0].enabled);
+        CHECK(loaded.entities[1].visible && !loaded.entities[1].enabled);
+        CHECK(!loaded.entities[2].visible && !loaded.entities[2].enabled);
+    }
+
+    const std::string v15Text =
+        "kaira_scene 15\n"
+        "name \"Legacy V15\"\n"
+        "entity 1 0 \"Plain\"\n"
+        "  pos 0 0\n"
+        "  rot 0\n"
+        "  scale 1 1\n";
+    kaira::shared::Scene migrated;
+    const auto migRes = kaira::shared::loadSceneFromString(v15Text, migrated);
+    CHECK(migRes.ok);
+    CHECK(migRes.loadedVersion == 15);
+    CHECK(migRes.migrated);
+    CHECK(migrated.entities.size() == 1 && migrated.entities[0].visible && migrated.entities[0].enabled);
+}
+
 } // namespace
 
 int main()
@@ -1013,6 +1056,7 @@ int main()
     testSpriteShaderRoundTripAndV10Migration();
     testParticleEmitter2DRoundTripAndV11Migration();
     testLighting2DRoundTripAndV12Migration();
+    testEntityVisibleEnabledRoundTripAndV15Migration();
     testStructuralOverridesRoundTrip();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;

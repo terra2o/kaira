@@ -37,9 +37,11 @@ struct TransformComponent {
     shared::Transform local{}; ///< local position, rotation, and scale
 };
 
-/// parent link component referencing another entity in the same `RuntimeScene`
+/// parent link and entity-level visibility/active state referencing another entity in the same `RuntimeScene`
 struct HierarchyComponent {
     shared::EntityId parent = shared::kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for roots
+    bool visible = true; ///< whether this entity and its subtree are rendered
+    bool enabled = true; ///< whether this entity and its subtree are active at runtime
 };
 
 /// cached world-space 3x3 affine transform matrix
@@ -372,9 +374,17 @@ public:
     [[nodiscard]] entt::entity findByPath(entt::entity root, std::string_view path) const;
     /// returns true when `ancestor` appears in `entity`'s parent chain
     [[nodiscard]] bool isDescendantOf(entt::entity entity, entt::entity ancestor) const;
-    /// returns true when `entity` and all ancestors have no hidden `SpriteComponent` or `TilemapComponent`
+    /// sets the entity-level `visible` flag on `entity`
+    bool setEntityVisible(entt::entity entity, bool visible);
+    /// returns the entity-level `visible` flag on `entity` (false when invalid)
+    [[nodiscard]] bool isEntityVisible(entt::entity entity) const;
+    /// sets the entity-level `enabled` flag on `entity`
+    bool setEntityEnabled(entt::entity entity, bool enabled);
+    /// returns the entity-level `enabled` flag on `entity` (false when invalid)
+    [[nodiscard]] bool isEntityEnabled(entt::entity entity) const;
+    /// returns true when `entity` and all ancestors have entity-level `visible == true` and no hidden `SpriteComponent` or `TilemapComponent`
     [[nodiscard]] bool isEntityVisibleInHierarchy(entt::entity entity) const;
-    /// returns true when `entity` and all ancestors have no disabled light or occluder component
+    /// returns true when `entity` and all ancestors have entity-level `enabled == true` and no disabled light or occluder component
     [[nodiscard]] bool isEntityEnabledInHierarchy(entt::entity entity) const;
     /// appends all entities from `prefab` into this scene with remapped ids, parents, signal targets, and animation track targets
     SpawnResult instantiatePrefab(const shared::Scene &prefab,

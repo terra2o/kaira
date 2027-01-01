@@ -52,6 +52,7 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void onNameEdited();
+    void onEntityFlagsEdited();
     void onTransformEdited();
     void onScriptEdited();
     void onBrowseScript();
@@ -169,6 +170,9 @@ private:
     QLabel *m_idLabel = nullptr;
     QLabel *m_parentLabel = nullptr;
     QLabel *m_entityCountLabel = nullptr;
+    QWidget *m_entityFlagsRow = nullptr;
+    QCheckBox *m_entityVisibleCheck = nullptr;
+    QCheckBox *m_entityEnabledCheck = nullptr;
 
     QWidget *m_posRow = nullptr;
     QDoubleSpinBox *m_posX = nullptr;

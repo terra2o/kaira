@@ -142,6 +142,9 @@ void initializeParticleEmitters(RuntimeScene &scene)
     auto &registry = scene.registry();
     auto view = registry.view<ParticleEmitter2DComponent>();
     for (const entt::entity entity : view) {
+        if (!scene.isEntityEnabledInHierarchy(entity)) {
+            continue;
+        }
         auto &emitter = view.get<ParticleEmitter2DComponent>(entity);
         emitter.particles.clear();
         emitter.emitAccumulator = 0.0f;
@@ -173,7 +176,7 @@ void updateParticleEmitters(RuntimeScene &scene, double deltaTime, SignalDispatc
     std::vector<entt::entity> entities(view.begin(), view.end());
 
     for (const entt::entity entity : entities) {
-        if (!registry.valid(entity)) {
+        if (!registry.valid(entity) || !scene.isEntityEnabledInHierarchy(entity)) {
             continue;
         }
         auto *emitter = registry.try_get<ParticleEmitter2DComponent>(entity);

@@ -18,7 +18,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 15;
+inline constexpr int kSceneFormatVersion = 16;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -56,8 +56,8 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 14 && version != 13 && version != 12 && version != 11 && version != 10 && version != 9 && version != 8
-        && version != 7 && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 15 && version != 14 && version != 13 && version != 12 && version != 11 && version != 10 && version != 9
+        && version != 8 && version != 7 && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -911,7 +911,8 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
     }
 
     if (currentEntity == nullptr) {
-        if (keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite" || keyword == "sprite_atlas" || keyword == "sprite_shader"
+        if (keyword == "visible" || keyword == "enabled" || keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite"
+            || keyword == "sprite_atlas" || keyword == "sprite_shader"
             || keyword == "sprite_param" || keyword == "animated_sprite2d" || keyword == "anim_clip" || keyword == "animation_player"
             || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key" || keyword == "camera2d" || keyword == "collider2d"
             || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "characterbody2d" || keyword == "rigidbody2d"
@@ -924,7 +925,19 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return {true, {}};
     }
 
-    if (keyword == "pos") {
+    if (keyword == "visible") {
+        int val = 1;
+        if (!(iss >> val) || (val != 0 && val != 1)) {
+            return {false, "invalid visible flag on line " + std::to_string(lineNumber)};
+        }
+        currentEntity->visible = intToBool(val);
+    } else if (keyword == "enabled") {
+        int val = 1;
+        if (!(iss >> val) || (val != 0 && val != 1)) {
+            return {false, "invalid enabled flag on line " + std::to_string(lineNumber)};
+        }
+        currentEntity->enabled = intToBool(val);
+    } else if (keyword == "pos") {
         auto &p = currentEntity->transform.position;
         if (!(iss >> p.x >> p.y)) {
             return {false, "invalid pos on line " + std::to_string(lineNumber)};
@@ -1255,6 +1268,12 @@ inline void writeComponentData(std::ostream &out, const ComponentData &comp)
 inline void writeEntity(std::ostream &out, const Entity &entity)
 {
     out << "entity " << entity.id << ' ' << entity.parent << ' ' << std::quoted(entity.name) << '\n';
+    if (!entity.visible) {
+        out << "  visible 0\n";
+    }
+    if (!entity.enabled) {
+        out << "  enabled 0\n";
+    }
     out << "  pos " << entity.transform.position.x << ' ' << entity.transform.position.y << '\n';
     out << "  rot " << entity.transform.rotation << '\n';
     out << "  scale " << entity.transform.scale.x << ' ' << entity.transform.scale.y << '\n';

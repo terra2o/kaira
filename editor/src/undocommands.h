@@ -71,6 +71,33 @@ private:
     SceneSyncCallback m_onSync;
 };
 
+class SetEntityFlagsCommand : public QUndoCommand
+{
+public:
+    SetEntityFlagsCommand(kaira::shared::Scene *scene,
+                          kaira::shared::EntityId entityId,
+                          bool oldVisible,
+                          bool oldEnabled,
+                          bool newVisible,
+                          bool newEnabled,
+                          SceneSyncCallback onSync,
+                          QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    void apply(bool visible, bool enabled);
+
+    kaira::shared::Scene *m_scene = nullptr;
+    kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
+    bool m_oldVisible = true;
+    bool m_oldEnabled = true;
+    bool m_newVisible = true;
+    bool m_newEnabled = true;
+    SceneSyncCallback m_onSync;
+};
+
 class ReparentEntityCommand : public QUndoCommand
 {
 public:

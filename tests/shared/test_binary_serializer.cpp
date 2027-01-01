@@ -306,6 +306,8 @@ kaira::shared::Scene buildFullTestScene()
 
     auto &child = scene.createEntity("", root.id);
     child.id = std::numeric_limits<EntityId>::max() - 1;
+    child.visible = false;
+    child.enabled = false;
     child.transform.position = {0.0f, -0.0f};
 
     scene.syncNextId();
@@ -331,6 +333,8 @@ void assertScenesMatch(const kaira::shared::Scene &a, const kaira::shared::Scene
     CHECK(ra.id == rb.id);
     CHECK(ra.parent == rb.parent);
     CHECK(ra.name == rb.name);
+    CHECK(ra.visible == rb.visible);
+    CHECK(ra.enabled == rb.enabled);
     CHECK(approxEqVec2(ra.transform.position, rb.transform.position));
     CHECK(approxEq(ra.transform.rotation, rb.transform.rotation));
     CHECK(approxEqVec2(ra.transform.scale, rb.transform.scale));
@@ -458,6 +462,8 @@ void assertScenesMatch(const kaira::shared::Scene &a, const kaira::shared::Scene
     CHECK(b.entities[1].id == std::numeric_limits<EntityId>::max() - 1);
     CHECK(b.entities[1].parent == ra.id);
     CHECK(b.entities[1].name.empty());
+    CHECK(!b.entities[1].visible);
+    CHECK(!b.entities[1].enabled);
 }
 
 void testBinarySceneRoundTrips()
@@ -593,6 +599,8 @@ void testBinarySceneV1BackCompat()
     if (loaded.entities.size() != 1) {
         return;
     }
+    CHECK(loaded.entities[0].visible);
+    CHECK(loaded.entities[0].enabled);
 
     const auto *inst = loaded.entities[0].getComponent<SceneInstanceComponent>();
     CHECK(inst != nullptr);

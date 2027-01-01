@@ -428,6 +428,9 @@ void startSceneAudioSources(const RuntimeScene &scene, ResourceManager &resource
     }
     const auto view = scene.registry().view<AudioSourceComponent>();
     for (const entt::entity entity : view) {
+        if (!scene.isEntityEnabledInHierarchy(entity)) {
+            continue;
+        }
         const auto &source = view.get<AudioSourceComponent>(entity);
         if (!source.playOnStart || source.audioPath.empty()) {
             continue;

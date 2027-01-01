@@ -520,3 +520,46 @@ void ReplaceBranchWithInstanceCommand::redo()
         m_onSync(m_rootId);
     }
 }
+
+SetEntityFlagsCommand::SetEntityFlagsCommand(kaira::shared::Scene *scene,
+                                             kaira::shared::EntityId entityId,
+                                             bool oldVisible,
+                                             bool oldEnabled,
+                                             bool newVisible,
+                                             bool newEnabled,
+                                             SceneSyncCallback onSync,
+                                             QUndoCommand *parent)
+    : QUndoCommand(i18n("Edit Entity Flags"), parent)
+    , m_scene(scene)
+    , m_entityId(entityId)
+    , m_oldVisible(oldVisible)
+    , m_oldEnabled(oldEnabled)
+    , m_newVisible(newVisible)
+    , m_newEnabled(newEnabled)
+    , m_onSync(std::move(onSync))
+{
+}
+
+void SetEntityFlagsCommand::undo()
+{
+    apply(m_oldVisible, m_oldEnabled);
+}
+
+void SetEntityFlagsCommand::redo()
+{
+    apply(m_newVisible, m_newEnabled);
+}
+
+void SetEntityFlagsCommand::apply(bool visible, bool enabled)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->visible = visible;
+        entity->enabled = enabled;
+    }
+    if (m_onSync) {
+        m_onSync(m_entityId);
+    }
+}

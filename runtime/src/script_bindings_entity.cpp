@@ -212,6 +212,7 @@ int entitySetVisible(lua_State *L)
     const auto *ent = checkEntity(L, 1);
     const bool visible = lua_toboolean(L, 2) != 0;
     if (ent->scene && ent->scene->registry().valid(ent->entity)) {
+        ent->scene->setEntityVisible(ent->entity, visible);
         auto &registry = ent->scene->registry();
         if (auto *sprite = registry.try_get<SpriteComponent>(ent->entity)) {
             sprite->visible = visible;
@@ -228,11 +229,12 @@ int entityIsVisible(lua_State *L)
     const auto *ent = checkEntity(L, 1);
     bool visible = false;
     if (ent->scene && ent->scene->registry().valid(ent->entity)) {
+        visible = ent->scene->isEntityVisible(ent->entity);
         const auto &registry = ent->scene->registry();
         if (const auto *sprite = registry.try_get<SpriteComponent>(ent->entity)) {
-            visible = sprite->visible;
+            visible = visible && sprite->visible;
         } else if (const auto *tilemap = registry.try_get<TilemapComponent>(ent->entity)) {
-            visible = tilemap->visible;
+            visible = visible && tilemap->visible;
         }
     }
     lua_pushboolean(L, visible ? 1 : 0);
@@ -1606,6 +1608,8 @@ const luaL_Reg kEntityMethods[] = {
     {"findChild", entityFindChild},
     {"findByPath", entityFindByPath},
     {"isDescendantOf", entityIsDescendantOf},
+    {"isEnabled", entityIsEnabled},
+    {"setEnabled", entitySetEnabled},
     {"isVisibleInHierarchy", entityIsVisibleInHierarchy},
     {"isEnabledInHierarchy", entityIsEnabledInHierarchy},
     {"addComponent", entityAddComponent},
