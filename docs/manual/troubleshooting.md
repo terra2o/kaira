@@ -23,3 +23,7 @@ When opening a scene saved in an older format version, the editor offers to migr
 - **`missing default value for export '...'`**: every descriptor table must include a `default` field.
 - **`default value does not match declared type`**: check that `vec2` has 2 numbers, `vec4`/`color` have 4 numbers, and scalar values match `type`.
 - **`script export inspection exceeded instruction limit`**: avoid loops or heavy computation at the top level of a script; move logic into `onReady()`, `onUpdate(dt)`, or `onFixedUpdate(fixedDt)`.
+
+## Dark or invisible editor icons on Windows dark mode
+
+On Windows, the editor syncs its icon theme (`breeze-dark` or `breeze`) and `KIconLoader` palette with the system color scheme and application palette. If icons still render dark against a dark background, confirm your packaged build contains `KIconEnginePlugin.dll` under `plugins/` (for example, `plugins/kiconthemes6/iconengines/KIconEnginePlugin.dll`) and Breeze icon assets (`breeze` and `breeze-dark`, or their `.rcc` archives) under `bin/data/icons/`.

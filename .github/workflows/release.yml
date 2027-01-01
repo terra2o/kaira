@@ -255,13 +255,35 @@ jobs:
               Copy-Item (Join-Path $src "*") $dest -Recurse -Force
             }
           }
-          foreach ($shareDir in @("icons", "org.kde.syntax-highlighting")) {
+          foreach ($shareDir in @("icons", "color-schemes", "org.kde.syntax-highlighting")) {
             $src = Join-Path "C:\CraftRoot\share" $shareDir
             if (Test-Path $src) {
               $dest = Join-Path "staging\bin\data" $shareDir
               New-Item -ItemType Directory -Force -Path $dest | Out-Null
               Copy-Item (Join-Path $src "*") $dest -Recurse -Force
             }
+          }
+
+          # verify KIconEngine plugin and Breeze icon assets are staged for icon recoloring
+          $kiconPlugin = Get-ChildItem -Path "staging\plugins" -Filter "KIconEnginePlugin.dll" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($null -eq $kiconPlugin) {
+            throw "KIconEnginePlugin.dll not found under staging\plugins"
+          }
+          Write-Host "Found KIconEnginePlugin at $($kiconPlugin.FullName)"
+
+          $stagedIconsDir = "staging\bin\data\icons"
+          if (!(Test-Path $stagedIconsDir)) {
+            throw "Staged icons directory not found at $stagedIconsDir"
+          }
+          $breezeAssets = Get-ChildItem -Path $stagedIconsDir -Filter "*breeze*" -Recurse -Depth 2 -ErrorAction SilentlyContinue
+          if ($null -eq $breezeAssets -or $breezeAssets.Count -eq 0) {
+            throw "No Breeze icon assets found under $stagedIconsDir"
+          }
+          Write-Host "Staged Breeze icon assets:"
+          $breezeAssets | ForEach-Object { Write-Host "  $($_.FullName)" }
+          $hasBreezeDark = $breezeAssets | Where-Object { $_.Name -match 'breeze.*dark' } | Select-Object -First 1
+          if ($null -eq $hasBreezeDark) {
+            Write-Warning "No breeze-dark icon theme or RCC found; runtime relies on KIconLoader palette recoloring."
           }
 
           # bundle glslangValidator for shader compilation invoked from the editor and CLI tools
