@@ -3,6 +3,8 @@
 
 #include "kaira/runtime/tilemap_loader.hpp"
 
+#include "kaira/runtime/asset_source.hpp"
+
 #include <tmxlite/LayerGroup.hpp>
 #include <tmxlite/Map.hpp>
 #include <tmxlite/ObjectGroup.hpp>
@@ -16,6 +18,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace kaira::runtime
@@ -383,12 +386,204 @@ bool loadTmxMap(const std::filesystem::path &tmxPath, const std::filesystem::pat
     return convertLoadedMap(map, tmxPath.string(), projectRoot, outData, outError);
 }
 
-bool loadTmxMapFromString(const std::string &xmlText,
-                          const std::filesystem::path &workingDir,
-                          const std::filesystem::path &projectRoot,
-                          const std::string &sourceName,
-                          shared::TilemapData &outData,
-                          std::string *outError)
+std::string resolveRelativeSourcePath(const std::filesystem::path &baseDir, const std::string &relativeRef)
+{
+    if (relativeRef.empty()) {
+        return {};
+    }
+    const std::filesystem::path combined = (baseDir.empty() ? std::filesystem::path(relativeRef) : (baseDir / relativeRef)).lexically_normal();
+    return combined.generic_string();
+}
+
+std::string makeRelativeToDir(const std::filesystem::path &baseDir, const std::string &assetPath)
+{
+    if (assetPath.empty()) {
+        return {};
+    }
+    if (baseDir.empty()) {
+        return assetPath;
+    }
+    std::error_code ec;
+    const std::filesystem::path rel = std::filesystem::relative(assetPath, baseDir, ec);
+    if (!ec && !rel.empty()) {
+        return rel.generic_string();
+    }
+    return assetPath;
+}
+
+bool extractXmlAttribute(std::string_view tag, std::string_view attrName, std::string &outValue)
+{
+    std::size_t pos = 0;
+    while (pos < tag.size()) {
+        const std::size_t found = tag.find(attrName, pos);
+        if (found == std::string_view::npos) {
+            return false;
+        }
+        const bool boundaryBefore = (found == 0) || std::isspace(static_cast<unsigned char>(tag[found - 1]));
+        std::size_t cursor = found + attrName.size();
+        while (cursor < tag.size() && std::isspace(static_cast<unsigned char>(tag[cursor]))) {
+            ++cursor;
+        }
+        if (!boundaryBefore || cursor >= tag.size() || tag[cursor] != '=') {
+            pos = found + attrName.size();
+            continue;
+        }
+        ++cursor;
+        while (cursor < tag.size() && std::isspace(static_cast<unsigned char>(tag[cursor]))) {
+            ++cursor;
+        }
+        if (cursor >= tag.size() || (tag[cursor] != '"' && tag[cursor] != '\'')) {
+            pos = cursor;
+            continue;
+        }
+        const char quote = tag[cursor++];
+        const std::size_t endQuote = tag.find(quote, cursor);
+        if (endQuote == std::string_view::npos) {
+            return false;
+        }
+        outValue.assign(tag.substr(cursor, endQuote - cursor));
+        return true;
+    }
+    return false;
+}
+
+std::string rewriteTsxImageSources(const std::string &tsxXml, const std::filesystem::path &tsxDir, const std::filesystem::path &tmxDir)
+{
+    std::string out;
+    out.reserve(tsxXml.size());
+    std::size_t pos = 0;
+
+    while (pos < tsxXml.size()) {
+        const std::size_t imgStart = tsxXml.find("<image", pos);
+        if (imgStart == std::string::npos) {
+            out.append(tsxXml, pos, std::string::npos);
+            break;
+        }
+        out.append(tsxXml, pos, imgStart - pos);
+        const bool validTag = (imgStart + 6 < tsxXml.size())
+            && (std::isspace(static_cast<unsigned char>(tsxXml[imgStart + 6])) || tsxXml[imgStart + 6] == '/' || tsxXml[imgStart + 6] == '>');
+        const std::size_t tagEnd = tsxXml.find('>', imgStart);
+        if (!validTag || tagEnd == std::string::npos) {
+            out.append(tsxXml, imgStart, 6);
+            pos = imgStart + 6;
+            continue;
+        }
+
+        const std::string tag = tsxXml.substr(imgStart, tagEnd - imgStart + 1);
+        std::string sourceAttr;
+        if (!extractXmlAttribute(tag, "source", sourceAttr) || sourceAttr.empty()) {
+            out.append(tag);
+            pos = tagEnd + 1;
+            continue;
+        }
+
+        const std::string assetPath = resolveRelativeSourcePath(tsxDir, sourceAttr);
+        const std::string rewritten = makeRelativeToDir(tmxDir, assetPath);
+
+        const std::string doubleQuoted = "source=\"" + sourceAttr + "\"";
+        const std::string singleQuoted = "source='" + sourceAttr + "'";
+        std::string updatedTag = tag;
+        if (const std::size_t dqPos = updatedTag.find(doubleQuoted); dqPos != std::string::npos) {
+            updatedTag.replace(dqPos, doubleQuoted.size(), "source=\"" + rewritten + "\"");
+        } else if (const std::size_t sqPos = updatedTag.find(singleQuoted); sqPos != std::string::npos) {
+            updatedTag.replace(sqPos, singleQuoted.size(), "source='" + rewritten + "'");
+        }
+
+        out.append(updatedTag);
+        pos = tagEnd + 1;
+    }
+
+    return out;
+}
+
+bool inlineExternalTilesets(const AssetSource &source,
+                            const std::string &tmxXml,
+                            const std::filesystem::path &tmxDir,
+                            std::string &outXml,
+                            std::string *outError)
+{
+    std::string out;
+    out.reserve(tmxXml.size());
+    std::size_t pos = 0;
+
+    while (pos < tmxXml.size()) {
+        const std::size_t tagStart = tmxXml.find("<tileset", pos);
+        if (tagStart == std::string::npos) {
+            out.append(tmxXml, pos, std::string::npos);
+            break;
+        }
+        out.append(tmxXml, pos, tagStart - pos);
+        const bool validTag = (tagStart + 8 < tmxXml.size())
+            && (std::isspace(static_cast<unsigned char>(tmxXml[tagStart + 8])) || tmxXml[tagStart + 8] == '/' || tmxXml[tagStart + 8] == '>');
+        const std::size_t tagEnd = tmxXml.find('>', tagStart);
+        if (!validTag || tagEnd == std::string::npos) {
+            out.append(tmxXml, tagStart, 8);
+            pos = tagStart + 8;
+            continue;
+        }
+
+        const std::string tag = tmxXml.substr(tagStart, tagEnd - tagStart + 1);
+        std::string tsxRef;
+        if (!extractXmlAttribute(tag, "source", tsxRef) || tsxRef.empty()) {
+            out.append(tag);
+            pos = tagEnd + 1;
+            continue;
+        }
+
+        std::string firstGid;
+        extractXmlAttribute(tag, "firstgid", firstGid);
+
+        // consume optional empty </tileset> closing tag when not self-closing
+        std::size_t nextPos = tagEnd + 1;
+        const bool selfClosing = (tag.size() >= 2 && tag[tag.size() - 2] == '/');
+        if (!selfClosing) {
+            const std::size_t closePos = tmxXml.find("</tileset>", nextPos);
+            if (closePos != std::string::npos) {
+                nextPos = closePos + 10;
+            }
+        }
+
+        const std::string tsxAssetPath = resolveRelativeSourcePath(tmxDir, tsxRef);
+        std::string tsxText;
+        std::string readErr;
+        if (!source.readTextFile(tsxAssetPath, tsxText, &readErr)) {
+            setError(outError, "failed to load external TSX tileset '" + tsxAssetPath + "': " + readErr);
+            return false;
+        }
+
+        // strip leading xml declaration so the inlined element stays valid
+        std::size_t tsxStart = tsxText.find("<tileset");
+        if (tsxStart == std::string::npos) {
+            setError(outError, "external TSX tileset has no <tileset> element: " + tsxAssetPath);
+            return false;
+        }
+        std::string tsxFragment = tsxText.substr(tsxStart);
+        if (!firstGid.empty()) {
+            const std::size_t firstTagEnd = tsxFragment.find('>');
+            if (firstTagEnd != std::string::npos) {
+                const std::string_view openTag(tsxFragment.data(), firstTagEnd + 1);
+                std::string existingGid;
+                if (!extractXmlAttribute(openTag, "firstgid", existingGid)) {
+                    tsxFragment.insert(8, " firstgid=\"" + firstGid + "\"");
+                }
+            }
+        }
+
+        const std::filesystem::path tsxDir = std::filesystem::path(tsxAssetPath).parent_path();
+        out.append(rewriteTsxImageSources(tsxFragment, tsxDir, tmxDir));
+        pos = nextPos;
+    }
+
+    outXml = std::move(out);
+    return true;
+}
+
+bool loadTmxMapFromStringImpl(const std::string &xmlText,
+                              const std::filesystem::path &workingDir,
+                              const std::filesystem::path &projectRoot,
+                              const std::string &sourceName,
+                              shared::TilemapData &outData,
+                              std::string *outError)
 {
     if (xmlText.empty()) {
         setError(outError, "tilemap data is empty: " + sourceName);
@@ -402,6 +597,41 @@ bool loadTmxMapFromString(const std::string &xmlText,
     }
 
     return convertLoadedMap(map, sourceName, projectRoot, outData, outError);
+}
+
+bool loadTmxMapFromString(const std::string &xmlText,
+                          const std::filesystem::path &workingDir,
+                          const std::filesystem::path &projectRoot,
+                          const std::string &sourceName,
+                          shared::TilemapData &outData,
+                          std::string *outError)
+{
+    return loadTmxMapFromStringImpl(xmlText, workingDir, projectRoot, sourceName, outData, outError);
+}
+
+bool loadTmxMapFromSource(const AssetSource &source,
+                          const std::string &mapPath,
+                          const std::filesystem::path &projectRoot,
+                          shared::TilemapData &outData,
+                          std::string *outError)
+{
+    if (mapPath.empty()) {
+        setError(outError, "tilemap path is empty");
+        return false;
+    }
+
+    std::string xmlText;
+    if (!source.readTextFile(mapPath, xmlText, outError)) {
+        return false;
+    }
+
+    const std::filesystem::path mapDir = std::filesystem::path(mapPath).lexically_normal().parent_path();
+    std::string inlinedXml;
+    if (!inlineExternalTilesets(source, xmlText, mapDir, inlinedXml, outError)) {
+        return false;
+    }
+
+    return loadTmxMapFromStringImpl(inlinedXml, mapDir, projectRoot, mapPath, outData, outError);
 }
 
 } // namespace kaira::runtime

@@ -367,11 +367,7 @@ TilemapHandle ResourceManager::loadTilemap(const std::string &path, std::string 
     TilemapResource resource;
     resource.path = resolvedPath;
     if (isPacked()) {
-        std::string xmlText;
-        if (!readAssetText(path, xmlText, outError)) {
-            return {};
-        }
-        if (!loadTmxMapFromString(xmlText, std::filesystem::path(resolvedPath).parent_path(), m_projectRoot, resolvedPath, resource.data, outError)) {
+        if (!loadTmxMapFromSource(*m_assetSource, path, m_projectRoot, resource.data, outError)) {
             return {};
         }
     } else if (!loadTmxMap(resolvedPath, m_projectRoot, resource.data, outError)) {
@@ -396,11 +392,7 @@ bool ResourceManager::reloadTilemap(const std::string &path, std::string *outErr
 
     shared::TilemapData fresh;
     if (isPacked()) {
-        std::string xmlText;
-        if (!readAssetText(path, xmlText, outError)) {
-            return false;
-        }
-        if (!loadTmxMapFromString(xmlText, std::filesystem::path(resolvedPath).parent_path(), m_projectRoot, resolvedPath, fresh, outError)) {
+        if (!loadTmxMapFromSource(*m_assetSource, path, m_projectRoot, fresh, outError)) {
             return false;
         }
     } else if (!loadTmxMap(resolvedPath, m_projectRoot, fresh, outError)) {
