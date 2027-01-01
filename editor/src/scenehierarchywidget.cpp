@@ -57,7 +57,7 @@ bool hasSceneFileUrl(const QMimeData *mimeData)
 class SceneTreeWidget : public QTreeWidget
 {
 public:
-    using MoveCallback = std::function<void(kaira::shared::EntityId, kaira::shared::EntityId, kaira::shared::EntityId)>;
+    using MoveCallback = std::function<void(kaira::shared::EntityId, kaira::shared::EntityId, kaira::shared::EntityId, bool invertKeepWorld)>;
     using SceneFileDropCallback = std::function<void(const QString &filePath, kaira::shared::EntityId parentId)>;
 
     explicit SceneTreeWidget(MoveCallback onMove, SceneFileDropCallback onSceneFileDropped, QWidget *parent = nullptr)
@@ -130,11 +130,12 @@ protected:
         kaira::shared::EntityId newParentId = kaira::shared::kInvalidEntityId;
         kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId;
 
+        const bool invertKeepWorld = (event->modifiers() & Qt::ShiftModifier) != 0;
         const auto finishDrop = [&]() {
             // ignore Qt's internal move so the tree stays driven by shared::Scene
             event->ignore();
             if (m_onMove) {
-                m_onMove(draggedId, newParentId, beforeId);
+                m_onMove(draggedId, newParentId, beforeId, invertKeepWorld);
             }
         };
 
@@ -203,12 +204,24 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
     m_deleteButton->setEnabled(false);
     toolbarLayout->addWidget(m_deleteButton);
 
+    m_keepWorldTransformButton = new QToolButton(this);
+    m_keepWorldTransformButton->setIcon(QIcon::fromTheme(QStringLiteral("transform-move")));
+    m_keepWorldTransformButton->setText(i18n("Keep World"));
+    m_keepWorldTransformButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_keepWorldTransformButton->setToolTip(i18n("Keep world transform when reparenting (hold Shift on drop to invert)"));
+    m_keepWorldTransformButton->setCheckable(true);
+    m_keepWorldTransformButton->setChecked(true);
+    m_keepWorldTransformButton->setAutoRaise(true);
+    toolbarLayout->addWidget(m_keepWorldTransformButton);
+
     toolbarLayout->addStretch();
     layout->addLayout(toolbarLayout);
 
     m_tree = new SceneTreeWidget(
-        [this](kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId) {
-            reparentEntity(entityId, newParentId, beforeId);
+        [this](kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId, bool invertKeepWorld) {
+            const bool baseKeepWorld = m_keepWorldTransformButton->isChecked();
+            const bool keepWorld = invertKeepWorld ? !baseKeepWorld : baseKeepWorld;
+            reparentEntity(entityId, newParentId, beforeId, keepWorld);
         },
         [this](const QString &filePath, kaira::shared::EntityId parentId) {
             QString storedPath = filePath;
@@ -713,14 +726,28 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
     updatedInstance.overrides.clear();
 
     std::size_t appliedCount = 0;
+    std::size_t unappliedCount = 0;
+    QStringList unappliedDetails;
+    const auto formatPath = [](const std::vector<std::uint64_t> &path) {
+        QStringList parts;
+        for (const std::uint64_t id : path) {
+            parts.append(QString::number(id));
+        }
+        return parts.join(QLatin1Char('/'));
+    };
+
     for (const auto &entityOverride : oldInstance.overrides) {
         if (entityOverride.targetPath.empty()
             || (entityOverride.properties.empty() && entityOverride.removedComponents.empty() && entityOverride.addedComponents.empty())) {
             continue;
         }
+        const QString pathLabel = formatPath(entityOverride.targetPath);
         auto *target = sourceScene.findEntity(entityOverride.targetPath.front());
         if (target == nullptr) {
             updatedInstance.overrides.push_back(entityOverride);
+            const std::size_t count = entityOverride.properties.size() + entityOverride.removedComponents.size() + entityOverride.addedComponents.size();
+            unappliedCount += count;
+            unappliedDetails.append(i18n("%1: target entity not found (%2 override(s))", pathLabel, static_cast<qulonglong>(count)));
             continue;
         }
 
@@ -732,6 +759,8 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
                     ++appliedCount;
                 } else {
                     unapplied.removedComponents.push_back(typeName);
+                    ++unappliedCount;
+                    unappliedDetails.append(i18n("%1: remove '%2' did not match", pathLabel, QString::fromStdString(typeName)));
                 }
             }
             for (const auto &comp : entityOverride.addedComponents) {
@@ -743,6 +772,8 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
                     ++appliedCount;
                 } else {
                     unapplied.properties.push_back(prop);
+                    ++unappliedCount;
+                    unappliedDetails.append(i18n("%1: property '%2' did not apply", pathLabel, QString::fromStdString(prop.property)));
                 }
             }
             if (!unapplied.properties.empty() || !unapplied.removedComponents.empty() || !unapplied.addedComponents.empty()) {
@@ -754,6 +785,9 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
         auto *nestedInstance = target->getComponent<kaira::shared::SceneInstanceComponent>();
         if (nestedInstance == nullptr) {
             updatedInstance.overrides.push_back(entityOverride);
+            const std::size_t count = entityOverride.properties.size() + entityOverride.removedComponents.size() + entityOverride.addedComponents.size();
+            unappliedCount += count;
+            unappliedDetails.append(i18n("%1: target is not a nested scene instance (%2 override(s))", pathLabel, static_cast<qulonglong>(count)));
             continue;
         }
 
@@ -789,7 +823,10 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
     }
 
     if (appliedCount == 0) {
-        KMessageBox::information(this, i18n("No matching overrides could be applied to '%1'.", rawPath), i18n("Apply Overrides to Source"));
+        const QString details = unappliedDetails.isEmpty() ? QString() : QStringLiteral("\n\n") + unappliedDetails.join(QLatin1Char('\n'));
+        KMessageBox::information(this,
+                                 i18n("No matching overrides could be applied to '%1'.%2", rawPath, details),
+                                 i18n("Apply Overrides to Source"));
         return;
     }
 
@@ -799,6 +836,16 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
                            i18n("Failed to save source scene '%1': %2", rawPath, QString::fromStdString(saveResult.error)),
                            i18n("Apply Overrides to Source"));
         return;
+    }
+
+    if (unappliedCount > 0) {
+        KMessageBox::information(this,
+                                 i18n("Applied %1 override(s) to '%2'. %3 override(s) remained on this instance:\n\n%4",
+                                      static_cast<qulonglong>(appliedCount),
+                                      rawPath,
+                                      static_cast<qulonglong>(unappliedCount),
+                                      unappliedDetails.join(QLatin1Char('\n'))),
+                                 i18n("Apply Overrides to Source"));
     }
 
     if (m_undoStack != nullptr) {
@@ -1008,7 +1055,10 @@ void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parent
     }
 }
 
-void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId)
+void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId,
+                                          kaira::shared::EntityId newParentId,
+                                          kaira::shared::EntityId beforeId,
+                                          bool keepWorldTransform)
 {
     if (m_scene == nullptr || entityId == kaira::shared::kInvalidEntityId) {
         return;
@@ -1050,7 +1100,7 @@ void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId, kair
 
     const kaira::shared::Transform oldTransform = entity->transform;
     kaira::shared::Transform newTransform = oldTransform;
-    if (oldParentId != newParentId) {
+    if (keepWorldTransform && oldParentId != newParentId) {
         const kaira::shared::Mat3 oldWorld = m_scene->worldMatrix(entityId);
         const kaira::shared::Mat3 newParentWorld =
             (newParentId != kaira::shared::kInvalidEntityId) ? m_scene->worldMatrix(newParentId) : kaira::shared::Mat3(1.0f);
@@ -1076,7 +1126,7 @@ void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId, kair
                                                         Q_EMIT entitySelected(targetId);
                                                         Q_EMIT entityChanged(targetId);
                                                     }));
-    } else if (m_scene->moveEntity(entityId, newParentId, beforeId, true)) {
+    } else if (m_scene->moveEntity(entityId, newParentId, beforeId, keepWorldTransform)) {
         rebuild();
         if (QTreeWidgetItem *item = findItemById(entityId)) {
             m_tree->setCurrentItem(item);

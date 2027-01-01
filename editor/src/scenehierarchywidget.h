@@ -46,8 +46,10 @@ private Q_SLOTS:
 private:
     void populateCreateMenu(QMenu *menu, kaira::shared::EntityId parentId);
     void createEntityWithParent(kaira::shared::EntityId parentId, const std::string &name, std::vector<kaira::shared::ComponentData> initialComponents = {});
-    void
-    reparentEntity(kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId);
+    void reparentEntity(kaira::shared::EntityId entityId,
+                        kaira::shared::EntityId newParentId,
+                        kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId,
+                        bool keepWorldTransform = true);
     void makeInstanceLocal(kaira::shared::EntityId instanceRootId);
     void applyOverridesToSource(kaira::shared::EntityId instanceRootId);
     void saveBranchAsScene(kaira::shared::EntityId rootId);
@@ -59,5 +61,6 @@ private:
     QTreeWidget *m_tree = nullptr;
     QToolButton *m_addButton = nullptr;
     QToolButton *m_deleteButton = nullptr;
+    QToolButton *m_keepWorldTransformButton = nullptr;
     bool m_updating = false;
 };

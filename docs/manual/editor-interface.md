@@ -48,10 +48,11 @@ In **Filesystem**, the **Create New...** menu includes **New UI Document...** (b
 The **Scene Hierarchy** dock lists the entity tree for the active `.kscene` file. From here you can:
 
 - Add typed entities and child entities.
-- Drag and drop entities to reparent them.
+- Drag and drop entities to reparent them. Use the **Keep World** toolbar toggle (on by default) to preserve world transforms on reparent, or hold **Shift** while dropping to invert the toggle for that single drop.
 - Drag `.kscene` files from the **Filesystem** panel into the hierarchy to create nested **Scene Instances**.
 - Inspect instanced children (shown read-only inside the instance).
 - Use **Make Local** to flatten a scene instance into editable local entities.
+- Use **Apply Overrides to Source** to write matching overrides back into the referenced `.kscene` file; any unapplied overrides remain on the instance and are reported in a dialog.
 
 ## Inspector
 
