@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Desktop Entry]
+Type=Application
+Name=Kaira
+GenericName=Kaira Game Engine Editor
+Comment=Kaira Game Engine Editor built using KDE Frameworks
+Exec=kaira_editor
+Icon=applications-games
+Terminal=false
+Categories=Development;IDE;
+Keywords=game;engine;editor;2d;vulkan;lua;kde;
+StartupNotify=true
+StartupWMClass=kaira_editor

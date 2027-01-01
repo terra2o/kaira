@@ -98,6 +98,11 @@ target_compile_definitions(kaira_editor PRIVATE
     KAIRA_DEFAULT_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 
+install(TARGETS kaira_editor
+    ${KDE_INSTALL_TARGETS_DEFAULT_ARGS}
+)
+install(FILES io.github.terra2o.kaira.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+install(FILES io.github.terra2o.kaira.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
 install(FILES src/kaira_editor.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
 
 find_package(KF6DocTools QUIET)

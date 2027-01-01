@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<component type="desktop-application">
+  <id>io.github.terra2o.kaira</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Kaira</name>
+  <summary>Kaira Game Engine Editor built using KDE Frameworks</summary>
+  <description>
+    <p>
+      Kaira is a 2D game engine that pairs a native Qt Widgets and KDE Frameworks
+      editor with a standalone C++20 Vulkan runtime. Games ship without Qt or
+      KDE dependencies, while the editor follows your desktop style and tooling.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>Embedded Vulkan viewport with scene picking, gizmos, and live previews for sprites, particles, and 2D lighting</li>
+      <li>Scene hierarchy with reusable scene instances, property and structural overrides, and per-tab undo/redo</li>
+      <li>Box2D physics, Tiled (.tmx) tilemaps, flipbook and property animation timelines, and custom sprite shaders</li>
+      <li>Lua and C++20 scripting edited in-place with KTextEditor and KSyntaxHighlighting</li>
+      <li>RmlUi in-game interfaces with FreeType font rendering and miniaudio sound buses</li>
+      <li>Standalone game exports packaged with KArchive into a runnable binary and cooked asset ZIP</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.terra2o.kaira.desktop</launchable>
+  <url type="homepage">https://kaira.terra2o.com</url>
+  <url type="bugtracker">https://github.com/terra2o/kaira/issues</url>
+  <developer id="io.github.terra2o">
+    <name>M. Taha "terra2o" Kırçalı</name>
+  </developer>
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.102.0" date="2027-01-01"/>
+  </releases>
+</component>
