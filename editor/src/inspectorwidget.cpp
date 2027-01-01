@@ -60,6 +60,132 @@ bool hasPhysicsBody(const kaira::shared::Entity &entity)
         || entity.hasComponent<kaira::shared::RigidBody2DComponent>();
 }
 
+template<typename... Ts>
+struct ComponentOverloaded : Ts... {
+    using Ts::operator()...;
+};
+
+std::string overrideComponentTypeName(const kaira::shared::OverrideComponentData &data)
+{
+    using namespace kaira::shared;
+    return std::visit(ComponentOverloaded{
+                          [](const SpriteComponent &) {
+                              return std::string("sprite");
+                          },
+                          [](const AnimatedSprite2DComponent &) {
+                              return std::string("animated_sprite2d");
+                          },
+                          [](const AnimationPlayerComponent &) {
+                              return std::string("animation_player");
+                          },
+                          [](const Camera2DComponent &) {
+                              return std::string("camera2d");
+                          },
+                          [](const Collider2DComponent &) {
+                              return std::string("collider2d");
+                          },
+                          [](const Area2DComponent &) {
+                              return std::string("area2d");
+                          },
+                          [](const StaticBody2DComponent &) {
+                              return std::string("static_body2d");
+                          },
+                          [](const AnimatableBody2DComponent &) {
+                              return std::string("animatable_body2d");
+                          },
+                          [](const CharacterBody2DComponent &) {
+                              return std::string("character_body2d");
+                          },
+                          [](const RigidBody2DComponent &) {
+                              return std::string("rigid_body2d");
+                          },
+                          [](const AudioSourceComponent &) {
+                              return std::string("audio_source");
+                          },
+                          [](const ScriptComponent &) {
+                              return std::string("script");
+                          },
+                          [](const TilemapComponent &) {
+                              return std::string("tilemap");
+                          },
+                          [](const ParticleEmitter2DComponent &) {
+                              return std::string("particle_emitter2d");
+                          },
+                          [](const PointLight2DComponent &) {
+                              return std::string("point_light2d");
+                          },
+                          [](const DirectionalLight2DComponent &) {
+                              return std::string("directional_light2d");
+                          },
+                          [](const LightOccluder2DComponent &) {
+                              return std::string("light_occluder2d");
+                          },
+                      },
+                      data);
+}
+
+QString resolveInstancePath(const QString &projectRoot, const std::string &path)
+{
+    const QString qpath = QString::fromStdString(path);
+    if (QFileInfo(qpath).isAbsolute() || projectRoot.isEmpty()) {
+        return qpath;
+    }
+    return QDir(projectRoot).filePath(qpath);
+}
+
+std::vector<std::uint64_t> parseTargetPathData(const QVariant &data)
+{
+    std::vector<std::uint64_t> result;
+    const QString encoded = data.toString();
+    if (encoded.isEmpty()) {
+        return result;
+    }
+    const QStringList parts = encoded.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    result.reserve(static_cast<std::size_t>(parts.size()));
+    for (const QString &part : parts) {
+        bool ok = false;
+        const std::uint64_t id = part.toULongLong(&ok);
+        if (ok) {
+            result.push_back(id);
+        }
+    }
+    return result;
+}
+
+QString encodeTargetPathData(const std::vector<std::uint64_t> &path)
+{
+    QStringList parts;
+    parts.reserve(static_cast<qsizetype>(path.size()));
+    for (const std::uint64_t id : path) {
+        parts.append(QString::number(id));
+    }
+    return parts.join(QLatin1Char('/'));
+}
+
+void pruneEmptyEntityOverride(kaira::shared::SceneInstanceComponent &instance, std::size_t overrideIndex)
+{
+    if (overrideIndex >= instance.overrides.size()) {
+        return;
+    }
+    const auto &ov = instance.overrides[overrideIndex];
+    if (ov.properties.empty() && ov.removedComponents.empty() && ov.addedComponents.empty()) {
+        instance.overrides.erase(instance.overrides.begin() + static_cast<std::ptrdiff_t>(overrideIndex));
+    }
+}
+
+kaira::shared::EntityOverride &ensureEntityOverride(kaira::shared::SceneInstanceComponent &instance, const std::vector<std::uint64_t> &targetPath)
+{
+    for (auto &ov : instance.overrides) {
+        if (ov.targetPath == targetPath) {
+            return ov;
+        }
+    }
+    kaira::shared::EntityOverride created;
+    created.targetPath = targetPath;
+    instance.overrides.push_back(std::move(created));
+    return instance.overrides.back();
+}
+
 } // namespace
 
 InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent)
@@ -1041,6 +1167,130 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     overridesListLayout->setContentsMargins(0, 0, 0, 0);
     overridesListLayout->setSpacing(2);
     sceneInstOuterLayout->addWidget(m_sceneInstanceOverridesList);
+
+    m_sceneInstanceStructuralWidget = new QWidget(m_sceneInstanceGroup);
+    auto *structuralLayout = new QVBoxLayout(m_sceneInstanceStructuralWidget);
+    structuralLayout->setContentsMargins(0, 4, 0, 0);
+    structuralLayout->setSpacing(4);
+    auto *structuralTitle = new QLabel(i18n("Structural Overrides"), m_sceneInstanceStructuralWidget);
+    QFont structuralTitleFont = structuralTitle->font();
+    structuralTitleFont.setBold(true);
+    structuralTitle->setFont(structuralTitleFont);
+    structuralLayout->addWidget(structuralTitle);
+
+    m_sceneInstanceTargetCombo = new QComboBox(m_sceneInstanceStructuralWidget);
+    structuralLayout->addWidget(m_sceneInstanceTargetCombo);
+
+    auto *structuralButtonsLayout = new QHBoxLayout();
+    structuralButtonsLayout->setContentsMargins(0, 0, 0, 0);
+    auto *addCompOverrideBtn = new QToolButton(m_sceneInstanceStructuralWidget);
+    addCompOverrideBtn->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
+    addCompOverrideBtn->setText(i18n("Add Component"));
+    addCompOverrideBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addCompOverrideBtn->setPopupMode(QToolButton::InstantPopup);
+    auto *addCompOverrideMenu = new QMenu(addCompOverrideBtn);
+    auto registerAddOverride = [this, addCompOverrideMenu](const QString &label, kaira::shared::OverrideComponentData sample) {
+        QAction *action = addCompOverrideMenu->addAction(label);
+        connect(action, &QAction::triggered, this, [this, label, sample = std::move(sample)]() {
+            const auto targetPath = parseTargetPathData(m_sceneInstanceTargetCombo->currentData());
+            if (!targetPath.empty()) {
+                addSceneInstanceComponentOverride(targetPath, sample, label);
+            }
+        });
+    };
+    registerAddOverride(i18n("Sprite"), kaira::shared::SpriteComponent{});
+    registerAddOverride(i18n("Animated Sprite 2D"), kaira::shared::AnimatedSprite2DComponent{});
+    registerAddOverride(i18n("Animation Player"), kaira::shared::AnimationPlayerComponent{});
+    registerAddOverride(i18n("Camera 2D"), kaira::shared::Camera2DComponent{});
+    registerAddOverride(i18n("Collider 2D"), kaira::shared::Collider2DComponent{});
+    registerAddOverride(i18n("Area 2D"), kaira::shared::Area2DComponent{});
+    registerAddOverride(i18n("Static Body 2D"), kaira::shared::StaticBody2DComponent{});
+    registerAddOverride(i18n("Animatable Body 2D"), kaira::shared::AnimatableBody2DComponent{});
+    registerAddOverride(i18n("Character Body 2D"), kaira::shared::CharacterBody2DComponent{});
+    registerAddOverride(i18n("Rigid Body 2D"), kaira::shared::RigidBody2DComponent{});
+    registerAddOverride(i18n("Audio Source"), kaira::shared::AudioSourceComponent{});
+    registerAddOverride(i18n("Script"), kaira::shared::ScriptComponent{});
+    registerAddOverride(i18n("Tilemap"), kaira::shared::TilemapComponent{});
+    registerAddOverride(i18n("Particle Emitter 2D"), kaira::shared::ParticleEmitter2DComponent{});
+    registerAddOverride(i18n("Point Light 2D"), kaira::shared::PointLight2DComponent{});
+    registerAddOverride(i18n("Directional Light 2D"), kaira::shared::DirectionalLight2DComponent{});
+    registerAddOverride(i18n("Light Occluder 2D"), kaira::shared::LightOccluder2DComponent{});
+    addCompOverrideBtn->setMenu(addCompOverrideMenu);
+
+    auto *removeCompOverrideBtn = new QToolButton(m_sceneInstanceStructuralWidget);
+    removeCompOverrideBtn->setIcon(QIcon::fromTheme(QStringLiteral("list-remove")));
+    removeCompOverrideBtn->setText(i18n("Remove Component"));
+    removeCompOverrideBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    removeCompOverrideBtn->setPopupMode(QToolButton::InstantPopup);
+    m_sceneInstanceRemoveCompMenu = new QMenu(removeCompOverrideBtn);
+    removeCompOverrideBtn->setMenu(m_sceneInstanceRemoveCompMenu);
+
+    connect(m_sceneInstanceRemoveCompMenu, &QMenu::aboutToShow, this, [this]() {
+        m_sceneInstanceRemoveCompMenu->clear();
+        if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+            return;
+        }
+        const auto *entity = m_scene->findEntity(m_entityId);
+        const auto *sceneInstance = entity ? entity->getComponent<kaira::shared::SceneInstanceComponent>() : nullptr;
+        if (sceneInstance == nullptr || sceneInstance->scenePath.empty()) {
+            return;
+        }
+        const auto targetPath = parseTargetPathData(m_sceneInstanceTargetCombo->currentData());
+        if (targetPath.empty()) {
+            return;
+        }
+
+        kaira::shared::Scene tempRoot;
+        tempRoot.name = "OverridePreview";
+        auto &tempInst = tempRoot.createEntity("Instance");
+        tempInst.setComponent(*sceneInstance);
+        const auto loader = [this](const std::string &path, kaira::shared::Scene &outScene) {
+            return kaira::shared::loadScene(resolveInstancePath(m_projectRoot, path).toStdString(), outScene);
+        };
+        const auto resolved = kaira::shared::resolveScene(tempRoot, loader);
+        if (!resolved.ok) {
+            return;
+        }
+        const kaira::shared::Entity *targetEntity = nullptr;
+        for (const auto &candidate : resolved.resolved.scene.entities) {
+            const auto it = resolved.resolved.provenance.find(candidate.id);
+            if (it != resolved.resolved.provenance.end() && it->second.localPath == targetPath) {
+                targetEntity = &candidate;
+                break;
+            }
+        }
+        if (targetEntity == nullptr) {
+            return;
+        }
+        bool addedAny = false;
+        for (const auto &comp : targetEntity->components) {
+            std::visit(
+                [this, &targetPath, &addedAny](const auto &inner) {
+                    using T = std::decay_t<decltype(inner)>;
+                    if constexpr (!std::is_same_v<T, kaira::shared::SceneInstanceComponent>) {
+                        const std::string typeName = overrideComponentTypeName(inner);
+                        const QString qTypeName = QString::fromStdString(typeName);
+                        QAction *action = m_sceneInstanceRemoveCompMenu->addAction(qTypeName);
+                        connect(action, &QAction::triggered, this, [this, targetPath, typeName, qTypeName]() {
+                            removeSceneInstanceComponentOverride(targetPath, typeName, qTypeName);
+                        });
+                        addedAny = true;
+                    }
+                },
+                comp);
+        }
+        if (!addedAny) {
+            QAction *emptyAction = m_sceneInstanceRemoveCompMenu->addAction(i18n("No removable components"));
+            emptyAction->setEnabled(false);
+        }
+    });
+
+    structuralButtonsLayout->addWidget(addCompOverrideBtn);
+    structuralButtonsLayout->addWidget(removeCompOverrideBtn);
+    structuralButtonsLayout->addStretch();
+    structuralLayout->addLayout(structuralButtonsLayout);
+    m_sceneInstanceStructuralWidget->setVisible(false);
+    sceneInstOuterLayout->addWidget(m_sceneInstanceStructuralWidget);
 
     m_sceneInstanceScriptWarning = new QWidget(m_sceneInstanceGroup);
     auto *instScriptWarnLayout = new QVBoxLayout(m_sceneInstanceScriptWarning);
@@ -2306,6 +2556,7 @@ void InspectorWidget::updateComponentSections(const kaira::shared::Entity *entit
     if (sceneInstance != nullptr) {
         m_sceneInstancePathEdit->setText(QString::fromStdString(sceneInstance->scenePath));
         rebuildSceneInstanceOverridesList(*sceneInstance);
+        updateSceneInstanceStructuralControls(*sceneInstance);
         updateSceneInstanceScriptOverrides(*sceneInstance, watchPaths);
     }
 
@@ -2422,7 +2673,7 @@ void InspectorWidget::rebuildSceneInstanceOverridesList(const kaira::shared::Sce
 {
     std::size_t totalOverrides = 0;
     for (const auto &entityOverride : sceneInstance.overrides) {
-        totalOverrides += entityOverride.properties.size();
+        totalOverrides += entityOverride.properties.size() + entityOverride.removedComponents.size() + entityOverride.addedComponents.size();
     }
     m_sceneInstanceOverrideCount->setText(QString::number(totalOverrides));
 
@@ -2436,35 +2687,91 @@ void InspectorWidget::rebuildSceneInstanceOverridesList(const kaira::shared::Sce
         delete existingItem;
     }
 
+    const auto addOverrideRow = [this, listLayout](const QString &rowText, const QString &tooltip, std::function<void()> onRevert) {
+        auto *rowWidget = new QWidget(m_sceneInstanceOverridesList);
+        auto *rowLayout = new QHBoxLayout(rowWidget);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+
+        auto *label = new QLabel(rowText, rowWidget);
+        rowLayout->addWidget(label, 1);
+
+        auto *revertButton = new QToolButton(rowWidget);
+        revertButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
+        revertButton->setToolTip(tooltip);
+        revertButton->setAutoRaise(true);
+        connect(revertButton, &QToolButton::clicked, this, std::move(onRevert));
+        rowLayout->addWidget(revertButton);
+        listLayout->addWidget(rowWidget);
+    };
+
     for (std::size_t overrideIndex = 0; overrideIndex < sceneInstance.overrides.size(); ++overrideIndex) {
         const auto &entityOverride = sceneInstance.overrides[overrideIndex];
-        QStringList pathParts;
-        for (std::uint64_t id : entityOverride.targetPath) {
-            pathParts.append(QString::number(id));
+        const QString targetPathLabel = encodeTargetPathData(entityOverride.targetPath);
+
+        for (std::size_t removedIndex = 0; removedIndex < entityOverride.removedComponents.size(); ++removedIndex) {
+            const auto &typeName = entityOverride.removedComponents[removedIndex];
+            const QString rowText = QStringLiteral("%1 · -%2").arg(targetPathLabel, QString::fromStdString(typeName));
+            addOverrideRow(rowText, i18n("Revert removed component override"), [this, overrideIndex, removedIndex]() {
+                revertSceneInstanceRemovedComponent(overrideIndex, removedIndex);
+            });
         }
-        const QString targetPathLabel = pathParts.join(QLatin1Char('/'));
+
+        for (std::size_t addedIndex = 0; addedIndex < entityOverride.addedComponents.size(); ++addedIndex) {
+            const std::string typeName = overrideComponentTypeName(entityOverride.addedComponents[addedIndex]);
+            const QString rowText = QStringLiteral("%1 · +%2").arg(targetPathLabel, QString::fromStdString(typeName));
+            addOverrideRow(rowText, i18n("Revert added component override"), [this, overrideIndex, addedIndex]() {
+                revertSceneInstanceAddedComponent(overrideIndex, addedIndex);
+            });
+        }
 
         for (std::size_t propertyIndex = 0; propertyIndex < entityOverride.properties.size(); ++propertyIndex) {
             const auto &propertyOverride = entityOverride.properties[propertyIndex];
-            auto *rowWidget = new QWidget(m_sceneInstanceOverridesList);
-            auto *rowLayout = new QHBoxLayout(rowWidget);
-            rowLayout->setContentsMargins(0, 0, 0, 0);
-
             const QString rowText = QStringLiteral("%1 · %2").arg(targetPathLabel, QString::fromStdString(propertyOverride.property));
-            auto *propertyLabel = new QLabel(rowText, rowWidget);
-            rowLayout->addWidget(propertyLabel, 1);
-
-            auto *revertButton = new QToolButton(rowWidget);
-            revertButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-undo")));
-            revertButton->setToolTip(i18n("Revert override"));
-            revertButton->setAutoRaise(true);
-            connect(revertButton, &QToolButton::clicked, this, [this, overrideIndex, propertyIndex]() {
+            addOverrideRow(rowText, i18n("Revert override"), [this, overrideIndex, propertyIndex]() {
                 revertSceneInstanceOverride(overrideIndex, propertyIndex);
             });
-            rowLayout->addWidget(revertButton);
-            listLayout->addWidget(rowWidget);
         }
     }
+}
+
+void InspectorWidget::updateSceneInstanceStructuralControls(const kaira::shared::SceneInstanceComponent &sceneInstance)
+{
+    const QString previousData = m_sceneInstanceTargetCombo->currentData().toString();
+    m_sceneInstanceTargetCombo->clear();
+
+    if (sceneInstance.scenePath.empty()) {
+        m_sceneInstanceStructuralWidget->setVisible(false);
+        return;
+    }
+
+    kaira::shared::Scene tempRoot;
+    tempRoot.name = "OverrideTargets";
+    auto &tempInst = tempRoot.createEntity("Instance");
+    tempInst.setComponent(sceneInstance);
+    const auto loader = [this](const std::string &path, kaira::shared::Scene &outScene) {
+        return kaira::shared::loadScene(resolveInstancePath(m_projectRoot, path).toStdString(), outScene);
+    };
+    const auto resolved = kaira::shared::resolveScene(tempRoot, loader);
+    if (!resolved.ok) {
+        m_sceneInstanceStructuralWidget->setVisible(false);
+        return;
+    }
+
+    for (const auto &resolvedEntity : resolved.resolved.scene.entities) {
+        const auto provIt = resolved.resolved.provenance.find(resolvedEntity.id);
+        if (provIt == resolved.resolved.provenance.end()) {
+            continue;
+        }
+        const QString encoded = encodeTargetPathData(provIt->second.localPath);
+        const QString label = QStringLiteral("%1 (%2)").arg(QString::fromStdString(resolvedEntity.name), encoded);
+        m_sceneInstanceTargetCombo->addItem(label, encoded);
+    }
+
+    const int restoreIdx = m_sceneInstanceTargetCombo->findData(previousData);
+    if (restoreIdx >= 0) {
+        m_sceneInstanceTargetCombo->setCurrentIndex(restoreIdx);
+    }
+    m_sceneInstanceStructuralWidget->setVisible(m_sceneInstanceTargetCombo->count() > 0);
 }
 
 void InspectorWidget::revertSceneInstanceOverride(std::size_t overrideIndex, std::size_t propertyIndex)
@@ -2488,9 +2795,7 @@ void InspectorWidget::revertSceneInstanceOverride(std::size_t overrideIndex, std
     kaira::shared::SceneInstanceComponent updatedInstance = *existingInstance;
     auto &properties = updatedInstance.overrides[overrideIndex].properties;
     properties.erase(properties.begin() + static_cast<std::ptrdiff_t>(propertyIndex));
-    if (properties.empty()) {
-        updatedInstance.overrides.erase(updatedInstance.overrides.begin() + static_cast<std::ptrdiff_t>(overrideIndex));
-    }
+    pruneEmptyEntityOverride(updatedInstance, overrideIndex);
 
     if (m_undoStack != nullptr) {
         m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
@@ -2498,6 +2803,176 @@ void InspectorWidget::revertSceneInstanceOverride(std::size_t overrideIndex, std
                                                                                          previousInstance,
                                                                                          updatedInstance,
                                                                                          i18n("Revert Scene Override"),
+                                                                                         [this](kaira::shared::EntityId targetId) {
+                                                                                             refreshEntity(targetId);
+                                                                                         }));
+        return;
+    }
+
+    entity->setComponent(updatedInstance);
+    refreshEntity(m_entityId);
+    Q_EMIT sceneModified();
+}
+
+void InspectorWidget::revertSceneInstanceRemovedComponent(std::size_t overrideIndex, std::size_t removedIndex)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    const auto *existingInstance = entity ? entity->getComponent<kaira::shared::SceneInstanceComponent>() : nullptr;
+    if (existingInstance == nullptr || overrideIndex >= existingInstance->overrides.size()) {
+        return;
+    }
+    if (removedIndex >= existingInstance->overrides[overrideIndex].removedComponents.size()) {
+        return;
+    }
+
+    const kaira::shared::SceneInstanceComponent previousInstance = *existingInstance;
+    kaira::shared::SceneInstanceComponent updatedInstance = *existingInstance;
+    auto &removed = updatedInstance.overrides[overrideIndex].removedComponents;
+    removed.erase(removed.begin() + static_cast<std::ptrdiff_t>(removedIndex));
+    pruneEmptyEntityOverride(updatedInstance, overrideIndex);
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                         m_entityId,
+                                                                                         previousInstance,
+                                                                                         updatedInstance,
+                                                                                         i18n("Revert Removed Component Override"),
+                                                                                         [this](kaira::shared::EntityId targetId) {
+                                                                                             refreshEntity(targetId);
+                                                                                         }));
+        return;
+    }
+
+    entity->setComponent(updatedInstance);
+    refreshEntity(m_entityId);
+    Q_EMIT sceneModified();
+}
+
+void InspectorWidget::revertSceneInstanceAddedComponent(std::size_t overrideIndex, std::size_t addedIndex)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    const auto *existingInstance = entity ? entity->getComponent<kaira::shared::SceneInstanceComponent>() : nullptr;
+    if (existingInstance == nullptr || overrideIndex >= existingInstance->overrides.size()) {
+        return;
+    }
+    if (addedIndex >= existingInstance->overrides[overrideIndex].addedComponents.size()) {
+        return;
+    }
+
+    const kaira::shared::SceneInstanceComponent previousInstance = *existingInstance;
+    kaira::shared::SceneInstanceComponent updatedInstance = *existingInstance;
+    auto &added = updatedInstance.overrides[overrideIndex].addedComponents;
+    added.erase(added.begin() + static_cast<std::ptrdiff_t>(addedIndex));
+    pruneEmptyEntityOverride(updatedInstance, overrideIndex);
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                         m_entityId,
+                                                                                         previousInstance,
+                                                                                         updatedInstance,
+                                                                                         i18n("Revert Added Component Override"),
+                                                                                         [this](kaira::shared::EntityId targetId) {
+                                                                                             refreshEntity(targetId);
+                                                                                         }));
+        return;
+    }
+
+    entity->setComponent(updatedInstance);
+    refreshEntity(m_entityId);
+    Q_EMIT sceneModified();
+}
+
+void InspectorWidget::addSceneInstanceComponentOverride(const std::vector<std::uint64_t> &targetPath,
+                                                        const kaira::shared::OverrideComponentData &data,
+                                                        const QString &label)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId || targetPath.empty()) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    const auto *existingInstance = entity ? entity->getComponent<kaira::shared::SceneInstanceComponent>() : nullptr;
+    if (existingInstance == nullptr) {
+        return;
+    }
+
+    const kaira::shared::SceneInstanceComponent previousInstance = *existingInstance;
+    kaira::shared::SceneInstanceComponent updatedInstance = *existingInstance;
+    auto &entityOverride = ensureEntityOverride(updatedInstance, targetPath);
+    const std::string typeName = overrideComponentTypeName(data);
+
+    std::erase(entityOverride.removedComponents, typeName);
+    bool replaced = false;
+    for (auto &existingAdded : entityOverride.addedComponents) {
+        if (overrideComponentTypeName(existingAdded) == typeName) {
+            existingAdded = data;
+            replaced = true;
+            break;
+        }
+    }
+    if (!replaced) {
+        entityOverride.addedComponents.push_back(data);
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                         m_entityId,
+                                                                                         previousInstance,
+                                                                                         updatedInstance,
+                                                                                         i18n("Override Add %1", label),
+                                                                                         [this](kaira::shared::EntityId targetId) {
+                                                                                             refreshEntity(targetId);
+                                                                                         }));
+        return;
+    }
+
+    entity->setComponent(updatedInstance);
+    refreshEntity(m_entityId);
+    Q_EMIT sceneModified();
+}
+
+void InspectorWidget::removeSceneInstanceComponentOverride(const std::vector<std::uint64_t> &targetPath, const std::string &typeName, const QString &label)
+{
+    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId || targetPath.empty() || typeName.empty()) {
+        return;
+    }
+    auto *entity = m_scene->findEntity(m_entityId);
+    const auto *existingInstance = entity ? entity->getComponent<kaira::shared::SceneInstanceComponent>() : nullptr;
+    if (existingInstance == nullptr) {
+        return;
+    }
+
+    const kaira::shared::SceneInstanceComponent previousInstance = *existingInstance;
+    kaira::shared::SceneInstanceComponent updatedInstance = *existingInstance;
+    auto &entityOverride = ensureEntityOverride(updatedInstance, targetPath);
+
+    const std::size_t erasedAdded = std::erase_if(entityOverride.addedComponents, [&typeName](const kaira::shared::OverrideComponentData &added) {
+        return overrideComponentTypeName(added) == typeName;
+    });
+    if (erasedAdded == 0) {
+        if (std::find(entityOverride.removedComponents.begin(), entityOverride.removedComponents.end(), typeName) == entityOverride.removedComponents.end()) {
+            entityOverride.removedComponents.push_back(typeName);
+        }
+    }
+
+    for (std::size_t i = 0; i < updatedInstance.overrides.size(); ++i) {
+        if (updatedInstance.overrides[i].targetPath == targetPath) {
+            pruneEmptyEntityOverride(updatedInstance, i);
+            break;
+        }
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                         m_entityId,
+                                                                                         previousInstance,
+                                                                                         updatedInstance,
+                                                                                         i18n("Override Remove %1", label),
                                                                                          [this](kaira::shared::EntityId targetId) {
                                                                                              refreshEntity(targetId);
                                                                                          }));

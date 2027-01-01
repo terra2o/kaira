@@ -148,7 +148,12 @@ private:
     void revertSceneInstanceOverrideByKey(const std::vector<std::uint64_t> &targetPath, const std::string &propertyKey);
     void setWatchedFiles(const QStringList &paths);
     void rebuildSceneInstanceOverridesList(const kaira::shared::SceneInstanceComponent &sceneInstance);
+    void updateSceneInstanceStructuralControls(const kaira::shared::SceneInstanceComponent &sceneInstance);
     void revertSceneInstanceOverride(std::size_t overrideIndex, std::size_t propertyIndex);
+    void revertSceneInstanceRemovedComponent(std::size_t overrideIndex, std::size_t removedIndex);
+    void revertSceneInstanceAddedComponent(std::size_t overrideIndex, std::size_t addedIndex);
+    void addSceneInstanceComponentOverride(const std::vector<std::uint64_t> &targetPath, const kaira::shared::OverrideComponentData &data, const QString &label);
+    void removeSceneInstanceComponentOverride(const std::vector<std::uint64_t> &targetPath, const std::string &typeName, const QString &label);
 
     kaira::shared::Scene *m_scene = nullptr;
     QUndoStack *m_undoStack = nullptr;
@@ -323,6 +328,9 @@ private:
     QLineEdit *m_sceneInstancePathEdit = nullptr;
     QLabel *m_sceneInstanceOverrideCount = nullptr;
     QWidget *m_sceneInstanceOverridesList = nullptr;
+    QWidget *m_sceneInstanceStructuralWidget = nullptr;
+    QComboBox *m_sceneInstanceTargetCombo = nullptr;
+    QMenu *m_sceneInstanceRemoveCompMenu = nullptr;
     QWidget *m_sceneInstanceScriptWarning = nullptr;
     QLabel *m_sceneInstanceScriptWarningLabel = nullptr;
     QWidget *m_sceneInstanceScriptOverridesContainer = nullptr;
