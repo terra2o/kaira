@@ -1744,9 +1744,14 @@ QString MainWindow::findRuntimeRunner() const
     }
 
     const QString appDir = QCoreApplication::applicationDirPath();
+#ifdef Q_OS_WIN
+    const QString exeName = QStringLiteral("kaira_runtime_runner.exe");
+#else
+    const QString exeName = QStringLiteral("kaira_runtime_runner");
+#endif
     const QStringList candidates = {
-        QDir(appDir).filePath(QStringLiteral("kaira_runtime_runner")),
-        QDir(appDir).filePath(QStringLiteral("../runtime/kaira_runtime_runner")),
+        QDir(appDir).filePath(exeName),
+        QDir(appDir).filePath(QStringLiteral("../runtime/") + exeName),
     };
     for (const QString &candidate : candidates) {
         const QFileInfo info(candidate);

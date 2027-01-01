@@ -28,10 +28,16 @@ ToolRunner::ToolRunner(QWidget *parentWidget, OutputLogWidget *outputLog, QObjec
 
 QString ToolRunner::findTool(const QString &toolName)
 {
+    QString exeName = toolName;
+#ifdef Q_OS_WIN
+    if (!exeName.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) {
+        exeName += QStringLiteral(".exe");
+    }
+#endif
     const QDir appDir(QCoreApplication::applicationDirPath());
     const QStringList candidates = {
-        appDir.filePath(toolName),
-        appDir.filePath(QStringLiteral("../tools/") + toolName),
+        appDir.filePath(exeName),
+        appDir.filePath(QStringLiteral("../tools/") + exeName),
     };
 
     for (const QString &candidate : candidates) {

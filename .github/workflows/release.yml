@@ -143,6 +143,7 @@ jobs:
           $craftScript = "C:\CraftRoot\craft\bin\craft.py"
           $craftPackages = @(
             "kde/frameworks/extra-cmake-modules",
+            "kde/frameworks/tier1/breeze-icons",
             "kde/frameworks/tier1/kcoreaddons",
             "kde/frameworks/tier1/ki18n",
             "kde/frameworks/tier1/kconfig",
@@ -228,10 +229,14 @@ jobs:
           cmake --install build-win-engine
           Copy-Item build-win-engine\runtime\kaira_runtime_runner.exe staging\bin\kaira_runtime_runner.exe -Force
 
-          # deploy Qt6 DLLs, Qt plugins, and MSVC runtime DLLs
+          # deploy Qt6 DLLs and Qt plugins
           $windeployqt = "C:\CraftRoot\bin\windeployqt.exe"
-          if (Test-Path $windeployqt) {
-            & $windeployqt --release --no-translations --plugindir staging\plugins staging\bin\kaira_editor.exe
+          if (!(Test-Path $windeployqt)) {
+            throw "windeployqt.exe not found at $windeployqt"
+          }
+          & $windeployqt --release --no-translations --plugindir staging\plugins staging\bin\kaira_editor.exe
+          if ($LASTEXITCODE -ne 0) {
+            throw "windeployqt failed with exit code $LASTEXITCODE"
           }
 
           @"
@@ -241,12 +246,38 @@ jobs:
           "@ | Set-Content -Path staging\bin\qt.conf -Encoding ascii
 
           # copy Craft plugin and data directories used by KF6 / KTextEditor / icons
-          foreach ($dir in @("plugins", "bin\data", "share\icons", "share\org.kde.syntax-highlighting")) {
+          # QStandardPaths::GenericDataLocation searches <appDir>/data on Windows
+          foreach ($dir in @("plugins", "bin\data")) {
             $src = Join-Path "C:\CraftRoot" $dir
             if (Test-Path $src) {
               $dest = Join-Path "staging" $dir
               New-Item -ItemType Directory -Force -Path $dest | Out-Null
               Copy-Item (Join-Path $src "*") $dest -Recurse -Force
+            }
+          }
+          foreach ($shareDir in @("icons", "org.kde.syntax-highlighting")) {
+            $src = Join-Path "C:\CraftRoot\share" $shareDir
+            if (Test-Path $src) {
+              $dest = Join-Path "staging\bin\data" $shareDir
+              New-Item -ItemType Directory -Force -Path $dest | Out-Null
+              Copy-Item (Join-Path $src "*") $dest -Recurse -Force
+            }
+          }
+
+          # bundle glslangValidator for shader compilation invoked from the editor and CLI tools
+          $glslangToolsDir = "C:\vcpkg_installed\x64-windows\tools\glslang"
+          foreach ($tool in @("glslangValidator.exe", "glslang.exe")) {
+            $toolPath = Join-Path $glslangToolsDir $tool
+            if (Test-Path $toolPath) {
+              Copy-Item $toolPath staging\bin\ -Force
+            }
+          }
+
+          # bundle loose MSVC CRT DLLs so users do not need a separate VC++ redist install
+          if ($env:VCToolsRedistDir) {
+            $crtDir = Get-ChildItem -Path "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -ne $crtDir) {
+              Copy-Item (Join-Path $crtDir.FullName "*.dll") staging\bin\ -Force
             }
           }
 
@@ -256,7 +287,7 @@ jobs:
           $queue = [System.Collections.Generic.Queue[string]]::new()
           $visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
-          Get-ChildItem staging\bin -Include "*.exe","*.dll" -File | ForEach-Object {
+          Get-ChildItem staging\bin -File | Where-Object { $_.Extension -in ".exe", ".dll" } | ForEach-Object {
             $queue.Enqueue($_.FullName)
             [void]$visited.Add($_.FullName)
           }
@@ -273,6 +304,10 @@ jobs:
             foreach ($line in $deps) {
               if ($line -match '^\s+(\S+\.dll)\s*$') {
                 $dllName = $matches[1]
+                # vulkan-1.dll is provided by the system GPU driver / Vulkan runtime
+                if ($dllName -ieq "vulkan-1.dll") {
+                  continue
+                }
                 $dest = Join-Path "staging\bin" $dllName
                 if (Test-Path $dest) {
                   continue
