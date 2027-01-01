@@ -40,12 +40,12 @@ Unknown sections are ignored for forward compatibility.
 
 Line-oriented plain-text file defined in `shared/include/kaira/shared/scene.hpp` and serialized by `shared/include/kaira/shared/scene_serializer.hpp`.
 
-Current format version: `14` (`kSceneFormatVersion`).
+Current format version: `15` (`kSceneFormatVersion`).
 
 Saves always write `kSceneFormatVersion`.
 
 ```text
-kaira_scene 14
+kaira_scene 15
 name "Main Scene"
 entity 1 0 "Player"
   pos 0 0

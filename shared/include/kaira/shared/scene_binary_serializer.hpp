@@ -25,7 +25,7 @@ namespace kaira::shared
 /// file extension for cooked binary scene files
 inline constexpr std::string_view kBinarySceneExtension = ".ksceneb";
 /// current cooked binary scene format version
-inline constexpr std::uint32_t kBinarySceneFormatVersion = 1;
+inline constexpr std::uint32_t kBinarySceneFormatVersion = 2;
 
 /// returns the cooked `.ksceneb` virtual path corresponding to `scenePath`
 [[nodiscard]] inline std::string binaryScenePathFor(std::string_view scenePath)
@@ -372,6 +372,27 @@ inline bool writeComponent(BinaryWriter &writer, const ComponentData &comp)
                             return false;
                         }
                     }
+                    if (!writer.writeCount(entityOverride.removedComponents.size(), "override removed components")) {
+                        return false;
+                    }
+                    for (const auto &typeName : entityOverride.removedComponents) {
+                        if (!writer.writeString(typeName)) {
+                            return false;
+                        }
+                    }
+                    if (!writer.writeCount(entityOverride.addedComponents.size(), "override added components")) {
+                        return false;
+                    }
+                    for (const auto &addedComp : entityOverride.addedComponents) {
+                        ComponentData asComponent = std::visit(
+                            [](const auto &inner) -> ComponentData {
+                                return inner;
+                            },
+                            addedComp);
+                        if (!writeComponent(writer, asComponent)) {
+                            return false;
+                        }
+                    }
                 }
                 return true;
             },
@@ -530,7 +551,9 @@ inline bool readAnimationPlayerComponent(BinaryReader &reader, ComponentData &ou
     return true;
 }
 
-inline bool readSceneInstanceComponent(BinaryReader &reader, ComponentData &out)
+inline bool readComponent(BinaryReader &reader, ComponentData &out, std::uint32_t version);
+
+inline bool readSceneInstanceComponent(BinaryReader &reader, ComponentData &out, std::uint32_t version)
 {
     SceneInstanceComponent c;
     std::uint32_t overrideCount = 0;
@@ -567,13 +590,46 @@ inline bool readSceneInstanceComponent(BinaryReader &reader, ComponentData &out)
             }
             entityOverride.properties.push_back(std::move(prop));
         }
+        if (version >= 2) {
+            std::uint32_t removedCount = 0;
+            if (!reader.readCount(removedCount, "override removed components")) {
+                return false;
+            }
+            entityOverride.removedComponents.reserve(removedCount);
+            for (std::uint32_t ri = 0; ri < removedCount; ++ri) {
+                std::string typeName;
+                if (!reader.readString(typeName)) {
+                    return false;
+                }
+                entityOverride.removedComponents.push_back(std::move(typeName));
+            }
+            std::uint32_t addedCount = 0;
+            if (!reader.readCount(addedCount, "override added components")) {
+                return false;
+            }
+            entityOverride.addedComponents.reserve(addedCount);
+            for (std::uint32_t ai = 0; ai < addedCount; ++ai) {
+                ComponentData addedComp;
+                if (!readComponent(reader, addedComp, version)) {
+                    return false;
+                }
+                std::visit(
+                    [&entityOverride](auto &&inner) {
+                        using T = std::decay_t<decltype(inner)>;
+                        if constexpr (!std::is_same_v<T, SceneInstanceComponent>) {
+                            entityOverride.addedComponents.emplace_back(std::move(inner));
+                        }
+                    },
+                    std::move(addedComp));
+            }
+        }
         c.overrides.push_back(std::move(entityOverride));
     }
     out = std::move(c);
     return true;
 }
 
-inline bool readComponent(BinaryReader &reader, ComponentData &out)
+inline bool readComponent(BinaryReader &reader, ComponentData &out, std::uint32_t version)
 {
     std::uint8_t rawTag = 0;
     if (!reader.readU8(rawTag)) {
@@ -696,7 +752,7 @@ inline bool readComponent(BinaryReader &reader, ComponentData &out)
         return true;
     }
     case BinaryComponentTag::SceneInstance:
-        return readSceneInstanceComponent(reader, out);
+        return readSceneInstanceComponent(reader, out, version);
     case BinaryComponentTag::Tilemap: {
         TilemapComponent c;
         std::uint8_t filterTag = 0;
@@ -832,7 +888,7 @@ inline SceneIoResult readSceneBinary(BinaryReader &reader, Scene &outScene)
     if (!reader.readU32(version) || !reader.readU32(flags)) {
         return {false, "truncated binary scene header"};
     }
-    if (version != kBinarySceneFormatVersion) {
+    if (version != kBinarySceneFormatVersion && version != 1) {
         return {false, "unsupported binary scene version " + std::to_string(version) + " (expected: " + std::to_string(kBinarySceneFormatVersion) + ")"};
     }
 
@@ -880,7 +936,7 @@ inline SceneIoResult readSceneBinary(BinaryReader &reader, Scene &outScene)
         entity.components.reserve(componentCount);
         for (std::uint32_t ci = 0; ci < componentCount; ++ci) {
             ComponentData comp;
-            if (!readComponent(reader, comp)) {
+            if (!readComponent(reader, comp, version)) {
                 return {false, reader.error()};
             }
             entity.components.push_back(std::move(comp));

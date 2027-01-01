@@ -714,7 +714,8 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
 
     std::size_t appliedCount = 0;
     for (const auto &entityOverride : oldInstance.overrides) {
-        if (entityOverride.targetPath.empty() || entityOverride.properties.empty()) {
+        if (entityOverride.targetPath.empty()
+            || (entityOverride.properties.empty() && entityOverride.removedComponents.empty() && entityOverride.addedComponents.empty())) {
             continue;
         }
         auto *target = sourceScene.findEntity(entityOverride.targetPath.front());
@@ -726,6 +727,17 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
         if (entityOverride.targetPath.size() == 1) {
             kaira::shared::EntityOverride unapplied;
             unapplied.targetPath = entityOverride.targetPath;
+            for (const auto &typeName : entityOverride.removedComponents) {
+                if (kaira::shared::removeComponentByTypeName(*target, typeName)) {
+                    ++appliedCount;
+                } else {
+                    unapplied.removedComponents.push_back(typeName);
+                }
+            }
+            for (const auto &comp : entityOverride.addedComponents) {
+                kaira::shared::setComponentFromData(*target, comp);
+                ++appliedCount;
+            }
             for (const auto &prop : entityOverride.properties) {
                 if (kaira::shared::applyPropertyOverride(*target, prop)) {
                     ++appliedCount;
@@ -733,7 +745,7 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
                     unapplied.properties.push_back(prop);
                 }
             }
-            if (!unapplied.properties.empty()) {
+            if (!unapplied.properties.empty() || !unapplied.removedComponents.empty() || !unapplied.addedComponents.empty()) {
                 updatedInstance.overrides.push_back(std::move(unapplied));
             }
             continue;
@@ -750,8 +762,18 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
             return o.targetPath == nestedPath;
         });
         if (nestedIt == nestedInstance->overrides.end()) {
-            nestedInstance->overrides.push_back({nestedPath, {}});
+            nestedInstance->overrides.push_back({nestedPath, {}, {}, {}});
             nestedIt = nestedInstance->overrides.end() - 1;
+        }
+        for (const auto &typeName : entityOverride.removedComponents) {
+            if (std::find(nestedIt->removedComponents.begin(), nestedIt->removedComponents.end(), typeName) == nestedIt->removedComponents.end()) {
+                nestedIt->removedComponents.push_back(typeName);
+            }
+            ++appliedCount;
+        }
+        for (const auto &comp : entityOverride.addedComponents) {
+            nestedIt->addedComponents.push_back(comp);
+            ++appliedCount;
         }
         for (const auto &prop : entityOverride.properties) {
             auto propIt = std::find_if(nestedIt->properties.begin(), nestedIt->properties.end(), [&prop](const kaira::shared::PropertyOverride &p) {

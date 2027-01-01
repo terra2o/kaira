@@ -23,7 +23,7 @@ At runtime, `RuntimeScene` computes `WorldTransformComponent` matrices from the 
 
 Any entity can hold a **Scene Instance** component referencing another `.kscene` file. This lets you build reusable prefabs (such as a player, enemy, or weapon) and place them in multiple scenes.
 
-- You can override properties on entities inside an instance without modifying the source `.kscene` file.
+- You can override properties, remove components, or add/replace components on entities inside an instance without modifying the source `.kscene` file.
 - Overrides are stored on the instance entity and shown with revert buttons in the **Inspector**.
 - Nested instances are resolved bottom-up with ID remapping and cycle detection.
 - Right-click an instance and choose **Apply Overrides to Source** to write its property overrides back into the source `.kscene` file and clear them from the instance.

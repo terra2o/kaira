@@ -224,24 +224,6 @@ struct ScriptComponent {
     std::vector<ScriptProperty> properties; ///< per-entity overrides for exported script properties
 };
 
-/// single overridden property on an entity inside an instanced scene
-struct PropertyOverride {
-    std::string property; ///< dotted property key, e.g. `"pos"` or `"sprite.color"`
-    OverrideValue value; ///< replacement value applied during scene resolution
-};
-
-/// collection of property overrides targeting one entity inside a `SceneInstanceComponent`
-struct EntityOverride {
-    std::vector<std::uint64_t> targetPath; ///< chain of local entity ids from the sub-scene root to the target
-    std::vector<PropertyOverride> properties; ///< property overrides applied to the target entity
-};
-
-/// references another `.kscene` file to instantiate under this entity with optional overrides
-struct SceneInstanceComponent {
-    std::string scenePath; ///< project-relative path to the referenced `.kscene` file
-    std::vector<EntityOverride> overrides; ///< per-instance overrides applied after expanding the sub-scene
-};
-
 /// per-tilemap override for texture sampling filter
 enum class TextureFilterOverride {
     Inherit, ///< use the project's default texture filter
@@ -330,6 +312,45 @@ struct LightOccluder2DComponent {
     std::vector<Vec2> polygon; ///< local-space vertices when `shape` is `Polygon`
     bool closed = true; ///< connect last vertex back to first for `Polygon` shapes
     bool enabled = true; ///< whether this occluder casts shadows
+};
+
+/// tagged union of components allowed in `EntityOverride::addedComponents` (excludes `SceneInstanceComponent`)
+using OverrideComponentData = std::variant<SpriteComponent,
+                                           AnimatedSprite2DComponent,
+                                           AnimationPlayerComponent,
+                                           Camera2DComponent,
+                                           Collider2DComponent,
+                                           Area2DComponent,
+                                           StaticBody2DComponent,
+                                           AnimatableBody2DComponent,
+                                           CharacterBody2DComponent,
+                                           RigidBody2DComponent,
+                                           AudioSourceComponent,
+                                           ScriptComponent,
+                                           TilemapComponent,
+                                           ParticleEmitter2DComponent,
+                                           PointLight2DComponent,
+                                           DirectionalLight2DComponent,
+                                           LightOccluder2DComponent>;
+
+/// single overridden property on an entity inside an instanced scene
+struct PropertyOverride {
+    std::string property; ///< dotted property key, e.g. `"pos"` or `"sprite.color"`
+    OverrideValue value; ///< replacement value applied during scene resolution
+};
+
+/// collection of property and structural overrides targeting one entity inside a `SceneInstanceComponent`
+struct EntityOverride {
+    std::vector<std::uint64_t> targetPath; ///< chain of local entity ids from the sub-scene root to the target
+    std::vector<PropertyOverride> properties; ///< property overrides applied to the target entity
+    std::vector<std::string> removedComponents; ///< snake_case component type names removed from the target entity
+    std::vector<OverrideComponentData> addedComponents; ///< components attached or replaced on the target entity
+};
+
+/// references another `.kscene` file to instantiate under this entity with optional overrides
+struct SceneInstanceComponent {
+    std::string scenePath; ///< project-relative path to the referenced `.kscene` file
+    std::vector<EntityOverride> overrides; ///< per-instance overrides applied after expanding the sub-scene
 };
 
 /// tagged union of all authored optional components stored on a `shared::Entity`

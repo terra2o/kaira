@@ -15,7 +15,7 @@ A `Collider 2D` component attaches to a parent physics body entity (`Area 2D`, `
 
 ## Older `.kscene` file prompt
 
-When opening a scene saved in an older format version, the editor offers to migrate it to the current format (`kaira_scene 14`). Save the scene after migrating so the prompt does not reappear.
+When opening a scene saved in an older format version, the editor offers to migrate it to the current format (`kaira_scene 15`). Save the scene after migrating so the prompt does not reappear.
 
 ## Script export inspection errors
 

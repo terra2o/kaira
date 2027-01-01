@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -602,6 +603,71 @@ inline bool expandEntitiesInto(const Scene &sourceScene,
     return true;
 }
 
+inline bool removeComponentByTypeName(Entity &entity, std::string_view typeName)
+{
+    if (typeName == "sprite") {
+        return entity.removeComponent<SpriteComponent>();
+    }
+    if (typeName == "animated_sprite2d") {
+        return entity.removeComponent<AnimatedSprite2DComponent>();
+    }
+    if (typeName == "animation_player") {
+        return entity.removeComponent<AnimationPlayerComponent>();
+    }
+    if (typeName == "camera2d") {
+        return entity.removeComponent<Camera2DComponent>();
+    }
+    if (typeName == "collider2d") {
+        return entity.removeComponent<Collider2DComponent>();
+    }
+    if (typeName == "area2d") {
+        return entity.removeComponent<Area2DComponent>();
+    }
+    if (typeName == "static_body2d" || typeName == "staticbody2d") {
+        return entity.removeComponent<StaticBody2DComponent>();
+    }
+    if (typeName == "animatable_body2d" || typeName == "animatablebody2d") {
+        return entity.removeComponent<AnimatableBody2DComponent>();
+    }
+    if (typeName == "character_body2d" || typeName == "characterbody2d") {
+        return entity.removeComponent<CharacterBody2DComponent>();
+    }
+    if (typeName == "rigid_body2d" || typeName == "rigidbody2d") {
+        return entity.removeComponent<RigidBody2DComponent>();
+    }
+    if (typeName == "audio_source") {
+        return entity.removeComponent<AudioSourceComponent>();
+    }
+    if (typeName == "script") {
+        return entity.removeComponent<ScriptComponent>();
+    }
+    if (typeName == "tilemap") {
+        return entity.removeComponent<TilemapComponent>();
+    }
+    if (typeName == "particle_emitter2d") {
+        return entity.removeComponent<ParticleEmitter2DComponent>();
+    }
+    if (typeName == "point_light2d") {
+        return entity.removeComponent<PointLight2DComponent>();
+    }
+    if (typeName == "directional_light2d") {
+        return entity.removeComponent<DirectionalLight2DComponent>();
+    }
+    if (typeName == "light_occluder2d") {
+        return entity.removeComponent<LightOccluder2DComponent>();
+    }
+    return false;
+}
+
+inline void setComponentFromData(Entity &entity, const OverrideComponentData &data)
+{
+    std::visit(
+        [&entity](const auto &comp) {
+            entity.setComponent(comp);
+        },
+        data);
+}
+
 inline void applyInstanceOverrides(const std::vector<EntityOverride> &overrides,
                                    EntityId topInstanceRootId,
                                    const std::vector<EntityId> &pathPrefix,
@@ -618,6 +684,12 @@ inline void applyInstanceOverrides(const std::vector<EntityOverride> &overrides,
             Entity *target = resolved.scene.findEntity(resolvedId);
             if (target == nullptr) {
                 break;
+            }
+            for (const auto &typeName : entityOverride.removedComponents) {
+                removeComponentByTypeName(*target, typeName);
+            }
+            for (const auto &comp : entityOverride.addedComponents) {
+                setComponentFromData(*target, comp);
             }
             for (const auto &prop : entityOverride.properties) {
                 applyPropertyOverride(*target, prop);
@@ -678,6 +750,18 @@ inline SceneResolveResult expandSceneInstance(const SceneInstanceComponent &inst
 inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
 {
     return detail::applyPropertyOverride(entity, prop);
+}
+
+/// removes a component matching `typeName` (snake_case) from `entity`; returns true when removed
+inline bool removeComponentByTypeName(Entity &entity, std::string_view typeName)
+{
+    return detail::removeComponentByTypeName(entity, typeName);
+}
+
+/// attaches or replaces the component stored in `data` on `entity`
+inline void setComponentFromData(Entity &entity, const OverrideComponentData &data)
+{
+    detail::setComponentFromData(entity, data);
 }
 
 /// expands all `SceneInstanceComponent` entities in `root` into a flat `ResolvedScene` with overrides applied

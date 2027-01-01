@@ -950,6 +950,55 @@ void testLighting2DRoundTripAndV12Migration()
     CHECK(!kaira::shared::loadScene(tmpBoxVert.string(), loadedBadBox).ok);
 }
 
+void testStructuralOverridesRoundTrip()
+{
+    kaira::shared::Scene scene;
+    auto &instEntity = scene.createEntity("PropInstance");
+    kaira::shared::SceneInstanceComponent instance;
+    instance.scenePath = "prop.kscene";
+
+    kaira::shared::EntityOverride ov;
+    ov.targetPath = {1};
+    ov.removedComponents.push_back("audio_source");
+    kaira::shared::PointLight2DComponent light;
+    light.intensity = 2.25f;
+    light.radius = 8.0f;
+    ov.addedComponents.push_back(light);
+    ov.properties.push_back({"point_light2d.intensity", 4.0f});
+    instance.overrides.push_back(std::move(ov));
+    instEntity.setComponent(std::move(instance));
+
+    TempFile tmp("kaira_test_structural_overrides.kscene");
+    CHECK(kaira::shared::saveScene(scene, tmp.string()).ok);
+
+    kaira::shared::Scene loaded;
+    const auto res = kaira::shared::loadScene(tmp.string(), loaded);
+    CHECK(res.ok);
+    CHECK(res.loadedVersion == kaira::shared::kSceneFormatVersion);
+    CHECK(loaded.entities.size() == 1);
+
+    const auto *loadedInst = loaded.entities[0].getComponent<kaira::shared::SceneInstanceComponent>();
+    CHECK(loadedInst != nullptr);
+    if (loadedInst == nullptr) {
+        return;
+    }
+    CHECK(loadedInst->overrides.size() == 1);
+    if (loadedInst->overrides.empty()) {
+        return;
+    }
+    const auto &loadedOv = loadedInst->overrides[0];
+    CHECK(loadedOv.removedComponents.size() == 1 && loadedOv.removedComponents[0] == "audio_source");
+    CHECK(loadedOv.addedComponents.size() == 1);
+    if (!loadedOv.addedComponents.empty()) {
+        const auto *addedLight = std::get_if<kaira::shared::PointLight2DComponent>(&loadedOv.addedComponents[0]);
+        CHECK(addedLight != nullptr);
+        if (addedLight != nullptr) {
+            CHECK(approxEqual(addedLight->intensity, 2.25f) && approxEqual(addedLight->radius, 8.0f));
+        }
+    }
+    CHECK(loadedOv.properties.size() == 1 && loadedOv.properties[0].property == "point_light2d.intensity");
+}
+
 } // namespace
 
 int main()
@@ -964,6 +1013,7 @@ int main()
     testSpriteShaderRoundTripAndV10Migration();
     testParticleEmitter2DRoundTripAndV11Migration();
     testLighting2DRoundTripAndV12Migration();
+    testStructuralOverridesRoundTrip();
     testErrorCases();
     return g_failures == 0 ? 0 : 1;
 }

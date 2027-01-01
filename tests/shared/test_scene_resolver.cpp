@@ -329,6 +329,62 @@ void testAnimationPlayerTrackRemappingAndOverrides()
     check(resolvedPlayer->clips[0].tracks[1].targetEntityId == resolvedGlowId, "child track targetEntityId remapped", __LINE__);
 }
 
+void testStructuralOverrides()
+{
+    kaira::shared::Scene prefab;
+    auto &root = prefab.createEntity("Prop");
+    kaira::shared::AudioSourceComponent audio;
+    audio.audioPath = "sfx/hum.wav";
+    root.setComponent(audio);
+
+    kaira::shared::Scene mainScene;
+    auto &instEntity = mainScene.createEntity("PropInstance");
+    kaira::shared::SceneInstanceComponent instance;
+    instance.scenePath = "prop.kscene";
+
+    kaira::shared::EntityOverride entityOverride;
+    entityOverride.targetPath = {root.id};
+    entityOverride.removedComponents.push_back("audio_source");
+    kaira::shared::SpriteComponent sprite;
+    sprite.layer = 1;
+    entityOverride.addedComponents.push_back(sprite);
+    entityOverride.properties.push_back({"sprite.layer", 7});
+    instance.overrides.push_back(std::move(entityOverride));
+    instEntity.setComponent(std::move(instance));
+
+    const auto loader = [&prefab](const std::string &path, kaira::shared::Scene &outScene) -> kaira::shared::SceneIoResult {
+        if (path == "prop.kscene") {
+            outScene = prefab;
+            return {true, {}};
+        }
+        return {false, "missing: " + path};
+    };
+
+    const auto res = kaira::shared::resolveScene(mainScene, loader, "main.kscene");
+    check(res.ok, "structural override resolve succeeds", __LINE__);
+    if (!res.ok) {
+        return;
+    }
+
+    const kaira::shared::Entity *resolvedProp = nullptr;
+    for (const auto &entity : res.resolved.scene.entities) {
+        if (entity.name == "Prop") {
+            resolvedProp = &entity;
+            break;
+        }
+    }
+    check(resolvedProp != nullptr, "resolved Prop exists", __LINE__);
+    if (resolvedProp == nullptr) {
+        return;
+    }
+    check(!resolvedProp->hasComponent<kaira::shared::AudioSourceComponent>(), "audio_source removed by override", __LINE__);
+    const auto *resolvedSprite = resolvedProp->getComponent<kaira::shared::SpriteComponent>();
+    check(resolvedSprite != nullptr, "sprite added by override", __LINE__);
+    if (resolvedSprite != nullptr) {
+        check(resolvedSprite->layer == 7, "property override applied to added component", __LINE__);
+    }
+}
+
 } // namespace
 
 int main()
@@ -338,5 +394,6 @@ int main()
     testSignalConnectionRemapping();
     testAnimatedSprite2DOverrides();
     testAnimationPlayerTrackRemappingAndOverrides();
+    testStructuralOverrides();
     return g_failures == 0 ? 0 : 1;
 }

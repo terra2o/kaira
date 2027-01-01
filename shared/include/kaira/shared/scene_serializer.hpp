@@ -18,7 +18,7 @@ namespace kaira::shared
 {
 
 /// current `.kscene` text format version
-inline constexpr int kSceneFormatVersion = 14;
+inline constexpr int kSceneFormatVersion = 15;
 
 /// outcome of loading or saving a `.kscene` file
 struct SceneIoResult {
@@ -56,8 +56,8 @@ inline SceneIoResult parseHeader(std::istream &in, int &outVersion)
     if (!(header >> magic >> version) || (header >> trailing) || magic != "kaira_scene") {
         return {false, "invalid scene file header"};
     }
-    if (version != kSceneFormatVersion && version != 13 && version != 12 && version != 11 && version != 10 && version != 9 && version != 8 && version != 7
-        && version != 6 && version != 5) {
+    if (version != kSceneFormatVersion && version != 14 && version != 13 && version != 12 && version != 11 && version != 10 && version != 9 && version != 8
+        && version != 7 && version != 6 && version != 5) {
         return {false, "unsupported scene format version " + std::to_string(version) + " (expected: " + std::to_string(kSceneFormatVersion) + ")"};
     }
     outVersion = version;
@@ -848,6 +848,43 @@ inline SceneIoResult parseOverrideLine(std::istringstream &iss, std::size_t line
     return {true, {}};
 }
 
+inline EntityOverride &findOrCreateEntityOverride(SceneInstanceComponent &instance, const std::vector<std::uint64_t> &targetPath)
+{
+    for (auto &existing : instance.overrides) {
+        if (existing.targetPath == targetPath) {
+            return existing;
+        }
+    }
+    EntityOverride created;
+    created.targetPath = targetPath;
+    instance.overrides.push_back(std::move(created));
+    return instance.overrides.back();
+}
+
+inline SceneIoResult parseOverrideRemoveComponentLine(std::istringstream &iss, std::size_t lineNumber, Entity &entity)
+{
+    auto *instance = entity.getComponent<SceneInstanceComponent>();
+    if (instance == nullptr) {
+        return {false, "override_remove_component without preceding scene_instance on line " + std::to_string(lineNumber)};
+    }
+
+    std::string pathToken;
+    std::string typeName;
+    if (!(iss >> pathToken >> std::quoted(typeName)) || typeName.empty()) {
+        return {false, "invalid override_remove_component on line " + std::to_string(lineNumber)};
+    }
+
+    std::vector<std::uint64_t> targetPath;
+    const SceneIoResult pathResult = parseTargetPath(pathToken, lineNumber, targetPath);
+    if (!pathResult.ok) {
+        return pathResult;
+    }
+
+    EntityOverride &entityOverride = findOrCreateEntityOverride(*instance, targetPath);
+    entityOverride.removedComponents.push_back(std::move(typeName));
+    return {true, {}};
+}
+
 inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNumber, int loadedVersion, Scene &loaded, Entity *&currentEntity)
 {
     std::istringstream iss(line);
@@ -879,9 +916,9 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
             || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key" || keyword == "camera2d" || keyword == "collider2d"
             || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "characterbody2d" || keyword == "rigidbody2d"
             || keyword == "audio_source" || keyword == "script" || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
-            || keyword == "tilemap" || keyword == "particle_emitter2d" || keyword == "particle_motion" || keyword == "particle_visual"
-            || keyword == "point_light2d" || keyword == "directional_light2d" || keyword == "light_occluder2d" || keyword == "occluder_vertex"
-            || keyword == "signal_conn") {
+            || keyword == "override_remove_component" || keyword == "override_add_component" || keyword == "end_override_component" || keyword == "tilemap"
+            || keyword == "particle_emitter2d" || keyword == "particle_motion" || keyword == "particle_visual" || keyword == "point_light2d"
+            || keyword == "directional_light2d" || keyword == "light_occluder2d" || keyword == "occluder_vertex" || keyword == "signal_conn") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};
@@ -945,6 +982,8 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
         return parseSceneInstanceLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "override") {
         return parseOverrideLine(iss, lineNumber, *currentEntity);
+    } else if (keyword == "override_remove_component") {
+        return parseOverrideRemoveComponentLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "tilemap") {
         return parseTilemapLine(iss, lineNumber, *currentEntity);
     } else if (keyword == "particle_emitter2d") {
@@ -1107,18 +1146,42 @@ inline void writeComponent(std::ostream &out, const ScriptComponent &script)
     }
 }
 
+inline void writeComponentData(std::ostream &out, const ComponentData &comp);
+
+inline void writeTargetPath(std::ostream &out, const std::vector<std::uint64_t> &targetPath)
+{
+    for (std::size_t i = 0; i < targetPath.size(); ++i) {
+        if (i > 0) {
+            out << '/';
+        }
+        out << targetPath[i];
+    }
+}
+
 inline void writeComponent(std::ostream &out, const SceneInstanceComponent &instance)
 {
     out << "  scene_instance " << std::quoted(instance.scenePath) << '\n';
     for (const auto &entityOverride : instance.overrides) {
+        for (const auto &typeName : entityOverride.removedComponents) {
+            out << "  override_remove_component ";
+            writeTargetPath(out, entityOverride.targetPath);
+            out << ' ' << std::quoted(typeName) << '\n';
+        }
+        for (const auto &comp : entityOverride.addedComponents) {
+            out << "  override_add_component ";
+            writeTargetPath(out, entityOverride.targetPath);
+            out << '\n';
+            ComponentData asComponent = std::visit(
+                [](const auto &inner) -> ComponentData {
+                    return inner;
+                },
+                comp);
+            writeComponentData(out, asComponent);
+            out << "  end_override_component\n";
+        }
         for (const auto &prop : entityOverride.properties) {
             out << "  override ";
-            for (std::size_t i = 0; i < entityOverride.targetPath.size(); ++i) {
-                if (i > 0) {
-                    out << '/';
-                }
-                out << entityOverride.targetPath[i];
-            }
+            writeTargetPath(out, entityOverride.targetPath);
             out << ' ' << std::quoted(prop.property) << ' ';
             writeOverrideValue(out, prop.value);
             out << '\n';
@@ -1178,6 +1241,15 @@ inline void writeComponent(std::ostream &out, const LightOccluder2DComponent &oc
     for (const auto &v : occluder.polygon) {
         out << "  occluder_vertex " << v.x << ' ' << v.y << '\n';
     }
+}
+
+inline void writeComponentData(std::ostream &out, const ComponentData &comp)
+{
+    std::visit(
+        [&out](const auto &c) {
+            writeComponent(out, c);
+        },
+        comp);
 }
 
 inline void writeEntity(std::ostream &out, const Entity &entity)
@@ -1247,15 +1319,77 @@ inline SceneIoResult loadSceneFromStream(std::istream &in, Scene &outScene)
 
     Scene loaded;
     Entity *currentEntity = nullptr;
+    Entity *savedOverrideOwner = nullptr;
+    Entity tempOverrideEntity;
+    std::vector<std::uint64_t> activeOverrideTargetPath;
+    bool inOverrideComponent = false;
     std::string line;
     std::size_t lineNumber = 1;
 
     while (std::getline(in, line)) {
         ++lineNumber;
+        std::istringstream prefix(line);
+        prefix.imbue(std::locale::classic());
+        std::string keyword;
+        prefix >> keyword;
+
+        if (keyword == "override_add_component") {
+            if (inOverrideComponent) {
+                return {false, "nested override_add_component on line " + std::to_string(lineNumber)};
+            }
+            if (currentEntity == nullptr || currentEntity->getComponent<SceneInstanceComponent>() == nullptr) {
+                return {false, "override_add_component without preceding scene_instance on line " + std::to_string(lineNumber)};
+            }
+            std::string pathToken;
+            if (!(prefix >> pathToken)) {
+                return {false, "invalid override_add_component on line " + std::to_string(lineNumber)};
+            }
+            std::vector<std::uint64_t> targetPath;
+            const SceneIoResult pathResult = detail::parseTargetPath(pathToken, lineNumber, targetPath);
+            if (!pathResult.ok) {
+                return pathResult;
+            }
+            activeOverrideTargetPath = std::move(targetPath);
+            tempOverrideEntity = {};
+            savedOverrideOwner = currentEntity;
+            currentEntity = &tempOverrideEntity;
+            inOverrideComponent = true;
+            continue;
+        }
+
+        if (keyword == "end_override_component") {
+            if (!inOverrideComponent || savedOverrideOwner == nullptr) {
+                return {false, "end_override_component without matching override_add_component on line " + std::to_string(lineNumber)};
+            }
+            if (auto *instance = savedOverrideOwner->getComponent<SceneInstanceComponent>()) {
+                EntityOverride &entityOverride = detail::findOrCreateEntityOverride(*instance, activeOverrideTargetPath);
+                for (auto &comp : tempOverrideEntity.components) {
+                    std::visit(
+                        [&entityOverride](auto &&c) {
+                            using T = std::decay_t<decltype(c)>;
+                            if constexpr (!std::is_same_v<T, SceneInstanceComponent>) {
+                                entityOverride.addedComponents.emplace_back(std::move(c));
+                            }
+                        },
+                        std::move(comp));
+                }
+            }
+            tempOverrideEntity = {};
+            activeOverrideTargetPath.clear();
+            currentEntity = savedOverrideOwner;
+            savedOverrideOwner = nullptr;
+            inOverrideComponent = false;
+            continue;
+        }
+
         const SceneIoResult lineResult = detail::parseSceneLine(line, lineNumber, loadedVersion, loaded, currentEntity);
         if (!lineResult.ok) {
             return lineResult;
         }
+    }
+
+    if (inOverrideComponent) {
+        return {false, "unterminated override_add_component block"};
     }
 
     loaded.syncNextId();
