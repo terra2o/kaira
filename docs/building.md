@@ -29,7 +29,7 @@ Optional:
 | `KAIRA_BUILD_EDITOR` | `ON` | Build the Qt6 Widgets + KF6 editor (`kaira_editor`) |
 | `KAIRA_BUILD_TOOLS` | `ON` | Build CLI tools under `tools/` |
 | `KAIRA_BUILD_RUNTIME_RUNNER` | `ON` | Build the standalone runtime runner |
-| `KAIRA_WINDOWS_GUI_SUBSYSTEM` | `OFF` | Build `kaira_runtime_runner` with the Windows GUI subsystem (no console window) |
+| `KAIRA_WINDOWS_GUI_SUBSYSTEM` | `OFF` | Build `kaira_runtime_runner` and `kaira_editor` with the Windows GUI subsystem (no console window) |
 | `KAIRA_MINGW_STATIC_STDLIB` | `ON` | Statically link `libgcc`, `libstdc++`, and `winpthread` on MinGW builds |
 | `KAIRA_BUILD_TESTS` | `ON` | Build unit tests |
 | `KAIRA_BUILD_GPU_TESTS` | `OFF` | Build Vulkan GPU tests (`runtime.vulkan_renderer`, CTest label `gpu`) |
@@ -98,7 +98,7 @@ kaira_export --standalone \
 GitHub Actions (`.github/workflows/ci.yml`) runs:
 - Fedora Linux: runtime-only (Release), full build with editor and tools (Release), GPU Vulkan test suite on Lavapipe with `Xvfb` and validation layers (Debug), MinGW-w64 Linux-to-Windows runtime cross-compile (Release, uploading `kaira_runtime_runner.exe`), and `KDEClangFormat` check.
 - Ubuntu Linux (`ubuntu:rolling`), Windows (MSVC + vcpkg), and macOS (Clang + Homebrew): runtime-only builds and non-GPU unit tests.
-- Release workflow (`.github/workflows/release.yml`, triggered on `v*` tags or manual `workflow_dispatch`, defaulting to `v<version>-dev`): publishes the Linux x86_64 engine archive (`kaira-linux-x86_64.tar.gz`), runners for Linux (`kaira_runtime_runner-linux-x86_64`), Windows (`kaira_runtime_runner-win64.exe`), and macOS (`kaira_runtime_runner-macos-arm64`), and `SHA256SUMS.txt` to GitHub Releases. Tags matching `v0.*` or containing `-` (such as `-dev`) are marked as pre-releases.
+- Release workflow (`.github/workflows/release.yml`, triggered on `v*` tags or manual `workflow_dispatch`, defaulting to `v<version>-dev`): publishes the Linux x86_64 engine archive (`kaira-linux-x86_64.tar.gz`), the Windows x86_64 engine archive (`kaira-windows-x86_64.zip`, built with MSVC, KDE Craft for Qt6/KF6, and vcpkg for runtime libraries), runners for Linux (`kaira_runtime_runner-linux-x86_64`), Windows (`kaira_runtime_runner-win64.exe`), and macOS (`kaira_runtime_runner-macos-arm64`), and `SHA256SUMS.txt` to GitHub Releases. Tags matching `v0.*` or containing `-` (such as `-dev`) are marked as pre-releases.
 
 On macOS, `VulkanRenderer` does not yet enable `VK_KHR_portability_enumeration` / `VK_KHR_portability_subset`, so GPU tests are currently Linux-only.
 

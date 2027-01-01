@@ -100,6 +100,13 @@ target_compile_definitions(kaira_editor PRIVATE
     KAIRA_DEFAULT_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
 
+if(WIN32 AND KAIRA_WINDOWS_GUI_SUBSYSTEM)
+    set_target_properties(kaira_editor PROPERTIES WIN32_EXECUTABLE TRUE)
+    if(MSVC)
+        target_link_options(kaira_editor PRIVATE /ENTRY:mainCRTStartup)
+    endif()
+endif()
+
 install(TARGETS kaira_editor
     ${KDE_INSTALL_TARGETS_DEFAULT_ARGS}
 )

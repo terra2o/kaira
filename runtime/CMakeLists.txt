@@ -229,7 +229,6 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(kaira_runtime PRIVATE Threads::Threads m dl)
 endif()
 
-option(KAIRA_WINDOWS_GUI_SUBSYSTEM "Build kaira_runtime_runner with the Windows GUI subsystem (no console window)" OFF)
 option(KAIRA_MINGW_STATIC_STDLIB "Statically link libgcc, libstdc++, and winpthread on MinGW builds" ON)
 
 if(KAIRA_BUILD_RUNTIME_RUNNER)
@@ -238,6 +237,9 @@ if(KAIRA_BUILD_RUNTIME_RUNNER)
     )
     if(WIN32 AND KAIRA_WINDOWS_GUI_SUBSYSTEM)
         set_target_properties(kaira_runtime_runner PROPERTIES WIN32_EXECUTABLE TRUE)
+        if(MSVC)
+            target_link_options(kaira_runtime_runner PRIVATE /ENTRY:mainCRTStartup)
+        endif()
     endif()
     if(MINGW AND KAIRA_MINGW_STATIC_STDLIB)
         target_link_options(kaira_runtime_runner PRIVATE

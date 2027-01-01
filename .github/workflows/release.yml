@@ -74,6 +74,198 @@ jobs:
           name: kaira_runtime_runner-linux-x86_64
           path: kaira_runtime_runner-linux-x86_64
 
+  build-windows-engine:
+    name: Build Windows x86_64 engine (editor + tools + runner)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Cache KDE Craft root (Qt6 + KF6)
+        uses: actions/cache@v4
+        with:
+          path: C:\CraftRoot
+          key: craft-kf6-win64-v1
+          restore-keys: |
+            craft-kf6-win64-
+
+      - name: Bootstrap KDE Craft
+        shell: pwsh
+        run: |
+          if (!(Test-Path "C:\CraftRoot\craft\craftenv.ps1")) {
+            Invoke-WebRequest -Uri "https://invent.kde.org/packaging/craft/-/raw/master/setup/CraftBootstrap.py" -OutFile "$env:TEMP\CraftBootstrap.py"
+            python "$env:TEMP\CraftBootstrap.py" --prefix C:\CraftRoot --branch master --use-defaults
+          }
+
+      - name: Install ECM, Qt6, and KF6 via Craft
+        shell: pwsh
+        run: |
+          & C:\CraftRoot\craft\craftenv.ps1
+          $craftPackages = @(
+            "kde/frameworks/extra-cmake-modules",
+            "kde/frameworks/tier1/kcoreaddons",
+            "kde/frameworks/tier1/ki18n",
+            "kde/frameworks/tier1/kconfig",
+            "kde/frameworks/tier1/kwidgetsaddons",
+            "kde/frameworks/tier1/threadweaver",
+            "kde/frameworks/tier1/karchive",
+            "kde/frameworks/tier2/kcrash",
+            "kde/frameworks/tier2/kcolorscheme",
+            "kde/frameworks/tier2/kfilemetadata",
+            "kde/frameworks/tier3/kconfigwidgets",
+            "kde/frameworks/tier3/kiconthemes",
+            "kde/frameworks/tier3/knotifications",
+            "kde/frameworks/tier3/kxmlgui",
+            "kde/frameworks/tier3/kio",
+            "kde/frameworks/tier3/ktexteditor"
+          )
+          craft @craftPackages
+
+      - name: Cache vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: C:\vcpkg_installed
+          key: vcpkg-win-release-x64-sdl3-glm-freetype-vulkan-glslang-v1
+          restore-keys: |
+            vcpkg-win-release-x64-
+
+      - name: Install runtime dependencies via vcpkg
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install `
+            --triplet x64-windows `
+            --x-install-root C:\vcpkg_installed `
+            sdl3 glm freetype vulkan-headers vulkan-loader glslang[tools]
+
+      - name: Cache Box2D 3.1.1
+        uses: actions/cache@v4
+        with:
+          path: C:\box2d_install
+          key: box2d-v3.1.1-win64-msvc
+
+      - name: Install Box2D 3.1.1
+        shell: pwsh
+        run: |
+          if (!(Test-Path "C:\box2d_install\lib\cmake\box2d")) {
+            git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git C:\box2d_src
+            cmake -S C:\box2d_src -B C:\box2d_src\build -G Ninja `
+              -DCMAKE_BUILD_TYPE=Release `
+              -DBUILD_SHARED_LIBS=OFF `
+              -DBOX2D_BUILD_UNIT_TESTS=OFF `
+              -DBOX2D_BUILD_SAMPLES=OFF `
+              -DBOX2D_DOCS=OFF `
+              -DCMAKE_INSTALL_PREFIX=C:\box2d_install
+            cmake --build C:\box2d_src\build -j
+            cmake --install C:\box2d_src\build
+            Remove-Item -Recurse -Force C:\box2d_src
+          }
+
+      - name: Configure and build
+        shell: pwsh
+        run: |
+          & C:\CraftRoot\craft\craftenv.ps1
+          cmake -S . -B build-win-engine -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_INSTALL_PREFIX=staging `
+            -DCMAKE_PREFIX_PATH="C:\CraftRoot;C:\vcpkg_installed\x64-windows;C:\box2d_install" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_INSTALLED_DIR=C:\vcpkg_installed `
+            -DVCPKG_APPLOCAL_DEPS=OFF `
+            -Dbox2d_DIR=C:\box2d_install\lib\cmake\box2d `
+            -DCMAKE_PROGRAM_PATH="C:\vcpkg_installed\x64-windows\tools\glslang" `
+            -DKAIRA_BUILD_EDITOR=ON `
+            -DKAIRA_BUILD_TOOLS=ON `
+            -DKAIRA_BUILD_RUNTIME_RUNNER=ON `
+            -DKAIRA_WINDOWS_GUI_SUBSYSTEM=ON `
+            -DKAIRA_BUILD_TESTS=OFF
+          cmake --build build-win-engine -j
+
+      - name: Package Windows engine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path staging\bin, staging\plugins | Out-Null
+          cmake --install build-win-engine
+          Copy-Item build-win-engine\runtime\kaira_runtime_runner.exe staging\bin\kaira_runtime_runner.exe -Force
+
+          # deploy Qt6 DLLs, Qt plugins, and MSVC runtime DLLs
+          $windeployqt = "C:\CraftRoot\bin\windeployqt.exe"
+          if (Test-Path $windeployqt) {
+            & $windeployqt --release --no-translations --plugindir staging\plugins staging\bin\kaira_editor.exe
+          }
+
+          @"
+          [Paths]
+          Prefix = ..
+          Plugins = plugins
+          "@ | Set-Content -Path staging\bin\qt.conf -Encoding ascii
+
+          # copy Craft plugin and data directories used by KF6 / KTextEditor / icons
+          foreach ($dir in @("plugins", "bin\data", "share\icons", "share\org.kde.syntax-highlighting")) {
+            $src = Join-Path "C:\CraftRoot" $dir
+            if (Test-Path $src) {
+              $dest = Join-Path "staging" $dir
+              New-Item -ItemType Directory -Force -Path $dest | Out-Null
+              Copy-Item (Join-Path $src "*") $dest -Recurse -Force
+            }
+          }
+
+          # copy only transitively imported DLLs from Craft and vcpkg
+          $craftBin = "C:\CraftRoot\bin"
+          $vcpkgBin = "C:\vcpkg_installed\x64-windows\bin"
+          $queue = [System.Collections.Generic.Queue[string]]::new()
+          $visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+          Get-ChildItem staging\bin -Include "*.exe","*.dll" -File | ForEach-Object {
+            $queue.Enqueue($_.FullName)
+            [void]$visited.Add($_.FullName)
+          }
+          if (Test-Path staging\plugins) {
+            Get-ChildItem staging\plugins -Filter "*.dll" -Recurse -File | ForEach-Object {
+              $queue.Enqueue($_.FullName)
+              [void]$visited.Add($_.FullName)
+            }
+          }
+
+          while ($queue.Count -gt 0) {
+            $binary = $queue.Dequeue()
+            $deps = dumpbin /nologo /dependents $binary 2>$null
+            foreach ($line in $deps) {
+              if ($line -match '^\s+(\S+\.dll)\s*$') {
+                $dllName = $matches[1]
+                $dest = Join-Path "staging\bin" $dllName
+                if (Test-Path $dest) {
+                  continue
+                }
+                $craftCandidate = Join-Path $craftBin $dllName
+                $vcpkgCandidate = Join-Path $vcpkgBin $dllName
+                $hasCraft = Test-Path $craftCandidate
+                $hasVcpkg = Test-Path $vcpkgCandidate
+                if ($hasCraft -and $hasVcpkg) {
+                  Write-Warning "DLL '$dllName' exists in both Craft and vcpkg; keeping Craft copy to match Qt6/KF6 ABI."
+                }
+                $source = if ($hasCraft) { $craftCandidate } elseif ($hasVcpkg) { $vcpkgCandidate } else { $null }
+                if ($null -ne $source) {
+                  Copy-Item $source $dest -Force
+                  if ($visited.Add($dest)) {
+                    $queue.Enqueue($dest)
+                  }
+                }
+              }
+            }
+          }
+
+          Copy-Item LICENSE, README.md staging\ -Force
+          Compress-Archive -Path staging\* -DestinationPath kaira-windows-x86_64.zip -Force
+
+      - name: Upload Windows engine archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira-windows-x86_64.zip
+          path: kaira-windows-x86_64.zip
+
   build-windows-runner:
     name: Build Windows x86_64 runner (MinGW-w64)
     runs-on: ubuntu-latest
@@ -199,7 +391,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-linux-engine, build-windows-runner, build-macos-runner]
+    needs: [build-linux-engine, build-windows-engine, build-windows-runner, build-macos-runner]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -243,6 +435,7 @@ jobs:
           generate_release_notes: true
           files: |
             release-assets/kaira-linux-x86_64.tar.gz
+            release-assets/kaira-windows-x86_64.zip
             release-assets/kaira_runtime_runner-linux-x86_64
             release-assets/kaira_runtime_runner-win64.exe
             release-assets/kaira_runtime_runner-macos-arm64

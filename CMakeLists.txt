@@ -13,6 +13,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(KAIRA_BUILD_EDITOR "Build the Qt6/KF6 editor" ON)
 option(KAIRA_BUILD_TOOLS "Build the CLI tools" ON)
 option(KAIRA_BUILD_RUNTIME_RUNNER "Build the standalone runtime runner" ON)
+option(KAIRA_WINDOWS_GUI_SUBSYSTEM "Build kaira_runtime_runner and kaira_editor with the Windows GUI subsystem (no console window)" OFF)
 option(KAIRA_BUILD_DOCS "Build Doxygen API documentation" OFF)
 option(KAIRA_BUILD_TESTS "Build unit tests" ON)
 
