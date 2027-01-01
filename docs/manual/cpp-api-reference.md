@@ -42,7 +42,7 @@ Header: `runtime/include/kaira/runtime/runtime_scene.hpp`
 | Group | Key Methods and Types |
 | --- | --- |
 | Scene loading | `loadResolvedFromFile`, `instantiate`, `loadFromFile`, `sourcePath`, `name`, `empty`, `clear` |
-| Entities and components | `allocateEntityId`, `createEntity`, `addComponent<T>`, `removeComponent<T>`, `hasComponent<T>`, `getComponent<T>`, `addComponentFromData`, `findEntity`, `collectSubtree`, `destroyEntities`, `destroyEntitySubtree`, `registry` |
+| Entities and components | `allocateEntityId`, `createEntity`, `setParent`, `getParent`, `getChildren`, `findChild`, `addComponent<T>`, `removeComponent<T>`, `hasComponent<T>`, `getComponent<T>`, `addComponentFromData`, `findEntity`, `collectSubtree`, `destroyEntities`, `destroyEntitySubtree`, `registry` |
 | Prefabs | `instantiatePrefab`, `instantiatePrefabFromFile`, `SpawnResult` |
 | Transforms and camera | `updateWorldTransforms`, `findPrimaryCamera`, `buildPrimaryCamera` |
 | Scene lighting | `setLightingEnabled`, `lightingEnabled`, `setAmbientColor`, `ambientColor`, `setAmbientIntensity`, `ambientIntensity`, `setLightingQuality`, `lightingQuality` |

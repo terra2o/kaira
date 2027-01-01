@@ -39,8 +39,11 @@ using detail::entityConnectSignal;
 using detail::entityDestroy;
 using detail::entityDisconnectSignal;
 using detail::entityEmitSignal;
+using detail::entityFindChild;
+using detail::entityGetChildren;
 using detail::entityGetParent;
 using detail::entityIsValid;
+using detail::entitySetParent;
 using detail::EntityUserdata;
 using detail::getBridge;
 using detail::kAudioFunctions;
@@ -791,17 +794,85 @@ int entityGetParent(lua_State *L)
         lua_pushnil(L);
         return 1;
     }
-    const auto *hierarchy = ent->scene->registry().try_get<HierarchyComponent>(ent->entity);
-    if (!hierarchy || hierarchy->parent == shared::kInvalidEntityId) {
-        lua_pushnil(L);
-        return 1;
-    }
-    const entt::entity parent = ent->scene->findEntity(hierarchy->parent);
-    if (parent == entt::null || !ent->scene->registry().valid(parent)) {
+    const entt::entity parent = ent->scene->getParent(ent->entity);
+    if (parent == entt::null) {
         lua_pushnil(L);
         return 1;
     }
     pushEntity(L, ent->scene, parent);
+    return 1;
+}
+
+int entitySetParent(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+
+    shared::EntityId newParentId = shared::kInvalidEntityId;
+    if (!lua_isnoneornil(L, 2)) {
+        const auto *parent = checkEntity(L, 2);
+        if (!parent->scene || parent->scene != ent->scene || !parent->scene->registry().valid(parent->entity)) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        const auto *parentId = parent->scene->registry().try_get<IdComponent>(parent->entity);
+        if (!parentId || parentId->id == shared::kInvalidEntityId) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        newParentId = parentId->id;
+    }
+
+    const bool ok = ent->scene->setParent(ent->entity, newParentId);
+    if (ok) {
+        EngineBridge *bridge = getBridge(L);
+        if (bridge && bridge->physics && *bridge->physics) {
+            const auto *id = ent->scene->registry().try_get<IdComponent>(ent->entity);
+            if (id && (*bridge->physics)->hasBody(id->id)) {
+                if (const auto *world = ent->scene->registry().try_get<WorldTransformComponent>(ent->entity)) {
+                    const shared::Vec2 worldPos{world->world[2][0], world->world[2][1]};
+                    const float worldRot = std::atan2(world->world[0][1], world->world[0][0]);
+                    (*bridge->physics)->setBodyTransform(id->id, worldPos, worldRot);
+                }
+            }
+        }
+    }
+    lua_pushboolean(L, ok ? 1 : 0);
+    return 1;
+}
+
+int entityGetChildren(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    lua_newtable(L);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        return 1;
+    }
+    const std::vector<entt::entity> children = ent->scene->getChildren(ent->entity);
+    for (std::size_t i = 0; i < children.size(); ++i) {
+        pushEntity(L, ent->scene, children[i]);
+        lua_rawseti(L, -2, static_cast<lua_Integer>(i + 1));
+    }
+    return 1;
+}
+
+int entityFindChild(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    const char *name = luaL_checkstring(L, 2);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const entt::entity child = ent->scene->findChild(ent->entity, name);
+    if (child == entt::null) {
+        lua_pushnil(L);
+        return 1;
+    }
+    pushEntity(L, ent->scene, child);
     return 1;
 }
 

@@ -508,6 +508,98 @@ bool RuntimeScene::addComponentFromData(entt::entity entity, const shared::Compo
     return true;
 }
 
+bool RuntimeScene::setParent(entt::entity entity, shared::EntityId newParentId)
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+    const auto *idComp = m_registry.try_get<IdComponent>(entity);
+    auto *hierarchy = m_registry.try_get<HierarchyComponent>(entity);
+    if (!idComp || !hierarchy || idComp->id == newParentId) {
+        return false;
+    }
+
+    if (newParentId != shared::kInvalidEntityId) {
+        if (!m_idToEntity.contains(newParentId)) {
+            return false;
+        }
+        // reject cycles by walking up the proposed parent chain
+        shared::EntityId currentId = newParentId;
+        std::size_t remaining = m_idToEntity.size();
+        while (currentId != shared::kInvalidEntityId && remaining > 0) {
+            if (currentId == idComp->id) {
+                return false;
+            }
+            const auto it = m_idToEntity.find(currentId);
+            if (it == m_idToEntity.end()) {
+                break;
+            }
+            const auto *ancestorHierarchy = m_registry.try_get<HierarchyComponent>(it->second);
+            if (!ancestorHierarchy) {
+                break;
+            }
+            currentId = ancestorHierarchy->parent;
+            --remaining;
+        }
+    }
+
+    hierarchy->parent = newParentId;
+    updateWorldTransforms();
+    return true;
+}
+
+entt::entity RuntimeScene::getParent(entt::entity entity) const
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return entt::null;
+    }
+    const auto *hierarchy = m_registry.try_get<HierarchyComponent>(entity);
+    if (!hierarchy || hierarchy->parent == shared::kInvalidEntityId) {
+        return entt::null;
+    }
+    const entt::entity parent = findEntity(hierarchy->parent);
+    return (parent != entt::null && m_registry.valid(parent)) ? parent : entt::null;
+}
+
+std::vector<entt::entity> RuntimeScene::getChildren(entt::entity parent) const
+{
+    std::vector<entt::entity> children;
+    if (parent == entt::null || !m_registry.valid(parent)) {
+        return children;
+    }
+    const auto *parentIdComp = m_registry.try_get<IdComponent>(parent);
+    if (!parentIdComp || parentIdComp->id == shared::kInvalidEntityId) {
+        return children;
+    }
+
+    const auto view = m_registry.view<HierarchyComponent>();
+    for (const entt::entity candidate : view) {
+        if (view.get<HierarchyComponent>(candidate).parent == parentIdComp->id) {
+            children.push_back(candidate);
+        }
+    }
+    return children;
+}
+
+entt::entity RuntimeScene::findChild(entt::entity parent, std::string_view name) const
+{
+    if (parent == entt::null || !m_registry.valid(parent)) {
+        return entt::null;
+    }
+    const auto *parentIdComp = m_registry.try_get<IdComponent>(parent);
+    if (!parentIdComp || parentIdComp->id == shared::kInvalidEntityId) {
+        return entt::null;
+    }
+
+    const auto view = m_registry.view<HierarchyComponent, NameComponent>();
+    for (const entt::entity candidate : view) {
+        if (view.get<HierarchyComponent>(candidate).parent == parentIdComp->id && view.get<NameComponent>(candidate).name == name) {
+            return candidate;
+        }
+    }
+    return entt::null;
+}
+
 SpawnResult
 RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Transform &rootTransform, bool applyRootTransform, shared::EntityId parentId)
 {

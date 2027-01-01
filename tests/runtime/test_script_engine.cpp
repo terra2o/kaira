@@ -2213,6 +2213,75 @@ end
         scripts.clearScene();
     }
 
+    // entity:setParent / entity:getChildren / entity:findChild
+    {
+        kaira::shared::Scene hierShared;
+        auto &rootA = hierShared.createEntity("RootA");
+        rootA.transform.position = {10.0f, 0.0f};
+        const auto rootAId = rootA.id;
+        auto &rootB = hierShared.createEntity("RootB");
+        rootB.transform.position = {2.0f, 3.0f};
+        auto &leaf = hierShared.createEntity("Leaf");
+        leaf.transform.position = {1.0f, 1.0f};
+
+        kaira::runtime::RuntimeScene hierScene;
+        check(hierScene.instantiate(hierShared), "instantiate hierarchy script test scene");
+        const entt::entity rootAEntity = hierScene.findEntity(rootAId);
+
+        logs.clear();
+        errors.clear();
+        scripts.bindScene(hierScene);
+        check(scripts.loadScriptString(hierScene,
+                                       rootAEntity,
+                                       R"lua(
+function onReady()
+    local b = scene.findEntityByName("RootB")
+    local leaf = scene.findEntityByName("Leaf")
+    assert(#entity:getChildren() == 0)
+    assert(entity:findChild("RootB") == nil)
+
+    assert(b:setParent(entity) == true)
+    assert(leaf:setParent(b) == true)
+    assert(b:getParent():getName() == "RootA")
+    assert(leaf:getParent():getName() == "RootB")
+
+    local children = entity:getChildren()
+    assert(#children == 1 and children[1]:getName() == "RootB")
+    assert(entity:findChild("RootB") ~= nil)
+    assert(entity:findChild("Leaf") == nil)
+
+    local wx, wy = leaf:getWorldPosition()
+    assert(math.abs(wx - 13.0) < 0.001 and math.abs(wy - 4.0) < 0.001)
+
+    -- cycle and self-parenting are rejected
+    assert(entity:setParent(entity) == false)
+    assert(entity:setParent(b) == false)
+    assert(entity:setParent(leaf) == false)
+
+    -- detach to root
+    assert(b:setParent(nil) == true)
+    assert(b:getParent() == nil)
+    assert(#entity:getChildren() == 0)
+
+    local wx2, wy2 = leaf:getWorldPosition()
+    assert(math.abs(wx2 - 3.0) < 0.001 and math.abs(wy2 - 4.0) < 0.001)
+
+    log("hierarchy_api_ok")
+end
+)lua",
+                                       "hierarchy_api.lua"),
+              "load hierarchy API Lua test script");
+        check(errors.empty(), "hierarchy API script had no errors");
+        bool sawHierarchyOk = false;
+        for (const auto &entry : logs) {
+            if (entry == "hierarchy_api_ok") {
+                sawHierarchyOk = true;
+            }
+        }
+        check(sawHierarchyOk, "hierarchy API assertions ran and passed");
+        scripts.clearScene();
+    }
+
     scripts.shutdown();
     return gFailures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

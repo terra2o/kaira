@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -359,6 +360,14 @@ public:
     }
     /// attaches or replaces the runtime component matching `data` on `entity`; returns false for invalid entities or `SceneInstanceComponent`
     bool addComponentFromData(entt::entity entity, const shared::ComponentData &data);
+    /// reparents `entity` under `newParentId` (`kInvalidEntityId` for root); returns false if invalid, missing, or would create a cycle
+    bool setParent(entt::entity entity, shared::EntityId newParentId);
+    /// returns the parent entity handle for `entity`, or `entt::null` for root or invalid entities
+    [[nodiscard]] entt::entity getParent(entt::entity entity) const;
+    /// returns direct child entities of `parent`
+    [[nodiscard]] std::vector<entt::entity> getChildren(entt::entity parent) const;
+    /// returns the first direct child of `parent` matching `name`, or `entt::null` if absent
+    [[nodiscard]] entt::entity findChild(entt::entity parent, std::string_view name) const;
     /// appends all entities from `prefab` into this scene with remapped ids, parents, signal targets, and animation track targets
     SpawnResult instantiatePrefab(const shared::Scene &prefab,
                                   const shared::Transform &rootTransform = {},

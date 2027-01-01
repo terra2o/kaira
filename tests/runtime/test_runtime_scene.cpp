@@ -287,6 +287,54 @@ void testCreateEntityAndComponents()
     CHECK(!runtimeScene.addComponentFromData(parent, kaira::shared::SceneInstanceComponent{}));
 }
 
+void testReparentAndChildQueries()
+{
+    kaira::runtime::RuntimeScene runtimeScene;
+    const entt::entity a = runtimeScene.createEntity("A", {{10.0f, 0.0f}, 0.0f, {1.0f, 1.0f}});
+    const entt::entity b = runtimeScene.createEntity("B", {{2.0f, 5.0f}, 0.0f, {1.0f, 1.0f}});
+    const entt::entity c = runtimeScene.createEntity("C", {{1.0f, 1.0f}, 0.0f, {1.0f, 1.0f}});
+
+    const auto aId = runtimeScene.registry().get<kaira::runtime::IdComponent>(a).id;
+    const auto bId = runtimeScene.registry().get<kaira::runtime::IdComponent>(b).id;
+    const auto cId = runtimeScene.registry().get<kaira::runtime::IdComponent>(c).id;
+
+    CHECK(runtimeScene.getParent(a) == entt::null);
+    CHECK(runtimeScene.getChildren(a).empty());
+    CHECK(runtimeScene.findChild(a, "B") == entt::null);
+
+    // reparent B under A and C under B
+    CHECK(runtimeScene.setParent(b, aId));
+    CHECK(runtimeScene.setParent(c, bId));
+    CHECK(runtimeScene.getParent(b) == a);
+    CHECK(runtimeScene.getParent(c) == b);
+
+    const auto aChildren = runtimeScene.getChildren(a);
+    CHECK(aChildren.size() == 1);
+    CHECK(aChildren[0] == b);
+    CHECK(runtimeScene.findChild(a, "B") == b);
+    CHECK(runtimeScene.findChild(a, "C") == entt::null);
+
+    // world transform reflects new parent chain
+    const auto &cWorld = runtimeScene.registry().get<kaira::runtime::WorldTransformComponent>(c).world;
+    CHECK(approxEqual(cWorld[2][0], 13.0f));
+    CHECK(approxEqual(cWorld[2][1], 6.0f));
+
+    // self-parenting, cycles, and missing parent ids are rejected
+    CHECK(!runtimeScene.setParent(a, aId));
+    CHECK(!runtimeScene.setParent(a, bId));
+    CHECK(!runtimeScene.setParent(a, cId));
+    CHECK(!runtimeScene.setParent(a, 999999));
+    CHECK(runtimeScene.getParent(a) == entt::null);
+
+    // detaching to root resets parent and updates world transform
+    CHECK(runtimeScene.setParent(b, kaira::shared::kInvalidEntityId));
+    CHECK(runtimeScene.getParent(b) == entt::null);
+    CHECK(runtimeScene.getChildren(a).empty());
+    const auto &cWorldAfterDetach = runtimeScene.registry().get<kaira::runtime::WorldTransformComponent>(c).world;
+    CHECK(approxEqual(cWorldAfterDetach[2][0], 3.0f));
+    CHECK(approxEqual(cWorldAfterDetach[2][1], 6.0f));
+}
+
 } // namespace
 
 int main()
@@ -297,5 +345,6 @@ int main()
     testPrefabSpawnAndIdRemapping();
     testPrefabSpawnFromFileNested();
     testCreateEntityAndComponents();
+    testReparentAndChildQueries();
     return g_failures == 0 ? 0 : 1;
 }

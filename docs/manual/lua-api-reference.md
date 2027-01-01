@@ -146,6 +146,9 @@ Methods on `kaira.Entity` (call with colon syntax, e.g. `entity:getPosition()`):
 | `entity:destroy()` | `boolean` | Queues this entity and its descendants for deferred destruction at the end of the current tick. |
 | `entity:isValid()` | `boolean` | Returns `true` when the entity is alive and not queued for destruction. |
 | `entity:getParent()` | `kaira.Entity` or `nil` | Returns the parent entity, or `nil` for root entities. |
+| `entity:setParent(parent)` | `boolean` | Reparents this entity under `parent` (pass `nil` to detach to root). Rejects invalid entities, self-parenting, and cycles. Updates world transforms and syncs any attached physics body transform. |
+| `entity:getChildren()` | `table` | Returns a 1-indexed array of direct child `kaira.Entity` handles. |
+| `entity:findChild(name)` | `kaira.Entity` or `nil` | Returns the first direct child matching `name`, or `nil` if absent. |
 
 When a non-looping clip reaches its `endFrame`, the entity emits the `"animation_finished"` signal with the finished clip name as its string argument.
 When a non-looping property animation clip reaches its `duration`, the entity emits `"property_animation_finished"` with the finished clip name as its string argument.
