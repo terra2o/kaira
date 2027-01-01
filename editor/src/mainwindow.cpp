@@ -129,12 +129,7 @@ MainWindow::MainWindow(QWidget *parent)
         if (!m_hasProject) {
             return;
         }
-        if (m_scriptEditor != nullptr && m_scriptEditor->hasModifiedFiles()) {
-            m_scriptEditor->saveAllModified();
-        }
-        if (m_isDirty) {
-            saveProjectAndScene();
-        }
+        onSaveAll();
     });
     applySettings();
     updateActionStates();
@@ -782,6 +777,14 @@ void MainWindow::setupActions()
     m_recentProjectsAction->loadEntries(KSharedConfig::openConfig()->group(QStringLiteral("RecentProjects")));
 
     m_saveAction = KStandardAction::save(this, &MainWindow::onSaveProject, actions);
+    m_saveAction->setToolTip(i18n("Save the active scene or script tab (Ctrl+S)"));
+
+    m_saveAllAction = new QAction(QIcon::fromTheme(QStringLiteral("document-save-all")), i18n("Save All"), this);
+    m_saveAllAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S));
+    m_saveAllAction->setToolTip(i18n("Save all modified scripts, open scenes, and project settings (Ctrl+Shift+S)"));
+    connect(m_saveAllAction, &QAction::triggered, this, &MainWindow::onSaveAll);
+    actions->addAction(QStringLiteral("file_save_all"), m_saveAllAction);
+
     m_saveAsAction = KStandardAction::saveAs(this, &MainWindow::onSaveProjectAs, actions);
 
     m_buildProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Build Project"), this);
@@ -1192,41 +1195,144 @@ bool MainWindow::openProjectFromPath(const QString &path)
     return true;
 }
 
+bool MainWindow::saveProjectManifestToPath(const QString &path)
+{
+    const auto result = kaira::shared::saveProject(m_project, path.toStdString());
+    if (!result.ok) {
+        KMessageBox::error(this, i18n("Could not save project file:\n%1\n\n%2", path, QString::fromStdString(result.error)), i18n("Failed to Save Project"));
+        return false;
+    }
+
+    m_projectPath = QFileInfo(path).absoluteFilePath();
+    m_hasProject = true;
+    m_projectDirty = false;
+    m_fileSystemWidget->setRootPath(projectDir());
+    m_inspectorWidget->setProjectRoot(projectDir());
+    m_hierarchyWidget->setProjectRoot(projectDir());
+    m_viewportWindow->setProjectRoot(projectDir());
+    m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
+    m_viewportWindow->setGravity(m_project.gravity);
+    m_uiWorkspace->setProjectRoot(projectDir());
+    m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
+    updateActionStates();
+    updateWindowTitle();
+    return true;
+}
+
+bool MainWindow::saveAllDirtyScenes()
+{
+    syncActiveSceneTab();
+    const int originalIndex = m_activeSceneTab;
+    bool ok = true;
+
+    for (int i = 0; i < m_sceneTabs.size(); ++i) {
+        if (!m_sceneTabs[i].isDirty) {
+            continue;
+        }
+        if (m_sceneTabs[i].path.isEmpty()) {
+            switchToSceneTab(i);
+            if (!onSaveSceneAs()) {
+                ok = false;
+                break;
+            }
+            continue;
+        }
+        if (i == m_activeSceneTab) {
+            if (!saveSceneToPath(m_scenePath)) {
+                ok = false;
+                break;
+            }
+            continue;
+        }
+        const auto sceneResult = kaira::shared::saveScene(m_sceneTabs[i].scene, m_sceneTabs[i].path.toStdString());
+        if (!sceneResult.ok) {
+            KMessageBox::error(this,
+                               i18n("Could not save scene file:\n%1\n\n%2", m_sceneTabs[i].path, QString::fromStdString(sceneResult.error)),
+                               i18n("Failed to Save Scene"));
+            ok = false;
+            break;
+        }
+        m_sceneTabs[i].isDirty = false;
+        if (m_sceneTabs[i].undoStack != nullptr) {
+            m_sceneTabs[i].undoStack->setClean();
+        }
+    }
+
+    if (ok && m_activeSceneTab != originalIndex && originalIndex >= 0 && originalIndex < m_sceneTabs.size()) {
+        switchToSceneTab(originalIndex);
+    }
+    updateSceneTabBar();
+    updateWindowTitle();
+    return ok;
+}
+
 bool MainWindow::saveProjectAndScene()
 {
     if (!m_hasProject) {
         return false;
     }
 
+    if (!saveAllDirtyScenes()) {
+        return false;
+    }
+    if (!m_projectDirty) {
+        return true;
+    }
     if (m_projectPath.isEmpty()) {
         return onSaveProjectAs();
     }
-    return saveProjectToPath(m_projectPath);
+    return saveProjectManifestToPath(m_projectPath);
 }
 
 bool MainWindow::onSaveProject()
 {
     commitFocusedInput();
 
-    bool ok = true;
     const bool onScriptTab = (m_centerStack != nullptr && m_centerStack->currentWidget() == m_scriptEditor);
-
-    if (m_scriptEditor != nullptr) {
-        if (m_scriptEditor->hasModifiedFiles()) {
-            if (!m_scriptEditor->saveAllModified()) {
-                ok = false;
-            }
-        } else if (onScriptTab && !m_scriptEditor->currentFilePath().isEmpty() && !m_hasProject) {
+    if (onScriptTab) {
+        if (m_scriptEditor != nullptr && !m_scriptEditor->currentFilePath().isEmpty()) {
             return m_scriptEditor->saveCurrentFile();
         }
+        return false;
+    }
+
+    const bool onUiTab = (m_centerStack != nullptr && m_centerStack->currentWidget() == m_uiWorkspace);
+    if (onUiTab) {
+        if (m_hasProject && m_projectDirty) {
+            return saveProjectManifestToPath(m_projectPath);
+        }
+        return true;
     }
 
     if (!m_hasProject) {
-        return ok && m_scriptEditor != nullptr && !m_scriptEditor->currentFilePath().isEmpty();
-    }
-
-    if (!saveProjectAndScene()) {
         return false;
+    }
+    return onSaveScene();
+}
+
+bool MainWindow::onSaveAll()
+{
+    commitFocusedInput();
+
+    bool ok = true;
+    if (m_scriptEditor != nullptr && m_scriptEditor->hasModifiedFiles()) {
+        if (!m_scriptEditor->saveAllModified()) {
+            ok = false;
+        }
+    }
+    if (m_hasProject) {
+        if (!saveAllDirtyScenes()) {
+            ok = false;
+        }
+        if (m_projectDirty) {
+            if (m_projectPath.isEmpty()) {
+                if (!onSaveProjectAs()) {
+                    ok = false;
+                }
+            } else if (!saveProjectManifestToPath(m_projectPath)) {
+                ok = false;
+            }
+        }
     }
     return ok;
 }
@@ -1256,38 +1362,13 @@ bool MainWindow::saveProjectToPath(const QString &path)
         if (!onSaveSceneAs()) {
             return false;
         }
-    } else {
-        const auto sceneResult = kaira::shared::saveScene(m_scene, m_scenePath.toStdString());
-        if (!sceneResult.ok) {
-            KMessageBox::error(this,
-                               i18n("Could not save scene file:\n%1\n\n%2", m_scenePath, QString::fromStdString(sceneResult.error)),
-                               i18n("Failed to Save Scene"));
+    } else if (m_isDirty) {
+        if (!saveSceneToPath(m_scenePath)) {
             return false;
         }
     }
 
-    const auto result = kaira::shared::saveProject(m_project, path.toStdString());
-    if (!result.ok) {
-        KMessageBox::error(this, i18n("Could not save project file:\n%1\n\n%2", path, QString::fromStdString(result.error)), i18n("Failed to Save Project"));
-        return false;
-    }
-
-    m_projectPath = QFileInfo(path).absoluteFilePath();
-    m_hasProject = true;
-    m_isDirty = false;
-    m_undoStack->setClean();
-    updateSceneTabBar();
-    m_fileSystemWidget->setRootPath(projectDir());
-    m_inspectorWidget->setProjectRoot(projectDir());
-    m_hierarchyWidget->setProjectRoot(projectDir());
-    m_viewportWindow->setProjectRoot(projectDir());
-    m_viewportWindow->setDefaultTextureFilter(m_project.textureFilter);
-    m_viewportWindow->setGravity(m_project.gravity);
-    m_uiWorkspace->setProjectRoot(projectDir());
-    m_recentProjectsAction->addUrl(QUrl::fromLocalFile(m_projectPath));
-    updateActionStates();
-    updateWindowTitle();
-    return true;
+    return saveProjectManifestToPath(path);
 }
 
 void MainWindow::onCloseProject()
@@ -1299,6 +1380,7 @@ void MainWindow::onCloseProject()
     m_project = {};
     m_projectPath.clear();
     m_hasProject = false;
+    m_projectDirty = false;
     resetSceneTabsToSingle({}, {}, false);
     m_fileSystemWidget->clearRootPath();
     m_inspectorWidget->setProjectRoot(QString());
@@ -1602,11 +1684,22 @@ bool MainWindow::maybeSaveChanges()
         if (reply == KMessageBox::Cancel) {
             return false;
         }
-        if (reply == KMessageBox::PrimaryAction) {
-            const bool saved = (i == 0 && m_hasProject && !m_scenePath.isEmpty()) ? onSaveProject() : onSaveScene();
-            if (!saved) {
-                return false;
-            }
+        if (reply == KMessageBox::PrimaryAction && !onSaveScene()) {
+            return false;
+        }
+    }
+
+    if (m_hasProject && m_projectDirty) {
+        const auto reply = KMessageBox::warningTwoActionsCancel(this,
+                                                                i18n("Project settings in '%1' have unsaved changes. Save before continuing?", m_projectPath),
+                                                                i18n("Unsaved Project Settings"),
+                                                                KStandardGuiItem::save(),
+                                                                KStandardGuiItem::discard());
+        if (reply == KMessageBox::Cancel) {
+            return false;
+        }
+        if (reply == KMessageBox::PrimaryAction && !saveProjectManifestToPath(m_projectPath)) {
+            return false;
         }
     }
     return true;
@@ -1721,12 +1814,7 @@ void MainWindow::onBuildProject()
         return;
     }
 
-    commitFocusedInput();
-
-    if (m_scriptEditor != nullptr && !m_scriptEditor->saveAllModified()) {
-        return;
-    }
-    if (m_isDirty && !saveProjectAndScene()) {
+    if (!onSaveAll()) {
         return;
     }
 
@@ -1749,12 +1837,7 @@ void MainWindow::onPlayProject()
         return;
     }
 
-    commitFocusedInput();
-
-    if (m_scriptEditor != nullptr && !m_scriptEditor->saveAllModified()) {
-        return;
-    }
-    if (m_isDirty && !saveProjectAndScene()) {
+    if (!onSaveAll()) {
         return;
     }
 
@@ -1800,12 +1883,10 @@ void MainWindow::onPlayCurrentScene()
         return;
     }
 
-    commitFocusedInput();
-
-    if (m_scriptEditor != nullptr && !m_scriptEditor->saveAllModified()) {
+    if (!onSaveAll()) {
         return;
     }
-    if ((m_isDirty || m_scenePath.isEmpty()) && !saveProjectAndScene()) {
+    if (m_scenePath.isEmpty() && !onSaveSceneAs()) {
         return;
     }
     if (m_scenePath.isEmpty()) {
@@ -2103,7 +2184,7 @@ void MainWindow::onProjectSettings()
     m_project.cppTarget = targetEdit->text().trimmed().toStdString();
     m_project.cppExecutable = executableEdit->text().trimmed().toStdString();
 
-    if (!saveProjectToPath(m_projectPath)) {
+    if (!saveProjectManifestToPath(m_projectPath)) {
         m_project = previousProject;
         return;
     }
@@ -2183,6 +2264,9 @@ void MainWindow::updateActionStates()
     if (m_saveAction != nullptr) {
         m_saveAction->setEnabled(m_hasProject || hasOpenScript);
     }
+    if (m_saveAllAction != nullptr) {
+        m_saveAllAction->setEnabled(m_hasProject || hasOpenScript);
+    }
     if (m_saveAsAction != nullptr) {
         m_saveAsAction->setEnabled(m_hasProject);
     }
@@ -2230,7 +2314,7 @@ void MainWindow::updateActionStates()
 void MainWindow::updateWindowTitle()
 {
     const bool hasUnsavedScripts = m_scriptEditor != nullptr && m_scriptEditor->hasModifiedFiles();
-    const bool modified = hasAnyDirtySceneTab() || hasUnsavedScripts;
+    const bool modified = m_projectDirty || hasAnyDirtySceneTab() || hasUnsavedScripts;
 
     if (!m_hasProject) {
         setWindowTitle(modified ? i18n("Kaira[*]") : i18n("Kaira"));

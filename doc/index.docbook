@@ -90,6 +90,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     stack. Opening a scene that is already open switches to its existing tab. Drag tabs to reorder
     them, click the <guibutton>+</guibutton> button to create a new scene tab, and close individual
     tabs with their close button.
+    <guibutton>Save</guibutton> (<keycombo action="simul">&Ctrl;<keycap>S</keycap></keycombo>) saves
+    the active scene tab in <guilabel>2D</guilabel> view or the active file in <guilabel>Script</guilabel>
+    view. <guibutton>Save All</guibutton> (<keycombo action="simul">&Ctrl;&Shift;<keycap>S</keycap></keycombo>)
+    writes all modified scripts, dirty scene tabs, and pending <filename>project.kaira</filename> edits.
     The window title displays the active project and scene along with a modified
     indicator when there are unsaved changes, and the editor prompts to save or
     discard changes before closing modified tabs, projects, or the window.

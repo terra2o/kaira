@@ -53,6 +53,7 @@ private Q_SLOTS:
     void onOpenProject();
     void onOpenRecentProject(const QUrl &url);
     bool onSaveProject();
+    bool onSaveAll();
     bool onSaveProjectAs();
     void onBuildProject();
     void onExportProject();
@@ -119,6 +120,8 @@ private:
     void resetSceneView();
     bool maybeSaveChanges();
     bool saveProjectAndScene();
+    bool saveProjectManifestToPath(const QString &path);
+    bool saveAllDirtyScenes();
     QString projectDir() const;
     QString resolveScenePath(const QString &path) const;
     QString findRuntimeRunner() const;
@@ -134,6 +137,7 @@ private:
     kaira::shared::Project m_project;
     QString m_projectPath;
     bool m_hasProject = false;
+    bool m_projectDirty = false;
     bool m_isDirty = false;
 
     kaira::shared::Scene m_scene;
@@ -150,6 +154,7 @@ private:
     bool m_launchAfterBuild = false;
 
     QAction *m_saveAction = nullptr;
+    QAction *m_saveAllAction = nullptr;
     QAction *m_saveAsAction = nullptr;
     QAction *m_buildProjectAction = nullptr;
     QAction *m_exportProjectAction = nullptr;
