@@ -215,6 +215,27 @@ kaira::shared::Scene buildFullTestScene()
     ov.targetPath = {3, 7};
     ov.properties.push_back({"pos", Vec2{4.0f, -1.5f}});
     ov.properties.push_back({"sprite.visible", false});
+    ov.removedComponents.push_back("audio_source");
+
+    PointLight2DComponent addedLight;
+    addedLight.color = {0.2f, 0.8f, 1.0f, 1.0f};
+    addedLight.intensity = 1.8f;
+    addedLight.radius = 6.5f;
+    addedLight.falloff = 1.4f;
+    addedLight.castShadows = true;
+    addedLight.enabled = true;
+    ov.addedComponents.push_back(addedLight);
+
+    SpriteComponent addedSprite;
+    addedSprite.texturePath = "textures/muzzle.png";
+    addedSprite.color = {1.0f, 0.9f, 0.5f, 0.8f};
+    addedSprite.size = {12.0f, 12.0f};
+    addedSprite.layer = 4;
+    addedSprite.flipX = false;
+    addedSprite.flipY = true;
+    addedSprite.visible = true;
+    ov.addedComponents.push_back(addedSprite);
+
     instance.overrides.push_back(ov);
     root.setComponent(instance);
 
@@ -390,7 +411,32 @@ void assertScenesMatch(const kaira::shared::Scene &a, const kaira::shared::Scene
 
     const auto *inst = rb.getComponent<SceneInstanceComponent>();
     CHECK(inst && inst->scenePath == "scenes/weapon.kscene" && inst->overrides.size() == 1);
-    CHECK(inst && inst->overrides.size() == 1 && inst->overrides[0].targetPath.size() == 2 && inst->overrides[0].targetPath[1] == 7);
+    if (inst && inst->overrides.size() == 1) {
+        const auto &ov = inst->overrides[0];
+        CHECK(ov.targetPath.size() == 2 && ov.targetPath[1] == 7);
+        CHECK(ov.properties.size() == 2);
+        CHECK(ov.removedComponents.size() == 1 && ov.removedComponents[0] == "audio_source");
+        CHECK(ov.addedComponents.size() == 2);
+        if (ov.addedComponents.size() == 2) {
+            const auto *addedLight = std::get_if<PointLight2DComponent>(&ov.addedComponents[0]);
+            CHECK(addedLight != nullptr);
+            if (addedLight != nullptr) {
+                CHECK(approxEqVec4(addedLight->color, Vec4{0.2f, 0.8f, 1.0f, 1.0f}));
+                CHECK(approxEq(addedLight->intensity, 1.8f));
+                CHECK(approxEq(addedLight->radius, 6.5f));
+                CHECK(approxEq(addedLight->falloff, 1.4f));
+                CHECK(addedLight->castShadows && addedLight->enabled);
+            }
+            const auto *addedSprite = std::get_if<SpriteComponent>(&ov.addedComponents[1]);
+            CHECK(addedSprite != nullptr);
+            if (addedSprite != nullptr) {
+                CHECK(addedSprite->texturePath == "textures/muzzle.png");
+                CHECK(approxEqVec4(addedSprite->color, Vec4{1.0f, 0.9f, 0.5f, 0.8f}));
+                CHECK(approxEqVec2(addedSprite->size, Vec2{12.0f, 12.0f}));
+                CHECK(addedSprite->layer == 4 && !addedSprite->flipX && addedSprite->flipY && addedSprite->visible);
+            }
+        }
+    }
 
     const auto *tm = rb.getComponent<TilemapComponent>();
     CHECK(tm && tm->mapPath == "maps/level1.tmx" && tm->textureFilter == TextureFilterOverride::Nearest && !tm->visible);
@@ -503,6 +549,68 @@ void testBinarySceneValidation()
     CHECK(binaryScenePathFor("scenes/custom") == "scenes/custom.ksceneb");
 }
 
+void testBinarySceneV1BackCompat()
+{
+    using namespace kaira::shared;
+
+    // hand-encode a v1 .ksceneb containing a SceneInstanceComponent override without v2 structural override lists
+    std::vector<std::uint8_t> v1Bytes;
+    detail::BinaryWriter writer(v1Bytes);
+    CHECK(writer.writeBytes(detail::kBinarySceneMagic.data(), detail::kBinarySceneMagic.size()));
+    CHECK(writer.writeU32(1u)); // v1 format version
+    CHECK(writer.writeU32(0u)); // flags
+    CHECK(writer.writeString("Legacy V1 Scene"));
+    CHECK(writer.writeBool(false)); // lightingEnabled
+    CHECK(writer.writeVec4({0.15f, 0.15f, 0.2f, 1.0f}));
+    CHECK(writer.writeF32(1.0f)); // ambientIntensity
+    CHECK(writer.writeU8(1u)); // LightingQuality::Quality
+    CHECK(writer.writeCount(1u, "entities"));
+
+    CHECK(writer.writeU64(1u)); // entity id
+    CHECK(writer.writeU64(kInvalidEntityId)); // parent
+    CHECK(writer.writeString("InstanceRoot"));
+    CHECK(writer.writeVec2({0.0f, 0.0f})); // position
+    CHECK(writer.writeF32(0.0f)); // rotation
+    CHECK(writer.writeVec2({1.0f, 1.0f})); // scale
+    CHECK(writer.writeCount(0u, "signal connections"));
+    CHECK(writer.writeCount(1u, "components"));
+
+    CHECK(writer.writeU8(static_cast<std::uint8_t>(detail::BinaryComponentTag::SceneInstance)));
+    CHECK(writer.writeString("scenes/sub.kscene"));
+    CHECK(writer.writeCount(1u, "scene instance overrides"));
+    CHECK(writer.writeCount(1u, "override target path"));
+    CHECK(writer.writeU64(2u));
+    CHECK(writer.writeCount(1u, "override properties"));
+    CHECK(writer.writeString("pos"));
+    CHECK(detail::writeOverrideValue(writer, Vec2{3.5f, -2.0f}));
+
+    Scene loaded;
+    const SceneIoResult result = loadSceneBinaryFromBytes(v1Bytes, loaded);
+    CHECK(result.ok);
+    CHECK(result.loadedVersion == 1);
+    CHECK(loaded.name == "Legacy V1 Scene");
+    CHECK(loaded.entities.size() == 1);
+    if (loaded.entities.size() != 1) {
+        return;
+    }
+
+    const auto *inst = loaded.entities[0].getComponent<SceneInstanceComponent>();
+    CHECK(inst != nullptr);
+    if (inst == nullptr) {
+        return;
+    }
+    CHECK(inst->scenePath == "scenes/sub.kscene");
+    CHECK(inst->overrides.size() == 1);
+    if (inst->overrides.size() == 1) {
+        const auto &ov = inst->overrides[0];
+        CHECK(ov.targetPath.size() == 1 && ov.targetPath[0] == 2u);
+        CHECK(ov.properties.size() == 1 && ov.properties[0].property == "pos");
+        CHECK(approxEqVec2(std::get<Vec2>(ov.properties[0].value), Vec2{3.5f, -2.0f}));
+        CHECK(ov.removedComponents.empty());
+        CHECK(ov.addedComponents.empty());
+    }
+}
+
 void testBinaryProjectRoundTripsAndValidation()
 {
     using namespace kaira::shared;
@@ -561,6 +669,7 @@ int main()
 {
     testBinarySceneRoundTrips();
     testBinarySceneValidation();
+    testBinarySceneV1BackCompat();
     testBinaryProjectRoundTripsAndValidation();
     if (g_failures != 0) {
         std::cerr << "test_binary_serializer failed with " << g_failures << " failure(s)\n";

@@ -72,7 +72,7 @@ entity 3 0 "Weapon"
 ```
 
 Lines:
-- `kaira_scene <version>`: required header with no trailing tokens; saves always write `14` (v5 through v13 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
+- `kaira_scene <version>`: required header with no trailing tokens; saves always write `15` (v5 through v14 scenes remain loadable and migrate in memory; v5/v6 map old `rigidbody2d` `static`/`kinematic`/`dynamic` to `StaticBody2DComponent`, `AnimatableBody2DComponent`, and `RigidBody2DComponent`)
 - `name "<scene name>"`: display name
 - `lighting <enabled> <r> <g> <b> <a> <intensity> [quality|performance]`: optional scene-level 2D lighting settings (booleans stored as `0`/`1`; omitted trailing quality token defaults to `quality`)
 - `entity <id> <parent_id> "<name>"`: starts an entity block (`parent_id` of `0` means root)
@@ -93,6 +93,8 @@ Lines:
 - `script_prop "<name>" <bool|int|float|vec2|vec4|string> <value...>`: optional per-entity override for an exported property declared in the script's `exports` table
 - `scene_instance "<scene_path>"`: optional reference to another `.kscene` file to instantiate under this entity
 - `override <id[/id...]> "<property>" <bool|int|float|vec2|vec4|string> <value...>`: property override applied to a target entity inside the preceding `scene_instance`
+- `override_remove_component <id[/id...]> <component_type>`: structural override removing a component (snake_case type name) from a target entity inside the preceding `scene_instance`
+- `override_add_component <id[/id...]>` ... `end_override_component`: structural override block attaching or replacing a component inside the preceding `scene_instance` (excludes `scene_instance`)
 - `signal_conn "<signal>" <target_id> "<method>" <oneShot>`: persistent outgoing signal connection invoking `<method>` on the target entity's Lua script (`oneShot` stored as `0`/`1`)
 - `animated_sprite2d <columns> <rows> <autoplay> "<defaultClip>"`: sprite sheet flipbook animation configuration driving the entity's sibling `sprite` (`autoplay` stored as `0`/`1`)
 - `anim_clip "<name>" <startFrame> <endFrame> <fps> <loop>`: named 0-based row-major frame range clip belonging to the preceding `animated_sprite2d` (`loop` stored as `0`/`1`)
@@ -117,7 +119,7 @@ Exported archives built with `kaira_export --cook` serialize `project.kaira` and
 
 - `shared/include/kaira/shared/binary_io.hpp`: little-endian stream/span reader and writer primitives with IEEE-754 float serialization (`std::bit_cast`), 64 MiB string limits, and 1,000,000-element container caps.
 - `shared/include/kaira/shared/project_binary_serializer.hpp`: `project.kairab` (magic `"KPRB"`, format version `1`, reserved `u32` flags, schema version, all `Project` fields). Rejects bad magic, unsupported versions, truncated buffers, invalid enum tags, and trailing bytes.
-- `shared/include/kaira/shared/scene_binary_serializer.hpp`: `.ksceneb` (magic `"KSCB"`, format version `1`, reserved `u32` flags, scene metadata and lighting settings, entity list, transforms, signal connections, and all 18 `ComponentData` types keyed by explicit stable `u8` tags).
+- `shared/include/kaira/shared/scene_binary_serializer.hpp`: `.ksceneb` (magic `"KSCB"`, format version `2`, reserved `u32` flags, scene metadata and lighting settings, entity list, transforms, signal connections, and all 18 `ComponentData` types keyed by explicit stable `u8` tags; v2 adds `removedComponents` and `addedComponents` lists to `SceneInstanceComponent` overrides while v1 files remain loadable).
 
 `kaira_export --cook` replaces `project.kaira` with `project.kairab` and each `.kscene` with its `.ksceneb` counterpart (mapped via `binaryScenePathFor()`), while copying textures, audio, fonts, precompiled SPIR-V shaders, tilemaps, Lua scripts, and RmlUi files verbatim into the archive.
 
