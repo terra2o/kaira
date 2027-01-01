@@ -98,6 +98,10 @@ target_include_directories(test_rmlui_backend PRIVATE
     ${CMAKE_SOURCE_DIR}/runtime/src
     ${CMAKE_SOURCE_DIR}/third_party/rmlui/Include
 )
+target_compile_definitions(test_rmlui_backend PRIVATE
+    RMLUI_STATIC_LIB
+    RMLUI_NO_THIRDPARTY_CONTAINERS
+)
 target_link_libraries(test_rmlui_backend PRIVATE kaira::runtime)
 add_test(NAME runtime.rmlui_backend COMMAND test_rmlui_backend)
 
