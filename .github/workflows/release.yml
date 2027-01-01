@@ -365,7 +365,12 @@ jobs:
           Write-Host "Found KIconEnginePlugin at $($kiconPlugin.FullName)"
 
           $stagedDataDir = "staging\bin\data"
+          $breezeIconsDll = "staging\bin\KF6BreezeIcons.dll"
+          $hasBreezeIconsDll = Test-Path $breezeIconsDll
           $iconAssets = @(
+            if ($hasBreezeIconsDll) {
+              Get-Item -Path $breezeIconsDll
+            }
             if (Test-Path $stagedDataDir) {
               Get-ChildItem -Path $stagedDataDir -Filter "icontheme.rcc" -Recurse -Depth 3 -File -ErrorAction SilentlyContinue
               Get-ChildItem -Path $stagedDataDir -Filter "*breeze*" -Recurse -Depth 3 -ErrorAction SilentlyContinue |
@@ -384,17 +389,17 @@ jobs:
             foreach ($searchRoot in @("C:\CraftRoot\bin", "C:\CraftRoot\share")) {
               if (Test-Path $searchRoot) {
                 Get-ChildItem -Path $searchRoot -Recurse -Depth 3 -ErrorAction SilentlyContinue |
-                  Where-Object { $_.Name -match 'breeze|icontheme|\.rcc$|KF6BreezeIcons' } |
+                  Where-Object { $_.Name -match 'breeze|icontheme\.rcc$|\.rcc$|KF6BreezeIcons' } |
                   ForEach-Object { Write-Host "  $($_.FullName)" }
               }
             }
-            throw "No Breeze icon assets or icontheme.rcc found under $stagedDataDir"
+            throw "No Breeze icon assets (KF6BreezeIcons.dll, icontheme.rcc, or icons\breeze) found in staging"
           }
 
           # KIconThemes auto-loads icontheme.rcc from AppDataLocation (<appDir>/data on Windows)
           $defaultRcc = Join-Path $stagedDataDir "icontheme.rcc"
           $looseBreezeDir = Join-Path $stagedDataDir "icons\breeze"
-          if (!(Test-Path $defaultRcc) -and !(Test-Path $looseBreezeDir)) {
+          if (!$hasBreezeIconsDll -and !(Test-Path $defaultRcc) -and !(Test-Path $looseBreezeDir)) {
             $breezeRccs = @($iconAssets | Where-Object { -not $_.PSIsContainer -and $_.Extension -eq ".rcc" })
             $sourceRcc = $breezeRccs | Where-Object { $_.Name -notmatch 'dark' } | Select-Object -First 1
             if ($null -eq $sourceRcc) {
@@ -408,8 +413,8 @@ jobs:
 
           Write-Host "Staged icon theme assets:"
           $iconAssets | ForEach-Object { Write-Host "  $($_.FullName)" }
-          $hasBreezeDark = $iconAssets | Where-Object { $_.Name -match 'breeze.*dark' } | Select-Object -First 1
-          if ($null -eq $hasBreezeDark) {
+          $hasBreezeDark = $hasBreezeIconsDll -or ($null -ne ($iconAssets | Where-Object { $_.Name -match 'breeze.*dark' } | Select-Object -First 1))
+          if (!$hasBreezeDark) {
             Write-Warning "No breeze-dark icon theme or RCC found; runtime relies on KIconLoader palette recoloring."
           }
 

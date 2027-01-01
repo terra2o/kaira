@@ -10,6 +10,7 @@
 #include <KPageWidgetItem>
 #include <KSharedConfig>
 #include <KUrlRequester>
+#include <kconfig_version.h>
 
 #include <QAction>
 #include <QCheckBox>
@@ -30,6 +31,7 @@
 #include <QStandardPaths>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QtGlobal>
 
 namespace
 {
@@ -494,7 +496,12 @@ void ExportDialog::saveSettings() const
         }
     }
 
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
     projectGroup.syncNow();
+#else
+    // KConfigGroup::syncNow() was added in KF6 6.33; keep older distros building
+    projectGroup.sync();
+#endif
 }
 
 void ExportDialog::updateRunAfterExportState(TargetPage &page)
