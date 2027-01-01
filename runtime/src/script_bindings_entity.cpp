@@ -1604,6 +1604,8 @@ const luaL_Reg kEntityMethods[] = {
     {"setParent", entitySetParent},
     {"getChildren", entityGetChildren},
     {"findChild", entityFindChild},
+    {"findByPath", entityFindByPath},
+    {"isDescendantOf", entityIsDescendantOf},
     {"addComponent", entityAddComponent},
     {"removeComponent", entityRemoveComponent},
     {"hasComponent", entityHasComponent},

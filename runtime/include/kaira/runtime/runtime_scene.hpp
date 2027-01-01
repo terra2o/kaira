@@ -366,8 +366,12 @@ public:
     [[nodiscard]] entt::entity getParent(entt::entity entity) const;
     /// returns direct child entities of `parent`
     [[nodiscard]] std::vector<entt::entity> getChildren(entt::entity parent) const;
-    /// returns the first direct child of `parent` matching `name`, or `entt::null` if absent
-    [[nodiscard]] entt::entity findChild(entt::entity parent, std::string_view name) const;
+    /// returns the first child of `parent` matching `name` (direct only unless `recursive` is true), or `entt::null` if absent
+    [[nodiscard]] entt::entity findChild(entt::entity parent, std::string_view name, bool recursive = false) const;
+    /// resolves a `'/'`-separated relative hierarchy path (supports `.` and `..`) starting from `root`
+    [[nodiscard]] entt::entity findByPath(entt::entity root, std::string_view path) const;
+    /// returns true when `ancestor` appears in `entity`'s parent chain
+    [[nodiscard]] bool isDescendantOf(entt::entity entity, entt::entity ancestor) const;
     /// appends all entities from `prefab` into this scene with remapped ids, parents, signal targets, and animation track targets
     SpawnResult instantiatePrefab(const shared::Scene &prefab,
                                   const shared::Transform &rootTransform = {},

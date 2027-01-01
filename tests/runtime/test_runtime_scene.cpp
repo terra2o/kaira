@@ -313,6 +313,15 @@ void testReparentAndChildQueries()
     CHECK(aChildren[0] == b);
     CHECK(runtimeScene.findChild(a, "B") == b);
     CHECK(runtimeScene.findChild(a, "C") == entt::null);
+    CHECK(runtimeScene.findChild(a, "C", true) == c);
+    CHECK(runtimeScene.findByPath(a, "B/C") == c);
+    CHECK(runtimeScene.findByPath(a, "./B/C/..") == b);
+    CHECK(runtimeScene.findByPath(a, "B/Missing") == entt::null);
+    CHECK(runtimeScene.findByPath(a, "") == entt::null);
+    CHECK(runtimeScene.isDescendantOf(c, a));
+    CHECK(runtimeScene.isDescendantOf(c, b));
+    CHECK(!runtimeScene.isDescendantOf(a, c));
+    CHECK(!runtimeScene.isDescendantOf(a, a));
 
     // world transform reflects new parent chain
     const auto &cWorld = runtimeScene.registry().get<kaira::runtime::WorldTransformComponent>(c).world;

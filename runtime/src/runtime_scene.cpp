@@ -599,7 +599,7 @@ std::vector<entt::entity> RuntimeScene::getChildren(entt::entity parent) const
     return children;
 }
 
-entt::entity RuntimeScene::findChild(entt::entity parent, std::string_view name) const
+entt::entity RuntimeScene::findChild(entt::entity parent, std::string_view name, bool recursive) const
 {
     if (parent == entt::null || !m_registry.valid(parent)) {
         return entt::null;
@@ -609,13 +609,93 @@ entt::entity RuntimeScene::findChild(entt::entity parent, std::string_view name)
         return entt::null;
     }
 
-    const auto view = m_registry.view<HierarchyComponent, NameComponent>();
-    for (const entt::entity candidate : view) {
-        if (view.get<HierarchyComponent>(candidate).parent == parentIdComp->id && view.get<NameComponent>(candidate).name == name) {
-            return candidate;
+    if (!recursive) {
+        const auto view = m_registry.view<HierarchyComponent, NameComponent>();
+        for (const entt::entity candidate : view) {
+            if (view.get<HierarchyComponent>(candidate).parent == parentIdComp->id && view.get<NameComponent>(candidate).name == name) {
+                return candidate;
+            }
+        }
+        return entt::null;
+    }
+
+    std::unordered_set<entt::entity> visited;
+    std::queue<entt::entity> pending;
+    visited.insert(parent);
+    for (const entt::entity child : getChildren(parent)) {
+        if (visited.insert(child).second) {
+            pending.push(child);
+        }
+    }
+
+    while (!pending.empty()) {
+        const entt::entity current = pending.front();
+        pending.pop();
+        if (const auto *nameComp = m_registry.try_get<NameComponent>(current); nameComp && nameComp->name == name) {
+            return current;
+        }
+        for (const entt::entity child : getChildren(current)) {
+            if (visited.insert(child).second) {
+                pending.push(child);
+            }
         }
     }
     return entt::null;
+}
+
+entt::entity RuntimeScene::findByPath(entt::entity root, std::string_view path) const
+{
+    if (root == entt::null || !m_registry.valid(root) || path.empty()) {
+        return entt::null;
+    }
+
+    entt::entity current = root;
+    std::size_t pos = 0;
+    bool visitedSegment = false;
+    while (pos <= path.size()) {
+        const std::size_t slash = path.find('/', pos);
+        const std::string_view segment = (slash == std::string_view::npos) ? path.substr(pos) : path.substr(pos, slash - pos);
+        if (!segment.empty()) {
+            visitedSegment = true;
+            if (segment == ".") {
+                // stay on current entity
+            } else if (segment == "..") {
+                current = getParent(current);
+            } else {
+                current = findChild(current, segment, false);
+            }
+            if (current == entt::null) {
+                return entt::null;
+            }
+        }
+        if (slash == std::string_view::npos) {
+            break;
+        }
+        pos = slash + 1;
+    }
+
+    return visitedSegment ? current : entt::null;
+}
+
+bool RuntimeScene::isDescendantOf(entt::entity entity, entt::entity ancestor) const
+{
+    if (entity == entt::null || ancestor == entt::null || entity == ancestor) {
+        return false;
+    }
+    if (!m_registry.valid(entity) || !m_registry.valid(ancestor)) {
+        return false;
+    }
+
+    entt::entity current = getParent(entity);
+    std::size_t remaining = m_idToEntity.size();
+    while (current != entt::null && remaining > 0) {
+        if (current == ancestor) {
+            return true;
+        }
+        current = getParent(current);
+        --remaining;
+    }
+    return false;
 }
 
 SpawnResult

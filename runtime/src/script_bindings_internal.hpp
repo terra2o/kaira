@@ -85,6 +85,8 @@ int entityGetParent(lua_State *L);
 int entitySetParent(lua_State *L);
 int entityGetChildren(lua_State *L);
 int entityFindChild(lua_State *L);
+int entityFindByPath(lua_State *L);
+int entityIsDescendantOf(lua_State *L);
 int entityConnectSignal(lua_State *L);
 int entityDisconnectSignal(lua_State *L);
 int entityEmitSignal(lua_State *L);

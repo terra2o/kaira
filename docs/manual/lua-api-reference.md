@@ -148,7 +148,9 @@ Methods on `kaira.Entity` (call with colon syntax, e.g. `entity:getPosition()`):
 | `entity:getParent()` | `kaira.Entity` or `nil` | Returns the parent entity, or `nil` for root entities. |
 | `entity:setParent(parent, [keepWorld=false])` | `boolean` | Reparents this entity under `parent` (pass `nil` to detach to root). Rejects invalid entities, self-parenting, and cycles. Preserves world position, rotation, and scale when `keepWorld` is `true`. Updates world transforms and syncs any attached physics body transform. |
 | `entity:getChildren()` | `table` | Returns a 1-indexed array of direct child `kaira.Entity` handles. |
-| `entity:findChild(name)` | `kaira.Entity` or `nil` | Returns the first direct child matching `name`, or `nil` if absent. |
+| `entity:findChild(name, [recursive=false])` | `kaira.Entity` or `nil` | Returns the first child matching `name` (direct only unless `recursive` is `true`), or `nil` if absent. |
+| `entity:findByPath(path)` | `kaira.Entity` or `nil` | Resolves a `'/'`-separated relative path (supports `.` and `..`) starting from this entity, or `nil` if any segment fails to resolve. |
+| `entity:isDescendantOf(ancestor)` | `boolean` | Returns `true` when `ancestor` appears in this entity's parent chain. |
 
 When a non-looping clip reaches its `endFrame`, the entity emits the `"animation_finished"` signal with the finished clip name as its string argument.
 When a non-looping property animation clip reaches its `duration`, the entity emits `"property_animation_finished"` with the finished clip name as its string argument.

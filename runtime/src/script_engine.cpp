@@ -39,9 +39,11 @@ using detail::entityConnectSignal;
 using detail::entityDestroy;
 using detail::entityDisconnectSignal;
 using detail::entityEmitSignal;
+using detail::entityFindByPath;
 using detail::entityFindChild;
 using detail::entityGetChildren;
 using detail::entityGetParent;
+using detail::entityIsDescendantOf;
 using detail::entityIsValid;
 using detail::entitySetParent;
 using detail::EntityUserdata;
@@ -864,16 +866,46 @@ int entityFindChild(lua_State *L)
 {
     const auto *ent = checkEntity(L, 1);
     const char *name = luaL_checkstring(L, 2);
+    const bool recursive = !lua_isnoneornil(L, 3) && lua_toboolean(L, 3) != 0;
     if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushnil(L);
         return 1;
     }
-    const entt::entity child = ent->scene->findChild(ent->entity, name);
+    const entt::entity child = ent->scene->findChild(ent->entity, name, recursive);
     if (child == entt::null) {
         lua_pushnil(L);
         return 1;
     }
     pushEntity(L, ent->scene, child);
+    return 1;
+}
+
+int entityFindByPath(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    const char *path = luaL_checkstring(L, 2);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    const entt::entity found = ent->scene->findByPath(ent->entity, path);
+    if (found == entt::null) {
+        lua_pushnil(L);
+        return 1;
+    }
+    pushEntity(L, ent->scene, found);
+    return 1;
+}
+
+int entityIsDescendantOf(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    const auto *ancestor = checkEntity(L, 2);
+    if (!ent->scene || !ancestor->scene || ent->scene != ancestor->scene) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, ent->scene->isDescendantOf(ent->entity, ancestor->entity) ? 1 : 0);
     return 1;
 }
 
