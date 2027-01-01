@@ -7,7 +7,9 @@ All builds:
 - C++20 compiler
 - SDL3
 - Vulkan SDK / headers and loader
+- GLSL-to-SPIR-V compiler (`glslc` or `glslangValidator`)
 - GLM
+- Box2D (`box2d::box2d`)
 - FreeType (`Freetype::Freetype`, FTL license)
 
 Editor builds (`KAIRA_BUILD_EDITOR=ON`):
@@ -18,14 +20,17 @@ Editor builds (`KAIRA_BUILD_EDITOR=ON`):
 Optional:
 - `doxygen` (for `-DKAIRA_BUILD_DOCS=ON`)
 - `KF6::DocTools` (for building the DocBook handbook in `doc/`)
+- Mesa Lavapipe (`mesa-vulkan-drivers`), `vulkan-validation-layers`, and `xvfb-run` (for `-DKAIRA_BUILD_GPU_TESTS=ON`)
 
 ## CMake Options
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `KAIRA_BUILD_EDITOR` | `ON` | Build the Qt6 Widgets + KF6 editor (`kaira_editor`) |
-| `KAIRA_BUILD_TOOLS` | `OFF` | Build CLI tools under `tools/` |
+| `KAIRA_BUILD_TOOLS` | `ON` | Build CLI tools under `tools/` |
 | `KAIRA_BUILD_RUNTIME_RUNNER` | `ON` | Build the standalone runtime runner |
+| `KAIRA_BUILD_TESTS` | `ON` | Build unit tests |
+| `KAIRA_BUILD_GPU_TESTS` | `OFF` | Build Vulkan GPU tests (`runtime.vulkan_renderer`, CTest label `gpu`) |
 | `KAIRA_BUILD_DOCS` | `OFF` | Enable the Doxygen `docs` target |
 
 ## Common Commands
@@ -43,6 +48,28 @@ Runtime and shared only (no Qt or KF6 required):
 cmake -S . -B build -DKAIRA_BUILD_EDITOR=OFF
 cmake --build build -j
 ```
+
+Run GPU tests against Mesa Lavapipe with Vulkan validation enabled (Debug builds enable `VK_LAYER_KHRONOS_validation` automatically; Release builds opt in via `KAIRA_VK_VALIDATION=1`):
+
+```bash
+cmake -S . -B build-gpu -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DKAIRA_BUILD_EDITOR=OFF \
+  -DKAIRA_BUILD_TOOLS=OFF \
+  -DKAIRA_BUILD_TESTS=ON \
+  -DKAIRA_BUILD_GPU_TESTS=ON
+cmake --build build-gpu -j
+xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
+  ctest --test-dir build-gpu -L gpu --output-on-failure
+```
+
+## CI Coverage
+
+GitHub Actions (`.github/workflows/ci.yml`) runs:
+- Fedora Linux: runtime-only (Release), full build with editor and tools (Release), GPU Vulkan test suite on Lavapipe with `Xvfb` and validation layers (Debug), and `KDEClangFormat` check.
+- Ubuntu Linux (`ubuntu:rolling`), Windows (MSVC + vcpkg + Vulkan SDK), and macOS (Clang + Homebrew): runtime-only builds and non-GPU unit tests.
+
+On macOS, `VulkanRenderer` does not yet enable `VK_KHR_portability_enumeration` / `VK_KHR_portability_subset`, so GPU tests are currently Linux-only.
 
 Generate Doxygen API docs:
 

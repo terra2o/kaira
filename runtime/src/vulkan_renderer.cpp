@@ -33,6 +33,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <set>
@@ -261,17 +262,49 @@ bool findQueueFamilies(VkPhysicalDevice device, VkSurfaceKHR surface, uint32_t &
     return false;
 }
 
+bool isValidationRequested()
+{
+#ifndef NDEBUG
+    return true;
+#else
+    const char *env = std::getenv("KAIRA_VK_VALIDATION");
+    return env != nullptr && env[0] != '\0' && std::strcmp(env, "0") != 0;
+#endif
+}
+
 } // namespace
 
 VKAPI_ATTR VkBool32 VKAPI_CALL VulkanRenderer::debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                                              VkDebugUtilsMessageTypeFlagsEXT /*type*/,
                                                              const VkDebugUtilsMessengerCallbackDataEXT *data,
-                                                             void * /*userData*/)
+                                                             void *userData)
 {
+    if (auto *renderer = static_cast<VulkanRenderer *>(userData)) {
+        if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
+            ++renderer->m_validationErrorCount;
+        } else if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
+            ++renderer->m_validationWarningCount;
+        }
+    }
     if (severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
         SDL_Log("[vulkan] %s", data->pMessage);
     }
     return VK_FALSE;
+}
+
+bool VulkanRenderer::validationEnabled() const
+{
+    return m_validationEnabled;
+}
+
+uint32_t VulkanRenderer::validationErrorCount() const
+{
+    return m_validationErrorCount;
+}
+
+uint32_t VulkanRenderer::validationWarningCount() const
+{
+    return m_validationWarningCount;
 }
 
 bool VulkanRenderer::init(SDL_Window *window)
@@ -292,6 +325,10 @@ bool VulkanRenderer::init(const NativeWindowHandle &handle)
 
 bool VulkanRenderer::initInternal()
 {
+    m_validationEnabled = false;
+    m_validationErrorCount = 0;
+    m_validationWarningCount = 0;
+
     if (!createInstance()) {
         return false;
     }
@@ -393,15 +430,15 @@ bool VulkanRenderer::createInstance()
 
     std::vector<const char *> layers;
 
-#ifndef NDEBUG
-    if (isValidationLayerAvailable()) {
-        m_validationEnabled = true;
-        layers.push_back(kValidationLayer);
-        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-    } else {
-        SDL_Log("vulkan validation layer %s not available, continuing without it", kValidationLayer);
+    if (isValidationRequested()) {
+        if (isValidationLayerAvailable()) {
+            m_validationEnabled = true;
+            layers.push_back(kValidationLayer);
+            extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        } else {
+            SDL_Log("vulkan validation layer %s not available, continuing without it", kValidationLayer);
+        }
     }
-#endif
 
     VkInstanceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -437,6 +474,7 @@ bool VulkanRenderer::setupDebugMessenger()
     createInfo.messageType =
         VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     createInfo.pfnUserCallback = debugCallback;
+    createInfo.pUserData = this;
 
     if (createFn(m_instance, &createInfo, nullptr, &m_debugMessenger) != VK_SUCCESS) {
         SDL_Log("failed to create Vulkan debug messenger");

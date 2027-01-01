@@ -54,6 +54,9 @@ public:
     [[nodiscard]] const shared::Camera2D &camera() const;
     [[nodiscard]] RmlVulkanContextInfo uiContextInfo() const;
     [[nodiscard]] VkExtent2D swapchainExtent() const;
+    [[nodiscard]] bool validationEnabled() const;
+    [[nodiscard]] uint32_t validationErrorCount() const;
+    [[nodiscard]] uint32_t validationWarningCount() const;
     void setUiRenderCallbacks(std::function<void(VkCommandBuffer, VkExtent2D)> onRender,
                               std::function<void()> onFlushReleases,
                               std::function<bool(VkRenderPass)> onRecreatePipeline);
@@ -168,6 +171,8 @@ private:
     VkFence m_inFlight = VK_NULL_HANDLE;
 
     bool m_validationEnabled = false;
+    uint32_t m_validationErrorCount = 0;
+    uint32_t m_validationWarningCount = 0;
     bool m_needsResize = false;
     float m_elapsedTime = 0.0f;
     shared::Camera2D m_camera{};

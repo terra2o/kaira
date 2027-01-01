@@ -107,6 +107,19 @@ target_include_directories(test_pack_discovery PRIVATE
 )
 add_test(NAME runtime.pack_discovery COMMAND test_pack_discovery)
 
+option(KAIRA_BUILD_GPU_TESTS "Build GPU/Vulkan tests (requires a Vulkan ICD and display)" OFF)
+if(KAIRA_BUILD_GPU_TESTS)
+    add_executable(test_vulkan_renderer runtime/test_vulkan_renderer.cpp)
+    target_include_directories(test_vulkan_renderer PRIVATE
+        ${CMAKE_SOURCE_DIR}/runtime/src
+        ${CMAKE_SOURCE_DIR}/third_party/rmlui/Include
+        ${CMAKE_BINARY_DIR}/runtime/generated_shaders
+    )
+    target_link_libraries(test_vulkan_renderer PRIVATE kaira::runtime SDL3::SDL3)
+    add_test(NAME runtime.vulkan_renderer COMMAND test_vulkan_renderer)
+    set_tests_properties(runtime.vulkan_renderer PROPERTIES LABELS "gpu")
+endif()
+
 if(KAIRA_BUILD_EDITOR)
     find_package(ECM REQUIRED NO_MODULE)
     set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
