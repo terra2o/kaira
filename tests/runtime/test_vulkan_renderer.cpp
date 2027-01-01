@@ -91,6 +91,11 @@ void testVulkanRenderer()
     REQUIRE(renderer.init(window));
 
     if (!renderer.validationEnabled()) {
+        const char *requireValidation = std::getenv("KAIRA_REQUIRE_VULKAN_VALIDATION");
+        if (requireValidation != nullptr && requireValidation[0] == '1') {
+            std::cerr << "FAIL: KAIRA_REQUIRE_VULKAN_VALIDATION=1 but VK_LAYER_KHRONOS_validation is not active\n";
+            std::abort();
+        }
         std::cerr << "note: VK_LAYER_KHRONOS_validation not active for this run\n";
     }
 

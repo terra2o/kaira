@@ -93,6 +93,8 @@ private:
     bool createFramebuffers();
     bool createCommandPoolAndBuffer();
     bool createSyncObjects();
+    bool createRenderFinishedSemaphores();
+    void destroyRenderFinishedSemaphores();
     void recordFrameCommands(uint32_t imageIndex);
     void submitSceneSprites(bool deferAdditiveParticles);
     void submitDeferredAdditiveParticles();
@@ -167,7 +169,7 @@ private:
     SpriteBatch m_spriteBatch{};
 
     VkSemaphore m_imageAvailable = VK_NULL_HANDLE;
-    VkSemaphore m_renderFinished = VK_NULL_HANDLE;
+    std::vector<VkSemaphore> m_renderFinishedSemaphores;
     VkFence m_inFlight = VK_NULL_HANDLE;
 
     bool m_validationEnabled = false;

@@ -819,6 +819,11 @@ bool VulkanRenderer::recreateSwapchain()
         }
     }
 
+    destroyRenderFinishedSemaphores();
+    if (!createRenderFinishedSemaphores()) {
+        return false;
+    }
+
     return createSwapchainImageViews() && createFramebuffers();
 }
 
@@ -1903,6 +1908,36 @@ bool VulkanRenderer::createCommandPoolAndBuffer()
     return true;
 }
 
+bool VulkanRenderer::createRenderFinishedSemaphores()
+{
+    destroyRenderFinishedSemaphores();
+
+    VkSemaphoreCreateInfo semInfo{};
+    semInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+
+    // index per swapchain image so present wait semaphores are not reused before re-acquire
+    m_renderFinishedSemaphores.resize(m_swapchainImages.size(), VK_NULL_HANDLE);
+    for (VkSemaphore &semaphore : m_renderFinishedSemaphores) {
+        if (vkCreateSemaphore(m_device, &semInfo, nullptr, &semaphore) != VK_SUCCESS) {
+            SDL_Log("failed to create Vulkan render-finished semaphore");
+            destroyRenderFinishedSemaphores();
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void VulkanRenderer::destroyRenderFinishedSemaphores()
+{
+    for (VkSemaphore semaphore : m_renderFinishedSemaphores) {
+        if (semaphore != VK_NULL_HANDLE) {
+            vkDestroySemaphore(m_device, semaphore, nullptr);
+        }
+    }
+    m_renderFinishedSemaphores.clear();
+}
+
 bool VulkanRenderer::createSyncObjects()
 {
     VkSemaphoreCreateInfo semInfo{};
@@ -1913,8 +1948,7 @@ bool VulkanRenderer::createSyncObjects()
     fenceInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
 
     if (vkCreateSemaphore(m_device, &semInfo, nullptr, &m_imageAvailable) != VK_SUCCESS
-        || vkCreateSemaphore(m_device, &semInfo, nullptr, &m_renderFinished) != VK_SUCCESS
-        || vkCreateFence(m_device, &fenceInfo, nullptr, &m_inFlight) != VK_SUCCESS) {
+        || vkCreateFence(m_device, &fenceInfo, nullptr, &m_inFlight) != VK_SUCCESS || !createRenderFinishedSemaphores()) {
         SDL_Log("failed to create Vulkan sync objects");
         return false;
     }
@@ -2844,6 +2878,11 @@ void VulkanRenderer::recordFrameCommands(uint32_t imageIndex)
 
 void VulkanRenderer::submitAndPresent(uint32_t imageIndex)
 {
+    if (imageIndex >= m_renderFinishedSemaphores.size()) {
+        return;
+    }
+    const VkSemaphore renderFinished = m_renderFinishedSemaphores[imageIndex];
+
     const VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -2853,7 +2892,7 @@ void VulkanRenderer::submitAndPresent(uint32_t imageIndex)
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &m_commandBuffer;
     submitInfo.signalSemaphoreCount = 1;
-    submitInfo.pSignalSemaphores = &m_renderFinished;
+    submitInfo.pSignalSemaphores = &renderFinished;
 
     if (vkQueueSubmit(m_graphicsQueue, 1, &submitInfo, m_inFlight) != VK_SUCCESS) {
         return;
@@ -2862,7 +2901,7 @@ void VulkanRenderer::submitAndPresent(uint32_t imageIndex)
     VkPresentInfoKHR presentInfo{};
     presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     presentInfo.waitSemaphoreCount = 1;
-    presentInfo.pWaitSemaphores = &m_renderFinished;
+    presentInfo.pWaitSemaphores = &renderFinished;
     presentInfo.swapchainCount = 1;
     presentInfo.pSwapchains = &m_swapchain;
     presentInfo.pImageIndices = &imageIndex;
@@ -2920,10 +2959,7 @@ void VulkanRenderer::shutdown()
         vkDestroyFence(m_device, m_inFlight, nullptr);
         m_inFlight = VK_NULL_HANDLE;
     }
-    if (m_renderFinished != VK_NULL_HANDLE) {
-        vkDestroySemaphore(m_device, m_renderFinished, nullptr);
-        m_renderFinished = VK_NULL_HANDLE;
-    }
+    destroyRenderFinishedSemaphores();
     if (m_imageAvailable != VK_NULL_HANDLE) {
         vkDestroySemaphore(m_device, m_imageAvailable, nullptr);
         m_imageAvailable = VK_NULL_HANDLE;

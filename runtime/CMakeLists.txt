@@ -220,6 +220,10 @@ target_link_libraries(kaira_runtime
         Freetype::Freetype
 )
 
+if(WIN32)
+    target_compile_definitions(kaira_runtime PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
 if(UNIX AND NOT APPLE)
     find_package(Threads REQUIRED)
     target_link_libraries(kaira_runtime PRIVATE Threads::Threads m dl)

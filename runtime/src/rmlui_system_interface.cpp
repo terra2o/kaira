@@ -88,8 +88,8 @@ void RmlSystemInterface::JoinPath(Rml::String &translated_path, const Rml::Strin
     }
 
     const std::filesystem::path input(path);
-    // keep literal filesystem absolute paths (RmlUi's default strips leading '/')
-    if (input.is_absolute()) {
+    // keep literal filesystem absolute and root-relative '/' paths (RmlUi's default strips leading '/')
+    if (input.is_absolute() || path.starts_with('/')) {
         translated_path = input.lexically_normal().generic_string();
         return;
     }
@@ -103,13 +103,14 @@ void RmlSystemInterface::JoinPath(Rml::String &translated_path, const Rml::Strin
     }
 
     const std::filesystem::path normalized = joined.lexically_normal();
-    if (!normalized.is_absolute() && m_resources != nullptr) {
-        const std::string resolved = m_resources->resolveAssetPath(normalized.generic_string());
+    const std::string genericNormalized = normalized.generic_string();
+    if (!normalized.is_absolute() && !genericNormalized.starts_with('/') && m_resources != nullptr) {
+        const std::string resolved = m_resources->resolveAssetPath(genericNormalized);
         translated_path = std::filesystem::path(resolved).generic_string();
         return;
     }
 
-    translated_path = normalized.generic_string();
+    translated_path = genericNormalized;
 }
 
 } // namespace kaira::runtime
