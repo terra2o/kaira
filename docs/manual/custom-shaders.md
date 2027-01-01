@@ -59,16 +59,17 @@ void main()
 
 ## Compiling to SPIR-V
 
-Three options exist (all use `glslc` from `shaderc`, falling back to `glslangValidator` from `glslang`):
+Four options exist (all use `glslc` from `shaderc`, falling back to `glslangValidator` from `glslang`):
 
-1. Editor right-click: right-click a `.frag` or `.glsl` file in the Filesystem panel and select **Compile to .spv**. Compiler output appears in the Output panel, and the viewport reloads the compiled `.spv` in place.
-2. Asset pipeline CLI:
+1. Script editor auto-compile: saving a `.frag` or `.glsl` file in the built-in **Script** editor automatically compiles it to `<name>.spv`, logs compiler output to the **Output** panel, and reloads the compiled `.spv` in the 2D viewport.
+2. Editor right-click: right-click a `.frag` or `.glsl` file in the Filesystem panel and select **Compile to .spv**. Compiler output appears in the Output panel, and the viewport reloads the compiled `.spv` in place.
+3. Asset pipeline CLI:
 
 ```bash
 kaira_asset_pipeline compile-shaders <project_dir> <output_dir>
 ```
 
-3. Direct CLI:
+4. Direct CLI:
 
 ```bash
 glslc -o shaders/custom.spv shaders/custom.frag

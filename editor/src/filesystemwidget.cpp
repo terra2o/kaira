@@ -738,6 +738,11 @@ void FileSystemWidget::onNewShader()
 
 void FileSystemWidget::onCompileShader(const QString &sourcePath)
 {
+    compileShader(sourcePath, true);
+}
+
+void FileSystemWidget::compileShader(const QString &sourcePath, bool showMissingCompilerDialog)
+{
     QString compiler = QStandardPaths::findExecutable(QStringLiteral("glslc"));
     bool isGlslc = !compiler.isEmpty();
     if (compiler.isEmpty()) {
@@ -746,7 +751,9 @@ void FileSystemWidget::onCompileShader(const QString &sourcePath)
     if (compiler.isEmpty()) {
         const QString msg = i18n("Neither glslc nor glslangValidator was found on PATH.");
         Q_EMIT shaderCompileOutput(msg, true);
-        KMessageBox::error(this, msg, i18n("Compile Shader"));
+        if (showMissingCompilerDialog) {
+            KMessageBox::error(this, msg, i18n("Compile Shader"));
+        }
         return;
     }
 

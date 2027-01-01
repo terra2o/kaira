@@ -228,6 +228,15 @@ void MainWindow::setupViewport()
         }
     });
     connect(m_scriptEditor, &ScriptEditorWidget::fileSaved, m_uiWorkspace, &UiWorkspaceWidget::reloadIfWatching);
+    connect(m_scriptEditor, &ScriptEditorWidget::fileSaved, this, [this](const QString &path) {
+        if (m_fileSystemWidget == nullptr) {
+            return;
+        }
+        const QString suffix = QFileInfo(path).suffix().toLower();
+        if (suffix == QStringLiteral("frag") || suffix == QStringLiteral("glsl")) {
+            m_fileSystemWidget->compileShader(path, false);
+        }
+    });
     connect(m_scriptEditor, &ScriptEditorWidget::modifiedStateChanged, this, [this](bool) {
         updateActionStates();
         updateWindowTitle();

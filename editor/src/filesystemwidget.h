@@ -30,6 +30,7 @@ public:
     void setRootPath(const QString &path);
     void clearRootPath();
     void setCppEnabled(bool enabled);
+    void compileShader(const QString &sourcePath, bool showMissingCompilerDialog = true);
 
 Q_SIGNALS:
     void sceneOpenRequested(const QString &path);
