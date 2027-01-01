@@ -1,0 +1,230 @@
+# SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish assets under (defaults to v<version> from CMakeLists.txt)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-engine:
+    name: Build Linux x86_64 engine (editor + tools + runner)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            cmake gcc-c++ ninja-build extra-cmake-modules tar gzip \
+            SDL3-devel vulkan-loader-devel vulkan-headers glslang \
+            libxcb-devel wayland-devel \
+            glm-devel Box2D-devel freetype-devel \
+            qt6-qtbase-devel qt6-qtbase-private-devel \
+            kf6-kcoreaddons-devel kf6-ki18n-devel kf6-kxmlgui-devel \
+            kf6-kconfig-devel kf6-kconfigwidgets-devel kf6-kwidgetsaddons-devel \
+            kf6-kio-devel kf6-kcrash-devel kf6-knotifications-devel \
+            kf6-kiconthemes-devel kf6-kcolorscheme-devel kf6-ktexteditor-devel \
+            kf6-threadweaver-devel kf6-kfilemetadata-devel kf6-karchive-devel \
+            kf6-kdoctools-devel
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build-linux-engine -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DKAIRA_BUILD_EDITOR=ON \
+            -DKAIRA_BUILD_TOOLS=ON \
+            -DKAIRA_BUILD_RUNTIME_RUNNER=ON \
+            -DKAIRA_BUILD_TESTS=OFF
+          cmake --build build-linux-engine -j
+
+      - name: Package Linux engine and runner
+        run: |
+          mkdir -p staging
+          DESTDIR="$PWD/staging" cmake --install build-linux-engine
+          cp build-linux-engine/runtime/kaira_runtime_runner "$PWD/staging/usr/bin/kaira_runtime_runner"
+          cp build-linux-engine/runtime/kaira_runtime_runner kaira_runtime_runner-linux-x86_64
+          cp LICENSE README.md "$PWD/staging/"
+          tar -C staging -czf kaira-linux-x86_64.tar.gz .
+
+      - name: Upload engine archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira-linux-x86_64.tar.gz
+          path: kaira-linux-x86_64.tar.gz
+
+      - name: Upload Linux runner
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira_runtime_runner-linux-x86_64
+          path: kaira_runtime_runner-linux-x86_64
+
+  build-windows-runner:
+    name: Build Windows x86_64 runner (MinGW-w64)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install cross-compile toolchain and dependencies
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            cmake ninja-build git glslang file \
+            mingw64-gcc-c++ mingw64-filesystem \
+            mingw64-glm mingw64-freetype \
+            mingw64-vulkan-headers mingw64-vulkan-loader
+          if ! dnf install -y --setopt=install_weak_deps=False mingw64-SDL3; then
+            echo "BUILD_SDL3_FROM_SOURCE=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build SDL3 for MinGW-w64 (static fallback)
+        if: env.BUILD_SDL3_FROM_SOURCE == '1'
+        run: |
+          git clone --depth 1 --branch release-3.2.8 https://github.com/libsdl-org/SDL.git /tmp/sdl3
+          cmake -S /tmp/sdl3 -B /tmp/sdl3/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/mingw64.cmake" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DSDL_TEST_LIBRARY=OFF \
+            -DSDL_TESTS=OFF \
+            -DSDL_EXAMPLES=OFF \
+            -DCMAKE_INSTALL_PREFIX=/usr/x86_64-w64-mingw32/sys-root/mingw
+          cmake --build /tmp/sdl3/build -j
+          cmake --install /tmp/sdl3/build
+          rm -rf /tmp/sdl3
+
+      - name: Install Box2D 3.1.1 for MinGW-w64
+        run: |
+          git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git /tmp/box2d
+          cmake -S /tmp/box2d -B /tmp/box2d/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/mingw64.cmake" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBOX2D_BUILD_UNIT_TESTS=OFF \
+            -DBOX2D_BUILD_SAMPLES=OFF \
+            -DBOX2D_DOCS=OFF \
+            -DCMAKE_INSTALL_PREFIX=/usr/x86_64-w64-mingw32/sys-root/mingw
+          cmake --build /tmp/box2d/build -j
+          cmake --install /tmp/box2d/build
+          rm -rf /tmp/box2d
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build-win64 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw64.cmake \
+            -DKAIRA_BUILD_EDITOR=OFF \
+            -DKAIRA_BUILD_TOOLS=OFF \
+            -DKAIRA_BUILD_TESTS=OFF \
+            -DKAIRA_WINDOWS_GUI_SUBSYSTEM=ON
+          cmake --build build-win64 --target kaira_runtime_runner -j
+          cp build-win64/runtime/kaira_runtime_runner.exe kaira_runtime_runner-win64.exe
+
+      - name: Upload Windows runner
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira_runtime_runner-win64.exe
+          path: kaira_runtime_runner-win64.exe
+
+  build-macos-runner:
+    name: Build macOS runner (arm64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          brew install cmake ninja sdl3 vulkan-headers vulkan-loader glslang glm freetype
+
+      - name: Install Box2D 3.1.1
+        run: |
+          git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git /tmp/box2d
+          cmake -S /tmp/box2d -B /tmp/box2d/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBOX2D_BUILD_UNIT_TESTS=OFF \
+            -DBOX2D_BUILD_SAMPLES=OFF \
+            -DBOX2D_DOCS=OFF \
+            -DCMAKE_INSTALL_PREFIX=/tmp/box2d_install
+          cmake --build /tmp/box2d/build -j
+          cmake --install /tmp/box2d/build
+          rm -rf /tmp/box2d
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build-macos -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=/tmp/box2d_install \
+            -DKAIRA_BUILD_EDITOR=OFF \
+            -DKAIRA_BUILD_TOOLS=OFF \
+            -DKAIRA_BUILD_TESTS=OFF
+          cmake --build build-macos --target kaira_runtime_runner -j
+          cp build-macos/runtime/kaira_runtime_runner kaira_runtime_runner-macos-arm64
+
+      - name: Upload macOS runner
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira_runtime_runner-macos-arm64
+          path: kaira_runtime_runner-macos-arm64
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-linux-engine, build-windows-runner, build-macos-runner]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VERSION=$(sed -n 's/^project(kaira VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+            TAG="v${VERSION}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release-assets/kaira-linux-x86_64.tar.gz
+            release-assets/kaira_runtime_runner-linux-x86_64
+            release-assets/kaira_runtime_runner-win64.exe
+            release-assets/kaira_runtime_runner-macos-arm64
+            release-assets/SHA256SUMS.txt

@@ -6,9 +6,12 @@
 #include <KConfigGroup>
 #include <KLocalizedString>
 #include <KMessageBox>
+#include <KMessageWidget>
+#include <KPageWidgetItem>
 #include <KSharedConfig>
 #include <KUrlRequester>
 
+#include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCryptographicHash>
@@ -22,10 +25,11 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QProgressBar>
 #include <QPushButton>
-#include <QRadioButton>
-#include <QUrl>
+#include <QStandardPaths>
 #include <QVBoxLayout>
+#include <QWidget>
 
 namespace
 {
@@ -35,15 +39,102 @@ enum ExecutableSource {
     CppExecutableSource = 1,
 };
 
+QString targetConfigKey(exporter::ExportTarget target)
+{
+    switch (target) {
+    case exporter::ExportTarget::Linux:
+        return QStringLiteral("linux");
+    case exporter::ExportTarget::Windows:
+        return QStringLiteral("windows");
+    case exporter::ExportTarget::AssetPack:
+        return QStringLiteral("archive");
+    }
+    return QStringLiteral("linux");
+}
+
+exporter::ExportTarget targetFromConfigKey(const QString &key)
+{
+    if (key == QLatin1String("windows")) {
+        return exporter::ExportTarget::Windows;
+    }
+    if (key == QLatin1String("archive")) {
+        return exporter::ExportTarget::AssetPack;
+    }
+    if (key == QLatin1String("linux")) {
+        return exporter::ExportTarget::Linux;
+    }
+    return exporter::nativeExportTarget();
+}
+
+QString targetDisplayName(exporter::ExportTarget target)
+{
+    switch (target) {
+    case exporter::ExportTarget::Linux:
+        return i18n("Linux (x86_64)");
+    case exporter::ExportTarget::Windows:
+        return i18n("Windows (x86_64)");
+    case exporter::ExportTarget::AssetPack:
+        return i18n("Asset Pack");
+    }
+    return {};
+}
+
+QString targetHeaderText(exporter::ExportTarget target)
+{
+    switch (target) {
+    case exporter::ExportTarget::Linux:
+        return i18n("Export standalone Linux bundle (executable + game.zip)");
+    case exporter::ExportTarget::Windows:
+        return i18n("Export standalone Windows bundle (.exe + game.zip)");
+    case exporter::ExportTarget::AssetPack:
+        return i18n("Export asset pack archive only (.zip or .tar.gz)");
+    }
+    return {};
+}
+
+QIcon targetIcon(exporter::ExportTarget target)
+{
+    switch (target) {
+    case exporter::ExportTarget::Linux:
+        return QIcon::fromTheme(QStringLiteral("os-linux"), QIcon::fromTheme(QStringLiteral("computer")));
+    case exporter::ExportTarget::Windows:
+        return QIcon::fromTheme(QStringLiteral("os-windows"), QIcon::fromTheme(QStringLiteral("computer")));
+    case exporter::ExportTarget::AssetPack:
+        return QIcon::fromTheme(QStringLiteral("package-x-generic"));
+    }
+    return QIcon::fromTheme(QStringLiteral("computer"));
+}
+
 QString defaultBaseName(const kaira::shared::Project &project)
 {
     return exporter::sanitizeExecutableName(QString::fromStdString(project.name.empty() ? "game" : project.name));
+}
+
+QString defaultOutputPathForTarget(const QString &projectDir, const kaira::shared::Project &project, exporter::ExportTarget target)
+{
+    const QString base = defaultBaseName(project);
+    const QDir dir(projectDir);
+    switch (target) {
+    case exporter::ExportTarget::Linux:
+        return dir.filePath(QStringLiteral("export/linux/") + base);
+    case exporter::ExportTarget::Windows:
+        return dir.filePath(QStringLiteral("export/win64/") + base);
+    case exporter::ExportTarget::AssetPack:
+        return dir.filePath(base + QStringLiteral(".zip"));
+    }
+    return dir.filePath(QStringLiteral("export/") + base);
 }
 
 bool isArchivePath(const QString &path)
 {
     const QString lower = path.toLower();
     return lower.endsWith(QStringLiteral(".zip")) || lower.endsWith(QStringLiteral(".tar.gz")) || lower.endsWith(QStringLiteral(".tgz"));
+}
+
+QString windowsTemplateInstallDir()
+{
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+    return QDir(base).filePath(QStringLiteral("kaira/templates/win64"));
 }
 
 } // namespace
@@ -53,7 +144,7 @@ ExportDialog::ExportDialog(const QString &projectDir,
                            const QString &defaultRunnerPath,
                            const QString &cppExecutablePath,
                            QWidget *parent)
-    : QDialog(parent)
+    : KPageDialog(parent)
     , m_projectDir(projectDir)
     , m_project(project)
     , m_defaultRunnerPath(defaultRunnerPath)
@@ -61,13 +152,70 @@ ExportDialog::ExportDialog(const QString &projectDir,
 {
     setWindowTitle(i18n("Export Game"));
     setWindowIcon(QIcon::fromTheme(QStringLiteral("document-export")));
-    resize(560, 520);
+    setFaceType(KPageDialog::List);
+    setStandardButtons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+
+    QPushButton *exportButton = button(QDialogButtonBox::Ok);
+    if (exportButton != nullptr) {
+        exportButton->setText(i18n("Export"));
+        exportButton->setIcon(QIcon::fromTheme(QStringLiteral("document-export")));
+        exportButton->setDefault(true);
+    }
+
+    resize(720, 560);
+
+    m_downloader = new ExportTemplateDownloader(this);
+    connect(m_downloader, &ExportTemplateDownloader::progressChanged, this, [this](int percent) {
+        if (m_downloadingPageIndex < 0 || m_downloadingPageIndex >= m_pages.size()) {
+            return;
+        }
+        TargetPage &page = m_pages[m_downloadingPageIndex];
+        if (page.downloadProgressBar != nullptr) {
+            if (percent > 0) {
+                page.downloadProgressBar->setRange(0, 100);
+                page.downloadProgressBar->setValue(percent);
+            } else {
+                page.downloadProgressBar->setRange(0, 0);
+            }
+        }
+    });
+    connect(m_downloader, &ExportTemplateDownloader::downloadFinished, this, [this](const QString &installedPath) {
+        const int idx = m_downloadingPageIndex;
+        m_downloadingPageIndex = -1;
+        setAllDownloadActionsEnabled(true);
+        if (idx < 0 || idx >= m_pages.size()) {
+            return;
+        }
+        TargetPage &page = m_pages[idx];
+        setDownloadUiActive(page, false);
+        if (page.runnerRequester != nullptr) {
+            page.runnerRequester->setText(installedPath);
+        }
+        if (page.runnerWarningWidget != nullptr) {
+            page.runnerWarningWidget->removeAction(page.downloadRunnerAction);
+            page.runnerWarningWidget->setMessageType(KMessageWidget::Positive);
+            page.runnerWarningWidget->setText(i18n("Installed runner to %1.", installedPath));
+            page.runnerWarningWidget->animatedShow();
+        }
+    });
+    connect(m_downloader, &ExportTemplateDownloader::downloadFailed, this, [this](const QString &errorMessage) {
+        const int idx = m_downloadingPageIndex;
+        m_downloadingPageIndex = -1;
+        setAllDownloadActionsEnabled(true);
+        if (idx < 0 || idx >= m_pages.size()) {
+            return;
+        }
+        TargetPage &page = m_pages[idx];
+        setDownloadUiActive(page, false);
+        if (page.runnerWarningWidget != nullptr) {
+            page.runnerWarningWidget->setMessageType(KMessageWidget::Error);
+            page.runnerWarningWidget->setText(errorMessage);
+            page.runnerWarningWidget->animatedShow();
+        }
+    });
 
     setupUi();
     loadSettings();
-    updateModeUi();
-    updateRunnerWarning();
-    updateRunAfterExportState();
 }
 
 ExportDialogResult ExportDialog::result() const
@@ -77,267 +225,409 @@ ExportDialogResult ExportDialog::result() const
 
 void ExportDialog::setupUi()
 {
-    auto *rootLayout = new QVBoxLayout(this);
+    m_pages.clear();
+    m_pages.append(createTargetPage(exporter::ExportTarget::Linux));
+    m_pages.append(createTargetPage(exporter::ExportTarget::Windows));
+    m_pages.append(createTargetPage(exporter::ExportTarget::AssetPack));
+}
 
-    auto *modeGroup = new QGroupBox(i18n("Export Mode"), this);
-    auto *modeLayout = new QVBoxLayout(modeGroup);
-    m_standaloneRadio = new QRadioButton(i18n("Standalone game folder (executable + game.zip)"), modeGroup);
-    m_archiveRadio = new QRadioButton(i18n("Asset pack only (.zip or .tar.gz)"), modeGroup);
-    m_standaloneRadio->setChecked(true);
-    modeLayout->addWidget(m_standaloneRadio);
-    modeLayout->addWidget(m_archiveRadio);
-    rootLayout->addWidget(modeGroup);
+ExportDialog::TargetPage ExportDialog::createTargetPage(exporter::ExportTarget target)
+{
+    TargetPage page;
+    page.target = target;
 
-    auto *outputGroup = new QGroupBox(i18n("Output"), this);
+    const bool isStandalone = (target != exporter::ExportTarget::AssetPack);
+    const bool supportsCppSource = isStandalone && isCppProject() && (target == exporter::nativeExportTarget());
+
+    auto *container = new QWidget(this);
+    auto *rootLayout = new QVBoxLayout(container);
+
+    auto *outputGroup = new QGroupBox(i18n("Output"), container);
     auto *outputForm = new QFormLayout(outputGroup);
-    m_outputRequester = new KUrlRequester(outputGroup);
-    outputForm->addRow(i18n("Destination:"), m_outputRequester);
+    page.outputRequester = new KUrlRequester(outputGroup);
+    if (isStandalone) {
+        page.outputRequester->setMode(KFile::Directory | KFile::LocalOnly);
+        page.outputRequester->setPlaceholderText(i18n("Select output folder"));
+    } else {
+        page.outputRequester->setMode(KFile::File | KFile::LocalOnly);
+        page.outputRequester->setNameFilter(i18n("*.zip|ZIP Archive\n*.tar.gz *.tgz|Compressed Tar Archive"));
+        page.outputRequester->setPlaceholderText(i18n("Select output archive (.zip or .tar.gz)"));
+    }
+    outputForm->addRow(i18n("&Destination:"), page.outputRequester);
     rootLayout->addWidget(outputGroup);
 
-    m_executableGroup = new QGroupBox(i18n("Executable"), this);
-    auto *execForm = new QFormLayout(m_executableGroup);
-    if (isCppProject()) {
-        m_executableSourceCombo = new QComboBox(m_executableGroup);
-        m_executableSourceCombo->addItem(i18n("Kaira runtime runner (kaira_runtime_runner)"), RuntimeRunnerSource);
-        m_executableSourceCombo->addItem(i18n("Project C++ executable"), CppExecutableSource);
-        m_executableSourceCombo->setCurrentIndex(m_executableSourceCombo->findData(CppExecutableSource));
-        execForm->addRow(i18n("Binary source:"), m_executableSourceCombo);
+    if (isStandalone) {
+        auto *execGroup = new QGroupBox(i18n("Executable"), container);
+        auto *execLayout = new QVBoxLayout(execGroup);
+        auto *execForm = new QFormLayout();
+
+        if (supportsCppSource) {
+            page.executableSourceCombo = new QComboBox(execGroup);
+            page.executableSourceCombo->addItem(i18n("Kaira runtime runner (kaira_runtime_runner)"), RuntimeRunnerSource);
+            page.executableSourceCombo->addItem(i18n("Project C++ executable"), CppExecutableSource);
+            page.executableSourceCombo->setCurrentIndex(page.executableSourceCombo->findData(CppExecutableSource));
+            execForm->addRow(i18n("&Binary source:"), page.executableSourceCombo);
+        }
+
+        page.runnerRequester = new KUrlRequester(execGroup);
+        page.runnerRequester->setMode(KFile::File | KFile::ExistingOnly | KFile::LocalOnly);
+        const QString defaultRunner = defaultRunnerForTarget(target);
+        if (target == exporter::ExportTarget::Windows) {
+            page.runnerRequester->setNameFilter(i18n("*.exe|Windows Executable\n*|All Files"));
+            page.runnerRequester->setPlaceholderText(defaultRunner.isEmpty() ? i18n("Select kaira_runtime_runner.exe") : defaultRunner);
+        } else {
+            page.runnerRequester->setPlaceholderText(defaultRunner.isEmpty() ? i18n("Select runtime executable") : defaultRunner);
+        }
+        execForm->addRow(i18n("&Executable path:"), page.runnerRequester);
+        execLayout->addLayout(execForm);
+
+        page.runnerWarningWidget = new KMessageWidget(execGroup);
+        page.runnerWarningWidget->setMessageType(KMessageWidget::Warning);
+        page.runnerWarningWidget->setCloseButtonVisible(false);
+        page.runnerWarningWidget->setWordWrap(true);
+        page.runnerWarningWidget->hide();
+
+        page.downloadRunnerAction = new QAction(QIcon::fromTheme(QStringLiteral("download")), i18n("Download from GitHub"), execGroup);
+        page.runnerWarningWidget->addAction(page.downloadRunnerAction);
+        execLayout->addWidget(page.runnerWarningWidget);
+
+        page.downloadProgressRow = new QWidget(execGroup);
+        auto *progressLayout = new QHBoxLayout(page.downloadProgressRow);
+        progressLayout->setContentsMargins(0, 0, 0, 0);
+        page.downloadProgressBar = new QProgressBar(page.downloadProgressRow);
+        page.downloadProgressBar->setRange(0, 0);
+        page.downloadProgressBar->setTextVisible(true);
+        page.cancelDownloadButton = new QPushButton(QIcon::fromTheme(QStringLiteral("dialog-cancel")), i18n("Cancel"), page.downloadProgressRow);
+        progressLayout->addWidget(page.downloadProgressBar, 1);
+        progressLayout->addWidget(page.cancelDownloadButton);
+        page.downloadProgressRow->hide();
+        execLayout->addWidget(page.downloadProgressRow);
+
+        rootLayout->addWidget(execGroup);
     }
 
-    m_runnerRequester = new KUrlRequester(m_executableGroup);
-    m_runnerRequester->setMode(KFile::File | KFile::ExistingOnly | KFile::LocalOnly);
-    m_runnerRequester->setPlaceholderText(m_defaultRunnerPath.isEmpty() ? i18n("Select runtime executable") : m_defaultRunnerPath);
-    execForm->addRow(i18n("Executable path:"), m_runnerRequester);
-
-    m_runnerWarningLabel = new QLabel(m_executableGroup);
-    m_runnerWarningLabel->setWordWrap(true);
-    QPalette warnPalette = m_runnerWarningLabel->palette();
-    warnPalette.setColor(QPalette::WindowText, warnPalette.color(QPalette::Active, QPalette::LinkVisited));
-    m_runnerWarningLabel->setPalette(warnPalette);
-    execForm->addRow(QString(), m_runnerWarningLabel);
-    rootLayout->addWidget(m_executableGroup);
-
-    auto *optionsGroup = new QGroupBox(i18n("Options"), this);
+    auto *optionsGroup = new QGroupBox(i18n("Options"), container);
     auto *optionsLayout = new QVBoxLayout(optionsGroup);
-    m_cookCheck = new QCheckBox(i18n("Cook project manifest and scenes to binary format (--cook)"), optionsGroup);
-    m_cookCheck->setChecked(true);
-    m_validateCheck = new QCheckBox(i18n("Validate project.kaira and entry scene before exporting (--validate)"), optionsGroup);
-    m_validateCheck->setChecked(true);
-    m_runAfterExportCheck = new QCheckBox(i18n("Run after export"), optionsGroup);
-    optionsLayout->addWidget(m_cookCheck);
-    optionsLayout->addWidget(m_validateCheck);
-    optionsLayout->addWidget(m_runAfterExportCheck);
+    page.cookCheck = new QCheckBox(i18n("Cook project manifest and scenes to binary format (--cook)"), optionsGroup);
+    page.cookCheck->setChecked(true);
+    page.validateCheck = new QCheckBox(i18n("Validate project.kaira and entry scene before exporting (--validate)"), optionsGroup);
+    page.validateCheck->setChecked(true);
+    page.runAfterExportCheck = new QCheckBox(i18n("Run after export"), optionsGroup);
+    optionsLayout->addWidget(page.cookCheck);
+    optionsLayout->addWidget(page.validateCheck);
+    optionsLayout->addWidget(page.runAfterExportCheck);
     rootLayout->addWidget(optionsGroup);
 
-    auto *excludesGroup = new QGroupBox(i18n("Exclude Patterns"), this);
+    auto *excludesGroup = new QGroupBox(i18n("Exclude Patterns"), container);
     auto *excludesLayout = new QVBoxLayout(excludesGroup);
     auto *builtInHint = new QLabel(i18n("Always excluded: .git, build, .cache, export"), excludesGroup);
     builtInHint->setEnabled(false);
     excludesLayout->addWidget(builtInHint);
 
-    m_excludeList = new QListWidget(excludesGroup);
-    m_excludeList->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    excludesLayout->addWidget(m_excludeList);
+    page.excludeList = new QListWidget(excludesGroup);
+    page.excludeList->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    excludesLayout->addWidget(page.excludeList);
 
     auto *excludeRow = new QHBoxLayout();
-    m_excludeInput = new QLineEdit(excludesGroup);
-    m_excludeInput->setPlaceholderText(i18n("Substring pattern to exclude (e.g. .kra, tmp/)"));
-    m_addExcludeButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Add"), excludesGroup);
-    m_removeExcludeButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")), i18n("Remove"), excludesGroup);
-    excludeRow->addWidget(m_excludeInput, 1);
-    excludeRow->addWidget(m_addExcludeButton);
-    excludeRow->addWidget(m_removeExcludeButton);
+    page.excludeInput = new QLineEdit(excludesGroup);
+    page.excludeInput->setPlaceholderText(i18n("Substring pattern to exclude (e.g. .kra, tmp/)"));
+    page.addExcludeButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Add"), excludesGroup);
+    page.removeExcludeButton = new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")), i18n("Remove"), excludesGroup);
+    excludeRow->addWidget(page.excludeInput, 1);
+    excludeRow->addWidget(page.addExcludeButton);
+    excludeRow->addWidget(page.removeExcludeButton);
     excludesLayout->addLayout(excludeRow);
     rootLayout->addWidget(excludesGroup, 1);
 
-    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    QPushButton *exportButton = buttonBox->button(QDialogButtonBox::Ok);
-    exportButton->setText(i18n("Export"));
-    exportButton->setIcon(QIcon::fromTheme(QStringLiteral("document-export")));
-    connect(buttonBox, &QDialogButtonBox::accepted, this, &ExportDialog::accept);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &ExportDialog::reject);
-    rootLayout->addWidget(buttonBox);
+    auto *item = new KPageWidgetItem(container, targetDisplayName(target));
+    item->setHeader(targetHeaderText(target));
+    item->setIcon(targetIcon(target));
+    addPage(item);
+    page.pageItem = item;
 
-    connect(m_standaloneRadio, &QRadioButton::toggled, this, [this](bool checked) {
-        if (checked) {
-            m_lastArchivePath = m_outputRequester->text().trimmed();
-        } else {
-            m_lastStandaloneDir = m_outputRequester->text().trimmed();
-        }
-        updateModeUi();
-        updateRunAfterExportState();
-        updateRunnerWarning();
+    const int pageIndex = static_cast<int>(m_pages.size());
+
+    connect(page.outputRequester, &KUrlRequester::textChanged, this, [this, pageIndex]() {
+        updateRunAfterExportState(m_pages[pageIndex]);
     });
 
-    connect(m_outputRequester, &KUrlRequester::textChanged, this, &ExportDialog::updateRunAfterExportState);
-    connect(m_runnerRequester, &KUrlRequester::textChanged, this, &ExportDialog::updateRunnerWarning);
-
-    if (m_executableSourceCombo != nullptr) {
-        connect(m_executableSourceCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
-            const int source = m_executableSourceCombo->currentData().toInt();
-            if (source == CppExecutableSource) {
-                m_runnerRequester->setText(m_cppExecutablePath);
-                m_runnerRequester->setPlaceholderText(i18n("Build the C++ project or select its executable"));
-            } else {
-                m_runnerRequester->setText(m_defaultRunnerPath);
-                m_runnerRequester->setPlaceholderText(i18n("Auto-detect kaira_runtime_runner"));
-            }
-            updateRunnerWarning();
+    if (page.runnerRequester != nullptr) {
+        connect(page.runnerRequester, &KUrlRequester::textChanged, this, [this, pageIndex]() {
+            updateRunnerWarning(m_pages[pageIndex]);
         });
     }
 
-    auto addPattern = [this]() {
-        const QString pattern = m_excludeInput->text().trimmed();
+    if (page.downloadRunnerAction != nullptr) {
+        connect(page.downloadRunnerAction, &QAction::triggered, this, [this, pageIndex]() {
+            startRunnerDownload(pageIndex);
+        });
+    }
+
+    if (page.cancelDownloadButton != nullptr) {
+        connect(page.cancelDownloadButton, &QPushButton::clicked, this, [this, pageIndex]() {
+            if (m_downloader != nullptr) {
+                m_downloader->cancel();
+            }
+            m_downloadingPageIndex = -1;
+            setDownloadUiActive(m_pages[pageIndex], false);
+            setAllDownloadActionsEnabled(true);
+            updateRunnerWarning(m_pages[pageIndex]);
+        });
+    }
+
+    if (page.executableSourceCombo != nullptr) {
+        connect(page.executableSourceCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, pageIndex]() {
+            TargetPage &p = m_pages[pageIndex];
+            const int source = p.executableSourceCombo->currentData().toInt();
+            if (source == CppExecutableSource) {
+                p.runnerRequester->setText(m_cppExecutablePath);
+                p.runnerRequester->setPlaceholderText(i18n("Build the C++ project or select its executable"));
+            } else {
+                const QString defaultRunner = defaultRunnerForTarget(p.target);
+                p.runnerRequester->setText(defaultRunner);
+                p.runnerRequester->setPlaceholderText(i18n("Auto-detect %1", exporter::runnerExecutableNameForTarget(p.target)));
+            }
+            updateRunnerWarning(p);
+        });
+    }
+
+    auto addPattern = [this, pageIndex]() {
+        TargetPage &p = m_pages[pageIndex];
+        const QString pattern = p.excludeInput->text().trimmed();
         if (pattern.isEmpty()) {
             return;
         }
-        if (m_excludeList->findItems(pattern, Qt::MatchExactly).isEmpty()) {
-            m_excludeList->addItem(pattern);
+        if (p.excludeList->findItems(pattern, Qt::MatchExactly).isEmpty()) {
+            p.excludeList->addItem(pattern);
         }
-        m_excludeInput->clear();
+        p.excludeInput->clear();
     };
-    connect(m_addExcludeButton, &QPushButton::clicked, this, addPattern);
-    connect(m_excludeInput, &QLineEdit::returnPressed, this, addPattern);
-    connect(m_removeExcludeButton, &QPushButton::clicked, this, [this]() {
-        const QList<QListWidgetItem *> selected = m_excludeList->selectedItems();
-        for (QListWidgetItem *item : selected) {
-            delete item;
+    connect(page.addExcludeButton, &QPushButton::clicked, this, addPattern);
+    connect(page.excludeInput, &QLineEdit::returnPressed, this, addPattern);
+    connect(page.removeExcludeButton, &QPushButton::clicked, this, [this, pageIndex]() {
+        TargetPage &p = m_pages[pageIndex];
+        const QList<QListWidgetItem *> selected = p.excludeList->selectedItems();
+        for (QListWidgetItem *selectedItem : selected) {
+            delete selectedItem;
         }
     });
+
+    return page;
 }
 
 void ExportDialog::loadSettings()
 {
-    const KConfigGroup group = KSharedConfig::openConfig()->group(QStringLiteral("ExportSettings")).group(configGroupName());
+    const KConfigGroup projectGroup = KSharedConfig::openConfig()->group(QStringLiteral("ExportSettings")).group(configGroupName());
 
-    const QString base = defaultBaseName(m_project);
-    m_lastStandaloneDir = group.readEntry(QStringLiteral("StandaloneOutputDir"), QDir(m_projectDir).filePath(QStringLiteral("export/") + base));
-    m_lastArchivePath = group.readEntry(QStringLiteral("ArchiveOutputPath"), QDir(m_projectDir).filePath(base + QStringLiteral(".zip")));
+    for (TargetPage &page : m_pages) {
+        const KConfigGroup group = projectGroup.group(targetConfigKey(page.target));
+        const QString defaultOutput = defaultOutputPathForTarget(m_projectDir, m_project, page.target);
+        page.outputRequester->setText(group.readEntry(QStringLiteral("OutputPath"), defaultOutput));
 
-    const bool standalone = group.readEntry(QStringLiteral("Mode"), QStringLiteral("standalone")) != QLatin1String("archive");
-    if (standalone) {
-        m_standaloneRadio->setChecked(true);
-    } else {
-        m_archiveRadio->setChecked(true);
-    }
+        page.cookCheck->setChecked(group.readEntry(QStringLiteral("CookAssets"), true));
+        page.validateCheck->setChecked(group.readEntry(QStringLiteral("ValidateProject"), true));
+        page.runAfterExportCheck->setChecked(group.readEntry(QStringLiteral("RunAfterExport"), false));
 
-    m_cookCheck->setChecked(group.readEntry(QStringLiteral("CookAssets"), true));
-    m_validateCheck->setChecked(group.readEntry(QStringLiteral("ValidateProject"), true));
-    m_runAfterExportCheck->setChecked(group.readEntry(QStringLiteral("RunAfterExport"), false));
-
-    const QStringList excludes = group.readEntry(QStringLiteral("ExtraExcludes"), QStringList{});
-    m_excludeList->clear();
-    for (const QString &pattern : excludes) {
-        if (!pattern.trimmed().isEmpty()) {
-            m_excludeList->addItem(pattern.trimmed());
+        const QStringList excludes = group.readEntry(QStringLiteral("ExtraExcludes"), QStringList{});
+        page.excludeList->clear();
+        for (const QString &pattern : excludes) {
+            if (!pattern.trimmed().isEmpty()) {
+                page.excludeList->addItem(pattern.trimmed());
+            }
         }
-    }
 
-    if (m_executableSourceCombo != nullptr) {
-        const bool useCpp = group.readEntry(QStringLiteral("UseCppExecutable"), true);
-        const int idx = m_executableSourceCombo->findData(useCpp ? CppExecutableSource : RuntimeRunnerSource);
-        if (idx >= 0) {
-            m_executableSourceCombo->setCurrentIndex(idx);
+        if (page.executableSourceCombo != nullptr) {
+            const bool useCpp = group.readEntry(QStringLiteral("UseCppExecutable"), true);
+            const int idx = page.executableSourceCombo->findData(useCpp ? CppExecutableSource : RuntimeRunnerSource);
+            if (idx >= 0) {
+                page.executableSourceCombo->setCurrentIndex(idx);
+            }
         }
+
+        if (page.runnerRequester != nullptr) {
+            const QString savedRunner = group.readEntry(QStringLiteral("CustomRunnerPath"), QString());
+            if (!savedRunner.isEmpty()) {
+                page.runnerRequester->setText(savedRunner);
+            } else if (page.executableSourceCombo != nullptr && page.executableSourceCombo->currentData().toInt() == CppExecutableSource) {
+                page.runnerRequester->setText(m_cppExecutablePath);
+            } else {
+                page.runnerRequester->setText(defaultRunnerForTarget(page.target));
+            }
+        }
+
+        updateRunAfterExportState(page);
+        updateRunnerWarning(page);
     }
 
-    const QString savedRunner = group.readEntry(QStringLiteral("CustomRunnerPath"), QString());
-    if (!savedRunner.isEmpty()) {
-        m_runnerRequester->setText(savedRunner);
-    } else if (m_executableSourceCombo != nullptr && m_executableSourceCombo->currentData().toInt() == CppExecutableSource) {
-        m_runnerRequester->setText(m_cppExecutablePath);
-    } else {
-        m_runnerRequester->setText(m_defaultRunnerPath);
+    const QString lastTargetKey = projectGroup.readEntry(QStringLiteral("LastTarget"), targetConfigKey(exporter::nativeExportTarget()));
+    const exporter::ExportTarget lastTarget = targetFromConfigKey(lastTargetKey);
+    for (const TargetPage &page : m_pages) {
+        if (page.target == lastTarget && page.pageItem != nullptr) {
+            setCurrentPage(page.pageItem);
+            break;
+        }
     }
 }
 
 void ExportDialog::saveSettings() const
 {
-    KConfigGroup group = KSharedConfig::openConfig()->group(QStringLiteral("ExportSettings")).group(configGroupName());
+    KConfigGroup projectGroup = KSharedConfig::openConfig()->group(QStringLiteral("ExportSettings")).group(configGroupName());
 
-    const bool standalone = m_standaloneRadio->isChecked();
-    group.writeEntry(QStringLiteral("Mode"), standalone ? QStringLiteral("standalone") : QStringLiteral("archive"));
-    if (standalone) {
-        group.writeEntry(QStringLiteral("StandaloneOutputDir"), normalizedOutputPath());
-        group.writeEntry(QStringLiteral("ArchiveOutputPath"), m_lastArchivePath);
-    } else {
-        group.writeEntry(QStringLiteral("StandaloneOutputDir"), m_lastStandaloneDir);
-        group.writeEntry(QStringLiteral("ArchiveOutputPath"), normalizedOutputPath());
+    const TargetPage *activePage = currentTargetPage();
+    if (activePage != nullptr) {
+        projectGroup.writeEntry(QStringLiteral("LastTarget"), targetConfigKey(activePage->target));
     }
 
-    group.writeEntry(QStringLiteral("CookAssets"), m_cookCheck->isChecked());
-    group.writeEntry(QStringLiteral("ValidateProject"), m_validateCheck->isChecked());
-    group.writeEntry(QStringLiteral("RunAfterExport"), m_runAfterExportCheck->isChecked());
-    group.writeEntry(QStringLiteral("ExtraExcludes"), currentExcludes());
+    for (const TargetPage &page : m_pages) {
+        KConfigGroup group = projectGroup.group(targetConfigKey(page.target));
+        group.writeEntry(QStringLiteral("OutputPath"), normalizedOutputPath(page));
+        group.writeEntry(QStringLiteral("CookAssets"), page.cookCheck->isChecked());
+        group.writeEntry(QStringLiteral("ValidateProject"), page.validateCheck->isChecked());
+        group.writeEntry(QStringLiteral("RunAfterExport"), page.runAfterExportCheck->isEnabled() && page.runAfterExportCheck->isChecked());
+        group.writeEntry(QStringLiteral("ExtraExcludes"), currentExcludes(page));
 
-    if (m_executableSourceCombo != nullptr) {
-        group.writeEntry(QStringLiteral("UseCppExecutable"), m_executableSourceCombo->currentData().toInt() == CppExecutableSource);
-    }
-    group.writeEntry(QStringLiteral("CustomRunnerPath"), m_runnerRequester->text().trimmed());
-    group.syncNow();
-}
-
-void ExportDialog::updateModeUi()
-{
-    const bool standalone = m_standaloneRadio->isChecked();
-    m_executableGroup->setEnabled(standalone);
-
-    if (standalone) {
-        m_outputRequester->setMode(KFile::Directory | KFile::LocalOnly);
-        m_outputRequester->setNameFilter(QString());
-        m_outputRequester->setPlaceholderText(i18n("Select output folder"));
-        m_outputRequester->setText(m_lastStandaloneDir);
-    } else {
-        m_outputRequester->setMode(KFile::File | KFile::LocalOnly);
-        m_outputRequester->setNameFilter(i18n("*.zip|ZIP Archive\n*.tar.gz *.tgz|Compressed Tar Archive"));
-        m_outputRequester->setPlaceholderText(i18n("Select output archive (.zip or .tar.gz)"));
-        m_outputRequester->setText(m_lastArchivePath);
-    }
-}
-
-void ExportDialog::updateRunAfterExportState()
-{
-    if (m_standaloneRadio->isChecked()) {
-        m_runAfterExportCheck->setEnabled(true);
-        return;
-    }
-
-    const QString path = m_outputRequester->text().trimmed().toLower();
-    const bool canRun = path.isEmpty() || path.endsWith(QStringLiteral(".zip")) || !isArchivePath(path);
-    m_runAfterExportCheck->setEnabled(canRun);
-    if (!canRun) {
-        m_runAfterExportCheck->setChecked(false);
-    }
-}
-
-void ExportDialog::updateRunnerWarning()
-{
-    if (!m_standaloneRadio->isChecked()) {
-        m_runnerWarningLabel->clear();
-        m_runnerWarningLabel->hide();
-        return;
-    }
-
-    const QString runner = selectedRunnerPath();
-    if (runner.isEmpty()) {
-        if (m_executableSourceCombo != nullptr && m_executableSourceCombo->currentData().toInt() == CppExecutableSource) {
-            m_runnerWarningLabel->setText(i18n("No built C++ executable found. Build the project first or pick an executable manually."));
-        } else {
-            m_runnerWarningLabel->setText(i18n("Could not auto-detect kaira_runtime_runner. Select an executable manually."));
+        if (page.executableSourceCombo != nullptr) {
+            group.writeEntry(QStringLiteral("UseCppExecutable"), page.executableSourceCombo->currentData().toInt() == CppExecutableSource);
         }
-        m_runnerWarningLabel->show();
+        if (page.runnerRequester != nullptr) {
+            group.writeEntry(QStringLiteral("CustomRunnerPath"), page.runnerRequester->text().trimmed());
+        }
+    }
+
+    projectGroup.syncNow();
+}
+
+void ExportDialog::updateRunAfterExportState(TargetPage &page)
+{
+    if (page.target == exporter::ExportTarget::AssetPack) {
+        const QString path = page.outputRequester->text().trimmed().toLower();
+        const bool canRun = path.isEmpty() || path.endsWith(QStringLiteral(".zip")) || !isArchivePath(path);
+        page.runAfterExportCheck->setEnabled(canRun);
+        page.runAfterExportCheck->setToolTip(canRun ? QString() : i18n("Running directly is only supported for .zip packs."));
+        if (!canRun) {
+            page.runAfterExportCheck->setChecked(false);
+        }
+        return;
+    }
+
+    const bool isNative = (page.target == exporter::nativeExportTarget());
+    page.runAfterExportCheck->setEnabled(isNative);
+    page.runAfterExportCheck->setToolTip(isNative ? QString() : i18n("Cross-platform builds cannot be launched directly on this host."));
+    if (!isNative) {
+        page.runAfterExportCheck->setChecked(false);
+    }
+}
+
+void ExportDialog::startRunnerDownload(int pageIndex)
+{
+    if (m_downloader == nullptr || m_downloader->isDownloading() || pageIndex < 0 || pageIndex >= m_pages.size()) {
+        return;
+    }
+
+    TargetPage &page = m_pages[pageIndex];
+    m_downloadingPageIndex = pageIndex;
+    setAllDownloadActionsEnabled(false);
+    setDownloadUiActive(page, true);
+    if (page.downloadProgressBar != nullptr) {
+        page.downloadProgressBar->setRange(0, 0);
+    }
+    if (page.runnerWarningWidget != nullptr) {
+        page.runnerWarningWidget->setMessageType(KMessageWidget::Information);
+        page.runnerWarningWidget->setText(i18n("Downloading %1 from GitHub Releases...", ExportTemplateDownloader::releaseAssetNameForTarget(page.target)));
+        page.runnerWarningWidget->animatedShow();
+    }
+
+    m_downloader->startDownload(page.target);
+}
+
+void ExportDialog::setDownloadUiActive(TargetPage &page, bool active)
+{
+    if (page.downloadProgressRow != nullptr) {
+        page.downloadProgressRow->setVisible(active);
+    }
+}
+
+void ExportDialog::setAllDownloadActionsEnabled(bool enabled)
+{
+    for (TargetPage &page : m_pages) {
+        if (page.downloadRunnerAction != nullptr) {
+            page.downloadRunnerAction->setEnabled(enabled);
+        }
+    }
+}
+
+void ExportDialog::updateRunnerWarning(TargetPage &page)
+{
+    if (page.runnerWarningWidget == nullptr) {
+        return;
+    }
+
+    if (m_downloadingPageIndex >= 0 && &page == &m_pages[m_downloadingPageIndex]) {
+        return;
+    }
+
+    const bool useCpp = (page.executableSourceCombo != nullptr && page.executableSourceCombo->currentData().toInt() == CppExecutableSource);
+    const QString runner = selectedRunnerPath(page);
+    if (runner.isEmpty()) {
+        page.runnerWarningWidget->setMessageType(KMessageWidget::Warning);
+        if (useCpp) {
+            if (page.downloadRunnerAction != nullptr) {
+                page.runnerWarningWidget->removeAction(page.downloadRunnerAction);
+            }
+            page.runnerWarningWidget->setText(i18n("No built C++ executable found. Build the project first or pick an executable manually."));
+        } else if (page.target == exporter::ExportTarget::Windows) {
+            if (page.downloadRunnerAction != nullptr && !page.runnerWarningWidget->actions().contains(page.downloadRunnerAction)) {
+                page.runnerWarningWidget->addAction(page.downloadRunnerAction);
+            }
+            page.runnerWarningWidget->setText(
+                i18n("kaira_runtime_runner.exe was not found. Download it from GitHub, place it in %1, or select it above.", windowsTemplateInstallDir()));
+        } else {
+            if (page.downloadRunnerAction != nullptr && !page.runnerWarningWidget->actions().contains(page.downloadRunnerAction)) {
+                page.runnerWarningWidget->addAction(page.downloadRunnerAction);
+            }
+            page.runnerWarningWidget->setText(i18n("Could not auto-detect kaira_runtime_runner. Download it from GitHub or select an executable manually."));
+        }
+        page.runnerWarningWidget->animatedShow();
         return;
     }
 
     const QFileInfo info(runner);
     if (!info.exists() || !info.isFile()) {
-        m_runnerWarningLabel->setText(i18n("Executable does not exist: %1", runner));
-        m_runnerWarningLabel->show();
+        page.runnerWarningWidget->setMessageType(KMessageWidget::Warning);
+        if (!useCpp && page.downloadRunnerAction != nullptr && !page.runnerWarningWidget->actions().contains(page.downloadRunnerAction)) {
+            page.runnerWarningWidget->addAction(page.downloadRunnerAction);
+        }
+        page.runnerWarningWidget->setText(i18n("Executable does not exist: %1", runner));
+        page.runnerWarningWidget->animatedShow();
         return;
     }
 
-    m_runnerWarningLabel->clear();
-    m_runnerWarningLabel->hide();
+    if (page.downloadRunnerAction != nullptr) {
+        page.runnerWarningWidget->removeAction(page.downloadRunnerAction);
+    }
+    page.runnerWarningWidget->hide();
+}
+
+ExportDialog::TargetPage *ExportDialog::currentTargetPage()
+{
+    KPageWidgetItem *item = currentPage();
+    for (TargetPage &page : m_pages) {
+        if (page.pageItem == item) {
+            return &page;
+        }
+    }
+    return m_pages.isEmpty() ? nullptr : &m_pages.first();
+}
+
+const ExportDialog::TargetPage *ExportDialog::currentTargetPage() const
+{
+    KPageWidgetItem *item = currentPage();
+    for (const TargetPage &page : m_pages) {
+        if (page.pageItem == item) {
+            return &page;
+        }
+    }
+    return m_pages.isEmpty() ? nullptr : &m_pages.first();
 }
 
 QString ExportDialog::configGroupName() const
@@ -347,36 +637,48 @@ QString ExportDialog::configGroupName() const
     return QString::fromLatin1(hash.left(16));
 }
 
-QString ExportDialog::normalizedOutputPath() const
+QString ExportDialog::defaultRunnerForTarget(exporter::ExportTarget target) const
 {
-    QString path = m_outputRequester->text().trimmed();
+    if (target == exporter::nativeExportTarget() && !m_defaultRunnerPath.isEmpty()) {
+        return m_defaultRunnerPath;
+    }
+    return exporter::findExportRunner(target);
+}
+
+QString ExportDialog::normalizedOutputPath(const TargetPage &page) const
+{
+    QString path = page.outputRequester->text().trimmed();
     if (path.isEmpty()) {
         return {};
     }
 
-    if (!m_standaloneRadio->isChecked() && !isArchivePath(path)) {
+    if (page.target == exporter::ExportTarget::AssetPack && !isArchivePath(path)) {
         path += QStringLiteral(".zip");
     }
     return path;
 }
 
-QString ExportDialog::selectedRunnerPath() const
+QString ExportDialog::selectedRunnerPath(const TargetPage &page) const
 {
-    const QString explicitPath = m_runnerRequester->text().trimmed();
+    if (page.runnerRequester == nullptr) {
+        return {};
+    }
+
+    const QString explicitPath = page.runnerRequester->text().trimmed();
     if (!explicitPath.isEmpty()) {
         return explicitPath;
     }
-    if (m_executableSourceCombo != nullptr && m_executableSourceCombo->currentData().toInt() == CppExecutableSource) {
+    if (page.executableSourceCombo != nullptr && page.executableSourceCombo->currentData().toInt() == CppExecutableSource) {
         return m_cppExecutablePath;
     }
-    return m_defaultRunnerPath;
+    return defaultRunnerForTarget(page.target);
 }
 
-QStringList ExportDialog::currentExcludes() const
+QStringList ExportDialog::currentExcludes(const TargetPage &page) const
 {
     QStringList excludes;
-    for (int i = 0; i < m_excludeList->count(); ++i) {
-        const QString itemText = m_excludeList->item(i)->text().trimmed();
+    for (int i = 0; i < page.excludeList->count(); ++i) {
+        const QString itemText = page.excludeList->item(i)->text().trimmed();
         if (!itemText.isEmpty()) {
             excludes.append(itemText);
         }
@@ -391,15 +693,20 @@ bool ExportDialog::isCppProject() const
 
 void ExportDialog::accept()
 {
-    const QString outputPath = normalizedOutputPath();
+    const TargetPage *page = currentTargetPage();
+    if (page == nullptr) {
+        return;
+    }
+
+    const QString outputPath = normalizedOutputPath(*page);
     if (outputPath.isEmpty()) {
         KMessageBox::error(this, i18n("Choose an output destination before exporting."), i18n("Export Game"));
         return;
     }
 
-    const bool standalone = m_standaloneRadio->isChecked();
-    const QString runnerPath = selectedRunnerPath();
-    if (standalone) {
+    const bool isStandalone = (page->target != exporter::ExportTarget::AssetPack);
+    const QString runnerPath = isStandalone ? selectedRunnerPath(*page) : QString();
+    if (isStandalone) {
         const QFileInfo runnerInfo(runnerPath);
         if (runnerPath.isEmpty() || !runnerInfo.exists() || !runnerInfo.isFile()) {
             KMessageBox::error(this, i18n("Select a valid runtime executable to bundle with the standalone export."), i18n("Export Game"));
@@ -407,15 +714,21 @@ void ExportDialog::accept()
         }
     }
 
-    m_result.mode = standalone ? exporter::ExportMode::Standalone : exporter::ExportMode::AssetPack;
+    m_result.target = page->target;
+    m_result.mode = isStandalone ? exporter::ExportMode::Standalone : exporter::ExportMode::AssetPack;
     m_result.outputPath = outputPath;
-    m_result.runnerPath = standalone ? QFileInfo(runnerPath).absoluteFilePath() : QString();
-    m_result.executableName = standalone ? exporter::sanitizeExecutableName(QString::fromStdString(m_project.name), m_result.runnerPath) : QString();
-    m_result.extraExcludes = currentExcludes();
-    m_result.cookAssets = m_cookCheck->isChecked();
-    m_result.validateProject = m_validateCheck->isChecked();
-    m_result.runAfterExport = m_runAfterExportCheck->isEnabled() && m_runAfterExportCheck->isChecked();
+    m_result.runnerPath = isStandalone ? QFileInfo(runnerPath).absoluteFilePath() : QString();
+    if (isStandalone) {
+        const QString runnerHint = (page->target == exporter::ExportTarget::Windows) ? QStringLiteral("kaira_runtime_runner.exe") : m_result.runnerPath;
+        m_result.executableName = exporter::sanitizeExecutableName(QString::fromStdString(m_project.name), runnerHint);
+    } else {
+        m_result.executableName.clear();
+    }
+    m_result.extraExcludes = currentExcludes(*page);
+    m_result.cookAssets = page->cookCheck->isChecked();
+    m_result.validateProject = page->validateCheck->isChecked();
+    m_result.runAfterExport = page->runAfterExportCheck->isEnabled() && page->runAfterExportCheck->isChecked();
 
     saveSettings();
-    QDialog::accept();
+    KPageDialog::accept();
 }

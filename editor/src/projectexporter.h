@@ -16,6 +16,12 @@ enum class ExportMode {
     Standalone,
 };
 
+enum class ExportTarget {
+    Linux,
+    Windows,
+    AssetPack,
+};
+
 struct ExportOptions {
     QString projectDir;
     QString outputPath;
@@ -33,6 +39,16 @@ struct StandaloneExportOptions {
     bool cookAssets = true;
     std::function<void(int current, int total, const QString &relativePath)> onProgress;
 };
+
+/// returns the host platform export target.
+ExportTarget nativeExportTarget();
+
+/// returns the default runtime runner filename for target (empty for AssetPack).
+QString runnerExecutableNameForTarget(ExportTarget target);
+
+/// searches beside the running binary, build output dirs, XDG data template dirs, and PATH
+/// for the runtime runner matching target.
+QString findExportRunner(ExportTarget target);
 
 /// returns a filesystem-safe executable name derived from projectName.
 /// preserves a .exe suffix when sourceRunnerPath targets Windows or when built on Windows.

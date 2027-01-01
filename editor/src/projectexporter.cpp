@@ -14,11 +14,13 @@
 #include <KZip>
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSet>
+#include <QStandardPaths>
 #include <QStringList>
 
 #include <cstdint>
@@ -213,6 +215,70 @@ QString resolveStandaloneExecutableName(const exporter::StandaloneExportOptions 
 
 namespace exporter
 {
+
+ExportTarget nativeExportTarget()
+{
+#ifdef Q_OS_WIN
+    return ExportTarget::Windows;
+#else
+    return ExportTarget::Linux;
+#endif
+}
+
+QString runnerExecutableNameForTarget(ExportTarget target)
+{
+    switch (target) {
+    case ExportTarget::Linux:
+        return QStringLiteral("kaira_runtime_runner");
+    case ExportTarget::Windows:
+        return QStringLiteral("kaira_runtime_runner.exe");
+    case ExportTarget::AssetPack:
+        return {};
+    }
+    return {};
+}
+
+QString findExportRunner(ExportTarget target)
+{
+    const QString exeName = runnerExecutableNameForTarget(target);
+    if (exeName.isEmpty()) {
+        return {};
+    }
+
+    const QString templateSubdir = (target == ExportTarget::Windows) ? QStringLiteral("templates/win64/") : QStringLiteral("templates/linux/");
+    const QDir appDir(QCoreApplication::applicationDirPath());
+
+    QStringList candidates = {
+        appDir.filePath(exeName),
+        appDir.filePath(QStringLiteral("../runtime/") + exeName),
+    };
+    if (target == ExportTarget::Windows) {
+        candidates.append(appDir.filePath(QStringLiteral("../../build-win64/runtime/") + exeName));
+    }
+
+    const QStringList appDataMatches = QStandardPaths::locateAll(QStandardPaths::AppDataLocation, templateSubdir + exeName);
+    candidates.append(appDataMatches);
+
+    const QStringList genericDataMatches = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QStringLiteral("kaira/") + templateSubdir + exeName);
+    candidates.append(genericDataMatches);
+
+    const bool requireHostExecutable = (target == nativeExportTarget());
+    for (const QString &candidate : candidates) {
+        const QFileInfo info(candidate);
+        if (!info.exists() || !info.isFile()) {
+            continue;
+        }
+        if (requireHostExecutable && !info.isExecutable()) {
+            continue;
+        }
+        return info.absoluteFilePath();
+    }
+
+    if (requireHostExecutable) {
+        return QStandardPaths::findExecutable(exeName);
+    }
+    return {};
+}
 
 QString sanitizeExecutableName(const QString &projectName, const QString &sourceRunnerPath)
 {

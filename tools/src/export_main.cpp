@@ -13,7 +13,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QStandardPaths>
 #include <QTextStream>
 
 namespace
@@ -45,26 +44,22 @@ bool validateProject(const QString &projectDir, QTextStream &err)
     return true;
 }
 
-QString findDefaultRunner()
+bool parseTarget(const QString &value, exporter::ExportTarget &outTarget)
 {
-    const QString exeName =
-#ifdef Q_OS_WIN
-        QStringLiteral("kaira_runtime_runner.exe");
-#else
-        QStringLiteral("kaira_runtime_runner");
-#endif
-    const QDir appDir(QCoreApplication::applicationDirPath());
-    const QStringList candidates = {
-        appDir.filePath(exeName),
-        appDir.filePath(QStringLiteral("../runtime/") + exeName),
-    };
-    for (const QString &candidate : candidates) {
-        const QFileInfo info(candidate);
-        if (info.exists() && info.isFile() && info.isExecutable()) {
-            return info.absoluteFilePath();
-        }
+    const QString lower = value.trimmed().toLower();
+    if (lower.isEmpty() || lower == QLatin1String("native")) {
+        outTarget = exporter::nativeExportTarget();
+        return true;
     }
-    return QStandardPaths::findExecutable(exeName);
+    if (lower == QLatin1String("linux")) {
+        outTarget = exporter::ExportTarget::Linux;
+        return true;
+    }
+    if (lower == QLatin1String("windows") || lower == QLatin1String("win64")) {
+        outTarget = exporter::ExportTarget::Windows;
+        return true;
+    }
+    return false;
 }
 
 } // namespace
@@ -91,6 +86,9 @@ int main(int argc, char *argv[])
     const QCommandLineOption progressOption(QStringLiteral("progress"), i18n("Print machine-readable [current/total] progress lines."));
     const QCommandLineOption standaloneOption(QStringLiteral("standalone"),
                                               i18n("Export a standalone directory containing game.zip and the runtime executable."));
+    const QCommandLineOption targetOption(QStringLiteral("target"),
+                                          i18n("Target platform for standalone runner discovery (native, linux, or windows)."),
+                                          i18n("platform"));
     const QCommandLineOption runnerOption(QStringLiteral("runner"), i18n("Path to the runtime executable to bundle in standalone mode."), i18n("file"));
     const QCommandLineOption exeNameOption(QStringLiteral("exe-name"), i18n("Override filename for the bundled executable in standalone mode."), i18n("name"));
 
@@ -101,6 +99,7 @@ int main(int argc, char *argv[])
     parser.addOption(cookOption);
     parser.addOption(progressOption);
     parser.addOption(standaloneOption);
+    parser.addOption(targetOption);
     parser.addOption(runnerOption);
     parser.addOption(exeNameOption);
     parser.process(app);
@@ -130,12 +129,18 @@ int main(int argc, char *argv[])
     };
 
     if (parser.isSet(standaloneOption)) {
+        exporter::ExportTarget target = exporter::nativeExportTarget();
+        if (parser.isSet(targetOption) && !parseTarget(parser.value(targetOption), target)) {
+            err << i18n("Unsupported target platform: %1. Use native, linux, or windows.", parser.value(targetOption)) << '\n';
+            return 1;
+        }
+
         QString runnerPath = parser.value(runnerOption);
         if (runnerPath.isEmpty()) {
-            runnerPath = findDefaultRunner();
+            runnerPath = exporter::findExportRunner(target);
         }
         if (runnerPath.isEmpty()) {
-            err << i18n("Could not locate kaira_runtime_runner. Pass --runner <path> to specify an executable.") << '\n';
+            err << i18n("Could not locate %1. Pass --runner <path> to specify an executable.", exporter::runnerExecutableNameForTarget(target)) << '\n';
             return 4;
         }
 

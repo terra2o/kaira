@@ -3,25 +3,31 @@
 
 #pragma once
 
+#include "exporttemplatedownloader.h"
 #include "projectexporter.h"
 
 #include <kaira/shared/project.hpp>
 
-#include <QDialog>
+#include <KPageDialog>
+
+#include <QList>
 #include <QString>
 #include <QStringList>
 
+class KMessageWidget;
+class KPageWidgetItem;
 class KUrlRequester;
+class QAction;
 class QCheckBox;
 class QComboBox;
-class QGroupBox;
-class QLabel;
 class QLineEdit;
 class QListWidget;
+class QProgressBar;
 class QPushButton;
-class QRadioButton;
+class QWidget;
 
 struct ExportDialogResult {
+    exporter::ExportTarget target = exporter::ExportTarget::Linux;
     exporter::ExportMode mode = exporter::ExportMode::Standalone;
     QString outputPath;
     QString runnerPath;
@@ -32,7 +38,7 @@ struct ExportDialogResult {
     bool runAfterExport = false;
 };
 
-class ExportDialog : public QDialog
+class ExportDialog : public KPageDialog
 {
     Q_OBJECT
 
@@ -49,16 +55,42 @@ protected:
     void accept() override;
 
 private:
+    struct TargetPage {
+        exporter::ExportTarget target = exporter::ExportTarget::Linux;
+        KPageWidgetItem *pageItem = nullptr;
+        KUrlRequester *outputRequester = nullptr;
+        QComboBox *executableSourceCombo = nullptr;
+        KUrlRequester *runnerRequester = nullptr;
+        KMessageWidget *runnerWarningWidget = nullptr;
+        QAction *downloadRunnerAction = nullptr;
+        QWidget *downloadProgressRow = nullptr;
+        QProgressBar *downloadProgressBar = nullptr;
+        QPushButton *cancelDownloadButton = nullptr;
+        QCheckBox *cookCheck = nullptr;
+        QCheckBox *validateCheck = nullptr;
+        QCheckBox *runAfterExportCheck = nullptr;
+        QListWidget *excludeList = nullptr;
+        QLineEdit *excludeInput = nullptr;
+        QPushButton *addExcludeButton = nullptr;
+        QPushButton *removeExcludeButton = nullptr;
+    };
+
     void setupUi();
+    TargetPage createTargetPage(exporter::ExportTarget target);
     void loadSettings();
     void saveSettings() const;
-    void updateModeUi();
-    void updateRunAfterExportState();
-    void updateRunnerWarning();
+    void updateRunnerWarning(TargetPage &page);
+    void updateRunAfterExportState(TargetPage &page);
+    void startRunnerDownload(int pageIndex);
+    void setDownloadUiActive(TargetPage &page, bool active);
+    void setAllDownloadActionsEnabled(bool enabled);
+    TargetPage *currentTargetPage();
+    const TargetPage *currentTargetPage() const;
     QString configGroupName() const;
-    QString normalizedOutputPath() const;
-    QString selectedRunnerPath() const;
-    QStringList currentExcludes() const;
+    QString defaultRunnerForTarget(exporter::ExportTarget target) const;
+    QString selectedRunnerPath(const TargetPage &page) const;
+    QString normalizedOutputPath(const TargetPage &page) const;
+    QStringList currentExcludes(const TargetPage &page) const;
     bool isCppProject() const;
 
     QString m_projectDir;
@@ -66,25 +98,8 @@ private:
     QString m_defaultRunnerPath;
     QString m_cppExecutablePath;
 
-    QRadioButton *m_standaloneRadio = nullptr;
-    QRadioButton *m_archiveRadio = nullptr;
-    KUrlRequester *m_outputRequester = nullptr;
-
-    QGroupBox *m_executableGroup = nullptr;
-    QComboBox *m_executableSourceCombo = nullptr;
-    KUrlRequester *m_runnerRequester = nullptr;
-    QLabel *m_runnerWarningLabel = nullptr;
-
-    QCheckBox *m_cookCheck = nullptr;
-    QCheckBox *m_validateCheck = nullptr;
-    QCheckBox *m_runAfterExportCheck = nullptr;
-
-    QListWidget *m_excludeList = nullptr;
-    QLineEdit *m_excludeInput = nullptr;
-    QPushButton *m_addExcludeButton = nullptr;
-    QPushButton *m_removeExcludeButton = nullptr;
-
-    QString m_lastArchivePath;
-    QString m_lastStandaloneDir;
+    QList<TargetPage> m_pages;
+    ExportTemplateDownloader *m_downloader = nullptr;
+    int m_downloadingPageIndex = -1;
     ExportDialogResult m_result;
 };

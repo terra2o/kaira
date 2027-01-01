@@ -153,18 +153,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </para>
   <para>
     Use <menuchoice><guimenu>File</guimenu><guimenuitem>Export Game...</guimenuitem></menuchoice>
-    to open the export dialog. You can export either a standalone runnable folder (containing the
-    runtime executable alongside <filename>game.zip</filename>) or an asset pack only
-    (<filename>.zip</filename> or <filename>.tar.gz</filename>). By default, export cooks
-    <filename>project.kaira</filename> and <filename>.kscene</filename> files to binary format
-    (<filename>project.kairab</filename> and <filename>.ksceneb</filename>) and validates the
-    project manifest and entry scene before packaging. For C++ and hybrid projects, you can choose
-    between the built project executable and <command>kaira_runtime_runner</command>. Exclude
-    patterns and export settings are remembered per project via KConfig without modifying
-    <filename>project.kaira</filename>. Enable <guilabel>Run after export</guilabel> to launch
-    a standalone export or <filename>.zip</filename> pack automatically once packaging finishes.
-    Exporting runs in the background and reports progress in the <guilabel>Output</guilabel> panel
-    and via desktop notifications.
+    to open the export dialog. The sidebar lists the available export targets:
+    <guilabel>Linux (x86_64)</guilabel>, <guilabel>Windows (x86_64)</guilabel> (standalone folder
+    containing the runtime executable alongside <filename>game.zip</filename>), and
+    <guilabel>Asset Pack</guilabel> (<filename>.zip</filename> or <filename>.tar.gz</filename>
+    archive only). For cross-platform Windows exports from Linux, &kaira; looks for
+    <command>kaira_runtime_runner.exe</command> in the build output directory and under
+    <filename>~/.local/share/kaira/templates/win64/</filename>. If a runner is missing, click
+    <guibutton>Download from GitHub</guibutton> in the warning banner to fetch it from GitHub
+    Releases via KIO, or select a local executable directly. By
+    default, export cooks <filename>project.kaira</filename> and <filename>.kscene</filename> files
+    to binary format (<filename>project.kairab</filename> and <filename>.ksceneb</filename>) and
+    validates the project manifest and entry scene before packaging. For C++ and hybrid projects
+    targeting the host platform, you can choose between the built project executable and
+    <command>kaira_runtime_runner</command>. Exclude patterns and export settings are remembered per
+    project and per target via KConfig without modifying <filename>project.kaira</filename>. Enable
+    <guilabel>Run after export</guilabel> to launch a native standalone export or
+    <filename>.zip</filename> pack automatically once packaging finishes. Exporting runs in the
+    background and reports progress in the <guilabel>Output</guilabel> panel and via desktop
+    notifications.
   </para>
 </chapter>
 

@@ -56,6 +56,7 @@ add_executable(kaira_editor
     src/assetmetadataprovider.cpp
     src/cppprojecttemplate.cpp
     src/exportdialog.cpp
+    src/exporttemplatedownloader.cpp
     src/outputlogwidget.cpp
     src/projectbuilder.cpp
     src/projectexporter.cpp

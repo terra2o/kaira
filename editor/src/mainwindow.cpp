@@ -795,6 +795,8 @@ void MainWindow::setupActions()
     actions->addAction(QStringLiteral("file_save_all"), m_saveAllAction);
 
     m_saveAsAction = KStandardAction::saveAs(this, &MainWindow::onSaveProjectAs, actions);
+    // saveAs defaults to Ctrl+Shift+S, which Save All uses
+    actions->setDefaultShortcuts(m_saveAsAction, {});
 
     m_buildProjectAction = new QAction(QIcon::fromTheme(QStringLiteral("run-build")), i18n("Build Project"), this);
     m_buildProjectAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_B));
@@ -1963,6 +1965,8 @@ void MainWindow::onExportProject()
     const bool isStandalone = (exportCfg.mode == exporter::ExportMode::Standalone);
     if (isStandalone) {
         args.append(QStringLiteral("--standalone"));
+        args.append(QStringLiteral("--target"));
+        args.append(exportCfg.target == exporter::ExportTarget::Windows ? QStringLiteral("windows") : QStringLiteral("linux"));
         if (!exportCfg.runnerPath.isEmpty()) {
             args.append(QStringLiteral("--runner"));
             args.append(exportCfg.runnerPath);

@@ -187,6 +187,82 @@ jobs:
       - name: Test
         run: ctest --test-dir build -LE gpu --output-on-failure
 
+  runtime-windows-cross:
+    name: Runtime-only cross-compile (Linux to Windows MinGW-w64)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install cross-compile toolchain and dependencies
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            cmake ninja-build git glslang file \
+            mingw64-gcc-c++ mingw64-filesystem \
+            mingw64-glm mingw64-freetype \
+            mingw64-vulkan-headers mingw64-vulkan-loader
+          if ! dnf install -y --setopt=install_weak_deps=False mingw64-SDL3; then
+            echo "mingw64-SDL3 unavailable in dnf; building SDL3 from source"
+            echo "BUILD_SDL3_FROM_SOURCE=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build SDL3 for MinGW-w64 (static fallback)
+        if: env.BUILD_SDL3_FROM_SOURCE == '1'
+        run: |
+          git clone --depth 1 --branch release-3.2.8 https://github.com/libsdl-org/SDL.git /tmp/sdl3
+          cmake -S /tmp/sdl3 -B /tmp/sdl3/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/mingw64.cmake" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DSDL_TEST_LIBRARY=OFF \
+            -DSDL_TESTS=OFF \
+            -DSDL_EXAMPLES=OFF \
+            -DCMAKE_INSTALL_PREFIX=/usr/x86_64-w64-mingw32/sys-root/mingw
+          cmake --build /tmp/sdl3/build -j
+          cmake --install /tmp/sdl3/build
+          rm -rf /tmp/sdl3
+
+      - name: Install Box2D 3.1.1 for MinGW-w64
+        run: |
+          git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git /tmp/box2d
+          cmake -S /tmp/box2d -B /tmp/box2d/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/mingw64.cmake" \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBOX2D_BUILD_UNIT_TESTS=OFF \
+            -DBOX2D_BUILD_SAMPLES=OFF \
+            -DBOX2D_DOCS=OFF \
+            -DCMAKE_INSTALL_PREFIX=/usr/x86_64-w64-mingw32/sys-root/mingw
+          cmake --build /tmp/box2d/build -j
+          cmake --install /tmp/box2d/build
+          rm -rf /tmp/box2d
+
+      - name: Configure
+        run: |
+          cmake -S . -B build-win64 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw64.cmake \
+            -DKAIRA_BUILD_EDITOR=OFF \
+            -DKAIRA_BUILD_TOOLS=OFF \
+            -DKAIRA_BUILD_TESTS=ON \
+            -DKAIRA_WINDOWS_GUI_SUBSYSTEM=ON
+
+      - name: Build
+        run: cmake --build build-win64 -j
+
+      - name: Inspect runner binary
+        run: |
+          file build-win64/runtime/kaira_runtime_runner.exe
+          x86_64-w64-mingw32-objdump -p build-win64/runtime/kaira_runtime_runner.exe | grep "DLL Name:"
+
+      - name: Upload Windows runner artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira-runtime-runner-win64
+          path: build-win64/runtime/kaira_runtime_runner.exe
+
   runtime-macos:
     name: Runtime-only build (macOS)
     runs-on: macos-latest

@@ -29,6 +29,8 @@ Optional:
 | `KAIRA_BUILD_EDITOR` | `ON` | Build the Qt6 Widgets + KF6 editor (`kaira_editor`) |
 | `KAIRA_BUILD_TOOLS` | `ON` | Build CLI tools under `tools/` |
 | `KAIRA_BUILD_RUNTIME_RUNNER` | `ON` | Build the standalone runtime runner |
+| `KAIRA_WINDOWS_GUI_SUBSYSTEM` | `OFF` | Build `kaira_runtime_runner` with the Windows GUI subsystem (no console window) |
+| `KAIRA_MINGW_STATIC_STDLIB` | `ON` | Statically link `libgcc`, `libstdc++`, and `winpthread` on MinGW builds |
 | `KAIRA_BUILD_TESTS` | `ON` | Build unit tests |
 | `KAIRA_BUILD_GPU_TESTS` | `OFF` | Build Vulkan GPU tests (`runtime.vulkan_renderer`, CTest label `gpu`) |
 | `KAIRA_BUILD_DOCS` | `OFF` | Enable the Doxygen `docs` target |
@@ -63,11 +65,40 @@ xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
   ctest --test-dir build-gpu -L gpu --output-on-failure
 ```
 
+## Cross-Compiling for Windows (MinGW-w64)
+
+Cross-compile `kaira_runtime_runner.exe` from Linux to export standalone Windows game bundles without Qt or KF6:
+
+```bash
+cmake -S . -B build-win64 -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw64.cmake \
+  -DKAIRA_BUILD_EDITOR=OFF \
+  -DKAIRA_BUILD_TOOLS=OFF \
+  -DKAIRA_BUILD_TESTS=OFF \
+  -DKAIRA_WINDOWS_GUI_SUBSYSTEM=ON
+cmake --build build-win64 -j
+```
+
+`cmake/toolchains/mingw64.cmake` keeps host tools (`glslc`, `glslangValidator`, CMake) resolvable while scoping libraries, headers, and CMake packages to the MinGW sysroot. `KAIRA_MINGW_STATIC_STDLIB` defaults to `ON` so `kaira_runtime_runner.exe` does not depend on separate `libgcc`, `libstdc++`, or `winpthread` DLLs.
+
+Export a standalone Windows folder from Linux using the cross-compiled runner. In `Export Game...`, click `Download from GitHub` in the warning banner to fetch `kaira_runtime_runner-win64.exe` from GitHub Releases (`.github/workflows/release.yml`) into `~/.local/share/kaira/templates/win64/`, or pass `--runner` explicitly:
+
+```bash
+kaira_export --standalone \
+  --target windows \
+  --project /path/to/project \
+  --output /path/to/export/win64 \
+  --runner build-win64/runtime/kaira_runtime_runner.exe \
+  --cook
+```
+
 ## CI Coverage
 
 GitHub Actions (`.github/workflows/ci.yml`) runs:
-- Fedora Linux: runtime-only (Release), full build with editor and tools (Release), GPU Vulkan test suite on Lavapipe with `Xvfb` and validation layers (Debug), and `KDEClangFormat` check.
+- Fedora Linux: runtime-only (Release), full build with editor and tools (Release), GPU Vulkan test suite on Lavapipe with `Xvfb` and validation layers (Debug), MinGW-w64 Linux-to-Windows runtime cross-compile (Release, uploading `kaira_runtime_runner.exe`), and `KDEClangFormat` check.
 - Ubuntu Linux (`ubuntu:rolling`), Windows (MSVC + vcpkg), and macOS (Clang + Homebrew): runtime-only builds and non-GPU unit tests.
+- Release workflow (`.github/workflows/release.yml`, triggered on `v*` tags or manual `workflow_dispatch`): publishes the Linux x86_64 engine archive (`kaira-linux-x86_64.tar.gz`), runners for Linux (`kaira_runtime_runner-linux-x86_64`), Windows (`kaira_runtime_runner-win64.exe`), and macOS (`kaira_runtime_runner-macos-arm64`), and `SHA256SUMS.txt` to GitHub Releases.
 
 On macOS, `VulkanRenderer` does not yet enable `VK_KHR_portability_enumeration` / `VK_KHR_portability_subset`, so GPU tests are currently Linux-only.
 

@@ -19,6 +19,16 @@
 #include <string_view>
 #include <system_error>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace
 {
 
@@ -120,6 +130,19 @@ std::filesystem::path resolveExecutablePath(const char *argv0)
         return selfExe;
     }
     ec.clear();
+#elif defined(_WIN32)
+    std::wstring buffer(MAX_PATH, L'\0');
+    for (;;) {
+        const DWORD len = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (len == 0) {
+            break;
+        }
+        if (len < buffer.size()) {
+            buffer.resize(len);
+            return std::filesystem::path(buffer);
+        }
+        buffer.resize(buffer.size() * 2);
+    }
 #endif
     if (argv0 == nullptr || argv0[0] == '\0') {
         return {};

@@ -6,8 +6,8 @@ find_package(Vulkan REQUIRED)
 find_package(box2d 3.1...<3.2 REQUIRED)
 find_package(Freetype REQUIRED)
 
-find_program(KAIRA_GLSLC glslc)
-find_program(KAIRA_GLSLANG_VALIDATOR glslangValidator)
+find_program(KAIRA_GLSLC glslc NO_CMAKE_FIND_ROOT_PATH)
+find_program(KAIRA_GLSLANG_VALIDATOR glslangValidator NO_CMAKE_FIND_ROOT_PATH)
 
 if(NOT KAIRA_GLSLC AND NOT KAIRA_GLSLANG_VALIDATOR)
     message(FATAL_ERROR "No GLSL-to-SPIR-V compiler found. Install glslc (shaderc) or glslangValidator (glslang).")
@@ -229,10 +229,26 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(kaira_runtime PRIVATE Threads::Threads m dl)
 endif()
 
+option(KAIRA_WINDOWS_GUI_SUBSYSTEM "Build kaira_runtime_runner with the Windows GUI subsystem (no console window)" OFF)
+option(KAIRA_MINGW_STATIC_STDLIB "Statically link libgcc, libstdc++, and winpthread on MinGW builds" ON)
+
 if(KAIRA_BUILD_RUNTIME_RUNNER)
     add_executable(kaira_runtime_runner
         runner/main.cpp
     )
+    if(WIN32 AND KAIRA_WINDOWS_GUI_SUBSYSTEM)
+        set_target_properties(kaira_runtime_runner PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
+    if(MINGW AND KAIRA_MINGW_STATIC_STDLIB)
+        target_link_options(kaira_runtime_runner PRIVATE
+            -static-libgcc
+            -static-libstdc++
+            -Wl,-Bstatic,--whole-archive
+            -lwinpthread
+            -Wl,--no-whole-archive
+            -Wl,-Bdynamic
+        )
+    endif()
     target_link_libraries(kaira_runtime_runner
         PRIVATE
             kaira::runtime
