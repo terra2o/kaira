@@ -198,7 +198,7 @@ jobs:
           dnf install -y --setopt=install_weak_deps=False \
             cmake ninja-build git glslang file \
             mingw64-gcc-c++ mingw64-filesystem \
-            mingw64-glm mingw64-freetype \
+            mingw64-freetype \
             mingw64-vulkan-headers mingw64-vulkan-loader
           if ! dnf install -y --setopt=install_weak_deps=False mingw64-SDL3; then
             echo "mingw64-SDL3 unavailable in dnf; building SDL3 from source"
@@ -223,6 +223,19 @@ jobs:
           cmake --build /tmp/sdl3/build -j
           cmake --install /tmp/sdl3/build
           rm -rf /tmp/sdl3
+
+      - name: Install GLM 1.0.1 for MinGW-w64
+        run: |
+          git clone --depth 1 --branch 1.0.1 https://github.com/g-truc/glm.git /tmp/glm
+          cmake -S /tmp/glm -B /tmp/glm/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchains/mingw64.cmake" \
+            -DGLM_BUILD_TESTS=OFF \
+            -DGLM_BUILD_LIBRARY=OFF \
+            -DGLM_BUILD_INSTALL=ON \
+            -DCMAKE_INSTALL_PREFIX=/usr/x86_64-w64-mingw32/sys-root/mingw
+          cmake --install /tmp/glm/build
+          rm -rf /tmp/glm
 
       - name: Install Box2D 3.1.1 for MinGW-w64
         run: |
