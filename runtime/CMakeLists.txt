@@ -255,4 +255,8 @@ if(KAIRA_BUILD_RUNTIME_RUNNER)
         PRIVATE
             kaira::runtime
     )
+    include(GNUInstallDirs)
+    install(TARGETS kaira_runtime_runner
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
 endif()

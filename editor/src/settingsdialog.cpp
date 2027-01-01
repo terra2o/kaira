@@ -3,6 +3,7 @@
 
 #include "settingsdialog.h"
 #include "kairaeditorsettings.h"
+#include "updateversion.h"
 
 #include <KColorButton>
 #include <KLocalizedString>
@@ -15,6 +16,8 @@
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QIcon>
+#include <QLabel>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -30,6 +33,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     addPage(createBuildPage(), i18n("Build"), QStringLiteral("run-build"), i18n("C++ project build settings"));
     addPage(createViewportPage(), i18n("Viewport"), QStringLiteral("view-grid"), i18n("Viewport navigation settings"));
     addPage(createDebugPage(), i18n("Debug"), QStringLiteral("debug-run"), i18n("Collision debug visualization settings"));
+    addPage(createUpdatesPage(), i18n("Updates"), QStringLiteral("system-software-update"), i18n("Update check and channel settings"));
     addTextEditorPages();
 }
 
@@ -163,6 +167,44 @@ QWidget *SettingsDialog::createDebugPage()
     return page;
 }
 
+QWidget *SettingsDialog::createUpdatesPage()
+{
+    auto *page = new QWidget(this);
+    auto *layout = new QFormLayout(page);
+
+    auto *versionLabel = new QLabel(QStringLiteral(KAIRA_VERSION), page);
+    layout->addRow(i18n("Current version:"), versionLabel);
+
+    const updater::InstallInfo installInfo = updater::detectInstallInfo();
+    auto *installLabel = new QLabel(installInfo.displayName(), page);
+    layout->addRow(i18n("Install type:"), installLabel);
+
+    auto *startupCheck = new QCheckBox(i18n("Check for updates on startup"), page);
+    startupCheck->setObjectName(QStringLiteral("kcfg_CheckForUpdatesOnStartup"));
+    layout->addRow(QString(), startupCheck);
+
+    m_updateChannelCombo = new QComboBox(page);
+    m_updateChannelCombo->setEditable(false);
+    m_updateChannelCombo->addItem(i18n("Dev (pre-releases)"), QStringLiteral("dev"));
+    m_updateChannelCombo->addItem(i18n("Stable"), QStringLiteral("stable"));
+    const int channelIndex = m_updateChannelCombo->findData(KairaEditorSettings::updateChannel().toLower());
+    m_updateChannelCombo->setCurrentIndex(channelIndex >= 0 ? channelIndex : 0);
+    connect(m_updateChannelCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
+        const QString selected = m_updateChannelCombo->currentData().toString();
+        m_updateChannelChanged = (selected != KairaEditorSettings::updateChannel().toLower());
+        updateButtons();
+    });
+    layout->addRow(i18n("Update channel:"), m_updateChannelCombo);
+
+    auto *checkNowButton = new QPushButton(QIcon::fromTheme(QStringLiteral("system-software-update")), i18n("Check Now"), page);
+    connect(checkNowButton, &QPushButton::clicked, this, [this]() {
+        Q_EMIT checkForUpdatesRequested();
+    });
+    layout->addRow(QString(), checkNowButton);
+
+    return page;
+}
+
 void SettingsDialog::addTextEditorPages()
 {
     auto *editor = KTextEditor::Editor::instance();
@@ -199,16 +241,26 @@ void SettingsDialog::addTextEditorPages()
 
 void SettingsDialog::updateSettings()
 {
+    if (m_updateChannelCombo != nullptr) {
+        KairaEditorSettings::setUpdateChannel(m_updateChannelCombo->currentData().toString());
+        KairaEditorSettings::self()->save();
+    }
     KConfigDialog::updateSettings();
     for (KTextEditor::ConfigPage *configPage : std::as_const(m_editorConfigPages)) {
         configPage->apply();
     }
     m_editorConfigChanged = false;
+    m_updateChannelChanged = false;
 }
 
 void SettingsDialog::updateWidgetsDefault()
 {
     KConfigDialog::updateWidgetsDefault();
+    if (m_updateChannelCombo != nullptr) {
+        const int defaultIndex = m_updateChannelCombo->findData(QStringLiteral("dev"));
+        m_updateChannelCombo->setCurrentIndex(defaultIndex >= 0 ? defaultIndex : 0);
+        m_updateChannelChanged = (m_updateChannelCombo->currentData().toString() != KairaEditorSettings::updateChannel().toLower());
+    }
     for (KTextEditor::ConfigPage *configPage : std::as_const(m_editorConfigPages)) {
         configPage->defaults();
     }
@@ -216,5 +268,5 @@ void SettingsDialog::updateWidgetsDefault()
 
 bool SettingsDialog::hasChanged()
 {
-    return KConfigDialog::hasChanged() || m_editorConfigChanged;
+    return KConfigDialog::hasChanged() || m_editorConfigChanged || m_updateChannelChanged;
 }

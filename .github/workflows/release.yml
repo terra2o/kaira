@@ -18,16 +18,17 @@ permissions:
   contents: write
 
 jobs:
-  build-linux-engine:
-    name: Build Linux x86_64 engine (editor + tools + runner)
+  build-linux-rpm:
+    name: Build Linux x86_64 RPM and engine tarball (Fedora)
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
     steps:
-      - name: Install build dependencies
+      - name: Install build and RPM packaging dependencies
         run: |
           dnf install -y --setopt=install_weak_deps=False \
-            cmake gcc-c++ ninja-build extra-cmake-modules tar gzip \
+            git rpm-build cpio tar gzip \
+            cmake gcc-c++ ninja-build extra-cmake-modules \
             SDL3-devel vulkan-loader-devel vulkan-headers glslang \
             libxcb-devel wayland-devel \
             glm-devel Box2D-devel freetype-devel \
@@ -42,25 +43,35 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configure and build
+      - name: Build RPM, tarball, and Linux runner
         run: |
-          cmake -S . -B build-linux-engine -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr \
-            -DKAIRA_BUILD_EDITOR=ON \
-            -DKAIRA_BUILD_TOOLS=ON \
-            -DKAIRA_BUILD_RUNTIME_RUNNER=ON \
-            -DKAIRA_BUILD_TESTS=OFF
-          cmake --build build-linux-engine -j
+          VERSION=$(sed -n 's/^project(kaira VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          RPMTOP="$PWD/rpmbuild"
+          mkdir -p "$RPMTOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          git archive --format=tar.gz --prefix="kaira-${VERSION}/" -o "$RPMTOP/SOURCES/v${VERSION}.tar.gz" HEAD
+          sed "s/^Version:.*/Version:        ${VERSION}/" packaging/rpm/kaira.spec > "$RPMTOP/SPECS/kaira.spec"
 
-      - name: Package Linux engine and runner
-        run: |
-          mkdir -p staging
-          DESTDIR="$PWD/staging" cmake --install build-linux-engine
-          cp build-linux-engine/runtime/kaira_runtime_runner "$PWD/staging/usr/bin/kaira_runtime_runner"
-          cp build-linux-engine/runtime/kaira_runtime_runner kaira_runtime_runner-linux-x86_64
-          cp LICENSE README.md "$PWD/staging/"
+          rpmbuild --define "_topdir ${RPMTOP}" -ba "$RPMTOP/SPECS/kaira.spec"
+
+          RPM_FILE=$(find "$RPMTOP/RPMS/x86_64" -maxdepth 1 -name 'kaira-*.rpm' ! -name '*debuginfo*' ! -name '*debugsource*' | head -n 1)
+          if [ -z "${RPM_FILE}" ]; then
+            echo "error: built RPM not found" >&2
+            exit 1
+          fi
+          mkdir -p rpm-out staging
+          cp "${RPM_FILE}" rpm-out/
+
+          # extract the exact RPM payload so the tarball and runner match the RPM build
+          (cd staging && rpm2cpio "${RPM_FILE}" | cpio -idmv)
+          cp staging/usr/bin/kaira_runtime_runner kaira_runtime_runner-linux-x86_64
+          cp LICENSE README.md staging/
           tar -C staging -czf kaira-linux-x86_64.tar.gz .
+
+      - name: Upload Linux RPM
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira-linux-rpm
+          path: rpm-out/*.rpm
 
       - name: Upload engine archive
         uses: actions/upload-artifact@v4
@@ -73,6 +84,67 @@ jobs:
         with:
           name: kaira_runtime_runner-linux-x86_64
           path: kaira_runtime_runner-linux-x86_64
+
+  build-linux-deb:
+    name: Build Linux amd64 DEB (Ubuntu)
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:rolling
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            cmake g++ ninja-build pkg-config git ca-certificates dpkg-dev \
+            extra-cmake-modules \
+            libsdl3-dev libvulkan-dev glslang-tools \
+            libxcb1-dev libwayland-dev \
+            libglm-dev libfreetype-dev \
+            qt6-base-dev qt6-base-private-dev \
+            libkf6coreaddons-dev libkf6i18n-dev libkf6xmlgui-dev \
+            libkf6config-dev libkf6configwidgets-dev libkf6widgetsaddons-dev \
+            libkf6kio-dev libkf6crash-dev libkf6notifications-dev \
+            libkf6iconthemes-dev libkf6colorscheme-dev libkf6texteditor-dev \
+            libkf6threadweaver-dev libkf6filemetadata-dev libkf6archive-dev \
+            libkf6doctools-dev kdoctools6
+
+      - name: Install Box2D 3.1.1 (static)
+        run: |
+          git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git /tmp/box2d
+          cmake -S /tmp/box2d -B /tmp/box2d/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBOX2D_BUILD_UNIT_TESTS=OFF \
+            -DBOX2D_BUILD_SAMPLES=OFF \
+            -DBOX2D_DOCS=OFF \
+            -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build /tmp/box2d/build -j
+          cmake --install /tmp/box2d/build
+          rm -rf /tmp/box2d
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure, build, and package DEB
+        run: |
+          VERSION=$(sed -n 's/^project(kaira VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          cmake -S . -B build-linux-deb -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DKAIRA_BUILD_EDITOR=ON \
+            -DKAIRA_BUILD_TOOLS=ON \
+            -DKAIRA_BUILD_RUNTIME_RUNNER=ON \
+            -DKAIRA_BUILD_TESTS=OFF
+          cmake --build build-linux-deb -j
+          mkdir -p staging deb-out
+          DESTDIR="$PWD/staging" cmake --install build-linux-deb
+          cp LICENSE README.md staging/
+          bash packaging/deb/build-deb.sh staging "${VERSION}" "deb-out/kaira_${VERSION}-1_amd64.deb" amd64
+
+      - name: Upload Linux DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira-linux-deb
+          path: deb-out/*.deb
 
   build-windows-engine:
     name: Build Windows x86_64 engine (editor + tools + runner)
@@ -355,11 +427,39 @@ jobs:
           Copy-Item LICENSE, README.md staging\ -Force
           Compress-Archive -Path staging\* -DestinationPath kaira-windows-x86_64.zip -Force
 
+          # build per-user Inno Setup installer from the same staged directory
+          $versionLine = Select-String -Path "CMakeLists.txt" -Pattern '^project\(kaira VERSION ([0-9.]+)' | Select-Object -First 1
+          $appVersion = $versionLine.Matches[0].Groups[1].Value
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if ($null -eq $iscc) {
+            $defaultIscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultIscc) {
+              $isccPath = $defaultIscc
+            } else {
+              choco install innosetup --yes --no-progress
+              $isccPath = $defaultIscc
+            }
+          } else {
+            $isccPath = $iscc.Source
+          }
+          $stagingAbs = (Resolve-Path staging).Path
+          $installerOut = (Resolve-Path .).Path
+          & $isccPath "/DMyAppVersion=$appVersion" "/DStagingDir=$stagingAbs" "/O$installerOut" "packaging\windows\kaira.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup failed with exit code $LASTEXITCODE"
+          }
+
       - name: Upload Windows engine archive
         uses: actions/upload-artifact@v4
         with:
           name: kaira-windows-x86_64.zip
           path: kaira-windows-x86_64.zip
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaira-setup-x86_64.exe
+          path: kaira-setup-x86_64.exe
 
   build-windows-runner:
     name: Build Windows x86_64 runner (MinGW-w64)
@@ -486,7 +586,7 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-linux-engine, build-windows-engine, build-windows-runner, build-macos-runner]
+    needs: [build-linux-rpm, build-linux-deb, build-windows-engine, build-windows-runner, build-macos-runner]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -529,6 +629,9 @@ jobs:
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           generate_release_notes: true
           files: |
+            release-assets/*.rpm
+            release-assets/*.deb
+            release-assets/kaira-setup-x86_64.exe
             release-assets/kaira-linux-x86_64.tar.gz
             release-assets/kaira-windows-x86_64.zip
             release-assets/kaira_runtime_runner-linux-x86_64

@@ -14,6 +14,7 @@ void notifyRunnerFinished(const QString &title, const QString &text);
 void notifyRunnerError(const QString &title, const QString &text);
 void notifyBuildFinished(const QString &title, const QString &text);
 void notifyExportFinished(const QString &title, const QString &text);
+void notifyUpdateAvailable(const QString &title, const QString &text);
 void notifyError(const QString &title, const QString &text);
 
 } // namespace notifications

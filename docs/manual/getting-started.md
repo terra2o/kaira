@@ -5,7 +5,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Getting Started
 
-This chapter walks through how a Kaira project is structured, how to open and edit scenes, and how to run or export your game.
+This chapter walks through how you install Kaira, how a project is structured, and how you open, edit, run, or export your game.
+
+## Installing and Updating
+
+Download a prebuilt release from GitHub Releases for your platform:
+
+- Fedora (`x86_64`): install `kaira-<version>-1.<dist>.x86_64.rpm` with `sudo dnf install ./kaira-*.rpm`.
+- Ubuntu (`amd64`, built on `ubuntu:rolling`): install `kaira_<version>-1_amd64.deb` with `sudo apt install ./kaira_*.deb`.
+- Windows (`x86_64`): run `kaira-setup-x86_64.exe` to install Kaira per-user under `%LOCALAPPDATA%\Programs\Kaira`, or extract `kaira-windows-x86_64.zip` for a portable copy.
+
+Kaira checks GitHub Releases for newer versions on startup (once every 24 hours) and when you click **Help -> Check for Updates...**. Configure the check toggle and release channel (`Dev` or `Stable`) in **Settings -> Configure Kaira Editor... -> Updates**.
+
+When you accept an update, Kaira downloads the matching asset and `SHA256SUMS.txt`, verifies the SHA-256 digest, and prompts you to save unsaved changes before applying the upgrade:
+
+- On Windows installer builds, Kaira runs `kaira-setup-x86_64.exe` silently with `/relaunch=1` and restarts after files update.
+- On Fedora RPM and Ubuntu/Debian DEB installs, Kaira installs the verified package through `pkexec dnf install -y` or `pkexec apt-get install -y` (falling back to your desktop software installer if `pkexec` is unavailable) and offers to restart Kaira.
+- On portable Windows extracts, Flatpak installs, and source builds, Kaira displays a banner with a download link or update hint instead of modifying files in place.
 
 ## Projects and Scenes
 

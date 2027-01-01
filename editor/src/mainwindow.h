@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "updateversion.h"
+
 #include <kaira/shared/project.hpp>
 #include <kaira/shared/scene.hpp>
 
@@ -17,6 +19,7 @@ class AnimationTimelineWidget;
 class FileSystemWidget;
 class InspectorWidget;
 class JobManager;
+class KMessageWidget;
 class KRecentFilesAction;
 class OutputLogWidget;
 class ProjectBuilder;
@@ -35,6 +38,8 @@ class SceneHierarchyWidget;
 class ScriptEditorWidget;
 class ToolRunner;
 class UiWorkspaceWidget;
+class UpdateChecker;
+class UpdateInstaller;
 class ViewportWindow;
 
 class MainWindow : public KXmlGuiWindow
@@ -81,6 +86,7 @@ private Q_SLOTS:
     void onSwitchToUiWorkspace();
     void onOpenSettings();
     void onSettingsChanged();
+    void onCheckForUpdates();
 
 private:
     struct OpenSceneTab {
@@ -112,6 +118,10 @@ private:
     void setupSceneActions();
     void setupDebugActions();
     void setupRunnerProcess();
+    void setupUpdater();
+    void startUpdateCheck(bool manual);
+    void showUpdateBanner(const updater::ReleaseInfo &release);
+    void startUpdateInstall();
     void applySettings();
     void applyCollisionDebugSettings();
     void commitFocusedInput();
@@ -151,6 +161,11 @@ private:
     JobManager *m_jobManager = nullptr;
     ToolRunner *m_toolRunner = nullptr;
     ProjectBuilder *m_projectBuilder = nullptr;
+    UpdateChecker *m_updateChecker = nullptr;
+    UpdateInstaller *m_updateInstaller = nullptr;
+    updater::InstallInfo m_installInfo;
+    updater::ReleaseInfo m_availableUpdate;
+    KMessageWidget *m_updateBanner = nullptr;
     bool m_launchAfterBuild = false;
 
     QAction *m_saveAction = nullptr;

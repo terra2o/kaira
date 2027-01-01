@@ -98,4 +98,22 @@
       <default>#33c7d1</default>
     </entry>
   </group>
+  <group name="Updates">
+    <entry name="CheckForUpdatesOnStartup" type="Bool">
+      <label>Check for Kaira updates on startup</label>
+      <default>true</default>
+    </entry>
+    <entry name="UpdateChannel" type="String">
+      <label>Release channel for update checks (dev or stable)</label>
+      <default>dev</default>
+    </entry>
+    <entry name="SkippedUpdateVersion" type="String">
+      <label>Update version skipped by the user</label>
+      <default></default>
+    </entry>
+    <entry name="LastUpdateCheckEpoch" type="String">
+      <label>Unix timestamp of the last automatic update check</label>
+      <default>0</default>
+    </entry>
+  </group>
 </kcfg>

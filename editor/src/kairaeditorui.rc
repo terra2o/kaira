@@ -58,6 +58,9 @@
     <Menu name="settings">
       <Action name="options_configure"/>
     </Menu>
+    <Menu name="help">
+      <Action name="help_check_updates"/>
+    </Menu>
   </MenuBar>
 
   <ToolBar name="mainToolBar">

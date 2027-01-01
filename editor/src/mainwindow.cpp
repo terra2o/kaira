@@ -18,6 +18,8 @@
 #include "settingsdialog.h"
 #include "toolrunner.h"
 #include "uiworkspacewidget.h"
+#include "updatechecker.h"
+#include "updateinstaller.h"
 #include "viewportwindow.h"
 
 #include <kaira/shared/project_serializer.hpp>
@@ -27,6 +29,7 @@
 #include <KConfigGroup>
 #include <KLocalizedString>
 #include <KMessageBox>
+#include <KMessageWidget>
 #include <KRecentFilesAction>
 #include <KSharedConfig>
 #include <KStandardAction>
@@ -36,6 +39,7 @@
 #include <QActionGroup>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -52,7 +56,9 @@
 #include <QKeySequence>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPointer>
 #include <QProcess>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStandardPaths>
@@ -64,6 +70,8 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <memory>
 
 namespace
 {
@@ -132,6 +140,7 @@ MainWindow::MainWindow(QWidget *parent)
         onSaveAll();
     });
     applySettings();
+    setupUpdater();
     updateActionStates();
     updateWindowTitle();
 }
@@ -192,6 +201,13 @@ void MainWindow::setupViewport()
     m_workspaceActionGroup->addAction(m_viewUiAction);
 
     setupWorkspaceSwitcher(workspaceLayout);
+
+    m_updateBanner = new KMessageWidget(workspaceRoot);
+    m_updateBanner->setMessageType(KMessageWidget::Information);
+    m_updateBanner->setCloseButtonVisible(true);
+    m_updateBanner->setWordWrap(true);
+    m_updateBanner->hide();
+    workspaceLayout->addWidget(m_updateBanner);
 
     m_centerStack = new QStackedWidget(workspaceRoot);
     m_centerStack->setObjectName(QStringLiteral("CenterWorkspaceStack"));
@@ -824,6 +840,10 @@ void MainWindow::setupActions()
 
     KStandardAction::preferences(this, &MainWindow::onOpenSettings, actions);
     KStandardAction::quit(this, &MainWindow::close, actions);
+
+    auto *checkUpdatesAction = new QAction(QIcon::fromTheme(QStringLiteral("system-software-update")), i18n("Check for Updates..."), this);
+    connect(checkUpdatesAction, &QAction::triggered, this, &MainWindow::onCheckForUpdates);
+    actions->addAction(QStringLiteral("help_check_updates"), checkUpdatesAction);
 
     QAction *undoAction = m_undoGroup->createUndoAction(this, i18n("&Undo"));
     undoAction->setShortcuts(QKeySequence::Undo);
@@ -2220,7 +2240,229 @@ void MainWindow::onOpenSettings()
 
     auto *dialog = new SettingsDialog(this);
     connect(dialog, &KConfigDialog::settingsChanged, this, &MainWindow::onSettingsChanged);
+    connect(dialog, &SettingsDialog::checkForUpdatesRequested, this, &MainWindow::onCheckForUpdates);
     dialog->show();
+}
+
+void MainWindow::onCheckForUpdates()
+{
+    startUpdateCheck(true);
+}
+
+void MainWindow::setupUpdater()
+{
+    m_installInfo = updater::detectInstallInfo();
+    m_updateChecker = new UpdateChecker(this);
+    m_updateInstaller = new UpdateInstaller(this);
+
+    connect(m_updateChecker, &UpdateChecker::updateAvailable, this, [this](const updater::ReleaseInfo &release, bool manual) {
+        const QString versionStr = release.version.toString();
+        if (!manual && KairaEditorSettings::skippedUpdateVersion() == versionStr) {
+            return;
+        }
+        m_availableUpdate = release;
+        showUpdateBanner(release);
+        notifications::notifyUpdateAvailable(i18n("Kaira Update Available"), i18n("Kaira %1 is available.", versionStr));
+    });
+
+    connect(m_updateChecker, &UpdateChecker::upToDate, this, [this](bool manual) {
+        if (manual) {
+            KMessageBox::information(this, i18n("You are running the latest Kaira version (%1).", QStringLiteral(KAIRA_VERSION)), i18n("No Updates Available"));
+        }
+    });
+
+    connect(m_updateChecker, &UpdateChecker::checkFailed, this, [this](const QString &errorMessage, bool manual) {
+        if (m_outputWidget != nullptr) {
+            m_outputWidget->appendMessage(errorMessage, OutputLogWidget::LogLevel::Warning);
+        }
+        if (manual) {
+            KMessageBox::error(this, errorMessage, i18n("Update Check Failed"));
+        }
+    });
+
+    connect(m_updateInstaller, &UpdateInstaller::quitRequested, this, []() {
+        QCoreApplication::quit();
+    });
+
+    if (KairaEditorSettings::checkForUpdatesOnStartup()) {
+        QTimer::singleShot(3000, this, [this]() {
+            startUpdateCheck(false);
+        });
+    }
+}
+
+void MainWindow::startUpdateCheck(bool manual)
+{
+    if (m_updateChecker == nullptr || m_updateChecker->isChecking()) {
+        return;
+    }
+
+    const qint64 nowEpoch = QDateTime::currentSecsSinceEpoch();
+    if (!manual) {
+        constexpr qint64 kCheckIntervalSeconds = 24 * 60 * 60;
+        const qint64 lastEpoch = KairaEditorSettings::lastUpdateCheckEpoch().toLongLong();
+        if (lastEpoch > 0 && (nowEpoch - lastEpoch) < kCheckIntervalSeconds) {
+            return;
+        }
+    }
+
+    KairaEditorSettings::setLastUpdateCheckEpoch(QString::number(nowEpoch));
+    KairaEditorSettings::self()->save();
+
+    m_updateChecker->checkForUpdates(KairaEditorSettings::updateChannel(), m_installInfo, manual);
+}
+
+void MainWindow::showUpdateBanner(const updater::ReleaseInfo &release)
+{
+    if (m_updateBanner == nullptr) {
+        return;
+    }
+
+    const auto existingActions = m_updateBanner->actions();
+    for (QAction *action : existingActions) {
+        m_updateBanner->removeAction(action);
+        action->deleteLater();
+    }
+
+    const QString versionStr = release.version.toString();
+    const bool hasAsset = !release.assetName.isEmpty() && release.assetDownloadUrl.isValid();
+    const bool canInstallInApp = m_installInfo.supportsInAppInstall() && hasAsset && release.checksumsDownloadUrl.isValid();
+
+    if (canInstallInApp) {
+        m_updateBanner->setText(i18n("Kaira %1 is available (current: %2).", versionStr, QStringLiteral(KAIRA_VERSION)));
+        auto *installAction = new QAction(QIcon::fromTheme(QStringLiteral("system-software-update")), i18n("Install Update"), m_updateBanner);
+        connect(installAction, &QAction::triggered, this, &MainWindow::startUpdateInstall);
+        m_updateBanner->addAction(installAction);
+    } else if (m_installInfo.kind == updater::InstallKind::Flatpak) {
+        m_updateBanner->setText(i18n("Kaira %1 is available. Update via Flatpak (flatpak update).", versionStr));
+    } else if (hasAsset) {
+        m_updateBanner->setText(i18n("Kaira %1 is available for download (%2).", versionStr, release.assetName));
+        auto *downloadAction = new QAction(QIcon::fromTheme(QStringLiteral("download")), i18n("Download Package"), m_updateBanner);
+        connect(downloadAction, &QAction::triggered, this, [release]() {
+            QDesktopServices::openUrl(release.assetDownloadUrl);
+        });
+        m_updateBanner->addAction(downloadAction);
+    } else {
+        m_updateBanner->setText(i18n("Kaira %1 is available (current: %2).", versionStr, QStringLiteral(KAIRA_VERSION)));
+    }
+
+    if (release.releasePageUrl.isValid()) {
+        auto *notesAction = new QAction(QIcon::fromTheme(QStringLiteral("text-html")), i18n("Release Notes"), m_updateBanner);
+        connect(notesAction, &QAction::triggered, this, [release]() {
+            QDesktopServices::openUrl(release.releasePageUrl);
+        });
+        m_updateBanner->addAction(notesAction);
+    }
+
+    auto *skipAction = new QAction(i18n("Skip This Version"), m_updateBanner);
+    connect(skipAction, &QAction::triggered, this, [this, versionStr]() {
+        KairaEditorSettings::setSkippedUpdateVersion(versionStr);
+        KairaEditorSettings::self()->save();
+        m_updateBanner->animatedHide();
+    });
+    m_updateBanner->addAction(skipAction);
+
+    m_updateBanner->animatedShow();
+}
+
+void MainWindow::startUpdateInstall()
+{
+    if (m_updateInstaller == nullptr || m_updateInstaller->isBusy()) {
+        return;
+    }
+
+    auto *progress = new QProgressDialog(i18n("Preparing update..."), i18n("Cancel"), 0, 100, this);
+    progress->setWindowTitle(i18n("Updating Kaira"));
+    progress->setWindowModality(Qt::WindowModal);
+    progress->setAutoClose(false);
+    progress->setAutoReset(false);
+    progress->setMinimumDuration(0);
+    progress->show();
+
+    const QPointer<QProgressDialog> progressPtr(progress);
+    auto connStatus = std::make_shared<QMetaObject::Connection>();
+    auto connProgress = std::make_shared<QMetaObject::Connection>();
+    auto connReady = std::make_shared<QMetaObject::Connection>();
+    auto connFinished = std::make_shared<QMetaObject::Connection>();
+    auto connFailed = std::make_shared<QMetaObject::Connection>();
+
+    auto cleanup = [progressPtr, connStatus, connProgress, connReady, connFinished, connFailed]() {
+        QObject::disconnect(*connStatus);
+        QObject::disconnect(*connProgress);
+        QObject::disconnect(*connReady);
+        QObject::disconnect(*connFinished);
+        QObject::disconnect(*connFailed);
+        if (progressPtr) {
+            progressPtr->hide();
+            progressPtr->deleteLater();
+        }
+    };
+
+    connect(progress, &QProgressDialog::canceled, this, [this, cleanup]() {
+        m_updateInstaller->cancel();
+        cleanup();
+    });
+
+    *connStatus = connect(m_updateInstaller, &UpdateInstaller::statusChanged, this, [progressPtr](const QString &msg) {
+        if (progressPtr) {
+            progressPtr->setLabelText(msg);
+        }
+    });
+
+    *connProgress = connect(m_updateInstaller, &UpdateInstaller::progressChanged, this, [progressPtr](int percent) {
+        if (progressPtr) {
+            progressPtr->setValue(percent);
+        }
+    });
+
+    *connReady = connect(m_updateInstaller, &UpdateInstaller::readyToApply, this, [this, progressPtr, cleanup](const QString &) {
+        if (progressPtr) {
+            progressPtr->hide();
+        }
+        if (!maybeSaveChanges()) {
+            m_updateInstaller->cancel();
+            cleanup();
+            return;
+        }
+        if (progressPtr) {
+            progressPtr->setCancelButton(nullptr);
+            progressPtr->setRange(0, 0);
+            progressPtr->setLabelText(i18n("Applying update..."));
+            progressPtr->show();
+        }
+        m_updateInstaller->applyDownloadedUpdate();
+    });
+
+    *connFinished =
+        connect(m_updateInstaller, &UpdateInstaller::installFinished, this, [this, cleanup](bool success, bool relaunchRequested, const QString &message) {
+            cleanup();
+            if (!success) {
+                if (!message.isEmpty()) {
+                    KMessageBox::information(this, message, i18n("Update"));
+                }
+                return;
+            }
+            if (relaunchRequested) {
+                const auto answer = KMessageBox::questionTwoActions(this,
+                                                                    i18n("%1 Restart Kaira now to use the new version?", message),
+                                                                    i18n("Update Installed"),
+                                                                    KGuiItem(i18n("Restart Now"), QStringLiteral("system-reboot")),
+                                                                    KGuiItem(i18n("Later")));
+                if (answer == KMessageBox::PrimaryAction) {
+                    QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
+                    QCoreApplication::quit();
+                }
+            } else if (!message.isEmpty()) {
+                KMessageBox::information(this, message, i18n("Update"));
+            }
+        });
+
+    *connFailed = connect(m_updateInstaller, &UpdateInstaller::failed, this, [this, cleanup](const QString &errorMessage) {
+        cleanup();
+        KMessageBox::error(this, errorMessage, i18n("Update Failed"));
+    });
+
+    m_updateInstaller->startDownload(m_availableUpdate, m_installInfo);
 }
 
 void MainWindow::onSettingsChanged()

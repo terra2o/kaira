@@ -81,6 +81,7 @@ Open **Settings -> Configure Kaira Editor...** to customize the editor:
 - **General**: enable or disable automatic saving and set the auto-save interval.
 - **Paths**: override the path to `kaira_runtime_runner` if it is not in the default build location or `PATH`.
 - **Viewport**: adjust the mouse wheel zoom step multiplier. The viewport defaults to `50x` zoom and supports zooming between `0.05x` and `100x`.
+- **Updates**: show the current version and detected install type, toggle startup update checks, select the release channel (`Dev` or `Stable`), and trigger a manual check with **Check Now**.
 - **Script Editor**: configure `KTextEditor` appearance, fonts, color themes, editing, indentation, and open/save behavior.
 
 ## Keyboard Shortcuts

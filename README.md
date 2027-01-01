@@ -17,6 +17,15 @@ The editor uses Qt6 Widgets and KDE Frameworks so it follows the user's active `
 - `docs/`: developer and architecture documentation (Markdown)
 - `doc/`: user-facing handbook skeleton (KDE DocBook / `KDocTools`)
 
+## Installing
+
+Prebuilt releases are published to GitHub Releases:
+- Fedora (x86_64): download `kaira-<version>-1.<dist>.x86_64.rpm` and install with `sudo dnf install ./kaira-*.rpm`
+- Ubuntu / Debian (amd64, built on `ubuntu:rolling`): download `kaira_<version>-1_amd64.deb` and install with `sudo apt install ./kaira_*.deb`
+- Windows (x86_64): run `kaira-setup-x86_64.exe` (per-user installer, no admin prompt required), or extract the portable `kaira-windows-x86_64.zip`
+
+Kaira checks GitHub Releases for updates (`Help -> Check for Updates...` and `Settings -> Updates`) and verifies downloaded installers and packages against `SHA256SUMS.txt`.
+
 ## Building
 
 ```bash

@@ -39,6 +39,11 @@ void notifyExportFinished(const QString &title, const QString &text)
     sendEvent(QStringLiteral("exportFinished"), title, text, QStringLiteral("document-export"));
 }
 
+void notifyUpdateAvailable(const QString &title, const QString &text)
+{
+    sendEvent(QStringLiteral("updateAvailable"), title, text, QStringLiteral("system-software-update"));
+}
+
 void notifyError(const QString &title, const QString &text)
 {
     sendEvent(QStringLiteral("editorError"), title, text, QStringLiteral("dialog-error"));

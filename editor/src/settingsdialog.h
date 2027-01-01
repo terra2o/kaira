@@ -6,6 +6,7 @@
 #include <KConfigDialog>
 #include <QList>
 
+class QComboBox;
 class QWidget;
 
 namespace KTextEditor
@@ -20,6 +21,9 @@ class SettingsDialog : public KConfigDialog
 public:
     explicit SettingsDialog(QWidget *parent = nullptr);
 
+Q_SIGNALS:
+    void checkForUpdatesRequested();
+
 protected Q_SLOTS:
     void updateSettings() override;
     void updateWidgetsDefault() override;
@@ -33,8 +37,11 @@ private:
     QWidget *createBuildPage();
     QWidget *createViewportPage();
     QWidget *createDebugPage();
+    QWidget *createUpdatesPage();
     void addTextEditorPages();
 
     QList<KTextEditor::ConfigPage *> m_editorConfigPages;
+    QComboBox *m_updateChannelCombo = nullptr;
     bool m_editorConfigChanged = false;
+    bool m_updateChannelChanged = false;
 };

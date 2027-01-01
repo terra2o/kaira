@@ -164,4 +164,17 @@ if(KAIRA_BUILD_EDITOR)
         KF6::Archive
     )
     add_test(NAME editor.project_exporter COMMAND test_project_exporter)
+
+    add_executable(test_update_version
+        editor/test_update_version.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/updateversion.cpp
+    )
+    target_include_directories(test_update_version PRIVATE
+        ${CMAKE_SOURCE_DIR}/editor/src
+    )
+    target_link_libraries(test_update_version PRIVATE
+        Qt6::Core
+        KF6::I18n
+    )
+    add_test(NAME editor.update_version COMMAND test_update_version)
 endif()

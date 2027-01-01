@@ -26,6 +26,11 @@ Name=Export Finished
 Comment=A project export completed
 Action=Popup
 
+[Event/updateAvailable]
+Name=Update Available
+Comment=A newer version of Kaira is available
+Action=Popup
+
 [Event/editorError]
 Name=Editor Error
 Comment=An error occurred in the editor

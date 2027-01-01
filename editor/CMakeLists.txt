@@ -64,6 +64,9 @@ add_executable(kaira_editor
     src/scripteditorwidget.cpp
     src/toolrunner.cpp
     src/undocommands.cpp
+    src/updatechecker.cpp
+    src/updateinstaller.cpp
+    src/updateversion.cpp
     src/kairaeditor.qrc
 )
 
