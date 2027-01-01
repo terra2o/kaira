@@ -113,6 +113,8 @@ Lines:
 
 Nested `scene_instance` entries are expanded into a flat scene with ID remapping, cycle detection, and bottom-up override layering by `shared/include/kaira/shared/scene_resolver.hpp`.
 
+Supported `override` property keys cover entity fields (`name`, `pos`, `rot`, `scale`) and component prefixes `sprite.`, `animated_sprite2d.`, `animation_player.`, `camera2d.`, `collider2d.`, `area2d.`, `characterbody2d.`, `staticbody2d.`, `animatablebody2d.`, `rigidbody2d.`, `audio_source.`, `script.`, `tilemap.`, `particle_emitter2d.`, `point_light2d.`, `directional_light2d.`, and `light_occluder2d.`. Physics `collisionLayer`/`collisionMask` overrides accept non-negative `int` values; `camera2d.followTarget` and structured vector fields (`shaderParams`, animation `clips`, occluder `polygon`) are excluded.
+
 ## Cooked Binary Formats (`project.kairab` and `.ksceneb`)
 
 Exported archives built with `kaira_export --cook` serialize `project.kaira` and `.kscene` files into little-endian, versioned binary files defined in `shared/` (pure C++20, zero Qt/KF dependencies):

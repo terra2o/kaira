@@ -385,6 +385,107 @@ void testStructuralOverrides()
     }
 }
 
+void testExtendedComponentPropertyOverrides()
+{
+    kaira::shared::Entity entity;
+    entity.id = 1;
+    entity.name = "Fx";
+    entity.setComponent(kaira::shared::TilemapComponent{});
+    entity.setComponent(kaira::shared::ParticleEmitter2DComponent{});
+    entity.setComponent(kaira::shared::PointLight2DComponent{});
+    entity.setComponent(kaira::shared::DirectionalLight2DComponent{});
+    entity.setComponent(kaira::shared::LightOccluder2DComponent{});
+    entity.setComponent(kaira::shared::Collider2DComponent{});
+    entity.setComponent(kaira::shared::CharacterBody2DComponent{});
+    entity.setComponent(kaira::shared::Area2DComponent{});
+    entity.setComponent(kaira::shared::StaticBody2DComponent{});
+    entity.setComponent(kaira::shared::AnimatableBody2DComponent{});
+    entity.setComponent(kaira::shared::RigidBody2DComponent{});
+
+    // tilemap
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"tilemap.mapPath", std::string{"maps/cave.tmx"}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"tilemap.pixelsPerUnit", 32.0f}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"tilemap.baseLayer", -4}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"tilemap.generateCollision", false}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"tilemap.visible", false}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"tilemap.tint", kaira::shared::Vec4{0.5f, 0.6f, 0.7f, 1.0f}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"tilemap.textureFilter", std::string{"nearest"}}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"tilemap.textureFilter", std::string{"bicubic"}}));
+    const auto *tm = entity.getComponent<kaira::shared::TilemapComponent>();
+    CHECK(tm->mapPath == "maps/cave.tmx" && approxEqual(tm->pixelsPerUnit, 32.0f) && tm->baseLayer == -4);
+    CHECK(!tm->generateCollision && !tm->visible && tm->textureFilter == kaira::shared::TextureFilterOverride::Nearest);
+
+    // particle_emitter2d
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.emitting", false}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.oneShot", true}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.localSpace", true}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.maxParticles", 64}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.maxParticles", -1}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.emissionRate", 33.5f}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.burstCount", 12}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.spawnOffset", kaira::shared::Vec2{1.0f, 2.0f}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.colorStart", kaira::shared::Vec4{1.0f, 0.2f, 0.1f, 0.9f}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.texturePath", std::string{"textures/dust.png"}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.layer", 5}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"particle_emitter2d.additive", true}));
+    const auto *pe = entity.getComponent<kaira::shared::ParticleEmitter2DComponent>();
+    CHECK(!pe->emitting && pe->oneShot && pe->localSpace && pe->maxParticles == 64 && approxEqual(pe->emissionRate, 33.5f));
+    CHECK(pe->burstCount == 12 && pe->texturePath == "textures/dust.png" && pe->layer == 5 && pe->additive);
+
+    // point_light2d
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"point_light2d.color", kaira::shared::Vec4{1.0f, 0.5f, 0.2f, 1.0f}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"point_light2d.intensity", 2.5f}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"point_light2d.radius", 12.0f}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"point_light2d.falloff", 1.8f}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"point_light2d.castShadows", true}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"point_light2d.enabled", false}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"point_light2d.radius", std::string{"big"}}));
+    const auto *pl = entity.getComponent<kaira::shared::PointLight2DComponent>();
+    CHECK(approxEqual(pl->color.x, 1.0f) && approxEqual(pl->intensity, 2.5f) && approxEqual(pl->radius, 12.0f));
+    CHECK(approxEqual(pl->falloff, 1.8f) && pl->castShadows && !pl->enabled);
+
+    // directional_light2d
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"directional_light2d.color", kaira::shared::Vec4{0.3f, 0.4f, 0.8f, 1.0f}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"directional_light2d.intensity", 0.6f}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"directional_light2d.enabled", false}));
+    const auto *dl = entity.getComponent<kaira::shared::DirectionalLight2DComponent>();
+    CHECK(approxEqual(dl->color.z, 0.8f) && approxEqual(dl->intensity, 0.6f) && !dl->enabled);
+
+    // light_occluder2d
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"light_occluder2d.shape", std::string{"circle"}}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"light_occluder2d.shape", std::string{"triangle"}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"light_occluder2d.offset", kaira::shared::Vec2{0.5f, -0.5f}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"light_occluder2d.size", kaira::shared::Vec2{2.0f, 3.0f}}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"light_occluder2d.radius", 1.25f}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"light_occluder2d.closed", false}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"light_occluder2d.enabled", false}));
+    const auto *occ = entity.getComponent<kaira::shared::LightOccluder2DComponent>();
+    CHECK(occ->shape == kaira::shared::LightOccluder2DShape::Circle && approxEqual(occ->radius, 1.25f) && !occ->closed && !occ->enabled);
+
+    // enums and physics collision layers/masks
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"collider2d.shape", std::string{"circle"}}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"collider2d.shape", std::string{"capsule"}}));
+    CHECK(entity.getComponent<kaira::shared::Collider2DComponent>()->shape == kaira::shared::Collider2DShape::Circle);
+
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"characterbody2d.motionMode", std::string{"floating"}}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"characterbody2d.motionMode", std::string{"hover"}}));
+    CHECK(entity.getComponent<kaira::shared::CharacterBody2DComponent>()->motionMode == kaira::shared::CharacterBody2DMotionMode::Floating);
+
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"area2d.collisionLayer", 4}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"area2d.collisionMask", 12}));
+    CHECK(!kaira::shared::applyPropertyOverride(entity, {"area2d.collisionLayer", -2}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"characterbody2d.collisionLayer", 2}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"staticbody2d.collisionMask", 7}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"animatablebody2d.collisionLayer", 8}));
+    CHECK(kaira::shared::applyPropertyOverride(entity, {"rigidbody2d.collisionMask", 15}));
+    CHECK(entity.getComponent<kaira::shared::Area2DComponent>()->collisionLayer == 4u);
+    CHECK(entity.getComponent<kaira::shared::Area2DComponent>()->collisionMask == 12u);
+    CHECK(entity.getComponent<kaira::shared::CharacterBody2DComponent>()->collisionLayer == 2u);
+    CHECK(entity.getComponent<kaira::shared::StaticBody2DComponent>()->collisionMask == 7u);
+    CHECK(entity.getComponent<kaira::shared::AnimatableBody2DComponent>()->collisionLayer == 8u);
+    CHECK(entity.getComponent<kaira::shared::RigidBody2DComponent>()->collisionMask == 15u);
+}
+
 } // namespace
 
 int main()
@@ -395,5 +496,6 @@ int main()
     testAnimatedSprite2DOverrides();
     testAnimationPlayerTrackRemappingAndOverrides();
     testStructuralOverrides();
+    testExtendedComponentPropertyOverrides();
     return g_failures == 0 ? 0 : 1;
 }

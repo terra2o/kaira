@@ -43,6 +43,228 @@ struct SceneResolveResult {
 namespace detail
 {
 
+template<typename T>
+inline bool assignIf(const OverrideValue &value, T &dst)
+{
+    if (const auto *v = std::get_if<T>(&value)) {
+        dst = *v;
+        return true;
+    }
+    return false;
+}
+
+inline bool assignU32(const OverrideValue &value, std::uint32_t &dst)
+{
+    if (const auto *v = std::get_if<int>(&value); v != nullptr && *v >= 0) {
+        dst = static_cast<std::uint32_t>(*v);
+        return true;
+    }
+    return false;
+}
+
+inline bool applyTilemapOverride(TilemapComponent &tilemap, std::string_view key, const OverrideValue &value)
+{
+    if (key == "tilemap.mapPath") {
+        return assignIf(value, tilemap.mapPath);
+    }
+    if (key == "tilemap.pixelsPerUnit") {
+        return assignIf(value, tilemap.pixelsPerUnit);
+    }
+    if (key == "tilemap.baseLayer") {
+        return assignIf(value, tilemap.baseLayer);
+    }
+    if (key == "tilemap.generateCollision") {
+        return assignIf(value, tilemap.generateCollision);
+    }
+    if (key == "tilemap.visible") {
+        return assignIf(value, tilemap.visible);
+    }
+    if (key == "tilemap.tint") {
+        return assignIf(value, tilemap.tint);
+    }
+    if (key == "tilemap.textureFilter") {
+        if (const auto *v = std::get_if<std::string>(&value)) {
+            if (*v == "inherit") {
+                tilemap.textureFilter = TextureFilterOverride::Inherit;
+                return true;
+            }
+            if (*v == "linear") {
+                tilemap.textureFilter = TextureFilterOverride::Linear;
+                return true;
+            }
+            if (*v == "nearest") {
+                tilemap.textureFilter = TextureFilterOverride::Nearest;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+inline bool applyParticleEmitter2DOverride(ParticleEmitter2DComponent &emitter, std::string_view key, const OverrideValue &value)
+{
+    if (key == "particle_emitter2d.emitting") {
+        return assignIf(value, emitter.emitting);
+    }
+    if (key == "particle_emitter2d.oneShot") {
+        return assignIf(value, emitter.oneShot);
+    }
+    if (key == "particle_emitter2d.localSpace") {
+        return assignIf(value, emitter.localSpace);
+    }
+    if (key == "particle_emitter2d.maxParticles") {
+        if (const auto *v = std::get_if<int>(&value); v != nullptr && *v >= 0) {
+            emitter.maxParticles = *v;
+            return true;
+        }
+        return false;
+    }
+    if (key == "particle_emitter2d.emissionRate") {
+        return assignIf(value, emitter.emissionRate);
+    }
+    if (key == "particle_emitter2d.burstCount") {
+        return assignIf(value, emitter.burstCount);
+    }
+    if (key == "particle_emitter2d.lifetimeMin") {
+        return assignIf(value, emitter.lifetimeMin);
+    }
+    if (key == "particle_emitter2d.lifetimeMax") {
+        return assignIf(value, emitter.lifetimeMax);
+    }
+    if (key == "particle_emitter2d.spawnOffset") {
+        return assignIf(value, emitter.spawnOffset);
+    }
+    if (key == "particle_emitter2d.spawnArea") {
+        return assignIf(value, emitter.spawnArea);
+    }
+    if (key == "particle_emitter2d.directionAngle") {
+        return assignIf(value, emitter.directionAngle);
+    }
+    if (key == "particle_emitter2d.spreadAngle") {
+        return assignIf(value, emitter.spreadAngle);
+    }
+    if (key == "particle_emitter2d.speedMin") {
+        return assignIf(value, emitter.speedMin);
+    }
+    if (key == "particle_emitter2d.speedMax") {
+        return assignIf(value, emitter.speedMax);
+    }
+    if (key == "particle_emitter2d.gravity") {
+        return assignIf(value, emitter.gravity);
+    }
+    if (key == "particle_emitter2d.damping") {
+        return assignIf(value, emitter.damping);
+    }
+    if (key == "particle_emitter2d.rotationMin") {
+        return assignIf(value, emitter.rotationMin);
+    }
+    if (key == "particle_emitter2d.rotationMax") {
+        return assignIf(value, emitter.rotationMax);
+    }
+    if (key == "particle_emitter2d.angularVelocityMin") {
+        return assignIf(value, emitter.angularVelocityMin);
+    }
+    if (key == "particle_emitter2d.angularVelocityMax") {
+        return assignIf(value, emitter.angularVelocityMax);
+    }
+    if (key == "particle_emitter2d.sizeStart") {
+        return assignIf(value, emitter.sizeStart);
+    }
+    if (key == "particle_emitter2d.sizeEnd") {
+        return assignIf(value, emitter.sizeEnd);
+    }
+    if (key == "particle_emitter2d.colorStart") {
+        return assignIf(value, emitter.colorStart);
+    }
+    if (key == "particle_emitter2d.colorEnd") {
+        return assignIf(value, emitter.colorEnd);
+    }
+    if (key == "particle_emitter2d.texturePath") {
+        return assignIf(value, emitter.texturePath);
+    }
+    if (key == "particle_emitter2d.layer") {
+        return assignIf(value, emitter.layer);
+    }
+    if (key == "particle_emitter2d.additive") {
+        return assignIf(value, emitter.additive);
+    }
+    return false;
+}
+
+inline bool applyPointLight2DOverride(PointLight2DComponent &light, std::string_view key, const OverrideValue &value)
+{
+    if (key == "point_light2d.color") {
+        return assignIf(value, light.color);
+    }
+    if (key == "point_light2d.intensity") {
+        return assignIf(value, light.intensity);
+    }
+    if (key == "point_light2d.radius") {
+        return assignIf(value, light.radius);
+    }
+    if (key == "point_light2d.falloff") {
+        return assignIf(value, light.falloff);
+    }
+    if (key == "point_light2d.castShadows") {
+        return assignIf(value, light.castShadows);
+    }
+    if (key == "point_light2d.enabled") {
+        return assignIf(value, light.enabled);
+    }
+    return false;
+}
+
+inline bool applyDirectionalLight2DOverride(DirectionalLight2DComponent &light, std::string_view key, const OverrideValue &value)
+{
+    if (key == "directional_light2d.color") {
+        return assignIf(value, light.color);
+    }
+    if (key == "directional_light2d.intensity") {
+        return assignIf(value, light.intensity);
+    }
+    if (key == "directional_light2d.enabled") {
+        return assignIf(value, light.enabled);
+    }
+    return false;
+}
+
+inline bool applyLightOccluder2DOverride(LightOccluder2DComponent &occluder, std::string_view key, const OverrideValue &value)
+{
+    if (key == "light_occluder2d.shape") {
+        if (const auto *v = std::get_if<std::string>(&value)) {
+            if (*v == "box") {
+                occluder.shape = LightOccluder2DShape::Box;
+                return true;
+            }
+            if (*v == "circle") {
+                occluder.shape = LightOccluder2DShape::Circle;
+                return true;
+            }
+            if (*v == "polygon") {
+                occluder.shape = LightOccluder2DShape::Polygon;
+                return true;
+            }
+        }
+        return false;
+    }
+    if (key == "light_occluder2d.offset") {
+        return assignIf(value, occluder.offset);
+    }
+    if (key == "light_occluder2d.size") {
+        return assignIf(value, occluder.size);
+    }
+    if (key == "light_occluder2d.radius") {
+        return assignIf(value, occluder.radius);
+    }
+    if (key == "light_occluder2d.closed") {
+        return assignIf(value, occluder.closed);
+    }
+    if (key == "light_occluder2d.enabled") {
+        return assignIf(value, occluder.enabled);
+    }
+    return false;
+}
+
 inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
 {
     const std::string &key = prop.property;
@@ -253,7 +475,18 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
     }
 
     if (auto *collider = entity.getComponent<Collider2DComponent>()) {
-        if (key == "collider2d.offset") {
+        if (key == "collider2d.shape") {
+            if (const auto *v = std::get_if<std::string>(&prop.value)) {
+                if (*v == "box") {
+                    collider->shape = Collider2DShape::Box;
+                    return true;
+                }
+                if (*v == "circle") {
+                    collider->shape = Collider2DShape::Circle;
+                    return true;
+                }
+            }
+        } else if (key == "collider2d.offset") {
             if (const auto *v = std::get_if<Vec2>(&prop.value)) {
                 collider->offset = *v;
                 return true;
@@ -297,11 +530,26 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 area->monitorable = *v;
                 return true;
             }
+        } else if (key == "area2d.collisionLayer") {
+            return assignU32(prop.value, area->collisionLayer);
+        } else if (key == "area2d.collisionMask") {
+            return assignU32(prop.value, area->collisionMask);
         }
     }
 
     if (auto *body = entity.getComponent<CharacterBody2DComponent>()) {
-        if (key == "characterbody2d.upDirection") {
+        if (key == "characterbody2d.motionMode") {
+            if (const auto *v = std::get_if<std::string>(&prop.value)) {
+                if (*v == "grounded") {
+                    body->motionMode = CharacterBody2DMotionMode::Grounded;
+                    return true;
+                }
+                if (*v == "floating") {
+                    body->motionMode = CharacterBody2DMotionMode::Floating;
+                    return true;
+                }
+            }
+        } else if (key == "characterbody2d.upDirection") {
             if (const auto *v = std::get_if<Vec2>(&prop.value)) {
                 body->upDirection = *v;
                 return true;
@@ -336,6 +584,10 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 body->safeMargin = *v;
                 return true;
             }
+        } else if (key == "characterbody2d.collisionLayer") {
+            return assignU32(prop.value, body->collisionLayer);
+        } else if (key == "characterbody2d.collisionMask") {
+            return assignU32(prop.value, body->collisionMask);
         }
     }
 
@@ -360,6 +612,10 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 body->constantAngularVelocity = *v;
                 return true;
             }
+        } else if (key == "staticbody2d.collisionLayer") {
+            return assignU32(prop.value, body->collisionLayer);
+        } else if (key == "staticbody2d.collisionMask") {
+            return assignU32(prop.value, body->collisionMask);
         }
     }
 
@@ -379,6 +635,10 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 body->syncToPhysics = *v;
                 return true;
             }
+        } else if (key == "animatablebody2d.collisionLayer") {
+            return assignU32(prop.value, body->collisionLayer);
+        } else if (key == "animatablebody2d.collisionMask") {
+            return assignU32(prop.value, body->collisionMask);
         }
     }
 
@@ -433,6 +693,10 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 body->inertia = *v;
                 return true;
             }
+        } else if (key == "rigidbody2d.collisionLayer") {
+            return assignU32(prop.value, body->collisionLayer);
+        } else if (key == "rigidbody2d.collisionMask") {
+            return assignU32(prop.value, body->collisionMask);
         }
     }
 
@@ -483,6 +747,36 @@ inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
                 script->properties.push_back(ScriptProperty{propName, prop.value});
                 return true;
             }
+        }
+    }
+
+    if (auto *tilemap = entity.getComponent<TilemapComponent>()) {
+        if (applyTilemapOverride(*tilemap, key, prop.value)) {
+            return true;
+        }
+    }
+
+    if (auto *emitter = entity.getComponent<ParticleEmitter2DComponent>()) {
+        if (applyParticleEmitter2DOverride(*emitter, key, prop.value)) {
+            return true;
+        }
+    }
+
+    if (auto *light = entity.getComponent<PointLight2DComponent>()) {
+        if (applyPointLight2DOverride(*light, key, prop.value)) {
+            return true;
+        }
+    }
+
+    if (auto *light = entity.getComponent<DirectionalLight2DComponent>()) {
+        if (applyDirectionalLight2DOverride(*light, key, prop.value)) {
+            return true;
+        }
+    }
+
+    if (auto *occluder = entity.getComponent<LightOccluder2DComponent>()) {
+        if (applyLightOccluder2DOverride(*occluder, key, prop.value)) {
+            return true;
         }
     }
 
