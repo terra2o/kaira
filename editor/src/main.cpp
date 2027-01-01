@@ -7,8 +7,8 @@
 #include <KLocalizedString>
 
 #include <QApplication>
+#include <QIcon>
 
-#include "kaira/shared/version.hpp"
 #include "mainwindow.h"
 
 int main(int argc, char *argv[])
@@ -19,7 +19,7 @@ int main(int argc, char *argv[])
 
     KLocalizedString::setApplicationDomain(QByteArrayLiteral("kaira_editor"));
 
-    const QString version = QStringLiteral("%1.%2.%3").arg(kaira::shared::kVersionMajor).arg(kaira::shared::kVersionMinor).arg(kaira::shared::kVersionPatch);
+    const QString version = QStringLiteral(KAIRA_VERSION);
 
     KAboutData aboutData(QStringLiteral("kaira_editor"),
                          i18n("Kaira"),
@@ -30,7 +30,13 @@ int main(int argc, char *argv[])
     aboutData.setDesktopFileName(QStringLiteral("io.github.terra2o.kaira"));
     aboutData.setHomepage(QStringLiteral("https://github.com/terra2o/kaira"));
     aboutData.setBugAddress(QByteArrayLiteral("https://github.com/terra2o/kaira/issues"));
+    aboutData.setOtherText(i18n("The Kaira name and logo are trademarks excluded from the open-source licenses. All rights reserved."));
+    aboutData.addCredit(QStringLiteral("Yiğit \"KV2\""), i18n("Kaira logo design (Discord: kvtwo)"), QString(), QString(), QString());
     KAboutData::setApplicationData(aboutData);
+
+    // fall back to the embedded copy when running straight from the build directory
+    const QIcon appIcon = QIcon::fromTheme(QStringLiteral("io.github.terra2o.kaira"), QIcon(QStringLiteral(":/icons/io.github.terra2o.kaira.svg")));
+    app.setWindowIcon(appIcon);
 
     KCrash::initialize();
 

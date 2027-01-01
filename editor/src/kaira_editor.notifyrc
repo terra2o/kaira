@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 [Global]
-IconName=applications-games
+IconName=io.github.terra2o.kaira
 Name=Kaira
 Comment=Kaira game engine editor
 

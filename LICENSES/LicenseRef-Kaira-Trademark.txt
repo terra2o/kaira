@@ -1,0 +1,14 @@
+Kaira Name and Logo Trademark Notice
+
+All rights reserved.
+
+The Kaira name and logo (editor/icons/sc-apps-io.github.terra2o.kaira.svg) are
+trademarks of the Kaira project and are excluded from the GPL-3.0-or-later and
+MIT licenses that govern the source code in this repository.
+
+Logo artwork created by Yiğit "KV2" (Discord: kvtwo).
+
+You may include and display the logo as part of an unmodified copy of Kaira
+or to accurately refer to the Kaira project. You may not modify the logo,
+incorporate it into another project, or use it to brand a fork or derivative
+product without prior written permission from the Kaira maintainer.

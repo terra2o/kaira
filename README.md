@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="editor/icons/sc-apps-io.github.terra2o.kaira.svg" alt="Kaira logo" width="128" height="128">
+</p>
+
 # Kaira
 
 A 2D game engine built around KDE technologies.
@@ -34,5 +38,6 @@ See [docs/building.md](docs/building.md) for prerequisites and CMake options (`K
 
 - `editor/`, `tools/`, and project root files: `GPL-3.0-or-later` (see [LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt) and [LICENSE](LICENSE))
 - `runtime/` and `shared/`: `MIT` (see [LICENSES/MIT.txt](LICENSES/MIT.txt))
+- Kaira name and logo (`editor/icons/sc-apps-io.github.terra2o.kaira.svg`, designed by Yiğit "KV2", Discord: `kvtwo`): trademarks excluded from the open-source licenses above; all rights reserved (see [LICENSES/LicenseRef-Kaira-Trademark.txt](LICENSES/LicenseRef-Kaira-Trademark.txt))
 
 Each source file carries REUSE-compliant `SPDX-FileCopyrightText` and `SPDX-License-Identifier` headers.

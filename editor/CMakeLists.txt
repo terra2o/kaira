@@ -5,6 +5,7 @@ find_package(ECM REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
 set(QT_MAJOR_VERSION 6)
 include(KDEInstallDirs6)
+include(ECMInstallIcons)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets GuiPrivate)
 find_package(KF6 REQUIRED COMPONENTS
@@ -105,6 +106,11 @@ install(TARGETS kaira_editor
 install(FILES io.github.terra2o.kaira.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES io.github.terra2o.kaira.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
 install(FILES src/kaira_editor.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
+ecm_install_icons(
+    ICONS icons/sc-apps-io.github.terra2o.kaira.svg
+    DESTINATION ${KDE_INSTALL_ICONDIR}
+    THEME hicolor
+)
 
 find_package(KF6DocTools QUIET)
 if(KF6DocTools_FOUND)
