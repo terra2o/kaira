@@ -171,6 +171,12 @@ add_library(kaira_runtime STATIC
     src/rmlui_vulkan_backend.cpp
     src/runtime_scene.cpp
     src/script_api.cpp
+    src/script_bindings_audio.cpp
+    src/script_bindings_components.cpp
+    src/script_bindings_input.cpp
+    src/script_bindings_node.cpp
+    src/script_bindings_tween.cpp
+    src/script_bindings_ui.cpp
     src/script_engine.cpp
     src/shader_loader.cpp
     src/signal_dispatcher.cpp

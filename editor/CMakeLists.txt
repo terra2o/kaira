@@ -40,6 +40,13 @@ add_executable(kaira_editor
     src/viewportwindow.cpp
     src/scenehierarchywidget.cpp
     src/inspectorwidget.cpp
+    src/inspectorwidget_animation.cpp
+    src/inspectorwidget_lighting.cpp
+    src/inspectorwidget_particles.cpp
+    src/inspectorwidget_physics.cpp
+    src/inspectorwidget_scripts.cpp
+    src/inspectorwidget_signals.cpp
+    src/inspectorwidget_sprite.cpp
     src/atlasregiondialog.cpp
     src/luacompletionmodel.cpp
     src/animationtimelinewidget.cpp
