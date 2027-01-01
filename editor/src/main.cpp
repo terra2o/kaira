@@ -31,7 +31,7 @@ int main(int argc, char *argv[])
     aboutData.setHomepage(QStringLiteral("https://github.com/terra2o/kaira"));
     aboutData.setBugAddress(QByteArrayLiteral("https://github.com/terra2o/kaira/issues"));
     aboutData.setOtherText(i18n("The Kaira name and logo are trademarks excluded from the open-source licenses. All rights reserved."));
-    aboutData.addCredit(QStringLiteral("Yiğit \"KV2\""), i18n("Kaira logo design (Discord: kvtwo)"), QString(), QString(), QString());
+    aboutData.addCredit(QStringLiteral("Yiğit \"Kvaz\""), i18n("Kaira logo design (Discord: kvtwo)"), QString(), QString(), QString());
     KAboutData::setApplicationData(aboutData);
 
     // fall back to the embedded copy when running straight from the build directory
