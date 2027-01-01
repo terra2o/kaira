@@ -406,3 +406,56 @@ void SetSceneLightingCommand::redo()
 {
     apply(m_newState);
 }
+
+MakeInstanceLocalCommand::MakeInstanceLocalCommand(kaira::shared::Scene *scene,
+                                                   kaira::shared::EntityId instanceRootId,
+                                                   kaira::shared::SceneInstanceComponent oldInstance,
+                                                   std::vector<kaira::shared::Entity> addedEntities,
+                                                   SceneSyncCallback onSync,
+                                                   QUndoCommand *parent)
+    : QUndoCommand(i18n("Make Scene Instance Local"), parent)
+    , m_scene(scene)
+    , m_instanceRootId(instanceRootId)
+    , m_oldInstance(std::move(oldInstance))
+    , m_addedEntities(std::move(addedEntities))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void MakeInstanceLocalCommand::undo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    std::erase_if(m_scene->entities, [this](const kaira::shared::Entity &entity) {
+        return std::any_of(m_addedEntities.begin(), m_addedEntities.end(), [&entity](const kaira::shared::Entity &added) {
+            return entity.id == added.id;
+        });
+    });
+    if (auto *instanceRoot = m_scene->findEntity(m_instanceRootId)) {
+        instanceRoot->setComponent(m_oldInstance);
+    }
+    m_scene->syncNextId();
+    if (m_onSync) {
+        m_onSync(m_instanceRootId);
+    }
+}
+
+void MakeInstanceLocalCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    for (const auto &entity : m_addedEntities) {
+        if (m_scene->findEntity(entity.id) == nullptr) {
+            m_scene->entities.push_back(entity);
+        }
+    }
+    if (auto *instanceRoot = m_scene->findEntity(m_instanceRootId)) {
+        instanceRoot->removeComponent<kaira::shared::SceneInstanceComponent>();
+    }
+    m_scene->syncNextId();
+    if (m_onSync) {
+        m_onSync(m_instanceRootId);
+    }
+}

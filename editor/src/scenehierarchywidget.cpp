@@ -635,6 +635,10 @@ void SceneHierarchyWidget::makeInstanceLocal(kaira::shared::EntityId instanceRoo
         return;
     }
 
+    const auto *existingInstance = instanceRoot->getComponent<kaira::shared::SceneInstanceComponent>();
+    const kaira::shared::SceneInstanceComponent oldInstance = *existingInstance;
+    std::vector<kaira::shared::Entity> addedEntities;
+
     for (const auto &resolvedEntity : resolveResult.resolved.scene.entities) {
         const auto provIt = resolveResult.resolved.provenance.find(resolvedEntity.id);
         if (provIt == resolveResult.resolved.provenance.end()) {
@@ -643,15 +647,27 @@ void SceneHierarchyWidget::makeInstanceLocal(kaira::shared::EntityId instanceRoo
         if (provIt->second.instanceRootId != instanceRootId) {
             continue;
         }
-        m_scene->entities.push_back(resolvedEntity);
+        addedEntities.push_back(resolvedEntity);
     }
 
-    instanceRoot->removeComponent<kaira::shared::SceneInstanceComponent>();
-    m_scene->syncNextId();
-    rebuild();
-    selectEntity(instanceRootId);
-    Q_EMIT entityChanged(instanceRootId);
-    Q_EMIT sceneModified();
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(
+            new MakeInstanceLocalCommand(m_scene, instanceRootId, oldInstance, std::move(addedEntities), [this](kaira::shared::EntityId targetId) {
+                rebuild();
+                selectEntity(targetId);
+                Q_EMIT entityChanged(targetId);
+            }));
+    } else {
+        for (const auto &entity : addedEntities) {
+            m_scene->entities.push_back(entity);
+        }
+        instanceRoot->removeComponent<kaira::shared::SceneInstanceComponent>();
+        m_scene->syncNextId();
+        rebuild();
+        selectEntity(instanceRootId);
+        Q_EMIT entityChanged(instanceRootId);
+        Q_EMIT sceneModified();
+    }
 }
 
 void SceneHierarchyWidget::onCreateEntity()

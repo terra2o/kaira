@@ -266,3 +266,24 @@ private:
     SceneLightingState m_newState;
     std::function<void()> m_onSync;
 };
+
+class MakeInstanceLocalCommand : public QUndoCommand
+{
+public:
+    MakeInstanceLocalCommand(kaira::shared::Scene *scene,
+                             kaira::shared::EntityId instanceRootId,
+                             kaira::shared::SceneInstanceComponent oldInstance,
+                             std::vector<kaira::shared::Entity> addedEntities,
+                             SceneSyncCallback onSync,
+                             QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    kaira::shared::Scene *m_scene = nullptr;
+    kaira::shared::EntityId m_instanceRootId = kaira::shared::kInvalidEntityId;
+    kaira::shared::SceneInstanceComponent m_oldInstance;
+    std::vector<kaira::shared::Entity> m_addedEntities;
+    SceneSyncCallback m_onSync;
+};
