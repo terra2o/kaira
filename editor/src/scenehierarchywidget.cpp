@@ -824,9 +824,7 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
 
     if (appliedCount == 0) {
         const QString details = unappliedDetails.isEmpty() ? QString() : QStringLiteral("\n\n") + unappliedDetails.join(QLatin1Char('\n'));
-        KMessageBox::information(this,
-                                 i18n("No matching overrides could be applied to '%1'.%2", rawPath, details),
-                                 i18n("Apply Overrides to Source"));
+        KMessageBox::information(this, i18n("No matching overrides could be applied to '%1'.%2", rawPath, details), i18n("Apply Overrides to Source"));
         return;
     }
 

@@ -153,7 +153,8 @@ private:
     void revertSceneInstanceOverride(std::size_t overrideIndex, std::size_t propertyIndex);
     void revertSceneInstanceRemovedComponent(std::size_t overrideIndex, std::size_t removedIndex);
     void revertSceneInstanceAddedComponent(std::size_t overrideIndex, std::size_t addedIndex);
-    void addSceneInstanceComponentOverride(const std::vector<std::uint64_t> &targetPath, const kaira::shared::OverrideComponentData &data, const QString &label);
+    void
+    addSceneInstanceComponentOverride(const std::vector<std::uint64_t> &targetPath, const kaira::shared::OverrideComponentData &data, const QString &label);
     void removeSceneInstanceComponentOverride(const std::vector<std::uint64_t> &targetPath, const std::string &typeName, const QString &label);
 
     kaira::shared::Scene *m_scene = nullptr;

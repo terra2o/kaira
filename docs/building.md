@@ -9,7 +9,7 @@ All builds:
 - Vulkan SDK / headers and loader
 - GLSL-to-SPIR-V compiler (`glslc` or `glslangValidator`)
 - GLM
-- Box2D (`box2d::box2d`)
+- Box2D 3.x (`box2d::box2d`)
 - FreeType (`Freetype::Freetype`, FTL license)
 
 Editor builds (`KAIRA_BUILD_EDITOR=ON`):
@@ -67,7 +67,7 @@ xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
 
 GitHub Actions (`.github/workflows/ci.yml`) runs:
 - Fedora Linux: runtime-only (Release), full build with editor and tools (Release), GPU Vulkan test suite on Lavapipe with `Xvfb` and validation layers (Debug), and `KDEClangFormat` check.
-- Ubuntu Linux (`ubuntu:rolling`), Windows (MSVC + vcpkg + Vulkan SDK), and macOS (Clang + Homebrew): runtime-only builds and non-GPU unit tests.
+- Ubuntu Linux (`ubuntu:rolling`), Windows (MSVC + vcpkg), and macOS (Clang + Homebrew): runtime-only builds and non-GPU unit tests.
 
 On macOS, `VulkanRenderer` does not yet enable `VK_KHR_portability_enumeration` / `VK_KHR_portability_subset`, so GPU tests are currently Linux-only.
 

@@ -3120,9 +3120,10 @@ void InspectorWidget::onEntityFlagsEdited()
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetEntityFlagsCommand(m_scene, m_entityId, oldVisible, oldEnabled, newVisible, newEnabled, [this](kaira::shared::EntityId targetId) {
-            refreshEntity(targetId);
-        }));
+        m_undoStack->push(
+            new SetEntityFlagsCommand(m_scene, m_entityId, oldVisible, oldEnabled, newVisible, newEnabled, [this](kaira::shared::EntityId targetId) {
+                refreshEntity(targetId);
+            }));
     } else {
         entity->visible = newVisible;
         entity->enabled = newEnabled;

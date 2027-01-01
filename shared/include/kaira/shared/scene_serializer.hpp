@@ -912,14 +912,14 @@ inline SceneIoResult parseSceneLine(const std::string &line, std::size_t lineNum
 
     if (currentEntity == nullptr) {
         if (keyword == "visible" || keyword == "enabled" || keyword == "pos" || keyword == "rot" || keyword == "scale" || keyword == "sprite"
-            || keyword == "sprite_atlas" || keyword == "sprite_shader"
-            || keyword == "sprite_param" || keyword == "animated_sprite2d" || keyword == "anim_clip" || keyword == "animation_player"
-            || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key" || keyword == "camera2d" || keyword == "collider2d"
-            || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d" || keyword == "characterbody2d" || keyword == "rigidbody2d"
-            || keyword == "audio_source" || keyword == "script" || keyword == "script_prop" || keyword == "scene_instance" || keyword == "override"
-            || keyword == "override_remove_component" || keyword == "override_add_component" || keyword == "end_override_component" || keyword == "tilemap"
-            || keyword == "particle_emitter2d" || keyword == "particle_motion" || keyword == "particle_visual" || keyword == "point_light2d"
-            || keyword == "directional_light2d" || keyword == "light_occluder2d" || keyword == "occluder_vertex" || keyword == "signal_conn") {
+            || keyword == "sprite_atlas" || keyword == "sprite_shader" || keyword == "sprite_param" || keyword == "animated_sprite2d" || keyword == "anim_clip"
+            || keyword == "animation_player" || keyword == "prop_anim_clip" || keyword == "prop_anim_track" || keyword == "prop_anim_key"
+            || keyword == "camera2d" || keyword == "collider2d" || keyword == "area2d" || keyword == "staticbody2d" || keyword == "animatablebody2d"
+            || keyword == "characterbody2d" || keyword == "rigidbody2d" || keyword == "audio_source" || keyword == "script" || keyword == "script_prop"
+            || keyword == "scene_instance" || keyword == "override" || keyword == "override_remove_component" || keyword == "override_add_component"
+            || keyword == "end_override_component" || keyword == "tilemap" || keyword == "particle_emitter2d" || keyword == "particle_motion"
+            || keyword == "particle_visual" || keyword == "point_light2d" || keyword == "directional_light2d" || keyword == "light_occluder2d"
+            || keyword == "occluder_vertex" || keyword == "signal_conn") {
             return {false, keyword + " outside entity block on line " + std::to_string(lineNumber)};
         }
         return {true, {}};

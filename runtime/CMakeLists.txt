@@ -3,7 +3,7 @@
 
 find_package(SDL3 REQUIRED)
 find_package(Vulkan REQUIRED)
-find_package(box2d REQUIRED)
+find_package(box2d 3 REQUIRED)
 find_package(Freetype REQUIRED)
 
 find_program(KAIRA_GLSLC glslc)
