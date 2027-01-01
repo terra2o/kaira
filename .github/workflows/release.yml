@@ -137,7 +137,10 @@ jobs:
       - name: Install ECM, Qt6, and KF6 via Craft
         shell: pwsh
         run: |
-          & C:\CraftRoot\craft\craftenv.ps1
+          # invoke craft.py directly; craftenv.ps1 calls cls (fails without a console handle)
+          # and replaces all env vars / changes cwd to C:\CraftRoot
+          $craftPython = "C:\CraftRoot\etc\virtualenv\craft\Scripts\python.exe"
+          $craftScript = "C:\CraftRoot\craft\bin\craft.py"
           $craftPackages = @(
             "kde/frameworks/extra-cmake-modules",
             "kde/frameworks/tier1/kcoreaddons",
@@ -156,7 +159,7 @@ jobs:
             "kde/frameworks/tier3/kio",
             "kde/frameworks/tier3/ktexteditor"
           )
-          craft @craftPackages
+          & $craftPython $craftScript --ci-mode @craftPackages
 
       - name: Cache vcpkg packages
         uses: actions/cache@v4
@@ -200,7 +203,8 @@ jobs:
       - name: Configure and build
         shell: pwsh
         run: |
-          & C:\CraftRoot\craft\craftenv.ps1
+          # expose Craft tools/DLLs without craftenv.ps1 clearing VCPKG_INSTALLATION_ROOT or cwd
+          $env:PATH = "$env:PATH;C:\CraftRoot\bin;C:\CraftRoot\dev-utils\bin"
           cmake -S . -B build-win-engine -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_INSTALL_PREFIX=staging `
