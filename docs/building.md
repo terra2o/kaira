@@ -98,7 +98,7 @@ kaira_export --standalone \
 GitHub Actions (`.github/workflows/ci.yml`) runs:
 - Fedora Linux: runtime-only (Release), full build with editor and tools (Release), GPU Vulkan test suite on Lavapipe with `Xvfb` and validation layers (Debug), MinGW-w64 Linux-to-Windows runtime cross-compile (Release, uploading `kaira_runtime_runner.exe`), and `KDEClangFormat` check.
 - Ubuntu Linux (`ubuntu:rolling`), Windows (MSVC + vcpkg), and macOS (Clang + Homebrew): runtime-only builds and non-GPU unit tests.
-- Release workflow (`.github/workflows/release.yml`, triggered on `v*` tags or manual `workflow_dispatch`): publishes the Linux x86_64 engine archive (`kaira-linux-x86_64.tar.gz`), runners for Linux (`kaira_runtime_runner-linux-x86_64`), Windows (`kaira_runtime_runner-win64.exe`), and macOS (`kaira_runtime_runner-macos-arm64`), and `SHA256SUMS.txt` to GitHub Releases.
+- Release workflow (`.github/workflows/release.yml`, triggered on `v*` tags or manual `workflow_dispatch`, defaulting to `v<version>-dev`): publishes the Linux x86_64 engine archive (`kaira-linux-x86_64.tar.gz`), runners for Linux (`kaira_runtime_runner-linux-x86_64`), Windows (`kaira_runtime_runner-win64.exe`), and macOS (`kaira_runtime_runner-macos-arm64`), and `SHA256SUMS.txt` to GitHub Releases. Tags matching `v0.*` or containing `-` (such as `-dev`) are marked as pre-releases.
 
 On macOS, `VulkanRenderer` does not yet enable `VK_KHR_portability_enumeration` / `VK_KHR_portability_subset`, so GPU tests are currently Linux-only.
 

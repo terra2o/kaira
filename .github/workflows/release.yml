@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish assets under (defaults to v<version> from CMakeLists.txt)'
+        description: 'Release tag to publish assets under (defaults to v<version>-dev from CMakeLists.txt)'
         required: false
         type: string
 
@@ -215,9 +215,14 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
           else
             VERSION=$(sed -n 's/^project(kaira VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-            TAG="v${VERSION}"
+            TAG="v${VERSION}-dev"
+          fi
+          PRERELEASE=false
+          if [[ "${TAG}" == v0.* || "${TAG}" == *-* ]]; then
+            PRERELEASE=true
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
       - name: Download release artifacts
         uses: actions/download-artifact@v4
@@ -234,6 +239,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           generate_release_notes: true
           files: |
             release-assets/kaira-linux-x86_64.tar.gz
