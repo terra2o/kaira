@@ -584,8 +584,15 @@ void MainWindow::setupSceneActions()
 
     m_playAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-start")), i18n("Play"), this);
     m_playAction->setShortcut(QKeySequence(Qt::Key_F5));
+    m_playAction->setToolTip(i18n("Save pending changes and run the project entry scene (F5)"));
     connect(m_playAction, &QAction::triggered, this, &MainWindow::onPlayProject);
     actions->addAction(QStringLiteral("scene_play"), m_playAction);
+
+    m_playSceneAction = new QAction(QIcon::fromTheme(QStringLiteral("media-seek-forward")), i18n("Play Current Scene"), this);
+    m_playSceneAction->setShortcut(QKeySequence(Qt::Key_F6));
+    m_playSceneAction->setToolTip(i18n("Save pending changes and run the currently open scene in kaira_runtime_runner (F6)"));
+    connect(m_playSceneAction, &QAction::triggered, this, &MainWindow::onPlayCurrentScene);
+    actions->addAction(QStringLiteral("scene_play_current"), m_playSceneAction);
 
     m_stopAction = new QAction(QIcon::fromTheme(QStringLiteral("media-playback-stop")), i18n("Stop"), this);
     connect(m_stopAction, &QAction::triggered, this, &MainWindow::onStopProject);
@@ -1391,7 +1398,7 @@ bool MainWindow::isCppProject() const
     return m_hasProject && m_project.scriptingMode != kaira::shared::ScriptingMode::Lua;
 }
 
-void MainWindow::launchExecutable(const QString &executablePath, bool isCustomCppBinary)
+void MainWindow::launchExecutable(const QString &executablePath, bool isCustomCppBinary, const QString &sceneOverridePath)
 {
     m_outputDock->show();
     m_outputDock->raise();
@@ -1400,6 +1407,10 @@ void MainWindow::launchExecutable(const QString &executablePath, bool isCustomCp
     m_runnerProcess->setWorkingDirectory(projectDir());
     m_runnerProcess->setProcessChannelMode(QProcess::SeparateChannels);
     QStringList args{m_projectPath};
+    if (!isCustomCppBinary && !sceneOverridePath.isEmpty()) {
+        args.append(QStringLiteral("--scene"));
+        args.append(sceneOverridePath);
+    }
     if (!isCustomCppBinary && KairaEditorSettings::runWithVisibleCollisions()) {
         args.append(QStringLiteral("--debug-collisions"));
         args.append(QStringLiteral("--collision-fill=%1").arg(KairaEditorSettings::collisionDrawFill() ? 1 : 0));
@@ -1484,6 +1495,41 @@ void MainWindow::onPlayProject()
 
     m_outputWidget->clear();
     launchExecutable(runnerPath, false);
+}
+
+void MainWindow::onPlayCurrentScene()
+{
+    if (!m_hasProject || m_projectPath.isEmpty() || isCppProject()) {
+        return;
+    }
+
+    if (m_runnerProcess != nullptr && m_runnerProcess->state() != QProcess::NotRunning) {
+        return;
+    }
+    if (m_projectBuilder != nullptr && m_projectBuilder->isBuilding()) {
+        return;
+    }
+
+    commitFocusedInput();
+
+    if (m_scriptEditor != nullptr && !m_scriptEditor->saveAllModified()) {
+        return;
+    }
+    if ((m_isDirty || m_scenePath.isEmpty()) && !saveProjectAndScene()) {
+        return;
+    }
+    if (m_scenePath.isEmpty()) {
+        return;
+    }
+
+    const QString runnerPath = findRuntimeRunner();
+    if (runnerPath.isEmpty()) {
+        KMessageBox::error(this, i18n("Could not find kaira_runtime_runner. Make sure the runtime runner target is built."), i18n("Failed to Run Scene"));
+        return;
+    }
+
+    m_outputWidget->clear();
+    launchExecutable(runnerPath, false, m_scenePath);
 }
 
 void MainWindow::onStopProject()
@@ -1881,6 +1927,9 @@ void MainWindow::updateActionStates()
     }
     if (m_playAction != nullptr) {
         m_playAction->setEnabled(m_hasProject && !isRunning && !isBuilding);
+    }
+    if (m_playSceneAction != nullptr) {
+        m_playSceneAction->setEnabled(m_hasProject && !isCppProject() && !isRunning && !isBuilding);
     }
     if (m_stopAction != nullptr) {
         m_stopAction->setEnabled(isRunning);

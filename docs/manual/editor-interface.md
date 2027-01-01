@@ -94,4 +94,5 @@ Open **Settings -> Configure Kaira Editor...** to customize the editor:
 | `Shift` (drag) | Snap move, rotate (15 deg), or scale (0.1) |
 | `Ctrl` (scale drag) | Uniform X/Y scaling on a single axis handle |
 | `Esc` / Right-click (drag) | Cancel active gizmo drag |
-| `F5` | Save pending changes and Play |
+| `F5` | Save pending changes and Play entry scene |
+| `F6` | Save pending changes and Play current scene (`kaira_runtime_runner --scene`) |

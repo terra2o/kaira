@@ -135,6 +135,7 @@ int main(int argc, char *argv[])
     std::string windowTitle = "Kaira Runtime";
     std::filesystem::path projectDir;
     std::filesystem::path scenePath;
+    std::filesystem::path sceneArgPath;
     std::filesystem::path projectArgPath;
     std::filesystem::path packArgPath;
     kaira::shared::TextureFilter defaultTextureFilter = kaira::shared::TextureFilter::Linear;
@@ -151,6 +152,14 @@ int main(int argc, char *argv[])
         }
         if (arg.starts_with("--pack=")) {
             packArgPath = std::filesystem::path(arg.substr(std::string_view("--pack=").size()));
+            continue;
+        }
+        if (arg == "--scene" && i + 1 < argc) {
+            sceneArgPath = std::filesystem::path(argv[++i]);
+            continue;
+        }
+        if (arg.starts_with("--scene=")) {
+            sceneArgPath = std::filesystem::path(arg.substr(std::string_view("--scene=").size()));
             continue;
         }
         if (arg.starts_with("--")) {
@@ -218,6 +227,9 @@ int main(int argc, char *argv[])
         if (!project.entryScene.empty()) {
             scenePath = project.entryScene;
         }
+        if (!sceneArgPath.empty()) {
+            scenePath = sceneArgPath;
+        }
     } else if (!projectArgPath.empty()) {
         std::error_code ec;
         const std::filesystem::path absProjectPath = std::filesystem::absolute(projectArgPath, ec);
@@ -235,12 +247,19 @@ int main(int argc, char *argv[])
         defaultTextureFilter = project.textureFilter;
         defaultGravity = project.gravity;
 
-        if (!project.entryScene.empty()) {
+        if (!sceneArgPath.empty()) {
+            scenePath = sceneArgPath;
+            if (scenePath.is_relative()) {
+                scenePath = projectDir / scenePath;
+            }
+        } else if (!project.entryScene.empty()) {
             scenePath = project.entryScene;
             if (scenePath.is_relative()) {
                 scenePath = projectArgPath.parent_path() / scenePath;
             }
         }
+    } else if (!sceneArgPath.empty()) {
+        scenePath = sceneArgPath;
     } else {
         auto &parent = fallbackScene.createEntity("Parent");
         parent.transform.position = {0.0f, 0.0f};

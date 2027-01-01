@@ -15,7 +15,7 @@ Every Kaira project lives in a folder described by a plain-text `project.kaira` 
 [project]
 format_version = 1
 name = "My Game"
-kaira_version = "0.90.0"
+kaira_version = "0.91.0"
 entry_scene = "scenes/main.kscene"
 texture_filter = linear
 gravity = 0 -9.81
@@ -43,7 +43,9 @@ When opening a `.kscene` file saved in an older format version, the editor offer
 
 ## Running Your Game
 
-Click **Play** (`F5`) on the main toolbar to save any pending changes and launch the active project in `kaira_runtime_runner`.
+Click **Play** (`F5`) on the main toolbar to save pending changes and launch the active project's entry scene in `kaira_runtime_runner`.
+
+Click **Play Current Scene** (`F6`) on the main toolbar (or choose **Scene -> Play Current Scene**) to save pending changes and launch the currently open `.kscene` file in `kaira_runtime_runner` via `--scene` without modifying `entry_scene`. This action stays disabled for C++20 and hybrid projects because custom executables control scene loading directly.
 
 - Standard output, errors, Lua logs, and the exit code appear in the **Output** panel.
 - Click **Stop** to terminate the running game instance.

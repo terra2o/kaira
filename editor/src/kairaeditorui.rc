@@ -30,6 +30,10 @@
       <Separator/>
       <Action name="scene_save"/>
       <Action name="scene_save_as"/>
+      <Separator/>
+      <Action name="scene_play"/>
+      <Action name="scene_play_current"/>
+      <Action name="scene_stop"/>
     </Menu>
     <Menu name="debug">
       <text>&amp;Debug</text>
@@ -67,6 +71,7 @@
     <Separator/>
     <Action name="project_build_cpp"/>
     <Action name="scene_play"/>
+    <Action name="scene_play_current"/>
     <Action name="scene_stop"/>
   </ToolBar>
 </gui>

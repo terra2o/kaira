@@ -113,7 +113,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     on the toolbar to save pending changes and launch the active project. For Lua projects, the editor
     launches <command>kaira_runtime_runner</command>. For C++20 and hybrid projects, the editor rebuilds
     first when source files change or the executable is missing, aborts launch on build errors, and then
-    runs the compiled executable. Use <guibutton>Stop</guibutton> to terminate the running instance.
+    runs the compiled executable. For Lua projects, use <guibutton>Play Current Scene</guibutton>
+    (<keycap>F6</keycap>) on the toolbar or in the <guimenu>Scene</guimenu> menu to save pending changes
+    and launch the currently open scene via <literal>--scene</literal> without changing
+    <literal>entry_scene</literal>. Use <guibutton>Stop</guibutton> to terminate the running instance.
   </para>
   <para>
     When creating a project from <menuchoice><guimenu>File</guimenu><guimenuitem>New Project...</guimenuitem></menuchoice>,

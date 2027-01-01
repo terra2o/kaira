@@ -62,6 +62,7 @@ private Q_SLOTS:
     bool onSaveScene();
     bool onSaveSceneAs();
     void onPlayProject();
+    void onPlayCurrentScene();
     void onStopProject();
     void onSceneModified();
     void onOpenSceneFromBrowser(const QString &path);
@@ -98,7 +99,7 @@ private:
     QString resolveKairaSourceDir() const;
     ProjectBuildOptions currentBuildOptions() const;
     bool isCppProject() const;
-    void launchExecutable(const QString &executablePath, bool isCustomCppBinary);
+    void launchExecutable(const QString &executablePath, bool isCustomCppBinary, const QString &sceneOverridePath = QString());
     bool openProjectFromPath(const QString &path);
     bool saveProjectToPath(const QString &path);
     bool loadSceneFromPath(const QString &path);
@@ -130,6 +131,7 @@ private:
     QAction *m_saveSceneAction = nullptr;
     QAction *m_saveSceneAsAction = nullptr;
     QAction *m_playAction = nullptr;
+    QAction *m_playSceneAction = nullptr;
     QAction *m_stopAction = nullptr;
     QAction *m_debugShowCollisionsAction = nullptr;
     QAction *m_debugVisibleCollisionsOnRunAction = nullptr;
