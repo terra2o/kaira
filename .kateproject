@@ -40,6 +40,10 @@
                 "build_cmd": "cmake --build . --parallel"
             },
             {
+                "name": "make-release",
+                "build_cmd": "cmake -B . -S .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON && cmake --build . --parallel"
+            },
+            {
                 "name": "configure-runtime-only",
                 "build_cmd": "cmake -B . -S .. -DKAIRA_BUILD_EDITOR=OFF -DKAIRA_BUILD_TOOLS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
             },
