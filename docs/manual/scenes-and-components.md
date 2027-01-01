@@ -26,6 +26,7 @@ Any entity can hold a **Scene Instance** component referencing another `.kscene`
 - You can override properties on entities inside an instance without modifying the source `.kscene` file.
 - Overrides are stored on the instance entity and shown with revert buttons in the **Inspector**.
 - Nested instances are resolved bottom-up with ID remapping and cycle detection.
+- Right-click an instance and choose **Apply Overrides to Source** to write its property overrides back into the source `.kscene` file and clear them from the instance.
 - Right-click an instance and choose **Make Local** if you want to flatten it into ordinary local entities.
 - Right-click any entity and choose **Save Branch as Scene...** to extract that entity and its descendants into a new `.kscene` file and replace the branch with a **Scene Instance**.
 

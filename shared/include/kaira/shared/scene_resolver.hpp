@@ -674,6 +674,12 @@ inline SceneResolveResult expandSceneInstance(const SceneInstanceComponent &inst
 
 } // namespace detail
 
+/// applies a single property override to `entity`; returns true when the property key and value type match
+inline bool applyPropertyOverride(Entity &entity, const PropertyOverride &prop)
+{
+    return detail::applyPropertyOverride(entity, prop);
+}
+
 /// expands all `SceneInstanceComponent` entities in `root` into a flat `ResolvedScene` with overrides applied
 inline SceneResolveResult resolveScene(const Scene &root, const SceneLoadCallback &loader, const std::string &rootPath = {})
 {

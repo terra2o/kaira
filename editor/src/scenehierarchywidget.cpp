@@ -482,10 +482,16 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
         if (m_scene != nullptr) {
             const auto *selectedEntity = m_scene->findEntity(id);
             if (selectedEntity != nullptr) {
-                if (selectedEntity->hasComponent<kaira::shared::SceneInstanceComponent>()) {
+                if (const auto *instance = selectedEntity->getComponent<kaira::shared::SceneInstanceComponent>()) {
                     QAction *makeLocalAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Make Local"));
                     connect(makeLocalAction, &QAction::triggered, this, [this, id]() {
                         makeInstanceLocal(id);
+                    });
+
+                    QAction *applyOverridesAction = menu.addAction(QIcon::fromTheme(QStringLiteral("document-save")), i18n("Apply Overrides to Source"));
+                    applyOverridesAction->setEnabled(!instance->overrides.empty());
+                    connect(applyOverridesAction, &QAction::triggered, this, [this, id]() {
+                        applyOverridesToSource(id);
                     });
                 }
                 QAction *saveBranchAction = menu.addAction(QIcon::fromTheme(QStringLiteral("document-save-as")), i18n("Save Branch as Scene..."));
@@ -669,6 +675,123 @@ void SceneHierarchyWidget::makeInstanceLocal(kaira::shared::EntityId instanceRoo
         }
         instanceRoot->removeComponent<kaira::shared::SceneInstanceComponent>();
         m_scene->syncNextId();
+        rebuild();
+        selectEntity(instanceRootId);
+        Q_EMIT entityChanged(instanceRootId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instanceRootId)
+{
+    if (m_scene == nullptr || m_projectRoot.isEmpty()) {
+        return;
+    }
+    auto *instanceRoot = m_scene->findEntity(instanceRootId);
+    if (instanceRoot == nullptr) {
+        return;
+    }
+    const auto *existingInstance = instanceRoot->getComponent<kaira::shared::SceneInstanceComponent>();
+    if (existingInstance == nullptr || existingInstance->overrides.empty()) {
+        return;
+    }
+
+    const QString rawPath = QString::fromStdString(existingInstance->scenePath);
+    const QString fullPath = QFileInfo(rawPath).isAbsolute() ? rawPath : QDir(m_projectRoot).filePath(rawPath);
+
+    kaira::shared::Scene sourceScene;
+    const auto loadResult = kaira::shared::loadScene(fullPath.toStdString(), sourceScene);
+    if (!loadResult.ok) {
+        KMessageBox::error(this,
+                           i18n("Failed to load source scene '%1': %2", rawPath, QString::fromStdString(loadResult.error)),
+                           i18n("Apply Overrides to Source"));
+        return;
+    }
+
+    const kaira::shared::SceneInstanceComponent oldInstance = *existingInstance;
+    kaira::shared::SceneInstanceComponent updatedInstance = oldInstance;
+    updatedInstance.overrides.clear();
+
+    std::size_t appliedCount = 0;
+    for (const auto &entityOverride : oldInstance.overrides) {
+        if (entityOverride.targetPath.empty() || entityOverride.properties.empty()) {
+            continue;
+        }
+        auto *target = sourceScene.findEntity(entityOverride.targetPath.front());
+        if (target == nullptr) {
+            updatedInstance.overrides.push_back(entityOverride);
+            continue;
+        }
+
+        if (entityOverride.targetPath.size() == 1) {
+            kaira::shared::EntityOverride unapplied;
+            unapplied.targetPath = entityOverride.targetPath;
+            for (const auto &prop : entityOverride.properties) {
+                if (kaira::shared::applyPropertyOverride(*target, prop)) {
+                    ++appliedCount;
+                } else {
+                    unapplied.properties.push_back(prop);
+                }
+            }
+            if (!unapplied.properties.empty()) {
+                updatedInstance.overrides.push_back(std::move(unapplied));
+            }
+            continue;
+        }
+
+        auto *nestedInstance = target->getComponent<kaira::shared::SceneInstanceComponent>();
+        if (nestedInstance == nullptr) {
+            updatedInstance.overrides.push_back(entityOverride);
+            continue;
+        }
+
+        const std::vector<kaira::shared::EntityId> nestedPath(entityOverride.targetPath.begin() + 1, entityOverride.targetPath.end());
+        auto nestedIt = std::find_if(nestedInstance->overrides.begin(), nestedInstance->overrides.end(), [&nestedPath](const kaira::shared::EntityOverride &o) {
+            return o.targetPath == nestedPath;
+        });
+        if (nestedIt == nestedInstance->overrides.end()) {
+            nestedInstance->overrides.push_back({nestedPath, {}});
+            nestedIt = nestedInstance->overrides.end() - 1;
+        }
+        for (const auto &prop : entityOverride.properties) {
+            auto propIt = std::find_if(nestedIt->properties.begin(), nestedIt->properties.end(), [&prop](const kaira::shared::PropertyOverride &p) {
+                return p.property == prop.property;
+            });
+            if (propIt != nestedIt->properties.end()) {
+                propIt->value = prop.value;
+            } else {
+                nestedIt->properties.push_back(prop);
+            }
+            ++appliedCount;
+        }
+    }
+
+    if (appliedCount == 0) {
+        KMessageBox::information(this, i18n("No matching overrides could be applied to '%1'.", rawPath), i18n("Apply Overrides to Source"));
+        return;
+    }
+
+    const auto saveResult = kaira::shared::saveScene(sourceScene, fullPath.toStdString());
+    if (!saveResult.ok) {
+        KMessageBox::error(this,
+                           i18n("Failed to save source scene '%1': %2", rawPath, QString::fromStdString(saveResult.error)),
+                           i18n("Apply Overrides to Source"));
+        return;
+    }
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                         instanceRootId,
+                                                                                         oldInstance,
+                                                                                         updatedInstance,
+                                                                                         i18n("Apply Overrides to Source"),
+                                                                                         [this](kaira::shared::EntityId targetId) {
+                                                                                             rebuild();
+                                                                                             selectEntity(targetId);
+                                                                                             Q_EMIT entityChanged(targetId);
+                                                                                         }));
+    } else {
+        instanceRoot->setComponent(updatedInstance);
         rebuild();
         selectEntity(instanceRootId);
         Q_EMIT entityChanged(instanceRootId);
