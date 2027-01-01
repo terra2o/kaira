@@ -80,6 +80,8 @@ public:
                           kaira::shared::EntityId newParent,
                           kaira::shared::EntityId oldBeforeId,
                           kaira::shared::EntityId newBeforeId,
+                          kaira::shared::Transform oldTransform,
+                          kaira::shared::Transform newTransform,
                           SceneSyncCallback onSync,
                           QUndoCommand *parent = nullptr);
 
@@ -93,6 +95,8 @@ private:
     kaira::shared::EntityId m_newParent = kaira::shared::kInvalidEntityId;
     kaira::shared::EntityId m_oldBeforeId = kaira::shared::kInvalidEntityId;
     kaira::shared::EntityId m_newBeforeId = kaira::shared::kInvalidEntityId;
+    kaira::shared::Transform m_oldTransform;
+    kaira::shared::Transform m_newTransform;
     SceneSyncCallback m_onSync;
 };
 

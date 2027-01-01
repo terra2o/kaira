@@ -43,6 +43,20 @@ struct Transform {
         mat[2][1] = position.y;
         return mat;
     }
+
+    /// decomposes a 2D affine matrix into local translation, rotation (radians), and scale
+    [[nodiscard]] static Transform fromMatrix(const Mat3 &mat)
+    {
+        Transform result;
+        result.position = {mat[2][0], mat[2][1]};
+        const float scaleX = std::hypot(mat[0][0], mat[0][1]);
+        const float scaleY = std::hypot(mat[1][0], mat[1][1]);
+        const float det = mat[0][0] * mat[1][1] - mat[0][1] * mat[1][0];
+        result.scale.x = scaleX;
+        result.scale.y = (det < 0.0f) ? -scaleY : scaleY;
+        result.rotation = (scaleX > 1e-6f) ? std::atan2(mat[0][1], mat[0][0]) : 0.0f;
+        return result;
+    }
 };
 
 /// persistent authored signal connection from an emitter entity to a target entity's script method
@@ -166,7 +180,7 @@ public:
     }
 
     /// reparents `id` under `newParent` (`kInvalidEntityId` for root); returns false if invalid or would create a cycle
-    bool reparentEntity(EntityId id, EntityId newParent)
+    bool reparentEntity(EntityId id, EntityId newParent, bool keepWorldTransform = false)
     {
         if (id == kInvalidEntityId || id == newParent) {
             return false;
@@ -193,14 +207,21 @@ public:
                 --remaining;
             }
         }
+        if (keepWorldTransform && entity->parent != newParent) {
+            const Mat3 oldWorld = worldMatrix(id);
+            const Mat3 newParentWorld = (newParent != kInvalidEntityId) ? worldMatrix(newParent) : Mat3(1.0f);
+            if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
+                entity->transform = Transform::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
+            }
+        }
         entity->parent = newParent;
         return true;
     }
 
     /// moves `id` to `newParent` and places it before `beforeId` (or at the end when `beforeId` is invalid)
-    bool moveEntity(EntityId id, EntityId newParent, EntityId beforeId = kInvalidEntityId)
+    bool moveEntity(EntityId id, EntityId newParent, EntityId beforeId = kInvalidEntityId, bool keepWorldTransform = false)
     {
-        if (!reparentEntity(id, newParent)) {
+        if (!reparentEntity(id, newParent, keepWorldTransform)) {
             return false;
         }
         if (id == beforeId) {

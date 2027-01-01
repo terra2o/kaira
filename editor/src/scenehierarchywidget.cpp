@@ -755,21 +755,41 @@ void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId, kair
         return;
     }
 
+    const kaira::shared::Transform oldTransform = entity->transform;
+    kaira::shared::Transform newTransform = oldTransform;
+    if (oldParentId != newParentId) {
+        const kaira::shared::Mat3 oldWorld = m_scene->worldMatrix(entityId);
+        const kaira::shared::Mat3 newParentWorld =
+            (newParentId != kaira::shared::kInvalidEntityId) ? m_scene->worldMatrix(newParentId) : kaira::shared::Mat3(1.0f);
+        if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
+            newTransform = kaira::shared::Transform::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
+        }
+    }
+
     if (m_undoStack != nullptr) {
-        m_undoStack->push(
-            new ReparentEntityCommand(m_scene, entityId, oldParentId, newParentId, oldBeforeId, beforeId, [this](kaira::shared::EntityId targetId) {
-                rebuild();
-                if (QTreeWidgetItem *item = findItemById(targetId)) {
-                    m_tree->setCurrentItem(item);
-                }
-                Q_EMIT entitySelected(targetId);
-            }));
-    } else if (m_scene->moveEntity(entityId, newParentId, beforeId)) {
+        m_undoStack->push(new ReparentEntityCommand(m_scene,
+                                                    entityId,
+                                                    oldParentId,
+                                                    newParentId,
+                                                    oldBeforeId,
+                                                    beforeId,
+                                                    oldTransform,
+                                                    newTransform,
+                                                    [this](kaira::shared::EntityId targetId) {
+                                                        rebuild();
+                                                        if (QTreeWidgetItem *item = findItemById(targetId)) {
+                                                            m_tree->setCurrentItem(item);
+                                                        }
+                                                        Q_EMIT entitySelected(targetId);
+                                                        Q_EMIT entityChanged(targetId);
+                                                    }));
+    } else if (m_scene->moveEntity(entityId, newParentId, beforeId, true)) {
         rebuild();
         if (QTreeWidgetItem *item = findItemById(entityId)) {
             m_tree->setCurrentItem(item);
         }
         Q_EMIT entitySelected(entityId);
+        Q_EMIT entityChanged(entityId);
         Q_EMIT sceneModified();
     }
 }

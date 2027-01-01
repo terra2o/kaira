@@ -361,7 +361,7 @@ public:
     /// attaches or replaces the runtime component matching `data` on `entity`; returns false for invalid entities or `SceneInstanceComponent`
     bool addComponentFromData(entt::entity entity, const shared::ComponentData &data);
     /// reparents `entity` under `newParentId` (`kInvalidEntityId` for root); returns false if invalid, missing, or would create a cycle
-    bool setParent(entt::entity entity, shared::EntityId newParentId);
+    bool setParent(entt::entity entity, shared::EntityId newParentId, bool keepWorldTransform = false);
     /// returns the parent entity handle for `entity`, or `entt::null` for root or invalid entities
     [[nodiscard]] entt::entity getParent(entt::entity entity) const;
     /// returns direct child entities of `parent`

@@ -508,7 +508,7 @@ bool RuntimeScene::addComponentFromData(entt::entity entity, const shared::Compo
     return true;
 }
 
-bool RuntimeScene::setParent(entt::entity entity, shared::EntityId newParentId)
+bool RuntimeScene::setParent(entt::entity entity, shared::EntityId newParentId, bool keepWorldTransform)
 {
     if (entity == entt::null || !m_registry.valid(entity)) {
         return false;
@@ -540,6 +540,24 @@ bool RuntimeScene::setParent(entt::entity entity, shared::EntityId newParentId)
             }
             currentId = ancestorHierarchy->parent;
             --remaining;
+        }
+    }
+
+    if (keepWorldTransform && hierarchy->parent != newParentId) {
+        updateWorldTransforms();
+        auto *tr = m_registry.try_get<TransformComponent>(entity);
+        const auto *world = m_registry.try_get<WorldTransformComponent>(entity);
+        if (tr && world) {
+            shared::Mat3 newParentWorld(1.0f);
+            if (newParentId != shared::kInvalidEntityId) {
+                const entt::entity parentHandle = m_idToEntity.at(newParentId);
+                if (const auto *parentWorldComp = m_registry.try_get<WorldTransformComponent>(parentHandle)) {
+                    newParentWorld = parentWorldComp->world;
+                }
+            }
+            if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
+                tr->local = shared::Transform::fromMatrix(glm::inverse(newParentWorld) * world->world);
+            }
         }
     }
 

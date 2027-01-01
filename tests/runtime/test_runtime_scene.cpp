@@ -333,6 +333,20 @@ void testReparentAndChildQueries()
     const auto &cWorldAfterDetach = runtimeScene.registry().get<kaira::runtime::WorldTransformComponent>(c).world;
     CHECK(approxEqual(cWorldAfterDetach[2][0], 3.0f));
     CHECK(approxEqual(cWorldAfterDetach[2][1], 6.0f));
+
+    // reparenting with keepWorldTransform preserves world position, rotation, and scale
+    const entt::entity p = runtimeScene.createEntity("P", {{10.0f, 5.0f}, 1.5707963f, {2.0f, 2.0f}});
+    const entt::entity q = runtimeScene.createEntity("Q", {{10.0f, 9.0f}, 0.0f, {2.0f, 4.0f}});
+    const auto pId = runtimeScene.registry().get<kaira::runtime::IdComponent>(p).id;
+    CHECK(runtimeScene.setParent(q, pId, true));
+    const auto &qWorld = runtimeScene.registry().get<kaira::runtime::WorldTransformComponent>(q).world;
+    CHECK(approxEqual(qWorld[2][0], 10.0f));
+    CHECK(approxEqual(qWorld[2][1], 9.0f));
+    const auto &qLocal = runtimeScene.registry().get<kaira::runtime::TransformComponent>(q).local;
+    CHECK(approxEqual(qLocal.position.x, 2.0f));
+    CHECK(approxEqual(qLocal.position.y, 0.0f));
+    CHECK(approxEqual(qLocal.scale.x, 1.0f));
+    CHECK(approxEqual(qLocal.scale.y, 2.0f));
 }
 
 } // namespace

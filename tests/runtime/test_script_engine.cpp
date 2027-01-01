@@ -2266,6 +2266,13 @@ function onReady()
     local wx2, wy2 = leaf:getWorldPosition()
     assert(math.abs(wx2 - 3.0) < 0.001 and math.abs(wy2 - 4.0) < 0.001)
 
+    -- reparent with keepWorld = true preserves world position and adjusts local position
+    assert(b:setParent(entity, true) == true)
+    local bwx, bwy = b:getWorldPosition()
+    local blx, bly = b:getPosition()
+    assert(math.abs(bwx - 2.0) < 0.001 and math.abs(bwy - 3.0) < 0.001)
+    assert(math.abs(blx - (-8.0)) < 0.001 and math.abs(bly - 3.0) < 0.001)
+
     log("hierarchy_api_ok")
 end
 )lua",

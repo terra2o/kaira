@@ -826,7 +826,8 @@ int entitySetParent(lua_State *L)
         newParentId = parentId->id;
     }
 
-    const bool ok = ent->scene->setParent(ent->entity, newParentId);
+    const bool keepWorld = !lua_isnoneornil(L, 3) && lua_toboolean(L, 3) != 0;
+    const bool ok = ent->scene->setParent(ent->entity, newParentId, keepWorld);
     if (ok) {
         EngineBridge *bridge = getBridge(L);
         if (bridge && bridge->physics && *bridge->physics) {

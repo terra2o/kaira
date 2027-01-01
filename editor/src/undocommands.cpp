@@ -163,6 +163,8 @@ ReparentEntityCommand::ReparentEntityCommand(kaira::shared::Scene *scene,
                                              kaira::shared::EntityId newParent,
                                              kaira::shared::EntityId oldBeforeId,
                                              kaira::shared::EntityId newBeforeId,
+                                             kaira::shared::Transform oldTransform,
+                                             kaira::shared::Transform newTransform,
                                              SceneSyncCallback onSync,
                                              QUndoCommand *parent)
     : QUndoCommand(i18n("Move Entity"), parent)
@@ -172,6 +174,8 @@ ReparentEntityCommand::ReparentEntityCommand(kaira::shared::Scene *scene,
     , m_newParent(newParent)
     , m_oldBeforeId(oldBeforeId)
     , m_newBeforeId(newBeforeId)
+    , m_oldTransform(oldTransform)
+    , m_newTransform(newTransform)
     , m_onSync(std::move(onSync))
 {
 }
@@ -182,6 +186,9 @@ void ReparentEntityCommand::undo()
         return;
     }
     m_scene->moveEntity(m_entityId, m_oldParent, m_oldBeforeId);
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->transform = m_oldTransform;
+    }
     if (m_onSync) {
         m_onSync(m_entityId);
     }
@@ -193,6 +200,9 @@ void ReparentEntityCommand::redo()
         return;
     }
     m_scene->moveEntity(m_entityId, m_newParent, m_newBeforeId);
+    if (auto *entity = m_scene->findEntity(m_entityId)) {
+        entity->transform = m_newTransform;
+    }
     if (m_onSync) {
         m_onSync(m_entityId);
     }
