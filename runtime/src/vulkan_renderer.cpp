@@ -2118,6 +2118,9 @@ void VulkanRenderer::submitSceneSprites(bool deferAdditiveParticles)
     const auto &registry = m_scene->registry();
     const auto view = registry.view<WorldTransformComponent>();
     for (const entt::entity entity : view) {
+        if (!m_scene->isEntityVisibleInHierarchy(entity)) {
+            continue;
+        }
         const shared::Mat3 &world = view.get<WorldTransformComponent>(entity).world;
         if (const auto *sprite = registry.try_get<SpriteComponent>(entity); sprite != nullptr && sprite->visible) {
             VkDescriptorSet textureSet = m_whiteTexture.descriptorSet;
@@ -2508,7 +2511,7 @@ void VulkanRenderer::recordLightmapPass(const shared::Mat4 &viewProj)
     bool hasAnyShadowLight = false;
     for (const entt::entity entity : lightView) {
         const auto &light = lightView.get<PointLight2DComponent>(entity);
-        if (light.enabled && light.castShadows && light.radius > 0.0f && light.intensity > 0.0f) {
+        if (light.enabled && m_scene->isEntityEnabledInHierarchy(entity) && light.castShadows && light.radius > 0.0f && light.intensity > 0.0f) {
             hasAnyShadowLight = true;
             break;
         }
@@ -2518,7 +2521,7 @@ void VulkanRenderer::recordLightmapPass(const shared::Mat4 &viewProj)
         const auto occView = registry.view<WorldTransformComponent, LightOccluder2DComponent>();
         for (const entt::entity entity : occView) {
             const auto &occluder = occView.get<LightOccluder2DComponent>(entity);
-            if (!occluder.enabled) {
+            if (!occluder.enabled || !m_scene->isEntityEnabledInHierarchy(entity)) {
                 continue;
             }
             CachedOccluder cached;
@@ -2535,7 +2538,7 @@ void VulkanRenderer::recordLightmapPass(const shared::Mat4 &viewProj)
             std::vector<std::vector<ShadowEdge2D>> groups;
             for (const entt::entity entity : tilemapView) {
                 const auto &tilemap = tilemapView.get<TilemapComponent>(entity);
-                if (!tilemap.visible || tilemap.mapPath.empty()) {
+                if (!tilemap.visible || !m_scene->isEntityVisibleInHierarchy(entity) || tilemap.mapPath.empty()) {
                     continue;
                 }
                 const TilemapHandle handle = m_resources->loadTilemap(tilemap.mapPath);
@@ -2603,7 +2606,7 @@ void VulkanRenderer::recordLightmapPass(const shared::Mat4 &viewProj)
 
     for (const entt::entity entity : lightView) {
         const auto &light = lightView.get<PointLight2DComponent>(entity);
-        if (!light.enabled || light.radius <= 0.0f || light.intensity <= 0.0f) {
+        if (!light.enabled || !m_scene->isEntityEnabledInHierarchy(entity) || light.radius <= 0.0f || light.intensity <= 0.0f) {
             continue;
         }
         const auto &world = lightView.get<WorldTransformComponent>(entity).world;

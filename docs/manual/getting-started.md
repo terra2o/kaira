@@ -15,7 +15,7 @@ Every Kaira project lives in a folder described by a plain-text `project.kaira` 
 [project]
 format_version = 1
 name = "My Game"
-kaira_version = "0.100.0"
+kaira_version = "0.101.0"
 entry_scene = "scenes/main.kscene"
 texture_filter = linear
 gravity = 0 -9.81

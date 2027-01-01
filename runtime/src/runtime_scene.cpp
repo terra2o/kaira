@@ -698,6 +698,51 @@ bool RuntimeScene::isDescendantOf(entt::entity entity, entt::entity ancestor) co
     return false;
 }
 
+bool RuntimeScene::isEntityVisibleInHierarchy(entt::entity entity) const
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+
+    entt::entity current = entity;
+    std::size_t remaining = m_idToEntity.size();
+    while (current != entt::null && remaining > 0) {
+        if (const auto *sprite = m_registry.try_get<SpriteComponent>(current); sprite != nullptr && !sprite->visible) {
+            return false;
+        }
+        if (const auto *tilemap = m_registry.try_get<TilemapComponent>(current); tilemap != nullptr && !tilemap->visible) {
+            return false;
+        }
+        current = getParent(current);
+        --remaining;
+    }
+    return true;
+}
+
+bool RuntimeScene::isEntityEnabledInHierarchy(entt::entity entity) const
+{
+    if (entity == entt::null || !m_registry.valid(entity)) {
+        return false;
+    }
+
+    entt::entity current = entity;
+    std::size_t remaining = m_idToEntity.size();
+    while (current != entt::null && remaining > 0) {
+        if (const auto *pointLight = m_registry.try_get<PointLight2DComponent>(current); pointLight != nullptr && !pointLight->enabled) {
+            return false;
+        }
+        if (const auto *dirLight = m_registry.try_get<DirectionalLight2DComponent>(current); dirLight != nullptr && !dirLight->enabled) {
+            return false;
+        }
+        if (const auto *occluder = m_registry.try_get<LightOccluder2DComponent>(current); occluder != nullptr && !occluder->enabled) {
+            return false;
+        }
+        current = getParent(current);
+        --remaining;
+    }
+    return true;
+}
+
 SpawnResult
 RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Transform &rootTransform, bool applyRootTransform, shared::EntityId parentId)
 {

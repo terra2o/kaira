@@ -372,6 +372,10 @@ public:
     [[nodiscard]] entt::entity findByPath(entt::entity root, std::string_view path) const;
     /// returns true when `ancestor` appears in `entity`'s parent chain
     [[nodiscard]] bool isDescendantOf(entt::entity entity, entt::entity ancestor) const;
+    /// returns true when `entity` and all ancestors have no hidden `SpriteComponent` or `TilemapComponent`
+    [[nodiscard]] bool isEntityVisibleInHierarchy(entt::entity entity) const;
+    /// returns true when `entity` and all ancestors have no disabled light or occluder component
+    [[nodiscard]] bool isEntityEnabledInHierarchy(entt::entity entity) const;
     /// appends all entities from `prefab` into this scene with remapped ids, parents, signal targets, and animation track targets
     SpawnResult instantiatePrefab(const shared::Scene &prefab,
                                   const shared::Transform &rootTransform = {},

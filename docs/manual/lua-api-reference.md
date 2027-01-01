@@ -151,6 +151,8 @@ Methods on `kaira.Entity` (call with colon syntax, e.g. `entity:getPosition()`):
 | `entity:findChild(name, [recursive=false])` | `kaira.Entity` or `nil` | Returns the first child matching `name` (direct only unless `recursive` is `true`), or `nil` if absent. |
 | `entity:findByPath(path)` | `kaira.Entity` or `nil` | Resolves a `'/'`-separated relative path (supports `.` and `..`) starting from this entity, or `nil` if any segment fails to resolve. |
 | `entity:isDescendantOf(ancestor)` | `boolean` | Returns `true` when `ancestor` appears in this entity's parent chain. |
+| `entity:isVisibleInHierarchy()` | `boolean` | Returns `true` when this entity and all ancestors have no hidden `Sprite` or `Tilemap` component. |
+| `entity:isEnabledInHierarchy()` | `boolean` | Returns `true` when this entity and all ancestors have no disabled light or occluder component. |
 
 When a non-looping clip reaches its `endFrame`, the entity emits the `"animation_finished"` signal with the finished clip name as its string argument.
 When a non-looping property animation clip reaches its `duration`, the entity emits `"property_animation_finished"` with the finished clip name as its string argument.

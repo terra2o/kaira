@@ -356,6 +356,21 @@ void testReparentAndChildQueries()
     CHECK(approxEqual(qLocal.position.y, 0.0f));
     CHECK(approxEqual(qLocal.scale.x, 1.0f));
     CHECK(approxEqual(qLocal.scale.y, 2.0f));
+
+    // hierarchy visibility and enabled propagation
+    auto &pSprite = runtimeScene.addComponent<kaira::runtime::SpriteComponent>(p);
+    pSprite.visible = true;
+    CHECK(runtimeScene.isEntityVisibleInHierarchy(q));
+    pSprite.visible = false;
+    CHECK(!runtimeScene.isEntityVisibleInHierarchy(q));
+    pSprite.visible = true;
+    CHECK(runtimeScene.isEntityVisibleInHierarchy(q));
+
+    auto &pLight = runtimeScene.addComponent<kaira::runtime::PointLight2DComponent>(p);
+    pLight.enabled = true;
+    CHECK(runtimeScene.isEntityEnabledInHierarchy(q));
+    pLight.enabled = false;
+    CHECK(!runtimeScene.isEntityEnabledInHierarchy(q));
 }
 
 } // namespace

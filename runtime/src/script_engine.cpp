@@ -44,7 +44,9 @@ using detail::entityFindChild;
 using detail::entityGetChildren;
 using detail::entityGetParent;
 using detail::entityIsDescendantOf;
+using detail::entityIsEnabledInHierarchy;
 using detail::entityIsValid;
+using detail::entityIsVisibleInHierarchy;
 using detail::entitySetParent;
 using detail::EntityUserdata;
 using detail::getBridge;
@@ -906,6 +908,28 @@ int entityIsDescendantOf(lua_State *L)
         return 1;
     }
     lua_pushboolean(L, ent->scene->isDescendantOf(ent->entity, ancestor->entity) ? 1 : 0);
+    return 1;
+}
+
+int entityIsVisibleInHierarchy(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, ent->scene->isEntityVisibleInHierarchy(ent->entity) ? 1 : 0);
+    return 1;
+}
+
+int entityIsEnabledInHierarchy(lua_State *L)
+{
+    const auto *ent = checkEntity(L, 1);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
+        lua_pushboolean(L, 0);
+        return 1;
+    }
+    lua_pushboolean(L, ent->scene->isEntityEnabledInHierarchy(ent->entity) ? 1 : 0);
     return 1;
 }
 

@@ -2281,6 +2281,15 @@ function onReady()
     assert(math.abs(bwx - 2.0) < 0.001 and math.abs(bwy - 3.0) < 0.001)
     assert(math.abs(blx - (-8.0)) < 0.001 and math.abs(bly - 3.0) < 0.001)
 
+    assert(entity:isVisibleInHierarchy() == true)
+    assert(b:isVisibleInHierarchy() == true)
+    assert(entity:isEnabledInHierarchy() == true)
+    assert(b:isEnabledInHierarchy() == true)
+    assert(entity:addComponent("sprite", { visible = false }) == true)
+    assert(entity:isVisibleInHierarchy() == false)
+    assert(b:isVisibleInHierarchy() == false)
+    assert(leaf:isVisibleInHierarchy() == false)
+
     log("hierarchy_api_ok")
 end
 )lua",
