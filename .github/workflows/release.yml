@@ -46,6 +46,11 @@ jobs:
       - name: Build RPM, tarball, and Linux runner
         run: |
           VERSION=$(sed -n 's/^project(kaira VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ -z "${VERSION}" ]; then
+            echo "error: failed to parse project version from CMakeLists.txt" >&2
+            exit 1
+          fi
+          git config --global --add safe.directory "$PWD"
           RPMTOP="$PWD/rpmbuild"
           mkdir -p "$RPMTOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
           git archive --format=tar.gz --prefix="kaira-${VERSION}/" -o "$RPMTOP/SOURCES/v${VERSION}.tar.gz" HEAD
@@ -53,7 +58,7 @@ jobs:
 
           rpmbuild --define "_topdir ${RPMTOP}" -ba "$RPMTOP/SPECS/kaira.spec"
 
-          RPM_FILE=$(find "$RPMTOP/RPMS/x86_64" -maxdepth 1 -name 'kaira-*.rpm' ! -name '*debuginfo*' ! -name '*debugsource*' | head -n 1)
+          RPM_FILE=$(find "$RPMTOP/RPMS/x86_64" -maxdepth 1 -name 'kaira-*.rpm' ! -name '*debuginfo*' ! -name '*debugsource*' -print -quit)
           if [ -z "${RPM_FILE}" ]; then
             echo "error: built RPM not found" >&2
             exit 1
@@ -127,6 +132,10 @@ jobs:
       - name: Configure, build, and package DEB
         run: |
           VERSION=$(sed -n 's/^project(kaira VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ -z "${VERSION}" ]; then
+            echo "error: failed to parse project version from CMakeLists.txt" >&2
+            exit 1
+          fi
           cmake -S . -B build-linux-deb -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
@@ -137,7 +146,7 @@ jobs:
           cmake --build build-linux-deb -j
           mkdir -p staging deb-out
           DESTDIR="$PWD/staging" cmake --install build-linux-deb
-          cp LICENSE README.md staging/
+          cp -a LICENSE LICENSES README.md staging/
           bash packaging/deb/build-deb.sh staging "${VERSION}" "deb-out/kaira_${VERSION}-1_amd64.deb" amd64
 
       - name: Upload Linux DEB
@@ -278,9 +287,10 @@ jobs:
         run: |
           # expose Craft tools/DLLs without craftenv.ps1 clearing VCPKG_INSTALLATION_ROOT or cwd
           $env:PATH = "$env:PATH;C:\CraftRoot\bin;C:\CraftRoot\dev-utils\bin"
+          $stagingPrefix = (Join-Path $PWD "staging") -replace '\\', '/'
           cmake -S . -B build-win-engine -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_INSTALL_PREFIX=staging `
+            -DCMAKE_INSTALL_PREFIX="$stagingPrefix" `
             -DCMAKE_PREFIX_PATH="C:\CraftRoot;C:\vcpkg_installed\x64-windows;C:\box2d_install" `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_INSTALLED_DIR=C:\vcpkg_installed `
@@ -604,6 +614,7 @@ jobs:
           git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git /tmp/box2d
           cmake -S /tmp/box2d -B /tmp/box2d/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
             -DBOX2D_BUILD_UNIT_TESTS=OFF \
             -DBOX2D_BUILD_SAMPLES=OFF \
             -DBOX2D_DOCS=OFF \
@@ -640,13 +651,20 @@ jobs:
 
       - name: Resolve release tag
         id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          GITHUB_REF_FULL: ${{ github.ref }}
         run: |
-          if [ -n "${{ inputs.tag }}" ]; then
-            TAG="${{ inputs.tag }}"
-          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+          if [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          elif [[ "${GITHUB_REF_FULL}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
             VERSION=$(sed -n 's/^project(kaira VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+            if [ -z "${VERSION}" ]; then
+              echo "error: failed to parse project version from CMakeLists.txt" >&2
+              exit 1
+            fi
             TAG="v${VERSION}-dev"
           fi
           PRERELEASE=false

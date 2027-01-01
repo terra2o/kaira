@@ -104,6 +104,7 @@ jobs:
           git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git /tmp/box2d
           cmake -S /tmp/box2d -B /tmp/box2d/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
             -DBOX2D_BUILD_UNIT_TESTS=OFF \
             -DBOX2D_BUILD_SAMPLES=OFF \
             -DBOX2D_DOCS=OFF \
@@ -144,6 +145,8 @@ jobs:
         with:
           path: C:\vcpkg_installed
           key: vcpkg-win-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            vcpkg-win-
 
       - name: Install runtime dependencies via vcpkg
         shell: pwsh
@@ -292,6 +295,7 @@ jobs:
           git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git /tmp/box2d
           cmake -S /tmp/box2d -B /tmp/box2d/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
             -DBOX2D_BUILD_UNIT_TESTS=OFF \
             -DBOX2D_BUILD_SAMPLES=OFF \
             -DBOX2D_DOCS=OFF \

@@ -4,7 +4,7 @@
 project = "Kaira"
 author = 'Muhammet Taha "terra2o" Kırçalı'
 copyright = '2026, Muhammet Taha "terra2o" Kırçalı'
-release = "0.42.0"
+release = "0.105.0"
 
 extensions = [
     "myst_parser",

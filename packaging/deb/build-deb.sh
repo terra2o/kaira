@@ -90,6 +90,10 @@ for doc_file in LICENSE README.md; do
         mv "${PKG_ROOT}/${doc_file}" "${PKG_ROOT}/usr/share/doc/kaira/${doc_file}"
     fi
 done
+if [[ -d "${PKG_ROOT}/LICENSES" ]]; then
+    rm -rf "${PKG_ROOT}/usr/share/doc/kaira/LICENSES"
+    mv "${PKG_ROOT}/LICENSES" "${PKG_ROOT}/usr/share/doc/kaira/LICENSES"
+fi
 
 mkdir -p "$(dirname "${OUTPUT_DEB}")"
 dpkg-deb --build --root-owner-group "${PKG_ROOT}" "${OUTPUT_DEB}"
