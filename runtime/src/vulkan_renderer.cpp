@@ -26,6 +26,8 @@
 #include <vulkan/vulkan_xcb.h>
 #elif defined(_WIN32)
 #define VK_USE_PLATFORM_WIN32_KHR
+#include <windows.h>
+
 #include <vulkan/vulkan_win32.h>
 #elif defined(__APPLE__)
 #define VK_USE_PLATFORM_METAL_EXT
