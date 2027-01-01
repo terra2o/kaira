@@ -274,7 +274,7 @@ void ExportDialog::saveSettings() const
         group.writeEntry(QStringLiteral("UseCppExecutable"), m_executableSourceCombo->currentData().toInt() == CppExecutableSource);
     }
     group.writeEntry(QStringLiteral("CustomRunnerPath"), m_runnerRequester->text().trimmed());
-    group.sync();
+    group.syncNow();
 }
 
 void ExportDialog::updateModeUi()
