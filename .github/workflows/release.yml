@@ -96,8 +96,9 @@ jobs:
         shell: pwsh
         run: |
           if (!(Test-Path "C:\CraftRoot\craft\craftenv.ps1")) {
-            Invoke-WebRequest -Uri "https://invent.kde.org/packaging/craft/-/raw/master/setup/CraftBootstrap.py" -OutFile "$env:TEMP\CraftBootstrap.py"
+            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/KDE/craft/master/setup/CraftBootstrap.py" -OutFile "$env:TEMP\CraftBootstrap.py"
             python "$env:TEMP\CraftBootstrap.py" --prefix C:\CraftRoot --branch master --use-defaults
+            Remove-Item "$env:TEMP\CraftBootstrap.py" -Force
           }
 
       - name: Install ECM, Qt6, and KF6 via Craft
