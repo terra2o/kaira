@@ -116,7 +116,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </para>
   <para>
     Use <guibutton>Build Project</guibutton> (<keycombo><keycap>Ctrl</keycap><keycap>Shift</keycap><keycap>B</keycap></keycombo>)
-    to configure and compile C++20 or hybrid projects in the background. Compiler stdout and stderr
+    to configure and compile C++20 or hybrid projects in the background (hidden for Lua-only projects). Compiler stdout and stderr
     stream into the <guilabel>Output</guilabel> panel. Use <guibutton>Play</guibutton> (<keycap>F5</keycap>)
     on the toolbar to save pending changes and launch the active project. For Lua projects, the editor
     launches <command>kaira_runtime_runner</command>. For C++20 and hybrid projects, the editor rebuilds

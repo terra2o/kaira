@@ -61,7 +61,7 @@ target_link_libraries(my_game PRIVATE kaira::runtime)
 2. Configure **Scripting Mode**, **C++ Build Directory**, **C++ CMake Target**, and **C++ Executable Path** in **Project Settings...**.
 3. Configure global build type (`Debug`, `Release`, or `RelWithDebInfo`), CMake executable, and optional C/C++ compiler overrides in **Settings -> Build**.
 4. Open `.hpp`, `.cpp`, `.cmake`, and `CMakeLists.txt` files directly from **FileSystem** in the built-in **Script** editor (`KTextEditor`).
-5. Trigger **Build Project** (`Ctrl+Shift+B`) from the menu or toolbar to configure and compile in the background while output streams to the **Output** panel.
+5. Trigger **Build Project** (`Ctrl+Shift+B`) from the menu or toolbar to configure and compile in the background while output streams to the **Output** panel (this button stays hidden for Lua-only projects, and **Debug -> Visible Collisions on Run** is disabled for C++20 and hybrid projects because custom executables control their own CLI flags).
 6. Press **Play** (`F5`). If sources changed or no executable exists, the editor builds first and aborts the launch if compilation fails.
 
 Linking `kaira::runtime` provides:

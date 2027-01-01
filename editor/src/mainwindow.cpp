@@ -925,6 +925,7 @@ void MainWindow::setupDebugActions()
     m_debugVisibleCollisionsOnRunAction = new QAction(i18n("Visible Collisions on Run"), this);
     m_debugVisibleCollisionsOnRunAction->setCheckable(true);
     m_debugVisibleCollisionsOnRunAction->setChecked(KairaEditorSettings::runWithVisibleCollisions());
+    m_debugVisibleCollisionsOnRunAction->setToolTip(i18n("Pass collision debug flags when launching kaira_runtime_runner (Lua projects)"));
     connect(m_debugVisibleCollisionsOnRunAction, &QAction::toggled, this, [](bool checked) {
         if (KairaEditorSettings::runWithVisibleCollisions() == checked) {
             return;
@@ -2280,7 +2281,12 @@ void MainWindow::updateActionStates()
         m_saveAsAction->setEnabled(m_hasProject);
     }
     if (m_buildProjectAction != nullptr) {
-        m_buildProjectAction->setEnabled(isCppProject() && !isBuilding);
+        const bool cpp = isCppProject();
+        m_buildProjectAction->setVisible(cpp);
+        m_buildProjectAction->setEnabled(cpp && !isBuilding);
+    }
+    if (m_debugVisibleCollisionsOnRunAction != nullptr) {
+        m_debugVisibleCollisionsOnRunAction->setEnabled(!isCppProject());
     }
     if (m_fileSystemWidget != nullptr) {
         m_fileSystemWidget->setCppEnabled(isCppProject());
