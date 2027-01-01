@@ -188,7 +188,7 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
 
     m_addButton = new QToolButton(this);
     m_addButton->setIcon(QIcon::fromTheme(QStringLiteral("list-add")));
-    m_addButton->setToolTip(i18n("Create Node"));
+    m_addButton->setToolTip(i18n("Create Entity"));
     m_addButton->setAutoRaise(true);
     m_addButton->setPopupMode(QToolButton::InstantPopup);
     auto *addMenu = new QMenu(m_addButton);
@@ -198,7 +198,7 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
 
     m_deleteButton = new QToolButton(this);
     m_deleteButton->setIcon(QIcon::fromTheme(QStringLiteral("edit-delete")));
-    m_deleteButton->setToolTip(i18n("Delete Node"));
+    m_deleteButton->setToolTip(i18n("Delete Entity"));
     m_deleteButton->setAutoRaise(true);
     m_deleteButton->setEnabled(false);
     toolbarLayout->addWidget(m_deleteButton);
@@ -472,11 +472,11 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
     const auto id = entityIdFromItem(item);
 
     QMenu menu(this);
-    QMenu *createMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Node"));
+    QMenu *createMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Entity"));
     populateCreateMenu(createMenu, kaira::shared::kInvalidEntityId);
 
     if (id != kaira::shared::kInvalidEntityId) {
-        QMenu *createChildMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Node"));
+        QMenu *createChildMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Entity"));
         populateCreateMenu(createChildMenu, id);
 
         if (m_scene != nullptr) {
@@ -581,7 +581,7 @@ void SceneHierarchyWidget::populateCreateMenu(QMenu *menu, kaira::shared::Entity
         });
     };
 
-    addPreset(i18n("Node"), {});
+    addPreset(i18n("Entity"), {});
     menu->addSeparator();
     addPreset(i18n("Sprite"), {kaira::shared::SpriteComponent{}});
     addPreset(i18n("Animated Sprite 2D"), {kaira::shared::SpriteComponent{}, kaira::shared::AnimatedSprite2DComponent{}});
@@ -651,12 +651,12 @@ void SceneHierarchyWidget::makeInstanceLocal(kaira::shared::EntityId instanceRoo
 
 void SceneHierarchyWidget::onCreateEntity()
 {
-    createEntityWithParent(kaira::shared::kInvalidEntityId, i18n("Node").toStdString());
+    createEntityWithParent(kaira::shared::kInvalidEntityId, i18n("Entity").toStdString());
 }
 
 void SceneHierarchyWidget::onCreateChildEntity()
 {
-    createEntityWithParent(selectedEntityId(), i18n("Node").toStdString());
+    createEntityWithParent(selectedEntityId(), i18n("Entity").toStdString());
 }
 
 void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parentId,

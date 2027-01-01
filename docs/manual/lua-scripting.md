@@ -11,7 +11,7 @@ Kaira uses **Lua 5.4** (vendored in `third_party/lua`) for gameplay scripting. E
 
 When a scene starts, `ScriptEngine` scans all entities with a `Script` component, loads each `.lua` file relative to the project root, and runs it inside an isolated environment containing:
 
-- `node`: a handle to the entity the script is attached to.
+- `entity`: a handle to the entity the script is attached to.
 - `props`: a table containing exported property values (merged with any per-entity overrides saved in the `.kscene` file).
 - `exports`: a helper function used to declare Inspector-editable properties.
 
@@ -37,7 +37,7 @@ Define any of these global functions inside your script file; Kaira calls them a
 
 `onUpdate(dt)` runs once per rendered frame, so `dt` varies with frame rate. Use it for frame-tied logic such as edge-triggered input (`input.isKeyPressed`, `input.isMouseButtonPressed`), UI updates, visual effects, and non-physics animation.
 
-`onFixedUpdate(fixedDt)` runs on a fixed timestep accumulator (default `1/60s`, capped at `8` steps per frame) alongside Box2D physics. On a high-refresh display it may run 0 times on a given frame; after a slow frame it may run multiple times with the same `fixedDt`. Use it for physics calls such as `node:setVelocity`, `node:applyForce`, `node:applyImpulse`, and `node:moveAndSlide` so simulation behaves consistently across frame rates.
+`onFixedUpdate(fixedDt)` runs on a fixed timestep accumulator (default `1/60s`, capped at `8` steps per frame) alongside Box2D physics. On a high-refresh display it may run 0 times on a given frame; after a slow frame it may run multiple times with the same `fixedDt`. Use it for physics calls such as `entity:setVelocity`, `entity:applyForce`, `entity:applyImpulse`, and `entity:moveAndSlide` so simulation behaves consistently across frame rates.
 
 Because `onFixedUpdate` can be skipped on fast frames, do not put edge-triggered press or release checks (`isKeyPressed`, `isMouseButtonPressed`, `isMouseButtonReleased`) exclusively inside it, or inputs can be missed. Held-state checks (`isKeyDown`, `isMouseButtonDown`) are safe in `onFixedUpdate`; for one-shot actions, read the press in `onUpdate` into a flag and consume that flag in `onFixedUpdate`.
 
@@ -77,7 +77,7 @@ exports {
 }
 
 function onUpdate(dt)
-    local x, y = node:getPosition()
+    local x, y = entity:getPosition()
 
     if input.isKeyDown(Key.D) or input.isKeyDown(Key.Right) then
         x = x + props.speed * dt
@@ -92,7 +92,7 @@ function onUpdate(dt)
         y = y + props.speed * dt
     end
 
-    node:setPosition(x, y)
+    entity:setPosition(x, y)
 end
 ```
 
@@ -101,8 +101,8 @@ end
 ```lua
 function onUpdate(dt)
     if input.isKeyPressed(Key.Space) then
-        node:setColor(1.0, 0.4, 0.4, 1.0)
-        log("Flashed:", node:getName())
+        entity:setColor(1.0, 0.4, 0.4, 1.0)
+        log("Flashed:", entity:getName())
     end
 end
 ```
@@ -115,20 +115,20 @@ exports {
 }
 
 function onUpdate(dt)
-    if input.isKeyPressed(Key.Space) and node:isGrounded() then
-        local vx, _ = node:getVelocity()
-        node:setVelocity(vx, props.jumpSpeed)
+    if input.isKeyPressed(Key.Space) and entity:isGrounded() then
+        local vx, _ = entity:getVelocity()
+        entity:setVelocity(vx, props.jumpSpeed)
     end
 end
 ```
 
-### Finding Another Node by ID
+### Finding Another Entity by ID
 
 ```lua
 function onReady()
-    local target = scene.findNode(2)
+    local target = scene.findEntity(2)
     if target then
-        log("Found node:", target:getName(), "at", target:getPosition())
+        log("Found entity:", target:getName(), "at", target:getPosition())
     end
 end
 ```
@@ -168,12 +168,12 @@ function onFixedUpdate(fixedDt)
 
     if jumpQueued then
         jumpQueued = false
-        if node:isGrounded() then
+        if entity:isGrounded() then
             vy = props.jumpSpeed
         end
     end
 
-    local result = node:moveAndSlide(vx, vy, fixedDt)
+    local result = entity:moveAndSlide(vx, vy, fixedDt)
     if result then
         vx = result.vx
         vy = result.vy
@@ -213,19 +213,19 @@ end
 
 ```lua
 function onReady()
-    local x, y = node:getPosition()
+    local x, y = entity:getPosition()
     local tw = tween.create()
     if not tw then
         return
     end
 
     tw:setEase(Ease.QuadOut)
-        :property(node, "pos", { x + 4.0, y }, 0.6)
+        :property(entity, "pos", { x + 4.0, y }, 0.6)
         :parallel()
-        :property(node, "sprite.color", { 1.0, 0.5, 0.5, 1.0 }, 0.6)
+        :property(entity, "sprite.color", { 1.0, 0.5, 0.5, 1.0 }, 0.6)
         :interval(0.2)
         :onComplete(function()
-            log("Tween finished for", node:getName())
+            log("Tween finished for", entity:getName())
         end)
 end
 ```
@@ -236,17 +236,17 @@ end
 local connId = 0
 
 function onReady()
-    connId = node:connect("body_entered", function(other)
+    connId = entity:connect("body_entered", function(other)
         if other then
             log("Hit:", other:getName())
         end
-        node:emit("scored", 10)
+        entity:emit("scored", 10)
     end)
 end
 
 function onDestroy()
     if connId ~= 0 then
-        node:disconnect(connId)
+        entity:disconnect(connId)
         connId = 0
     end
 end

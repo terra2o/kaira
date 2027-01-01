@@ -63,15 +63,16 @@ KTextEditor::CodeCompletionModel::CompletionProperties completionPropertiesForKi
 
 QString resolveMethodReceiverType(KTextEditor::Document *doc, int cursorLine, const QString &receiver)
 {
-    if (receiver == QStringLiteral("node")) {
-        return QStringLiteral("Node");
+    if (receiver == QStringLiteral("entity")) {
+        return QStringLiteral("Entity");
     }
     if (doc == nullptr || receiver.isEmpty()) {
         return {};
     }
 
     const QRegularExpression tweenAssign(QStringLiteral(R"(\b(?:local\s+)?%1\s*=\s*tween\.create\s*\()").arg(QRegularExpression::escape(receiver)));
-    const QRegularExpression nodeAssign(QStringLiteral(R"(\b(?:local\s+)?%1\s*=\s*scene\.findNode(?:ByName)?\s*\()").arg(QRegularExpression::escape(receiver)));
+    const QRegularExpression entityAssign(
+        QStringLiteral(R"(\b(?:local\s+)?%1\s*=\s*scene\.(?:findEntity(?:ByName)?|createEntity|spawn)\s*\()").arg(QRegularExpression::escape(receiver)));
 
     const int firstLine = qMax(0, cursorLine - 200);
     for (int lineIdx = cursorLine; lineIdx >= firstLine; --lineIdx) {
@@ -79,8 +80,8 @@ QString resolveMethodReceiverType(KTextEditor::Document *doc, int cursorLine, co
         if (tweenAssign.match(text).hasMatch()) {
             return QStringLiteral("Tween");
         }
-        if (nodeAssign.match(text).hasMatch()) {
-            return QStringLiteral("Node");
+        if (entityAssign.match(text).hasMatch()) {
+            return QStringLiteral("Entity");
         }
     }
     return {};
@@ -132,7 +133,7 @@ void LuaCompletionModel::completionInvoked(KTextEditor::View *view, const KTextE
         const std::string_view resolvedScope(resolvedUtf8.constData(), static_cast<std::size_t>(resolvedUtf8.size()));
         for (const auto &sym : allSymbols) {
             if (resolvedScope.empty()) {
-                if (sym.scope == "Node" || sym.scope == "Tween") {
+                if (sym.scope == "Entity" || sym.scope == "Tween") {
                     m_items.push_back(sym);
                 }
             } else if (sym.scope == resolvedScope) {

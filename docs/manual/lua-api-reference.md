@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Lua API Reference
 
-This page lists the exact globals, modules, node methods, and export descriptors exposed by `runtime/src/script_engine.cpp`.
+This page lists the exact globals, modules, entity methods, and export descriptors exposed by `runtime/src/script_engine.cpp`.
 
 ## Globals and Logging
 
@@ -13,7 +13,7 @@ Each entity script environment provides:
 
 | Name | Description |
 | --- | --- |
-| `node` | `kaira.Node` handle for the entity running this script. |
+| `entity` | `kaira.Entity` handle for the entity running this script. |
 | `props` | Table of exported property values with per-entity Inspector overrides applied. |
 | `exports(table)` | Declares properties to expose in the Inspector and merge defaults into `props`. |
 | `log(...)` | Joins all arguments with tabs and emits an info message to the runtime log / Output panel. |
@@ -41,111 +41,111 @@ Define any of these global functions in a script file. Kaira invokes them automa
 | `onFixedUpdate(fixedDt)` | `fixedDt` (`number`) | Runs on each fixed simulation step alongside physics. |
 | `onDestroy()` | none | Runs when the scene clears or the script unloads. |
 
-## Node Handle
+## Entity Handle
 
-Methods on `kaira.Node` (call with colon syntax, e.g. `node:getPosition()`):
+Methods on `kaira.Entity` (call with colon syntax, e.g. `entity:getPosition()`):
 
 | Method | Returns | Description |
 | --- | --- | --- |
-| `node:getId()` | `integer` | Returns the entity's numeric `EntityId` (`0` if invalid). |
-| `node:getName()` | `string` | Returns the entity's name (`""` if invalid). |
-| `node:getPosition()` | `number, number` | Returns local `x, y` position. |
-| `node:getWorldPosition()` | `number, number` | Returns world-space `x, y` position (matches Box2D body coordinates). |
-| `node:setPosition(x, y)` | none | Sets local `x, y` position. |
-| `node:getRotation()` | `number` | Returns local rotation in radians. |
-| `node:setRotation(radians)` | none | Sets local rotation in radians. |
-| `node:getScale()` | `number, number` | Returns local `x, y` scale. |
-| `node:setScale(x, y)` | none | Sets local `x, y` scale. |
-| `node:setColor(r, g, b, [a=1.0])` | none | Sets the entity's `Sprite` RGBA tint color (no-op if no sprite). |
-| `node:getColor()` | `r, g, b, a \| nil` | Returns the sprite's RGBA tint color, or `nil` if no sprite is present. |
-| `node:setVisible(visible)` | none | Sets the entity's `Sprite` or `Tilemap` visibility boolean (no-op if neither is present). |
-| `node:isVisible()` | `boolean` | Returns `true` when the entity's `Sprite` or `Tilemap` is visible. |
-| `node:setFlipX(flip)` | `boolean` | Sets horizontal mirroring on the entity's `Sprite`. Returns `false` if no sprite is present. |
-| `node:getFlipX()` | `boolean` | Returns `true` when the sprite is mirrored horizontally. |
-| `node:setFlipY(flip)` | `boolean` | Sets vertical mirroring on the entity's `Sprite`. Returns `false` if no sprite is present. |
-| `node:getFlipY()` | `boolean` | Returns `true` when the sprite is mirrored vertically. |
-| `node:setSpriteSize(width, height)` | `boolean` | Sets the base world-space dimensions on the entity's `Sprite`. Returns `false` if no sprite is present. |
-| `node:getSpriteSize()` | `width, height \| nil` | Returns the sprite's base world-space dimensions, or `nil` if no sprite is present. |
-| `node:setSpriteLayer(layer)` | `boolean` | Sets the draw order sorting layer on the entity's `Sprite`. Returns `false` if no sprite is present. |
-| `node:getSpriteLayer()` | `integer \| nil` | Returns the sprite's sorting layer, or `nil` if no sprite is present. |
-| `node:setTexture(path)` | `boolean` | Sets the sprite's texture path (`nil` or `""` clears to a solid quad). Returns `false` if no sprite is present. |
-| `node:getTexture()` | `string \| nil` | Returns the sprite's texture path, or `nil` if unset or no sprite is present. |
-| `node:setTilemapTint(r, g, b, [a=1.0])` | `boolean` | Sets the global RGBA tint color on the entity's `Tilemap`. Returns `false` if no tilemap is present. |
-| `node:getTilemapTint()` | `r, g, b, a \| nil` | Returns the tilemap's RGBA tint color, or `nil` if no tilemap is present. |
-| `node:setTilemapBaseLayer(layer)` | `boolean` | Sets the starting draw order layer on the entity's `Tilemap`. Returns `false` if no tilemap is present. |
-| `node:getTilemapBaseLayer()` | `integer \| nil` | Returns the tilemap's base sorting layer, or `nil` if no tilemap is present. |
-| `node:getShader()` | `string \| nil` | Returns the sprite's custom SPIR-V fragment shader path, or `nil` when using the default shader or when no sprite is present. |
-| `node:setShader(path)` | `boolean` | Sets the sprite's custom `.spv` fragment shader path (`nil` or `""` resets to the default shader). Returns `false` if no sprite is present. |
-| `node:getShaderParam(name)` | `number \| x, y \| x, y, z, w \| nil` | Returns unpacked numeric values for the named sprite shader parameter, or `nil` if unset or no sprite is present. |
-| `node:setShaderParam(name, ...)` | `boolean` | Sets or updates a named sprite shader parameter using 1 (`float`), 2 (`vec2`), or 4 (`vec4`) numeric arguments. Returns `false` if no sprite is present. |
-| `node:clearShaderParams()` | none | Clears all custom sprite shader parameters (no-op if no sprite). |
-| `node:setAtlasRegion(x, y, width, height)` | `boolean` | Enables atlas mode and sets the sprite's pixel-space sub-rectangle (`x`, `y`, `width`, `height`). Returns `false` if no sprite is present. |
-| `node:getAtlasRegion()` | `x, y, width, height \| nil` | Returns the sprite's atlas region in pixels, or `nil` when atlas mode is disabled or no sprite is present. |
-| `node:clearAtlasRegion()` | none | Disables atlas mode so the sprite renders the full texture (no-op if no sprite). |
-| `node:playAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimatedSprite2D` component; returns `false` if missing. |
-| `node:stopAnimation()` | none | Stops playback and resets the current clip to its `startFrame`. |
-| `node:pauseAnimation()` | none | Pauses playback while keeping the current clip and frame. |
-| `node:setAnimationFrame(index)` | none | Jumps directly to a 0-based frame index (clamped to the sheet grid). |
-| `node:getAnimation()` | `string \| nil` | Returns the active clip name, or `nil` if none is selected. |
-| `node:isAnimationPlaying()` | `boolean` | Returns `true` while sprite animation playback is active. |
-| `node:startParticles()` | `boolean` | Starts emitting particles on this node (fires `burstCount` for one-shot emitters). |
-| `node:stopParticles()` | `boolean` | Stops spawning new particles while allowing live ones to expire. |
-| `node:restartParticles()` | `boolean` | Clears live particles, resets state, enables emission, and fires `burstCount` if > 0. |
-| `node:emitBurst([count])` | `integer` | Spawns `count` particles immediately (or `burstCount` when omitted), clamped to `maxParticles`. |
-| `node:clearParticles()` | `boolean` | Removes all live particles immediately. |
-| `node:isParticlesEmitting()` | `boolean` | Returns `true` when the particle emitter is actively emitting. |
-| `node:getParticleCount()` | `integer` | Returns the number of currently live particles. |
-| `node:setLightEnabled(enabled)` | `boolean` | Enables or disables a `PointLight2D` or `DirectionalLight2D` on this node. |
-| `node:isLightEnabled()` | `boolean` | Returns `true` if the node has an enabled light component. |
-| `node:setLightColor(r, g, b)` | `boolean` | Sets the linear RGB color on a `PointLight2D` or `DirectionalLight2D`. |
-| `node:setLightIntensity(intensity)` | `boolean` | Sets the brightness multiplier on a `PointLight2D` or `DirectionalLight2D`. |
-| `node:setLightRadius(radius)` | `boolean` | Sets the world-space attenuation radius on a `PointLight2D`. |
-| `node:setLightCastShadows(castShadows)` | `boolean` | Enables or disables stencil shadow casting on a `PointLight2D`. |
-| `node:getLightColor()` | `r, g, b \| nil` | Returns linear RGB color for a `PointLight2D` or `DirectionalLight2D`, or `nil` if no light is present. |
-| `node:getLightIntensity()` | `number \| nil` | Returns the brightness multiplier for a light component, or `nil` if no light is present. |
-| `node:getLightRadius()` | `number \| nil` | Returns the world-space attenuation radius for a `PointLight2D`, or `nil` if missing. |
-| `node:setLightFalloff(falloff)` | `boolean` | Sets the radial attenuation exponent on a `PointLight2D` (clamped to >= `0.01`). |
-| `node:getLightFalloff()` | `number \| nil` | Returns the radial attenuation exponent for a `PointLight2D`, or `nil` if missing. |
-| `node:getLightCastShadows()` | `boolean` | Returns `true` when the `PointLight2D` casts shadows. |
-| `node:setOccluderEnabled(enabled)` | `boolean` | Enables or disables a `LightOccluder2D` on this node. |
-| `node:isOccluderEnabled()` | `boolean` | Returns `true` when the node has an enabled `LightOccluder2D`. |
-| `node:setCameraZoom(zoom)` | `boolean` | Sets the orthographic zoom factor on a `Camera2D` (clamped to >= `0.01`). |
-| `node:getCameraZoom()` | `number \| nil` | Returns the zoom factor on a `Camera2D`, or `nil` if missing. |
-| `node:setCameraIgnoreRotation(ignore)` | `boolean` | Toggles whether a `Camera2D` ignores parent rotation. |
-| `node:isCameraIgnoreRotation()` | `boolean` | Returns `true` when the `Camera2D` ignores parent rotation. |
-| `node:setCameraPrimary(primary)` | `boolean` | Marks or unmarks a `Camera2D` as primary. Passing `true` clears `primary` on all other cameras in the scene. |
-| `node:isCameraPrimary()` | `boolean` | Returns `true` when the `Camera2D` is marked primary. |
-| `node:setCameraFollowTarget(targetNode, [snap=false])` | `boolean` | Sets the runtime follow target for a `Camera2D` node (`nil` clears the target). |
-| `node:snapCameraToTarget()` | `boolean` | Immediately snaps camera smoothing to the follow target or own transform. |
-| `node:setCameraSmoothing(enabled, [speed])` | `boolean` | Enables or disables exponential camera position smoothing and sets its decay speed (1/s). |
-| `node:setCameraFollowOffset(x, y)` | `boolean` | Sets the world-space offset added to the camera follow target position. |
-| `node:setCameraLimits(enabled, [left, right, bottom, top])` | `boolean` | Configures world-space bounds clamping keeping viewport edges inside the limit rect. |
-| `node:addCameraTrauma(amount)` | `boolean` | Adds shake trauma in `[0, 1]` to the camera (uses squared falloff). |
-| `node:shakeCamera(offsetMagnitude, duration, [maxRotation=0])` | `boolean` | Triggers a timed screen shake with temporary offset/rotation overrides. |
-| `node:stopCameraShake()` | `boolean` | Immediately clears camera screen shake and trauma. |
-| `node:playPropertyAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimationPlayer` component; returns `false` if missing. |
-| `node:pausePropertyAnimation()` | none | Pauses property animation playback while preserving the current time. |
-| `node:stopPropertyAnimation()` | none | Stops property animation playback and resets time back to `0`. |
-| `node:seekPropertyAnimation(time)` | none | Seeks the active property animation clip to `time` seconds and applies all tracks. |
-| `node:getPropertyAnimation()` | `string \| nil` | Returns the active property animation clip name, or `nil` if none is selected. |
-| `node:isPropertyAnimationPlaying()` | `boolean` | Returns `true` while property animation playback is active. |
-| `node:setPropertyAnimationSpeedScale(scale)` | `boolean` | Sets the runtime speed multiplier on the entity's `AnimationPlayer`. |
-| `node:getPropertyAnimationSpeedScale()` | `number \| nil` | Returns the runtime speed multiplier on the entity's `AnimationPlayer`, or `nil` if missing. |
-| `node:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
-| `node:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
-| `node:getAngularVelocity()` | `number` | Returns angular velocity in radians per second from the entity's Box2D body (`0` if none). |
-| `node:setAngularVelocity(w)` | none | Sets angular velocity in radians per second on the entity's Box2D body (no-op if none). |
-| `node:applyForce(fx, fy)` | none | Applies a continuous force `(fx, fy)` to the entity's Box2D body (no-op if none). |
-| `node:applyImpulse(ix, iy)` | none | Applies an instant impulse `(ix, iy)` to the entity's Box2D body (no-op if none). |
-| `node:applyTorque(torque)` | none | Applies torque to the entity's Box2D body (no-op if none). |
-| `node:moveAndSlide(vx, vy, dt)` | `table` or `nil` | Moves a `CharacterBody2D` using collision sliding and updates its local transform. Returns `{ x, y, vx, vy, onFloor, onWall, onCeiling, floorNormalX, floorNormalY, wallNormalX, wallNormalY }`, or `nil` if the node or physics world is invalid. |
-| `node:isGrounded([distance=0.1], [maxSlopeDegrees=60])` | `boolean` | Checks three downward rays (left, center, right) below the entity's solid collider bounds, ignoring sensors and its own body. Returns `true` if any ray hits a surface within `distance` no steeper than `maxSlopeDegrees`. |
-| `node:connect(signal, fn)` | `integer` | Connects a Lua callback `fn(...)` to a named signal on this node and returns its connection id (`0` on failure). |
-| `node:disconnect(connectionId)` | `boolean` | Disconnects a signal connection by id and releases its Lua callback reference. |
-| `node:emit(signal, ...)` | none | Emits a named signal from this node. Supports `nil`, booleans, numbers, strings, `Node` handles, 2-element numeric tables (`vec2`), and 4-element numeric tables (`vec4`). |
-| `node:destroy()` | `boolean` | Queues this node and its descendants for deferred destruction at the end of the current tick. |
-| `node:isValid()` | `boolean` | Returns `true` when the entity is alive and not queued for destruction. |
-| `node:getParent()` | `kaira.Node` or `nil` | Returns the parent node, or `nil` for root entities. |
+| `entity:getId()` | `integer` | Returns the entity's numeric `EntityId` (`0` if invalid). |
+| `entity:getName()` | `string` | Returns the entity's name (`""` if invalid). |
+| `entity:getPosition()` | `number, number` | Returns local `x, y` position. |
+| `entity:getWorldPosition()` | `number, number` | Returns world-space `x, y` position (matches Box2D body coordinates). |
+| `entity:setPosition(x, y)` | none | Sets local `x, y` position. |
+| `entity:getRotation()` | `number` | Returns local rotation in radians. |
+| `entity:setRotation(radians)` | none | Sets local rotation in radians. |
+| `entity:getScale()` | `number, number` | Returns local `x, y` scale. |
+| `entity:setScale(x, y)` | none | Sets local `x, y` scale. |
+| `entity:setColor(r, g, b, [a=1.0])` | none | Sets the entity's `Sprite` RGBA tint color (no-op if no sprite). |
+| `entity:getColor()` | `r, g, b, a \| nil` | Returns the sprite's RGBA tint color, or `nil` if no sprite is present. |
+| `entity:setVisible(visible)` | none | Sets the entity's `Sprite` or `Tilemap` visibility boolean (no-op if neither is present). |
+| `entity:isVisible()` | `boolean` | Returns `true` when the entity's `Sprite` or `Tilemap` is visible. |
+| `entity:setFlipX(flip)` | `boolean` | Sets horizontal mirroring on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `entity:getFlipX()` | `boolean` | Returns `true` when the sprite is mirrored horizontally. |
+| `entity:setFlipY(flip)` | `boolean` | Sets vertical mirroring on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `entity:getFlipY()` | `boolean` | Returns `true` when the sprite is mirrored vertically. |
+| `entity:setSpriteSize(width, height)` | `boolean` | Sets the base world-space dimensions on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `entity:getSpriteSize()` | `width, height \| nil` | Returns the sprite's base world-space dimensions, or `nil` if no sprite is present. |
+| `entity:setSpriteLayer(layer)` | `boolean` | Sets the draw order sorting layer on the entity's `Sprite`. Returns `false` if no sprite is present. |
+| `entity:getSpriteLayer()` | `integer \| nil` | Returns the sprite's sorting layer, or `nil` if no sprite is present. |
+| `entity:setTexture(path)` | `boolean` | Sets the sprite's texture path (`nil` or `""` clears to a solid quad). Returns `false` if no sprite is present. |
+| `entity:getTexture()` | `string \| nil` | Returns the sprite's texture path, or `nil` if unset or no sprite is present. |
+| `entity:setTilemapTint(r, g, b, [a=1.0])` | `boolean` | Sets the global RGBA tint color on the entity's `Tilemap`. Returns `false` if no tilemap is present. |
+| `entity:getTilemapTint()` | `r, g, b, a \| nil` | Returns the tilemap's RGBA tint color, or `nil` if no tilemap is present. |
+| `entity:setTilemapBaseLayer(layer)` | `boolean` | Sets the starting draw order layer on the entity's `Tilemap`. Returns `false` if no tilemap is present. |
+| `entity:getTilemapBaseLayer()` | `integer \| nil` | Returns the tilemap's base sorting layer, or `nil` if no tilemap is present. |
+| `entity:getShader()` | `string \| nil` | Returns the sprite's custom SPIR-V fragment shader path, or `nil` when using the default shader or when no sprite is present. |
+| `entity:setShader(path)` | `boolean` | Sets the sprite's custom `.spv` fragment shader path (`nil` or `""` resets to the default shader). Returns `false` if no sprite is present. |
+| `entity:getShaderParam(name)` | `number \| x, y \| x, y, z, w \| nil` | Returns unpacked numeric values for the named sprite shader parameter, or `nil` if unset or no sprite is present. |
+| `entity:setShaderParam(name, ...)` | `boolean` | Sets or updates a named sprite shader parameter using 1 (`float`), 2 (`vec2`), or 4 (`vec4`) numeric arguments. Returns `false` if no sprite is present. |
+| `entity:clearShaderParams()` | none | Clears all custom sprite shader parameters (no-op if no sprite). |
+| `entity:setAtlasRegion(x, y, width, height)` | `boolean` | Enables atlas mode and sets the sprite's pixel-space sub-rectangle (`x`, `y`, `width`, `height`). Returns `false` if no sprite is present. |
+| `entity:getAtlasRegion()` | `x, y, width, height \| nil` | Returns the sprite's atlas region in pixels, or `nil` when atlas mode is disabled or no sprite is present. |
+| `entity:clearAtlasRegion()` | none | Disables atlas mode so the sprite renders the full texture (no-op if no sprite). |
+| `entity:playAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimatedSprite2D` component; returns `false` if missing. |
+| `entity:stopAnimation()` | none | Stops playback and resets the current clip to its `startFrame`. |
+| `entity:pauseAnimation()` | none | Pauses playback while keeping the current clip and frame. |
+| `entity:setAnimationFrame(index)` | none | Jumps directly to a 0-based frame index (clamped to the sheet grid). |
+| `entity:getAnimation()` | `string \| nil` | Returns the active clip name, or `nil` if none is selected. |
+| `entity:isAnimationPlaying()` | `boolean` | Returns `true` while sprite animation playback is active. |
+| `entity:startParticles()` | `boolean` | Starts emitting particles on this entity (fires `burstCount` for one-shot emitters). |
+| `entity:stopParticles()` | `boolean` | Stops spawning new particles while allowing live ones to expire. |
+| `entity:restartParticles()` | `boolean` | Clears live particles, resets state, enables emission, and fires `burstCount` if > 0. |
+| `entity:emitBurst([count])` | `integer` | Spawns `count` particles immediately (or `burstCount` when omitted), clamped to `maxParticles`. |
+| `entity:clearParticles()` | `boolean` | Removes all live particles immediately. |
+| `entity:isParticlesEmitting()` | `boolean` | Returns `true` when the particle emitter is actively emitting. |
+| `entity:getParticleCount()` | `integer` | Returns the number of currently live particles. |
+| `entity:setLightEnabled(enabled)` | `boolean` | Enables or disables a `PointLight2D` or `DirectionalLight2D` on this entity. |
+| `entity:isLightEnabled()` | `boolean` | Returns `true` if the entity has an enabled light component. |
+| `entity:setLightColor(r, g, b)` | `boolean` | Sets the linear RGB color on a `PointLight2D` or `DirectionalLight2D`. |
+| `entity:setLightIntensity(intensity)` | `boolean` | Sets the brightness multiplier on a `PointLight2D` or `DirectionalLight2D`. |
+| `entity:setLightRadius(radius)` | `boolean` | Sets the world-space attenuation radius on a `PointLight2D`. |
+| `entity:setLightCastShadows(castShadows)` | `boolean` | Enables or disables stencil shadow casting on a `PointLight2D`. |
+| `entity:getLightColor()` | `r, g, b \| nil` | Returns linear RGB color for a `PointLight2D` or `DirectionalLight2D`, or `nil` if no light is present. |
+| `entity:getLightIntensity()` | `number \| nil` | Returns the brightness multiplier for a light component, or `nil` if no light is present. |
+| `entity:getLightRadius()` | `number \| nil` | Returns the world-space attenuation radius for a `PointLight2D`, or `nil` if missing. |
+| `entity:setLightFalloff(falloff)` | `boolean` | Sets the radial attenuation exponent on a `PointLight2D` (clamped to >= `0.01`). |
+| `entity:getLightFalloff()` | `number \| nil` | Returns the radial attenuation exponent for a `PointLight2D`, or `nil` if missing. |
+| `entity:getLightCastShadows()` | `boolean` | Returns `true` when the `PointLight2D` casts shadows. |
+| `entity:setOccluderEnabled(enabled)` | `boolean` | Enables or disables a `LightOccluder2D` on this entity. |
+| `entity:isOccluderEnabled()` | `boolean` | Returns `true` when the entity has an enabled `LightOccluder2D`. |
+| `entity:setCameraZoom(zoom)` | `boolean` | Sets the orthographic zoom factor on a `Camera2D` (clamped to >= `0.01`). |
+| `entity:getCameraZoom()` | `number \| nil` | Returns the zoom factor on a `Camera2D`, or `nil` if missing. |
+| `entity:setCameraIgnoreRotation(ignore)` | `boolean` | Toggles whether a `Camera2D` ignores parent rotation. |
+| `entity:isCameraIgnoreRotation()` | `boolean` | Returns `true` when the `Camera2D` ignores parent rotation. |
+| `entity:setCameraPrimary(primary)` | `boolean` | Marks or unmarks a `Camera2D` as primary. Passing `true` clears `primary` on all other cameras in the scene. |
+| `entity:isCameraPrimary()` | `boolean` | Returns `true` when the `Camera2D` is marked primary. |
+| `entity:setCameraFollowTarget(targetEntity, [snap=false])` | `boolean` | Sets the runtime follow target for a `Camera2D` entity (`nil` clears the target). |
+| `entity:snapCameraToTarget()` | `boolean` | Immediately snaps camera smoothing to the follow target or own transform. |
+| `entity:setCameraSmoothing(enabled, [speed])` | `boolean` | Enables or disables exponential camera position smoothing and sets its decay speed (1/s). |
+| `entity:setCameraFollowOffset(x, y)` | `boolean` | Sets the world-space offset added to the camera follow target position. |
+| `entity:setCameraLimits(enabled, [left, right, bottom, top])` | `boolean` | Configures world-space bounds clamping keeping viewport edges inside the limit rect. |
+| `entity:addCameraTrauma(amount)` | `boolean` | Adds shake trauma in `[0, 1]` to the camera (uses squared falloff). |
+| `entity:shakeCamera(offsetMagnitude, duration, [maxRotation=0])` | `boolean` | Triggers a timed screen shake with temporary offset/rotation overrides. |
+| `entity:stopCameraShake()` | `boolean` | Immediately clears camera screen shake and trauma. |
+| `entity:playPropertyAnimation(name, [restart=false])` | `boolean` | Plays a named clip on the entity's `AnimationPlayer` component; returns `false` if missing. |
+| `entity:pausePropertyAnimation()` | none | Pauses property animation playback while preserving the current time. |
+| `entity:stopPropertyAnimation()` | none | Stops property animation playback and resets time back to `0`. |
+| `entity:seekPropertyAnimation(time)` | none | Seeks the active property animation clip to `time` seconds and applies all tracks. |
+| `entity:getPropertyAnimation()` | `string \| nil` | Returns the active property animation clip name, or `nil` if none is selected. |
+| `entity:isPropertyAnimationPlaying()` | `boolean` | Returns `true` while property animation playback is active. |
+| `entity:setPropertyAnimationSpeedScale(scale)` | `boolean` | Sets the runtime speed multiplier on the entity's `AnimationPlayer`. |
+| `entity:getPropertyAnimationSpeedScale()` | `number \| nil` | Returns the runtime speed multiplier on the entity's `AnimationPlayer`, or `nil` if missing. |
+| `entity:getVelocity()` | `number, number` | Returns linear velocity `vx, vy` from the entity's Box2D body (`0, 0` if none). |
+| `entity:setVelocity(vx, vy)` | none | Sets linear velocity `vx, vy` on the entity's Box2D body (no-op if none). |
+| `entity:getAngularVelocity()` | `number` | Returns angular velocity in radians per second from the entity's Box2D body (`0` if none). |
+| `entity:setAngularVelocity(w)` | none | Sets angular velocity in radians per second on the entity's Box2D body (no-op if none). |
+| `entity:applyForce(fx, fy)` | none | Applies a continuous force `(fx, fy)` to the entity's Box2D body (no-op if none). |
+| `entity:applyImpulse(ix, iy)` | none | Applies an instant impulse `(ix, iy)` to the entity's Box2D body (no-op if none). |
+| `entity:applyTorque(torque)` | none | Applies torque to the entity's Box2D body (no-op if none). |
+| `entity:moveAndSlide(vx, vy, dt)` | `table` or `nil` | Moves a `CharacterBody2D` using collision sliding and updates its local transform. Returns `{ x, y, vx, vy, onFloor, onWall, onCeiling, floorNormalX, floorNormalY, wallNormalX, wallNormalY }`, or `nil` if the entity or physics world is invalid. |
+| `entity:isGrounded([distance=0.1], [maxSlopeDegrees=60])` | `boolean` | Checks three downward rays (left, center, right) below the entity's solid collider bounds, ignoring sensors and its own body. Returns `true` if any ray hits a surface within `distance` no steeper than `maxSlopeDegrees`. |
+| `entity:connect(signal, fn)` | `integer` | Connects a Lua callback `fn(...)` to a named signal on this entity and returns its connection id (`0` on failure). |
+| `entity:disconnect(connectionId)` | `boolean` | Disconnects a signal connection by id and releases its Lua callback reference. |
+| `entity:emit(signal, ...)` | none | Emits a named signal from this entity. Supports `nil`, booleans, numbers, strings, `Entity` handles, 2-element numeric tables (`vec2`), and 4-element numeric tables (`vec4`). |
+| `entity:destroy()` | `boolean` | Queues this entity and its descendants for deferred destruction at the end of the current tick. |
+| `entity:isValid()` | `boolean` | Returns `true` when the entity is alive and not queued for destruction. |
+| `entity:getParent()` | `kaira.Entity` or `nil` | Returns the parent entity, or `nil` for root entities. |
 
 When a non-looping clip reaches its `endFrame`, the entity emits the `"animation_finished"` signal with the finished clip name as its string argument.
 When a non-looping property animation clip reaches its `duration`, the entity emits `"property_animation_finished"` with the finished clip name as its string argument.
@@ -154,10 +154,10 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 
 | Function | Returns | Description |
 | --- | --- | --- |
-| `scene.findNode(id)` | `kaira.Node` or `nil` | Looks up an entity by numeric `EntityId`. |
-| `scene.findNodeByName(name)` | `kaira.Node` or `nil` | Returns the first entity matching `name`, or `nil`. |
-| `scene.spawn(path, [x], [y], [rotation], [parent])` | `kaira.Node` or `nil` | Loads and resolves a `.kscene` prefab relative to `project.kaira`, appends it to the active scene, initializes physics, animations, scripts, and signals, calls `onReady()`, and returns the first root node (or `nil` on failure). |
-| `scene.destroy(node)` | `boolean` | Queues `node` and its descendants for deferred destruction at the end of the current tick; returns `false` if invalid or already queued. |
+| `scene.findEntity(id)` | `kaira.Entity` or `nil` | Looks up an entity by numeric `EntityId`. |
+| `scene.findEntityByName(name)` | `kaira.Entity` or `nil` | Returns the first entity matching `name`, or `nil`. |
+| `scene.spawn(path, [x], [y], [rotation], [parent])` | `kaira.Entity` or `nil` | Loads and resolves a `.kscene` prefab relative to `project.kaira`, appends it to the active scene, initializes physics, animations, scripts, and signals, calls `onReady()`, and returns the first root entity (or `nil` on failure). |
+| `scene.destroy(entity)` | `boolean` | Queues `entity` and its descendants for deferred destruction at the end of the current tick; returns `false` if invalid or already queued. |
 | `scene.change(path, [stopMusic])` | `boolean` | Queues switching to a `.kscene` file resolved relative to `project.kaira` at the end of the current tick. `stopMusic` defaults to `true`; pass `false` to keep the active music stream playing. Returns `false` if the file does not exist or no scene is active. |
 | `scene.reload([stopMusic])` | `boolean` | Queues reloading the active scene from disk at the end of the current tick. `stopMusic` defaults to `true`; pass `false` to keep the active music stream playing. Returns `false` for in-memory scenes with no source file path. |
 | `scene.getCurrentPath()` | `string` or `nil` | Returns the `.kscene` file path of the active scene, or `nil` if empty or instantiated only in memory. |
@@ -233,7 +233,7 @@ Methods on `kaira.Tween` (call with colon syntax, for example `tw:property(...)`
 
 | Method | Returns | Description |
 | --- | --- | --- |
-| `tw:property(node, path, target, duration, [ease])` | `kaira.Tween` | Animates `path` on `node` toward `target` over `duration` seconds, optionally overriding the easing curve. Supported paths: `"pos"` (`{x, y}`), `"scale"` (`{x, y}`), `"rot"` (number), `"sprite.color"` (`{r, g, b, a}`), and `"script.*"` (number, `{x, y}`, or `{x, y, z, w}`). |
+| `tw:property(entity, path, target, duration, [ease])` | `kaira.Tween` | Animates `path` on `entity` toward `target` over `duration` seconds, optionally overriding the easing curve. Supported paths: `"pos"` (`{x, y}`), `"scale"` (`{x, y}`), `"rot"` (number), `"sprite.color"` (`{r, g, b, a}`), and `"script.*"` (number, `{x, y}`, or `{x, y, z, w}`). |
 | `tw:interval(duration)` | `kaira.Tween` | Appends a delay interval in seconds. |
 | `tw:callback(fn)` | `kaira.Tween` | Appends a Lua callback step. |
 | `tw:parallel()` | `kaira.Tween` | Runs the next step in parallel with the previous step. |

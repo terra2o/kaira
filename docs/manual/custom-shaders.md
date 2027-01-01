@@ -79,6 +79,6 @@ glslangValidator -V -o shaders/custom.spv shaders/custom.frag
 ## Assigning and Animating
 
 - In the Inspector, select an entity with a **Sprite** component, set **Shader (.spv)** to a project-relative `.spv` file, and add entries under **Shader Params**.
-- In Lua scripts, call `node:setShader(path)`, `node:getShader()`, `node:setShaderParam(name, ...)`, `node:getShaderParam(name)`, and `node:clearShaderParams()`. See [Lua API Reference](lua-api-reference.md) for signatures.
+- In Lua scripts, call `entity:setShader(path)`, `entity:getShader()`, `entity:setShaderParam(name, ...)`, `entity:getShaderParam(name)`, and `entity:clearShaderParams()`. See [Lua API Reference](lua-api-reference.md) for signatures.
 
 If a referenced `.spv` file is missing or invalid, the runtime logs an error once per path and falls back to the built-in `sprite.frag`.

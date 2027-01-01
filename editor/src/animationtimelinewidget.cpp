@@ -506,7 +506,7 @@ AnimationTimelineWidget::AnimationTimelineWidget(kaira::shared::Scene *scene, QU
     rootLayout->setContentsMargins(4, 4, 4, 4);
     rootLayout->setSpacing(4);
 
-    m_emptyLabel = new QLabel(i18n("Select a node with an Animation Player component to edit property animations."), this);
+    m_emptyLabel = new QLabel(i18n("Select an entity with an Animation Player component to edit property animations."), this);
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     m_emptyLabel->setWordWrap(true);
     rootLayout->addWidget(m_emptyLabel);
@@ -745,7 +745,7 @@ AnimationTimelineWidget::AnimationTimelineWidget(kaira::shared::Scene *scene, QU
         }
     });
 
-    showEmptyState(i18n("Select a node with an Animation Player component to edit property animations."));
+    showEmptyState(i18n("Select an entity with an Animation Player component to edit property animations."));
 }
 
 void AnimationTimelineWidget::setScene(kaira::shared::Scene *scene)
@@ -899,7 +899,7 @@ void AnimationTimelineWidget::rebuildUi()
     const auto *player = currentPlayer();
     if (player == nullptr) {
         stopPreview();
-        showEmptyState(i18n("Select a node with an Animation Player component to edit property animations."));
+        showEmptyState(i18n("Select an entity with an Animation Player component to edit property animations."));
         return;
     }
 
@@ -1260,7 +1260,7 @@ void AnimationTimelineWidget::onAddScriptTrack()
         }
         targetCombo->addItem(QString::fromStdString(entity.name), QVariant::fromValue<qulonglong>(entity.id));
     }
-    form->addRow(i18n("Target Node:"), targetCombo);
+    form->addRow(i18n("Target Entity:"), targetCombo);
 
     auto *propEdit = new QLineEdit(&dialog);
     propEdit->setPlaceholderText(QStringLiteral("speed"));

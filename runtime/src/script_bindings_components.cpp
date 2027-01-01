@@ -48,9 +48,9 @@ void readOptionalEntityId(lua_State *L, int tableIndex, const char *key, shared:
     lua_getfield(L, tableIndex, key);
     if (lua_isnumber(L, -1)) {
         out = static_cast<shared::EntityId>(lua_tointeger(L, -1));
-    } else if (const auto *node = static_cast<NodeUserdata *>(luaL_testudata(L, -1, kNodeMetatable))) {
-        if (node->scene && node->scene->registry().valid(node->entity)) {
-            if (const auto *idComp = node->scene->registry().try_get<IdComponent>(node->entity)) {
+    } else if (const auto *ent = static_cast<EntityUserdata *>(luaL_testudata(L, -1, kEntityMetatable))) {
+        if (ent->scene && ent->scene->registry().valid(ent->entity)) {
+            if (const auto *idComp = ent->scene->registry().try_get<IdComponent>(ent->entity)) {
                 out = idComp->id;
             }
         }
@@ -778,7 +778,7 @@ bool parseComponentFromLua(lua_State *L, std::string_view typeName, int optsInde
 
 } // namespace
 
-int sceneCreateNode(lua_State *L)
+int sceneCreateEntity(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
     if (!bridge || !bridge->self || !bridge->scene || !*bridge->scene) {
@@ -800,28 +800,28 @@ int sceneCreateNode(lua_State *L)
 
     shared::EntityId parentId = shared::kInvalidEntityId;
     if (!lua_isnoneornil(L, 5)) {
-        if (const auto *parentNode = static_cast<NodeUserdata *>(luaL_testudata(L, 5, kNodeMetatable))) {
-            if (parentNode->scene && parentNode->scene->registry().valid(parentNode->entity)) {
-                if (const auto *idComp = parentNode->scene->registry().try_get<IdComponent>(parentNode->entity)) {
+        if (const auto *parentEnt = static_cast<EntityUserdata *>(luaL_testudata(L, 5, kEntityMetatable))) {
+            if (parentEnt->scene && parentEnt->scene->registry().valid(parentEnt->entity)) {
+                if (const auto *idComp = parentEnt->scene->registry().try_get<IdComponent>(parentEnt->entity)) {
                     parentId = idComp->id;
                 }
             }
         }
     }
 
-    const entt::entity entity = bridge->self->createNode(name, transform, parentId);
+    const entt::entity entity = bridge->self->createEntity(name, transform, parentId);
     if (entity == entt::null) {
         lua_pushnil(L);
         return 1;
     }
-    pushNode(L, *bridge->scene, entity);
+    pushEntity(L, *bridge->scene, entity);
     return 1;
 }
 
-int nodeAddComponent(lua_State *L)
+int entityAddComponent(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
-    const auto *node = static_cast<NodeUserdata *>(luaL_checkudata(L, 1, kNodeMetatable));
+    const auto *ent = static_cast<EntityUserdata *>(luaL_checkudata(L, 1, kEntityMetatable));
     const char *typeName = luaL_checkstring(L, 2);
     int optsIndex = 0;
     if (!lua_isnoneornil(L, 3)) {
@@ -829,7 +829,7 @@ int nodeAddComponent(lua_State *L)
         optsIndex = 3;
     }
 
-    if (!bridge || !bridge->self || !node || !node->scene || !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->self || !ent || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushboolean(L, 0);
         return 1;
     }
@@ -843,33 +843,33 @@ int nodeAddComponent(lua_State *L)
         return 1;
     }
 
-    lua_pushboolean(L, bridge->self->addComponent(node->entity, data) ? 1 : 0);
+    lua_pushboolean(L, bridge->self->addComponent(ent->entity, data) ? 1 : 0);
     return 1;
 }
 
-int nodeRemoveComponent(lua_State *L)
+int entityRemoveComponent(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
-    const auto *node = static_cast<NodeUserdata *>(luaL_checkudata(L, 1, kNodeMetatable));
+    const auto *ent = static_cast<EntityUserdata *>(luaL_checkudata(L, 1, kEntityMetatable));
     const char *typeName = luaL_checkstring(L, 2);
-    if (!bridge || !bridge->self || !node || !node->scene || !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->self || !ent || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushboolean(L, 0);
         return 1;
     }
-    lua_pushboolean(L, bridge->self->removeComponent(node->entity, typeName) ? 1 : 0);
+    lua_pushboolean(L, bridge->self->removeComponent(ent->entity, typeName) ? 1 : 0);
     return 1;
 }
 
-int nodeHasComponent(lua_State *L)
+int entityHasComponent(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
-    const auto *node = static_cast<NodeUserdata *>(luaL_checkudata(L, 1, kNodeMetatable));
+    const auto *ent = static_cast<EntityUserdata *>(luaL_checkudata(L, 1, kEntityMetatable));
     const char *typeName = luaL_checkstring(L, 2);
-    if (!bridge || !bridge->self || !node || !node->scene || !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->self || !ent || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushboolean(L, 0);
         return 1;
     }
-    lua_pushboolean(L, bridge->self->hasComponent(node->entity, typeName) ? 1 : 0);
+    lua_pushboolean(L, bridge->self->hasComponent(ent->entity, typeName) ? 1 : 0);
     return 1;
 }
 

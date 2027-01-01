@@ -674,7 +674,7 @@ inline SceneResolveResult expandSceneInstance(const SceneInstanceComponent &inst
 
 } // namespace detail
 
-/// expands all `SceneInstanceComponent` nodes in `root` into a flat `ResolvedScene` with overrides applied
+/// expands all `SceneInstanceComponent` entities in `root` into a flat `ResolvedScene` with overrides applied
 inline SceneResolveResult resolveScene(const Scene &root, const SceneLoadCallback &loader, const std::string &rootPath = {})
 {
     SceneResolveResult result;

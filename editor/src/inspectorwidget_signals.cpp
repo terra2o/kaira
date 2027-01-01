@@ -247,7 +247,7 @@ void InspectorWidget::onConnectSignal()
         targetCombo->addItem(QStringLiteral("%1 (#%2)").arg(QString::fromStdString(entity.name)).arg(entity.id), static_cast<qulonglong>(entity.id));
     }
     if (targetCombo->count() == 0) {
-        KMessageBox::information(this, i18n("Attach a Lua script to at least one node before connecting a signal."), i18n("Connect Signal"));
+        KMessageBox::information(this, i18n("Attach a Lua script to at least one entity before connecting a signal."), i18n("Connect Signal"));
         return;
     }
     form->addRow(i18n("Target"), targetCombo);

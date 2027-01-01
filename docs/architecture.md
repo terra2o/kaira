@@ -35,7 +35,7 @@ Candidate KF6 modules used or planned for `editor/` and `tools/`:
 - Windowing and input: SDL3
 - Graphics API: Vulkan only
 - Math: GLM, configured via `shared/` with `GLM_FORCE_RADIANS` and `GLM_FORCE_DEPTH_ZERO_TO_ONE`
-- ECS: EnTT v3.14.0 (MIT, single-header vendored in `third_party/entt/`), used as storage underneath a Godot-style node hierarchy layer (`HierarchyComponent` and Lua node API)
+- ECS: EnTT v3.14.0 (MIT, single-header vendored in `third_party/entt/`), used as storage underneath a Godot-style entity hierarchy layer (`HierarchyComponent` and Lua entity API)
 - Project manifest: `project.kaira`, a plain-text INI-style file defined and serialized in `shared/` using only the C++ standard library
 - In-game UI: RmlUi (MIT) with FreeType for fonts, bridged via DataModel and named events
 - Asset packing: loose directory in development, ZIP archive via vendored `miniz` (MIT) in exports, both behind an asset-source interface

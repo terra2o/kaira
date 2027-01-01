@@ -21,10 +21,10 @@ enum class ScriptApiSymbolKind {
 
 /// metadata describing a single global, module function, enum constant, userdata method, or lifecycle callback
 struct ScriptApiSymbol {
-    std::string_view scope; ///< empty for globals/callbacks, module name (`"scene"`), or type (`"Node"`, `"Tween"`)
+    std::string_view scope; ///< empty for globals/callbacks, module name (`"scene"`), or type (`"Entity"`, `"Tween"`)
     std::string_view name; ///< Lua identifier
     std::string_view signature; ///< parameter list shown alongside the name, e.g. `"(x, y)"`
-    std::string_view returnType; ///< short return type label, e.g. `"Node|nil"` or `"bool"`
+    std::string_view returnType; ///< short return type label, e.g. `"Entity|nil"` or `"bool"`
     std::string_view doc; ///< one-line summary shown in completion tooltips
     ScriptApiSymbolKind kind = ScriptApiSymbolKind::Function; ///< symbol category
 };

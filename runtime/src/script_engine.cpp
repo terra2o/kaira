@@ -33,31 +33,31 @@ extern "C" {
 namespace kaira::runtime
 {
 
-using detail::checkNode;
+using detail::checkEntity;
 using detail::EngineBridge;
+using detail::entityConnectSignal;
+using detail::entityDestroy;
+using detail::entityDisconnectSignal;
+using detail::entityEmitSignal;
+using detail::entityGetParent;
+using detail::entityIsValid;
+using detail::EntityUserdata;
 using detail::getBridge;
 using detail::kAudioFunctions;
 using detail::kEngineRegistryKey;
+using detail::kEntityMetatable;
+using detail::kEntityMethods;
 using detail::kInputFunctions;
-using detail::kNodeMetatable;
-using detail::kNodeMethods;
 using detail::kTweenFunctions;
 using detail::kTweenMetatable;
 using detail::kTweenMethods;
 using detail::kUiFunctions;
-using detail::nodeConnectSignal;
-using detail::nodeDestroy;
-using detail::nodeDisconnectSignal;
-using detail::nodeEmitSignal;
-using detail::nodeGetParent;
-using detail::nodeIsValid;
-using detail::NodeUserdata;
 using detail::playSourceFromResources;
-using detail::pushNode;
+using detail::pushEntity;
 using detail::pushSignalArg;
 using detail::readVecFromTable;
 using detail::resolveLuaAssetPath;
-using detail::sceneCreateNode;
+using detail::sceneCreateEntity;
 using detail::TweenUserdata;
 
 namespace detail
@@ -93,17 +93,17 @@ EngineBridge *getBridge(lua_State *L)
     return bridge;
 }
 
-NodeUserdata *checkNode(lua_State *L, int index)
+EntityUserdata *checkEntity(lua_State *L, int index)
 {
-    return static_cast<NodeUserdata *>(luaL_checkudata(L, index, kNodeMetatable));
+    return static_cast<EntityUserdata *>(luaL_checkudata(L, index, kEntityMetatable));
 }
 
-void pushNode(lua_State *L, RuntimeScene *scene, entt::entity entity)
+void pushEntity(lua_State *L, RuntimeScene *scene, entt::entity entity)
 {
-    auto *ud = static_cast<NodeUserdata *>(lua_newuserdata(L, sizeof(NodeUserdata)));
+    auto *ud = static_cast<EntityUserdata *>(lua_newuserdata(L, sizeof(EntityUserdata)));
     ud->scene = scene;
     ud->entity = entity;
-    luaL_getmetatable(L, kNodeMetatable);
+    luaL_getmetatable(L, kEntityMetatable);
     lua_setmetatable(L, -2);
 }
 
@@ -551,7 +551,7 @@ int luaLog(lua_State *L)
     return 0;
 }
 
-int sceneFindNode(lua_State *L)
+int sceneFindEntity(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
     const auto id = static_cast<shared::EntityId>(luaL_checkinteger(L, 1));
@@ -564,11 +564,11 @@ int sceneFindNode(lua_State *L)
         lua_pushnil(L);
         return 1;
     }
-    pushNode(L, *bridge->scene, entity);
+    pushEntity(L, *bridge->scene, entity);
     return 1;
 }
 
-int sceneFindNodeByName(lua_State *L)
+int sceneFindEntityByName(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
     const char *targetName = luaL_checkstring(L, 1);
@@ -580,7 +580,7 @@ int sceneFindNodeByName(lua_State *L)
     const auto view = registry.view<NameComponent>();
     for (const entt::entity entity : view) {
         if (view.get<NameComponent>(entity).name == targetName) {
-            pushNode(L, *bridge->scene, entity);
+            pushEntity(L, *bridge->scene, entity);
             return 1;
         }
     }
@@ -611,9 +611,9 @@ int sceneSpawn(lua_State *L)
 
     shared::EntityId parentId = shared::kInvalidEntityId;
     if (!lua_isnoneornil(L, 5)) {
-        if (const auto *parentNode = static_cast<NodeUserdata *>(luaL_testudata(L, 5, kNodeMetatable))) {
-            if (parentNode->scene && parentNode->scene->registry().valid(parentNode->entity)) {
-                if (const auto *idComp = parentNode->scene->registry().try_get<IdComponent>(parentNode->entity)) {
+        if (const auto *parentEnt = static_cast<EntityUserdata *>(luaL_testudata(L, 5, kEntityMetatable))) {
+            if (parentEnt->scene && parentEnt->scene->registry().valid(parentEnt->entity)) {
+                if (const auto *idComp = parentEnt->scene->registry().try_get<IdComponent>(parentEnt->entity)) {
                     parentId = idComp->id;
                 }
             }
@@ -626,23 +626,23 @@ int sceneSpawn(lua_State *L)
         return 1;
     }
 
-    pushNode(L, *bridge->scene, spawned);
+    pushEntity(L, *bridge->scene, spawned);
     return 1;
 }
 
 int sceneDestroy(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
-    const auto *node = static_cast<NodeUserdata *>(luaL_testudata(L, 1, kNodeMetatable));
-    if (!bridge || !bridge->self || !node || !node->scene || !node->scene->registry().valid(node->entity)) {
+    const auto *ent = static_cast<EntityUserdata *>(luaL_testudata(L, 1, kEntityMetatable));
+    if (!bridge || !bridge->self || !ent || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushboolean(L, 0);
         return 1;
     }
-    if (bridge->self->isPendingDestroy(node->entity)) {
+    if (bridge->self->isPendingDestroy(ent->entity)) {
         lua_pushboolean(L, 0);
         return 1;
     }
-    bridge->self->queueDestroy(node->entity);
+    bridge->self->queueDestroy(ent->entity);
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -766,42 +766,42 @@ int sceneGetLightingQuality(lua_State *L)
 namespace detail
 {
 
-int nodeDestroy(lua_State *L)
+int entityDestroy(lua_State *L)
 {
     return sceneDestroy(L);
 }
 
-int nodeIsValid(lua_State *L)
+int entityIsValid(lua_State *L)
 {
     EngineBridge *bridge = getBridge(L);
-    const auto *node = static_cast<NodeUserdata *>(luaL_testudata(L, 1, kNodeMetatable));
-    if (!node || !node->scene || !node->scene->registry().valid(node->entity)) {
+    const auto *ent = static_cast<EntityUserdata *>(luaL_testudata(L, 1, kEntityMetatable));
+    if (!ent || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushboolean(L, 0);
         return 1;
     }
-    const bool pending = (bridge && bridge->self) ? bridge->self->isPendingDestroy(node->entity) : false;
+    const bool pending = (bridge && bridge->self) ? bridge->self->isPendingDestroy(ent->entity) : false;
     lua_pushboolean(L, pending ? 0 : 1);
     return 1;
 }
 
-int nodeGetParent(lua_State *L)
+int entityGetParent(lua_State *L)
 {
-    const auto *node = checkNode(L, 1);
-    if (!node->scene || !node->scene->registry().valid(node->entity)) {
+    const auto *ent = checkEntity(L, 1);
+    if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushnil(L);
         return 1;
     }
-    const auto *hierarchy = node->scene->registry().try_get<HierarchyComponent>(node->entity);
+    const auto *hierarchy = ent->scene->registry().try_get<HierarchyComponent>(ent->entity);
     if (!hierarchy || hierarchy->parent == shared::kInvalidEntityId) {
         lua_pushnil(L);
         return 1;
     }
-    const entt::entity parent = node->scene->findEntity(hierarchy->parent);
-    if (parent == entt::null || !node->scene->registry().valid(parent)) {
+    const entt::entity parent = ent->scene->findEntity(hierarchy->parent);
+    if (parent == entt::null || !ent->scene->registry().valid(parent)) {
         lua_pushnil(L);
         return 1;
     }
-    pushNode(L, node->scene, parent);
+    pushEntity(L, ent->scene, parent);
     return 1;
 }
 
@@ -840,7 +840,7 @@ void pushSignalArg(lua_State *L, RuntimeScene *scene, const SignalArg &arg)
                 if (scene) {
                     const entt::entity entity = scene->findEntity(value.id);
                     if (entity != entt::null) {
-                        pushNode(L, scene, entity);
+                        pushEntity(L, scene, entity);
                         return;
                     }
                 }
@@ -875,9 +875,9 @@ SignalArg readSignalArg(lua_State *L, int index)
         return std::string(str, len);
     }
     if (luaType == LUA_TUSERDATA) {
-        if (auto *node = static_cast<NodeUserdata *>(luaL_testudata(L, absIndex, kNodeMetatable))) {
-            if (node->scene && node->scene->registry().valid(node->entity)) {
-                if (const auto *id = node->scene->registry().try_get<IdComponent>(node->entity)) {
+        if (auto *ent = static_cast<EntityUserdata *>(luaL_testudata(L, absIndex, kEntityMetatable))) {
+            if (ent->scene && ent->scene->registry().valid(ent->entity)) {
+                if (const auto *id = ent->scene->registry().try_get<IdComponent>(ent->entity)) {
                     return SignalEntityRef{id->id};
                 }
             }
@@ -899,19 +899,19 @@ SignalArg readSignalArg(lua_State *L, int index)
 
 } // namespace
 
-int nodeConnectSignal(lua_State *L)
+int entityConnectSignal(lua_State *L)
 {
-    const auto *node = checkNode(L, 1);
+    const auto *ent = checkEntity(L, 1);
     const char *signalName = luaL_checkstring(L, 2);
     luaL_checktype(L, 3, LUA_TFUNCTION);
 
     EngineBridge *bridge = getBridge(L);
-    if (!bridge || !bridge->signals || !*bridge->signals || !node->scene || !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->signals || !*bridge->signals || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushinteger(L, static_cast<lua_Integer>(kInvalidSignalConnectionId));
         return 1;
     }
 
-    const auto *emitterId = node->scene->registry().try_get<IdComponent>(node->entity);
+    const auto *emitterId = ent->scene->registry().try_get<IdComponent>(ent->entity);
     if (!emitterId) {
         lua_pushinteger(L, static_cast<lua_Integer>(kInvalidSignalConnectionId));
         return 1;
@@ -962,9 +962,9 @@ int nodeConnectSignal(lua_State *L)
     return 1;
 }
 
-int nodeDisconnectSignal(lua_State *L)
+int entityDisconnectSignal(lua_State *L)
 {
-    (void)checkNode(L, 1);
+    (void)checkEntity(L, 1);
     const auto id = static_cast<SignalConnectionId>(luaL_checkinteger(L, 2));
     EngineBridge *bridge = getBridge(L);
     const bool removed = (bridge && bridge->signals && *bridge->signals) ? (*bridge->signals)->disconnect(id) : false;
@@ -972,16 +972,16 @@ int nodeDisconnectSignal(lua_State *L)
     return 1;
 }
 
-int nodeEmitSignal(lua_State *L)
+int entityEmitSignal(lua_State *L)
 {
-    const auto *node = checkNode(L, 1);
+    const auto *ent = checkEntity(L, 1);
     const char *signalName = luaL_checkstring(L, 2);
     EngineBridge *bridge = getBridge(L);
-    if (!bridge || !bridge->signals || !*bridge->signals || !node->scene || !node->scene->registry().valid(node->entity)) {
+    if (!bridge || !bridge->signals || !*bridge->signals || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         return 0;
     }
 
-    const auto *emitterId = node->scene->registry().try_get<IdComponent>(node->entity);
+    const auto *emitterId = ent->scene->registry().try_get<IdComponent>(ent->entity);
     if (!emitterId) {
         return 0;
     }
@@ -1005,9 +1005,9 @@ namespace
 {
 
 const luaL_Reg kSceneFunctions[] = {
-    {"findNode", sceneFindNode},
-    {"findNodeByName", sceneFindNodeByName},
-    {"createNode", sceneCreateNode},
+    {"findEntity", sceneFindEntity},
+    {"findEntityByName", sceneFindEntityByName},
+    {"createEntity", sceneCreateEntity},
     {"spawn", sceneSpawn},
     {"destroy", sceneDestroy},
     {"change", sceneChange},
@@ -1068,9 +1068,9 @@ bool ScriptEngine::init()
     bridge->cameraProvider = &m_cameraProvider;
     lua_setfield(m_lua, LUA_REGISTRYINDEX, kEngineRegistryKey);
 
-    luaL_newmetatable(m_lua, kNodeMetatable);
+    luaL_newmetatable(m_lua, kEntityMetatable);
     lua_newtable(m_lua);
-    luaL_setfuncs(m_lua, kNodeMethods, 0);
+    luaL_setfuncs(m_lua, kEntityMethods, 0);
     lua_setfield(m_lua, -2, "__index");
     lua_pop(m_lua, 1);
 
@@ -1758,10 +1758,10 @@ bool ScriptEngine::loadAndBindScript(RuntimeScene &scene, entt::entity entity, c
     return true;
 }
 
-entt::entity ScriptEngine::createNode(const std::string &name, const shared::Transform &transform, shared::EntityId parentId)
+entt::entity ScriptEngine::createEntity(const std::string &name, const shared::Transform &transform, shared::EntityId parentId)
 {
     if (!m_scene) {
-        logMessage(ScriptLogLevel::Error, "cannot create node: no active scene");
+        logMessage(ScriptLogLevel::Error, "cannot create entity: no active scene");
         return entt::null;
     }
     return m_scene->createEntity(name, transform, parentId);
@@ -2365,8 +2365,8 @@ int ScriptEngine::createEntityEnvironment(RuntimeScene &scene, entt::entity enti
     lua_setfield(m_lua, -2, "__index");
     lua_setmetatable(m_lua, -2);
 
-    pushNode(m_lua, &scene, entity);
-    lua_setfield(m_lua, -2, "node");
+    pushEntity(m_lua, &scene, entity);
+    lua_setfield(m_lua, -2, "entity");
 
     installExportsHelper(m_lua, lua_absindex(m_lua, -1));
 

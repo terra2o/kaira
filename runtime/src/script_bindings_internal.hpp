@@ -33,11 +33,11 @@ class UiContext;
 namespace kaira::runtime::detail
 {
 
-inline constexpr const char *kNodeMetatable = "kaira.Node";
+inline constexpr const char *kEntityMetatable = "kaira.Entity";
 inline constexpr const char *kTweenMetatable = "kaira.Tween";
 inline constexpr const char *kEngineRegistryKey = "kaira.ScriptEngine";
 
-struct NodeUserdata {
+struct EntityUserdata {
     RuntimeScene *scene = nullptr;
     entt::entity entity = entt::null;
 };
@@ -65,8 +65,8 @@ struct TweenUserdata {
 
 // shared helpers defined in script_engine.cpp
 EngineBridge *getBridge(lua_State *L);
-NodeUserdata *checkNode(lua_State *L, int index);
-void pushNode(lua_State *L, RuntimeScene *scene, entt::entity entity);
+EntityUserdata *checkEntity(lua_State *L, int index);
+void pushEntity(lua_State *L, RuntimeScene *scene, entt::entity entity);
 bool readVecFromTable(lua_State *L, int index, int count, float *outValues);
 std::string resolveLuaAssetPath(lua_State *L, const char *rawPath);
 bool playSourceFromResources(AudioEngine *audio,
@@ -78,23 +78,23 @@ bool playSourceFromResources(AudioEngine *audio,
                              std::string_view bus = "Master");
 void pushSignalArg(lua_State *L, RuntimeScene *scene, const SignalArg &arg);
 
-// node methods defined in script_engine.cpp / script_bindings_components.cpp
-int nodeDestroy(lua_State *L);
-int nodeIsValid(lua_State *L);
-int nodeGetParent(lua_State *L);
-int nodeConnectSignal(lua_State *L);
-int nodeDisconnectSignal(lua_State *L);
-int nodeEmitSignal(lua_State *L);
-int sceneCreateNode(lua_State *L);
-int nodeAddComponent(lua_State *L);
-int nodeRemoveComponent(lua_State *L);
-int nodeHasComponent(lua_State *L);
+// entity methods defined in script_engine.cpp / script_bindings_components.cpp
+int entityDestroy(lua_State *L);
+int entityIsValid(lua_State *L);
+int entityGetParent(lua_State *L);
+int entityConnectSignal(lua_State *L);
+int entityDisconnectSignal(lua_State *L);
+int entityEmitSignal(lua_State *L);
+int sceneCreateEntity(lua_State *L);
+int entityAddComponent(lua_State *L);
+int entityRemoveComponent(lua_State *L);
+int entityHasComponent(lua_State *L);
 
 extern const luaL_Reg kTweenMethods[];
 extern const luaL_Reg kTweenFunctions[];
 extern const luaL_Reg kUiFunctions[];
 extern const luaL_Reg kAudioFunctions[];
 extern const luaL_Reg kInputFunctions[];
-extern const luaL_Reg kNodeMethods[];
+extern const luaL_Reg kEntityMethods[];
 
 } // namespace kaira::runtime::detail

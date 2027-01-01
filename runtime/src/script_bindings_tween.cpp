@@ -148,11 +148,11 @@ Tween::Callback makeLuaTweenCallback(lua_State *L, int funcIndex)
 int tweenPropertyLua(lua_State *L)
 {
     auto tw = resolveTween(L, 1);
-    const auto *node = checkNode(L, 2);
+    const auto *ent = checkEntity(L, 2);
     const char *pathCStr = luaL_checkstring(L, 3);
     const double duration = luaL_checknumber(L, 5);
 
-    if (!tw || !node->scene || !node->scene->registry().valid(node->entity)) {
+    if (!tw || !ent->scene || !ent->scene->registry().valid(ent->entity)) {
         lua_pushvalue(L, 1);
         return 1;
     }
@@ -167,9 +167,9 @@ int tweenPropertyLua(lua_State *L)
     ScriptEngine *scripts = bridge ? bridge->self : nullptr;
     EaseType ease = EaseType::Linear;
     if (readEaseArgument(L, 6, ease)) {
-        tw->tweenProperty(*node->scene, node->entity, path, target, duration, ease, scripts);
+        tw->tweenProperty(*ent->scene, ent->entity, path, target, duration, ease, scripts);
     } else {
-        tw->tweenProperty(*node->scene, node->entity, path, target, duration, scripts);
+        tw->tweenProperty(*ent->scene, ent->entity, path, target, duration, scripts);
     }
 
     lua_pushvalue(L, 1);

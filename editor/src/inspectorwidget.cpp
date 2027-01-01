@@ -98,7 +98,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_form->addRow(i18n("Parent"), m_parentLabel);
 
     m_entityCountLabel = new QLabel(m_editorContainer);
-    m_form->addRow(i18n("Nodes"), m_entityCountLabel);
+    m_form->addRow(i18n("Entities"), m_entityCountLabel);
 
     auto makeVec2Row = [this](QDoubleSpinBox *&x, QDoubleSpinBox *&y, double defaultVal, double step) {
         auto *row = new QWidget(m_editorContainer);
@@ -317,7 +317,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_animNoSpriteWarning = new QWidget(m_animSpriteGroup);
     auto *animWarnLayout = new QVBoxLayout(m_animNoSpriteWarning);
     animWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *animWarnLabel = new QLabel(i18n("No Sprite component found on this node. Add a Sprite with a texture to display frames."), m_animNoSpriteWarning);
+    auto *animWarnLabel = new QLabel(i18n("No Sprite component found on this entity. Add a Sprite with a texture to display frames."), m_animNoSpriteWarning);
     animWarnLabel->setWordWrap(true);
     animWarnLayout->addWidget(animWarnLabel);
     m_animNoSpriteWarning->setStyleSheet(
@@ -505,8 +505,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_colNoBodyWarning = new QWidget(m_colliderGroup);
     auto *colWarnLayout = new QVBoxLayout(m_colNoBodyWarning);
     colWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *colWarnLabel = new QLabel(i18n("No parent Rigid Body 2D node found. This collider only defines a shape and will not simulate or collide on its own."),
-                                    m_colNoBodyWarning);
+    auto *colWarnLabel =
+        new QLabel(i18n("No parent physics body entity found. This collider only defines a shape and will not simulate or collide on its own."),
+                   m_colNoBodyWarning);
     colWarnLabel->setWordWrap(true);
     colWarnLayout->addWidget(colWarnLabel);
     m_colNoBodyWarning->setStyleSheet(
@@ -577,7 +578,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_areaNoColliderWarning = new QWidget(m_areaGroup);
     auto *areaWarnLayout = new QVBoxLayout(m_areaNoColliderWarning);
     areaWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *areaWarnLabel = new QLabel(i18n("No Collider 2D child node attached. This area will not detect overlaps."), m_areaNoColliderWarning);
+    auto *areaWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This area will not detect overlaps."), m_areaNoColliderWarning);
     areaWarnLabel->setWordWrap(true);
     auto *areaAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_areaNoColliderWarning);
     areaWarnLayout->addWidget(areaWarnLabel);
@@ -638,7 +639,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_cbNoColliderWarning = new QWidget(m_characterBodyGroup);
     auto *cbWarnLayout = new QVBoxLayout(m_cbNoColliderWarning);
     cbWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *cbWarnLabel = new QLabel(i18n("No Collider 2D child node attached. This body will not collide with anything."), m_cbNoColliderWarning);
+    auto *cbWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_cbNoColliderWarning);
     cbWarnLabel->setWordWrap(true);
     auto *cbAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_cbNoColliderWarning);
     cbWarnLayout->addWidget(cbWarnLabel);
@@ -727,7 +728,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_sbNoColliderWarning = new QWidget(m_staticBodyGroup);
     auto *sbWarnLayout = new QVBoxLayout(m_sbNoColliderWarning);
     sbWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *sbWarnLabel = new QLabel(i18n("No Collider 2D child node attached. This body will not collide with anything."), m_sbNoColliderWarning);
+    auto *sbWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_sbNoColliderWarning);
     sbWarnLabel->setWordWrap(true);
     auto *sbAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_sbNoColliderWarning);
     sbWarnLayout->addWidget(sbWarnLabel);
@@ -798,7 +799,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_abNoColliderWarning = new QWidget(m_animatableBodyGroup);
     auto *abWarnLayout = new QVBoxLayout(m_abNoColliderWarning);
     abWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *abWarnLabel = new QLabel(i18n("No Collider 2D child node attached. This body will not collide with anything."), m_abNoColliderWarning);
+    auto *abWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_abNoColliderWarning);
     abWarnLabel->setWordWrap(true);
     auto *abAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_abNoColliderWarning);
     abWarnLayout->addWidget(abWarnLabel);
@@ -863,7 +864,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     m_rbNoColliderWarning = new QWidget(m_rigidBodyGroup);
     auto *warnLayout = new QVBoxLayout(m_rbNoColliderWarning);
     warnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *warnLabel = new QLabel(i18n("No Collider 2D child node attached. This body will not collide with anything."), m_rbNoColliderWarning);
+    auto *warnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_rbNoColliderWarning);
     warnLabel->setWordWrap(true);
     auto *addColliderQuickButton = new QPushButton(i18n("Add Child Collider 2D"), m_rbNoColliderWarning);
     warnLayout->addWidget(warnLabel);
@@ -2027,7 +2028,7 @@ void InspectorWidget::populateAddComponentMenu(QMenu *menu)
         QAction *action = menu->addAction(label);
         if (entity->hasComponent<T>()) {
             action->setEnabled(false);
-            action->setToolTip(i18n("Already attached to this node"));
+            action->setToolTip(i18n("Already attached to this entity"));
             return;
         }
         connect(action, &QAction::triggered, this, [this, label]() {
@@ -2040,12 +2041,12 @@ void InspectorWidget::populateAddComponentMenu(QMenu *menu)
         QAction *action = menu->addAction(label);
         if (entity->hasComponent<T>()) {
             action->setEnabled(false);
-            action->setToolTip(i18n("Already attached to this node"));
+            action->setToolTip(i18n("Already attached to this entity"));
             return;
         }
         if (entityHasBody) {
             action->setEnabled(false);
-            action->setToolTip(i18n("Only one physics body type can be attached per node"));
+            action->setToolTip(i18n("Only one physics body type can be attached per entity"));
             return;
         }
         connect(action, &QAction::triggered, this, [this, label]() {
@@ -2082,7 +2083,7 @@ void InspectorWidget::populateAddComponentMenu(QMenu *menu)
     QAction *scriptAction = menu->addAction(i18n("Script"));
     if (const auto *existingScript = entity->getComponent<kaira::shared::ScriptComponent>(); existingScript != nullptr && !existingScript->scriptPath.empty()) {
         scriptAction->setEnabled(false);
-        scriptAction->setToolTip(i18n("Already attached to this node"));
+        scriptAction->setToolTip(i18n("Already attached to this entity"));
     } else {
         connect(scriptAction, &QAction::triggered, this, &InspectorWidget::onBrowseScript);
     }

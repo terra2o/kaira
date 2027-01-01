@@ -41,7 +41,7 @@ CreateEntityCommand::CreateEntityCommand(kaira::shared::Scene *scene,
                                          SceneSyncCallback onSync,
                                          std::vector<kaira::shared::ComponentData> initialComponents,
                                          QUndoCommand *parent)
-    : QUndoCommand(i18n("Create Node"), parent)
+    : QUndoCommand(i18n("Create Entity"), parent)
     , m_scene(scene)
     , m_onSync(std::move(onSync))
 {
@@ -81,7 +81,7 @@ void CreateEntityCommand::redo()
 }
 
 DeleteEntityCommand::DeleteEntityCommand(kaira::shared::Scene *scene, kaira::shared::EntityId entityId, SceneSyncCallback onSync, QUndoCommand *parent)
-    : QUndoCommand(i18n("Delete Node"), parent)
+    : QUndoCommand(i18n("Delete Entity"), parent)
     , m_scene(scene)
     , m_rootId(entityId)
     , m_snapshot(captureSubtree(scene, entityId))
@@ -122,7 +122,7 @@ RenameEntityCommand::RenameEntityCommand(kaira::shared::Scene *scene,
                                          std::string newName,
                                          SceneSyncCallback onSync,
                                          QUndoCommand *parent)
-    : QUndoCommand(i18n("Rename Node"), parent)
+    : QUndoCommand(i18n("Rename Entity"), parent)
     , m_scene(scene)
     , m_entityId(entityId)
     , m_oldName(std::move(oldName))
@@ -165,7 +165,7 @@ ReparentEntityCommand::ReparentEntityCommand(kaira::shared::Scene *scene,
                                              kaira::shared::EntityId newBeforeId,
                                              SceneSyncCallback onSync,
                                              QUndoCommand *parent)
-    : QUndoCommand(i18n("Move Node"), parent)
+    : QUndoCommand(i18n("Move Entity"), parent)
     , m_scene(scene)
     , m_entityId(entityId)
     , m_oldParent(oldParent)

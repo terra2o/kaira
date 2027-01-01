@@ -114,9 +114,9 @@ public:
     void setInput(const Input *input);
     /// binds the optional active camera provider used by `input.getMouseWorldPosition()`
     void setCameraProvider(CameraProvider provider);
-    /// binds the optional physics world exposed to Lua scripts and node velocity methods
+    /// binds the optional physics world exposed to Lua scripts and entity velocity methods
     void setPhysics(PhysicsWorld2D *physics);
-    /// binds the optional signal dispatcher exposed to Lua `node:connect`, `node:disconnect`, and `node:emit`
+    /// binds the optional signal dispatcher exposed to Lua `entity:connect`, `entity:disconnect`, and `entity:emit`
     void setSignalDispatcher(SignalDispatcher *dispatcher);
     /// binds the optional tween manager exposed to Lua `tween.create()`
     void setTweenManager(TweenManager *tweens);
@@ -146,7 +146,7 @@ public:
                              bool applyRootTransform = false,
                              shared::EntityId parentId = shared::kInvalidEntityId);
     /// creates a new empty entity in the active scene and returns its handle (or `entt::null` if no scene is active)
-    entt::entity createNode(const std::string &name = {}, const shared::Transform &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
+    entt::entity createEntity(const std::string &name = {}, const shared::Transform &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
     /// attaches or replaces `component` on `entity` in the active scene and synchronizes dependent runtime subsystems
     bool addComponent(entt::entity entity, const shared::ComponentData &component);
     /// removes the component identified by `typeName` (snake_case) from `entity` and tears down dependent runtime state

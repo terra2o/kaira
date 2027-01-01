@@ -591,7 +591,7 @@ void testSignalConnectionsRoundTripAndV7Migration()
     writeText(tmpV7.path,
               "kaira_scene 7\n"
               "name \"LegacyV7\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  pos 0 0\n"
               "  rot 0\n"
               "  scale 1 1\n");
@@ -658,7 +658,7 @@ void testAnimatedSprite2DRoundTripAndV8Migration()
     writeText(tmpV8.path,
               "kaira_scene 8\n"
               "name \"LegacyV8\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  pos 0 0\n"
               "  rot 0\n"
               "  scale 1 1\n");
@@ -673,7 +673,7 @@ void testAnimatedSprite2DRoundTripAndV8Migration()
     writeText(tmpBad.path,
               "kaira_scene 9\n"
               "name \"Bad\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  anim_clip \"idle\" 0 1 12 1\n");
     kaira::shared::Scene loadedBad;
     CHECK(!kaira::shared::loadScene(tmpBad.string(), loadedBad).ok);
@@ -729,7 +729,7 @@ void testSpriteShaderRoundTripAndV10Migration()
     writeText(tmpV10.path,
               "kaira_scene 10\n"
               "name \"LegacyV10\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  pos 0 0\n"
               "  rot 0\n"
               "  scale 1 1\n"
@@ -823,7 +823,7 @@ void testParticleEmitter2DRoundTripAndV11Migration()
     writeText(tmpV11.path,
               "kaira_scene 11\n"
               "name \"LegacyV11\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  pos 0 0\n"
               "  rot 0\n"
               "  scale 1 1\n");
@@ -837,7 +837,7 @@ void testParticleEmitter2DRoundTripAndV11Migration()
     writeText(tmpOrphan.path,
               "kaira_scene 12\n"
               "name \"Bad\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  particle_motion 0 0 0 0 90 45 1 2 0 0 0 0 0 0 0\n");
     kaira::shared::Scene loadedBad;
     CHECK(!kaira::shared::loadScene(tmpOrphan.string(), loadedBad).ok);
@@ -919,7 +919,7 @@ void testLighting2DRoundTripAndV12Migration()
     writeText(tmpV12.path,
               "kaira_scene 12\n"
               "name \"LegacyV12\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  pos 0 0\n"
               "  rot 0\n"
               "  scale 1 1\n");
@@ -934,7 +934,7 @@ void testLighting2DRoundTripAndV12Migration()
     writeText(tmpOrphan.path,
               "kaira_scene 13\n"
               "name \"Bad\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  occluder_vertex 1 2\n");
     kaira::shared::Scene loadedBad;
     CHECK(!kaira::shared::loadScene(tmpOrphan.string(), loadedBad).ok);
@@ -943,7 +943,7 @@ void testLighting2DRoundTripAndV12Migration()
     writeText(tmpBoxVert.path,
               "kaira_scene 13\n"
               "name \"BadBox\"\n"
-              "entity 1 0 \"Node\"\n"
+              "entity 1 0 \"Entity\"\n"
               "  light_occluder2d box 1 1 0 0 1 1 0.5\n"
               "  occluder_vertex 1 2\n");
     kaira::shared::Scene loadedBadBox;

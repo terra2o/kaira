@@ -45,7 +45,7 @@ In **Filesystem**, the **Create New...** menu includes **New UI Document...** (b
 
 The **Scene Hierarchy** dock lists the entity tree for the active `.kscene` file. From here you can:
 
-- Add typed entities and child nodes.
+- Add typed entities and child entities.
 - Drag and drop entities to reparent them.
 - Drag `.kscene` files from the **Filesystem** panel into the hierarchy to create nested **Scene Instances**.
 - Inspect instanced children (shown read-only inside the instance).

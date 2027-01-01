@@ -14,7 +14,7 @@ Saves always write `kProjectFormatVersion`. When an older version is loaded, `lo
 [project]
 format_version = 1
 name = "My Game"
-kaira_version = "0.89.1"
+kaira_version = "0.90.0"
 entry_scene = "scenes/main.kscene"
 texture_filter = linear
 gravity = 0 -9.81

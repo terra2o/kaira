@@ -53,7 +53,7 @@ struct SignalConnection {
     bool oneShot = false; ///< automatically disconnect after the first emission when true
 };
 
-/// single node in a `Scene` hierarchy
+/// single entity in a `Scene` hierarchy
 struct Entity {
     EntityId id = kInvalidEntityId; ///< unique id within its owning scene
     std::string name; ///< display name

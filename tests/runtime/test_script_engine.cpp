@@ -79,27 +79,27 @@ int main()
     const std::string playerScript = R"lua(
 speed = 5.0
 function onReady()
-    local x, y = node:getPosition()
-    node:setPosition(x + 2.0, y)
-    log("ready:" .. node:getName())
+    local x, y = entity:getPosition()
+    entity:setPosition(x + 2.0, y)
+    log("ready:" .. entity:getName())
 end
 function onUpdate(dt)
-    local x, y = node:getPosition()
-    node:setPosition(x + speed * dt, y)
+    local x, y = entity:getPosition()
+    entity:setPosition(x + speed * dt, y)
 end
 function onFixedUpdate(fixedDt)
-    local x, y = node:getPosition()
-    node:setPosition(x, y + fixedDt)
+    local x, y = entity:getPosition()
+    entity:setPosition(x, y + fixedDt)
 end
 function onDestroy()
-    log("destroy:" .. node:getName())
+    log("destroy:" .. entity:getName())
 end
 )lua";
 
     const std::string enemyScript = R"lua(
 speed = 100.0
 function onReady()
-    local other = scene.findNode(1)
+    local other = scene.findEntity(1)
     if other then
         log("found:" .. other:getName())
     end
@@ -135,8 +135,8 @@ exports = {
 }
 
 function onReady()
-    local x, y = node:getPosition()
-    node:setPosition(x + props.speed, y + props.lives)
+    local x, y = entity:getPosition()
+    entity:setPosition(x + props.speed, y + props.lives)
     log("mode:" .. props.mode .. ":enabled:" .. tostring(props.enabled))
 end
 )lua";
@@ -241,7 +241,7 @@ function onReady()
     local hit = physics.raycast(0.0, 1.4, 0.0, -2.0)
     if hit then
         log("hit:" .. tostring(hit.entity))
-        node:setVelocity(3.0, 8.0)
+        entity:setVelocity(3.0, 8.0)
     end
 
     local miss = physics.raycast(50.0, 50.0, 0.0, -1.0)
@@ -249,18 +249,18 @@ function onReady()
         log("miss:nil")
     end
 
-    local vx, vy = node:getVelocity()
+    local vx, vy = entity:getVelocity()
     log("vel:" .. tostring(vx) .. "," .. tostring(vy))
 
-    log("groundedDefault:" .. tostring(node:isGrounded()))
-    log("groundedFar:" .. tostring(node:isGrounded(1.2)))
+    log("groundedDefault:" .. tostring(entity:isGrounded()))
+    log("groundedFar:" .. tostring(entity:isGrounded(1.2)))
 end
 )lua";
 
     check(scripts.loadScriptString(physScene, jumperHandle, physicsScript, "physics.lua"), "load physics script");
     check(approxEqual(physics.gravity().y, -12.0f), "physics.setGravity updated world gravity");
     const auto vel = physics.linearVelocity(jumperId);
-    check(approxEqual(vel.x, 3.0f) && approxEqual(vel.y, 8.0f), "node:setVelocity updated body velocity");
+    check(approxEqual(vel.x, 3.0f) && approxEqual(vel.y, 8.0f), "entity:setVelocity updated body velocity");
 
     bool sawHit = false;
     bool sawMiss = false;
@@ -282,14 +282,14 @@ end
     }
     check(sawHit, "physics.raycast hit ground entity");
     check(sawMiss, "physics.raycast returned nil on miss");
-    check(sawGroundedDefault, "node:isGrounded() returned false when airborne");
-    check(sawGroundedFar, "node:isGrounded(1.2) returned true when ground is within distance");
+    check(sawGroundedDefault, "entity:isGrounded() returned false when airborne");
+    check(sawGroundedFar, "entity:isGrounded(1.2) returned true when ground is within distance");
 
     scripts.clearScene();
     scripts.setPhysics(nullptr);
     physics.shutdown();
 
-    // test Lua signals (node:connect, node:disconnect, node:emit, scene.findNodeByName, and SignalEntityRef -> Node)
+    // test Lua signals (entity:connect, entity:disconnect, entity:emit, scene.findEntityByName, and SignalEntityRef -> Entity)
     kaira::shared::Scene sigSharedScene;
     auto &pad = sigSharedScene.createEntity("Pad");
     const auto padId = pad.id;
@@ -305,7 +305,7 @@ end
     const std::string signalScript = R"lua(
 local connId = nil
 function onReady()
-    local padNode = scene.findNodeByName("Pad")
+    local padNode = scene.findEntityByName("Pad")
     if not padNode then
         log("sig:no_pad")
         return
@@ -318,7 +318,7 @@ function onReady()
     end)
     padNode:emit("custom", "gold", 3)
     padNode:disconnect(connId)
-    log("sig_missing:" .. tostring(scene.findNodeByName("DoesNotExist")))
+    log("sig_missing:" .. tostring(scene.findEntityByName("DoesNotExist")))
 end
 )lua";
     check(scripts.loadScriptString(sigScene, heroHandle, signalScript, "signals.lua"), "load signal script");
@@ -341,18 +341,18 @@ end
             sawEnterAfterDisconnect = true;
         }
     }
-    check(sawCustom, "node:emit delivered custom signal args");
-    check(sawMissing, "scene.findNodeByName returned nil for missing entity");
+    check(sawCustom, "entity:emit delivered custom signal args");
+    check(sawMissing, "scene.findEntityByName returned nil for missing entity");
     check(!sawEnterAfterDisconnect, "disconnected Lua signal callback did not fire");
 
-    // verify active Lua callback receives Node userdata for SignalEntityRef and C++ listeners survive clearScene
+    // verify active Lua callback receives Entity userdata for SignalEntityRef and C++ listeners survive clearScene
     int cppListenerCalls = 0;
     const auto cppConnId = signalDispatcher.connect(padId, "body_entered", [&cppListenerCalls](std::span<const kaira::runtime::SignalArg>) {
         ++cppListenerCalls;
     });
     const std::string enterScript = R"lua(
 function onReady()
-    local padNode = scene.findNodeByName("Pad")
+    local padNode = scene.findEntityByName("Pad")
     padNode:connect("body_entered", function(body)
         log("sig_active_enter:" .. body:getName())
     end)
@@ -367,7 +367,7 @@ end
             sawActiveEnter = true;
         }
     }
-    check(sawActiveEnter, "Lua signal callback received Node userdata for SignalEntityRef");
+    check(sawActiveEnter, "Lua signal callback received Entity userdata for SignalEntityRef");
     check(cppListenerCalls == 1, "C++ signal listener invoked");
 
     scripts.clearScene();
@@ -453,10 +453,10 @@ end
     const entt::entity zoneHandle = areaScene.findEntity(zoneId);
     const std::string areaScript = R"lua(
 function onReady()
-    node:connect("body_entered", function(other)
+    entity:connect("body_entered", function(other)
         log("area_enter:" .. other:getName())
     end)
-    node:connect("body_exited", function(other)
+    entity:connect("body_exited", function(other)
         log("area_exit:" .. other:getName())
     end)
 end
@@ -544,11 +544,11 @@ end
     const entt::entity actorHandle = animRuntimeScene.findEntity(actorId);
     const std::string actorScript = R"lua(
 function onReady()
-    node:connect("animation_finished", function(clipName)
+    entity:connect("animation_finished", function(clipName)
         log("anim_done:" .. clipName)
     end)
-    local ok = node:playAnimation("swing")
-    log("anim_started:" .. tostring(ok) .. ":" .. tostring(node:getAnimation()) .. ":" .. tostring(node:isAnimationPlaying()))
+    local ok = entity:playAnimation("swing")
+    log("anim_started:" .. tostring(ok) .. ":" .. tostring(entity:getAnimation()) .. ":" .. tostring(entity:isAnimationPlaying()))
 end
 )lua";
     check(scripts.loadScriptString(animRuntimeScene, actorHandle, actorScript, "actor.lua"), "load actor animation script");
@@ -595,12 +595,12 @@ end
     scripts.setSignalDispatcher(&signalDispatcher);
     const std::string propActorScript = R"lua(
 function onReady()
-    node:connect("property_animation_finished", function(clipName)
+    entity:connect("property_animation_finished", function(clipName)
         log("prop_done:" .. clipName .. ":" .. tostring(props.power))
     end)
-    local ok = node:playPropertyAnimation("boost")
+    local ok = entity:playPropertyAnimation("boost")
     log("prop_started:" .. tostring(ok))
-    node:seekPropertyAnimation(0.5)
+    entity:seekPropertyAnimation(0.5)
     log("prop_seek:" .. tostring(props.power))
 end
 )lua";
@@ -628,7 +628,7 @@ end
     scripts.clearScene();
     scripts.setSignalDispatcher(nullptr);
 
-    // node:setPosition must teleport the underlying Box2D body so moveAndSlide does not snap back
+    // entity:setPosition must teleport the underlying Box2D body so moveAndSlide does not snap back
     kaira::shared::Scene tpSceneShared;
     auto &tpActor = tpSceneShared.createEntity("Teleporter");
     tpActor.transform.position = {5.0f, 3.0f};
@@ -652,9 +652,9 @@ end
                                    tpHandle,
                                    R"lua(
 function onReady()
-    node:setPosition(0.0, -4.0)
-    node:moveAndSlide(0.0, 0.0, 0.016)
-    local x, y = node:getPosition()
+    entity:setPosition(0.0, -4.0)
+    entity:moveAndSlide(0.0, 0.0, 0.016)
+    local x, y = entity:getPosition()
     log(string.format("tp:%.2f:%.2f", x, y))
 end
 )lua",
@@ -666,7 +666,7 @@ end
             sawTeleported = true;
         }
     }
-    check(sawTeleported, "node:setPosition updates physics body before moveAndSlide");
+    check(sawTeleported, "entity:setPosition updates physics body before moveAndSlide");
     scripts.clearScene();
     scripts.setPhysics(nullptr);
     tpPhysics.shutdown();
@@ -784,7 +784,7 @@ end
         scripts.setAudioEngine(nullptr);
     }
 
-    // scene.spawn / scene.destroy / node:destroy / node:isValid / node:getParent
+    // scene.spawn / scene.destroy / entity:destroy / entity:isValid / entity:getParent
     {
         namespace fs = std::filesystem;
         const fs::path tempDir = fs::temp_directory_path() / "kaira_test_lua_spawn";
@@ -799,10 +799,10 @@ exports({
     tag = "default",
 })
 function onReady()
-    log("spawn_ready:" .. node:getName() .. ":" .. tostring(props.tag))
+    log("spawn_ready:" .. entity:getName() .. ":" .. tostring(props.tag))
 end
 function onDestroy()
-    log("spawn_destroy:" .. node:getName())
+    log("spawn_destroy:" .. entity:getName())
 end
 )lua";
         }
@@ -848,7 +848,7 @@ destroyedDuringUpdate = false
 function onReady()
     local bad = scene.spawn("missing.kscene")
     log("bad_nil:" .. tostring(bad == nil))
-    spawned = scene.spawn("bullet.kscene", 7.0, 3.0, 0.5, node)
+    spawned = scene.spawn("bullet.kscene", 7.0, 3.0, 0.5, entity)
     if spawned then
         local x, y = spawned:getPosition()
         local parent = spawned:getParent()
@@ -887,7 +887,7 @@ end
         check(!errors.empty(), "scene.spawn logs error for missing prefab");
         check(sawReady, "spawned prefab script runs onReady with props override");
         check(sawPos, "scene.spawn applies position, rotation, and parent");
-        check(sawValidBefore, "spawned node reports valid before destroy");
+        check(sawValidBefore, "spawned entity reports valid before destroy");
         check(spawnScene.registry().storage<entt::entity>().free_list() == 3, "spawned root + child exist alongside spawner");
 
         // find the spawned bullet entity id to verify physics body creation & removal
@@ -912,7 +912,7 @@ end
                 sawDestroy = true;
             }
         }
-        check(sawQueued, "node:destroy queues teardown and immediately marks node invalid");
+        check(sawQueued, "entity:destroy queues teardown and immediately marks entity invalid");
         check(sawDestroy, "deferred destroy invokes onDestroy at end of update");
         check(spawnScene.findEntity(bulletId) == entt::null, "destroyed prefab root removed from scene");
         check(spawnScene.registry().storage<entt::entity>().free_list() == 1, "destroyed prefab subtree removes children");
@@ -953,7 +953,7 @@ function onUpdate(dt)
     local r2 = scene.change("scene_b.kscene", false)
     log("a_queued:" .. tostring(r1) .. ":" .. tostring(r2))
     -- current scene is still active until end of tick
-    log("a_still_here:" .. tostring(scene.findNodeByName("NodeA") ~= nil))
+    log("a_still_here:" .. tostring(scene.findEntityByName("NodeA") ~= nil))
 end
 
 function onDestroy()
@@ -963,7 +963,7 @@ end
 
         writeText(tempDir / "scene_b.lua", R"lua(
 function onReady()
-    log("b_ready:" .. tostring(scene.findNodeByName("NodeB") ~= nil))
+    log("b_ready:" .. tostring(scene.findEntityByName("NodeB") ~= nil))
 end
 
 function onUpdate(dt)
@@ -1378,7 +1378,7 @@ end
         scripts.setInput(nullptr);
     }
 
-    // custom sprite shader bindings on Node
+    // custom sprite shader bindings on Entity
     {
         kaira::shared::Scene shaderScene;
         shaderScene.name = "ShaderBindings";
@@ -1399,43 +1399,43 @@ end
                                        spriteHandle,
                                        R"lua(
 function onReady()
-    log("initial:" .. tostring(node:getShader()))
-    log("set:" .. tostring(node:setShader("shaders/pulse.spv")))
-    log("after:" .. tostring(node:getShader()))
+    log("initial:" .. tostring(entity:getShader()))
+    log("set:" .. tostring(entity:setShader("shaders/pulse.spv")))
+    log("after:" .. tostring(entity:getShader()))
 
-    log("p_miss:" .. tostring(node:getShaderParam("missing")))
-    log("p_f:" .. tostring(node:setShaderParam("intensity", 1.5)))
-    log("p_f_upd:" .. tostring(node:setShaderParam("intensity", 2.25)))
-    log("p_f_get:" .. tostring(node:getShaderParam("intensity")))
+    log("p_miss:" .. tostring(entity:getShaderParam("missing")))
+    log("p_f:" .. tostring(entity:setShaderParam("intensity", 1.5)))
+    log("p_f_upd:" .. tostring(entity:setShaderParam("intensity", 2.25)))
+    log("p_f_get:" .. tostring(entity:getShaderParam("intensity")))
 
-    log("p_v2:" .. tostring(node:setShaderParam("offset", 0.25, -0.5)))
-    local ox, oy = node:getShaderParam("offset")
+    log("p_v2:" .. tostring(entity:setShaderParam("offset", 0.25, -0.5)))
+    local ox, oy = entity:getShaderParam("offset")
     log("p_v2_get:" .. tostring(ox) .. "," .. tostring(oy))
 
-    log("p_v4:" .. tostring(node:setShaderParam("tint", 1.0, 0.5, 0.25, 0.75)))
-    local r, g, b, a = node:getShaderParam("tint")
+    log("p_v4:" .. tostring(entity:setShaderParam("tint", 1.0, 0.5, 0.25, 0.75)))
+    local r, g, b, a = entity:getShaderParam("tint")
     log("p_v4_get:" .. tostring(r) .. "," .. tostring(g) .. "," .. tostring(b) .. "," .. tostring(a))
 
-    local okBad = pcall(function() node:setShaderParam("bad", 1, 2, 3) end)
+    local okBad = pcall(function() entity:setShaderParam("bad", 1, 2, 3) end)
     log("p_bad:" .. tostring(okBad))
-    local okEmpty = pcall(function() node:setShaderParam("bad") end)
+    local okEmpty = pcall(function() entity:setShaderParam("bad") end)
     log("p_empty:" .. tostring(okEmpty))
 
-    node:clearShaderParams()
-    log("p_cleared:" .. tostring(node:getShaderParam("intensity")))
+    entity:clearShaderParams()
+    log("p_cleared:" .. tostring(entity:getShaderParam("intensity")))
 
-    node:setShader(nil)
-    log("cleared_nil:" .. tostring(node:getShader()))
-    node:setShader("shaders/other.spv")
-    node:setShader("")
-    log("cleared_empty:" .. tostring(node:getShader()))
+    entity:setShader(nil)
+    log("cleared_nil:" .. tostring(entity:getShader()))
+    entity:setShader("shaders/other.spv")
+    entity:setShader("")
+    log("cleared_empty:" .. tostring(entity:getShader()))
 
-    log("atlas_init:" .. tostring(node:getAtlasRegion()))
-    log("atlas_set:" .. tostring(node:setAtlasRegion(8, 16, 32, 48)))
-    local ax, ay, aw, ah = node:getAtlasRegion()
+    log("atlas_init:" .. tostring(entity:getAtlasRegion()))
+    log("atlas_set:" .. tostring(entity:setAtlasRegion(8, 16, 32, 48)))
+    local ax, ay, aw, ah = entity:getAtlasRegion()
     log("atlas_get:" .. tostring(ax) .. "," .. tostring(ay) .. "," .. tostring(aw) .. "," .. tostring(ah))
-    node:clearAtlasRegion()
-    log("atlas_cleared:" .. tostring(node:getAtlasRegion()))
+    entity:clearAtlasRegion()
+    log("atlas_cleared:" .. tostring(entity:getAtlasRegion()))
 end
 )lua",
                                        "sprite_shader.lua"),
@@ -1445,49 +1445,49 @@ end
                                        plainHandle,
                                        R"lua(
 function onReady()
-    log("plain_get:" .. tostring(node:getShader()))
-    log("plain_set:" .. tostring(node:setShader("shaders/pulse.spv")))
-    log("plain_pset:" .. tostring(node:setShaderParam("x", 1.0)))
-    log("plain_pget:" .. tostring(node:getShaderParam("x")))
-    node:clearShaderParams()
-    log("plain_atlas_get:" .. tostring(node:getAtlasRegion()))
-    log("plain_atlas_set:" .. tostring(node:setAtlasRegion(0, 0, 16, 16)))
+    log("plain_get:" .. tostring(entity:getShader()))
+    log("plain_set:" .. tostring(entity:setShader("shaders/pulse.spv")))
+    log("plain_pset:" .. tostring(entity:setShaderParam("x", 1.0)))
+    log("plain_pget:" .. tostring(entity:getShaderParam("x")))
+    entity:clearShaderParams()
+    log("plain_atlas_get:" .. tostring(entity:getAtlasRegion()))
+    log("plain_atlas_set:" .. tostring(entity:setAtlasRegion(0, 0, 16, 16)))
 end
 )lua",
                                        "plain_shader.lua"),
-              "load plain node shader script");
+              "load plain entity shader script");
 
         auto hasLog = [&logs](const std::string &expected) {
             return std::find(logs.begin(), logs.end(), expected) != logs.end();
         };
 
-        check(hasLog("initial:nil"), "node:getShader returns nil initially");
-        check(hasLog("set:true"), "node:setShader returns true on sprite");
-        check(hasLog("after:shaders/pulse.spv"), "node:getShader returns updated shader path");
-        check(hasLog("p_miss:nil"), "node:getShaderParam returns nil for unknown parameter");
-        check(hasLog("p_f:true"), "node:setShaderParam accepts float");
-        check(hasLog("p_f_upd:true"), "node:setShaderParam updates existing float");
-        check(hasLog("p_f_get:2.25"), "node:getShaderParam returns updated float");
-        check(hasLog("p_v2:true"), "node:setShaderParam accepts vec2");
-        check(hasLog("p_v2_get:0.25,-0.5"), "node:getShaderParam returns unpacked vec2");
-        check(hasLog("p_v4:true"), "node:setShaderParam accepts vec4");
-        check(hasLog("p_v4_get:1.0,0.5,0.25,0.75"), "node:getShaderParam returns unpacked vec4");
-        check(hasLog("p_bad:false"), "node:setShaderParam rejects 3 numeric arguments");
-        check(hasLog("p_empty:false"), "node:setShaderParam rejects 0 numeric arguments");
-        check(hasLog("p_cleared:nil"), "node:clearShaderParams removes all parameters");
-        check(hasLog("cleared_nil:nil"), "node:setShader(nil) clears shaderPath");
-        check(hasLog("cleared_empty:nil"), "node:setShader(\"\") clears shaderPath");
+        check(hasLog("initial:nil"), "entity:getShader returns nil initially");
+        check(hasLog("set:true"), "entity:setShader returns true on sprite");
+        check(hasLog("after:shaders/pulse.spv"), "entity:getShader returns updated shader path");
+        check(hasLog("p_miss:nil"), "entity:getShaderParam returns nil for unknown parameter");
+        check(hasLog("p_f:true"), "entity:setShaderParam accepts float");
+        check(hasLog("p_f_upd:true"), "entity:setShaderParam updates existing float");
+        check(hasLog("p_f_get:2.25"), "entity:getShaderParam returns updated float");
+        check(hasLog("p_v2:true"), "entity:setShaderParam accepts vec2");
+        check(hasLog("p_v2_get:0.25,-0.5"), "entity:getShaderParam returns unpacked vec2");
+        check(hasLog("p_v4:true"), "entity:setShaderParam accepts vec4");
+        check(hasLog("p_v4_get:1.0,0.5,0.25,0.75"), "entity:getShaderParam returns unpacked vec4");
+        check(hasLog("p_bad:false"), "entity:setShaderParam rejects 3 numeric arguments");
+        check(hasLog("p_empty:false"), "entity:setShaderParam rejects 0 numeric arguments");
+        check(hasLog("p_cleared:nil"), "entity:clearShaderParams removes all parameters");
+        check(hasLog("cleared_nil:nil"), "entity:setShader(nil) clears shaderPath");
+        check(hasLog("cleared_empty:nil"), "entity:setShader(\"\") clears shaderPath");
 
-        check(hasLog("plain_get:nil"), "node:getShader returns nil without sprite");
-        check(hasLog("plain_set:false"), "node:setShader returns false without sprite");
-        check(hasLog("plain_pset:false"), "node:setShaderParam returns false without sprite");
-        check(hasLog("plain_pget:nil"), "node:getShaderParam returns nil without sprite");
-        check(hasLog("atlas_init:nil"), "node:getAtlasRegion returns nil initially");
-        check(hasLog("atlas_set:true"), "node:setAtlasRegion returns true on sprite");
-        check(hasLog("atlas_get:8.0,16.0,32.0,48.0"), "node:getAtlasRegion returns pixel rect");
-        check(hasLog("atlas_cleared:nil"), "node:clearAtlasRegion disables atlas mode");
-        check(hasLog("plain_atlas_get:nil"), "node:getAtlasRegion returns nil without sprite");
-        check(hasLog("plain_atlas_set:false"), "node:setAtlasRegion returns false without sprite");
+        check(hasLog("plain_get:nil"), "entity:getShader returns nil without sprite");
+        check(hasLog("plain_set:false"), "entity:setShader returns false without sprite");
+        check(hasLog("plain_pset:false"), "entity:setShaderParam returns false without sprite");
+        check(hasLog("plain_pget:nil"), "entity:getShaderParam returns nil without sprite");
+        check(hasLog("atlas_init:nil"), "entity:getAtlasRegion returns nil initially");
+        check(hasLog("atlas_set:true"), "entity:setAtlasRegion returns true on sprite");
+        check(hasLog("atlas_get:8.0,16.0,32.0,48.0"), "entity:getAtlasRegion returns pixel rect");
+        check(hasLog("atlas_cleared:nil"), "entity:clearAtlasRegion disables atlas mode");
+        check(hasLog("plain_atlas_get:nil"), "entity:getAtlasRegion returns nil without sprite");
+        check(hasLog("plain_atlas_set:false"), "entity:setAtlasRegion returns false without sprite");
 
         const auto *sprite = runtimeShaderScene.registry().try_get<kaira::runtime::SpriteComponent>(spriteHandle);
         check(sprite != nullptr && sprite->shaderPath.empty() && sprite->shaderParams.empty(), "cleared shader path and params reflected on SpriteComponent");
@@ -1495,7 +1495,7 @@ end
         scripts.clearScene();
     }
 
-    // particle emitter Lua Node methods
+    // particle emitter Lua Entity methods
     {
         kaira::shared::Scene particleScene;
         auto &emitterEntity = particleScene.createEntity("Emitter");
@@ -1515,19 +1515,19 @@ end
                                        emitterHandle,
                                        R"lua(
 function onReady()
-    log("init_emit:" .. tostring(node:isParticlesEmitting()))
-    log("init_count:" .. tostring(node:getParticleCount()))
-    log("burst_default:" .. tostring(node:emitBurst()))
-    log("after_burst:" .. tostring(node:getParticleCount()))
-    log("burst_5:" .. tostring(node:emitBurst(5)))
-    log("start:" .. tostring(node:startParticles()))
-    log("emitting_now:" .. tostring(node:isParticlesEmitting()))
-    log("stop:" .. tostring(node:stopParticles()))
-    log("emitting_stopped:" .. tostring(node:isParticlesEmitting()))
-    log("clear:" .. tostring(node:clearParticles()))
-    log("after_clear:" .. tostring(node:getParticleCount()))
-    log("restart:" .. tostring(node:restartParticles()))
-    log("after_restart:" .. tostring(node:getParticleCount()))
+    log("init_emit:" .. tostring(entity:isParticlesEmitting()))
+    log("init_count:" .. tostring(entity:getParticleCount()))
+    log("burst_default:" .. tostring(entity:emitBurst()))
+    log("after_burst:" .. tostring(entity:getParticleCount()))
+    log("burst_5:" .. tostring(entity:emitBurst(5)))
+    log("start:" .. tostring(entity:startParticles()))
+    log("emitting_now:" .. tostring(entity:isParticlesEmitting()))
+    log("stop:" .. tostring(entity:stopParticles()))
+    log("emitting_stopped:" .. tostring(entity:isParticlesEmitting()))
+    log("clear:" .. tostring(entity:clearParticles()))
+    log("after_clear:" .. tostring(entity:getParticleCount()))
+    log("restart:" .. tostring(entity:restartParticles()))
+    log("after_restart:" .. tostring(entity:getParticleCount()))
 end
 )lua",
                                        "particles.lua"),
@@ -1595,8 +1595,8 @@ function onReady()
     dumpTable("MouseButton", MouseButton)
     dumpTable("GamepadButton", GamepadButton)
     dumpTable("GamepadAxis", GamepadAxis)
-    local nodeMt = getmetatable(node)
-    dumpTable("Node", nodeMt and nodeMt.__index or nil)
+    local entityMt = getmetatable(entity)
+    dumpTable("Entity", entityMt and entityMt.__index or nil)
     local tw = tween.create()
     local twMt = tw and getmetatable(tw) or nil
     dumpTable("Tween", twMt and twMt.__index or nil)
@@ -1657,14 +1657,14 @@ function onReady()
     scene.setAmbientColor(0.2, 0.3, 0.4, 0.5)
     local ar, ag, ab, ai = scene.getAmbientColor()
     scene.setLightingQuality("performance")
-    node:setLightEnabled(false)
-    node:setLightColor(1.0, 0.5, 0.25)
-    node:setLightIntensity(2.5)
-    node:setLightRadius(9.0)
-    node:setLightCastShadows(true)
+    entity:setLightEnabled(false)
+    entity:setLightColor(1.0, 0.5, 0.25)
+    entity:setLightIntensity(2.5)
+    entity:setLightRadius(9.0)
+    entity:setLightCastShadows(true)
     if scene.isLightingEnabled()
         and scene.getLightingQuality() == "performance"
-        and not node:isLightEnabled()
+        and not entity:isLightEnabled()
         and math.abs(ar - 0.2) < 1e-4
         and math.abs(ag - 0.3) < 1e-4
         and math.abs(ab - 0.4) < 1e-4
@@ -1689,9 +1689,9 @@ end
                                        sunEntity,
                                        R"lua(
 function onReady()
-    node:setLightColor(0.8, 0.7, 0.6)
-    node:setLightIntensity(0.9)
-    node:setLightEnabled(false)
+    entity:setLightColor(0.8, 0.7, 0.6)
+    entity:setLightIntensity(0.9)
+    entity:setLightEnabled(false)
 end
 )lua",
                                        "dir_light.lua"),
@@ -1744,16 +1744,16 @@ end
                                        camEntity,
                                        R"lua(
 function onReady()
-    local player = scene.findNodeByName("Player")
-    assert(node:setCameraFollowOffset(5, -5))
-    assert(node:setCameraSmoothing(true, 8))
-    assert(node:setCameraLimits(true, -100, 100, -80, 80))
-    assert(node:setCameraFollowTarget(player, true))
-    assert(node:snapCameraToTarget())
-    assert(node:addCameraTrauma(0.5))
-    assert(node:shakeCamera(10, 0.25, 0.03))
-    assert(node:stopCameraShake())
-    assert(node:setCameraFollowTarget(nil, false))
+    local player = scene.findEntityByName("Player")
+    assert(entity:setCameraFollowOffset(5, -5))
+    assert(entity:setCameraSmoothing(true, 8))
+    assert(entity:setCameraLimits(true, -100, 100, -80, 80))
+    assert(entity:setCameraFollowTarget(player, true))
+    assert(entity:snapCameraToTarget())
+    assert(entity:addCameraTrauma(0.5))
+    assert(entity:shakeCamera(10, 0.25, 0.03))
+    assert(entity:stopCameraShake())
+    assert(entity:setCameraFollowTarget(nil, false))
 end
 )lua",
                                        "camera_helpers.lua"),
@@ -1768,7 +1768,7 @@ end
         scripts.clearScene();
     }
 
-    // runtime node creation and component add/remove/has (C++ and Lua)
+    // runtime entity creation and component add/remove/has (C++ and Lua)
     {
         namespace fs = std::filesystem;
         const fs::path tempDir = fs::temp_directory_path() / "kaira_test_dynamic_nodes";
@@ -1779,24 +1779,24 @@ end
             std::ofstream out(tempDir / "dyn.lua");
             out << R"lua(
 function onReady()
-    log("dyn_ready:" .. node:getName())
+    log("dyn_ready:" .. entity:getName())
 end
 function onDestroy()
-    log("dyn_destroy:" .. node:getName())
+    log("dyn_destroy:" .. entity:getName())
 end
 )lua";
         }
 
         kaira::runtime::RuntimeScene scene;
         kaira::runtime::PhysicsWorld2D physics;
-        check(physics.init({0.0f, -9.81f}), "init physics for dynamic node test");
+        check(physics.init({0.0f, -9.81f}), "init physics for dynamic entity test");
         scripts.setPhysics(&physics);
         scripts.setBasePath(tempDir.string());
         scripts.bindScene(scene);
 
         // C++ API
-        const entt::entity cppNode = scripts.createNode("CppNode", {{2.0f, 3.0f}, 0.0f, {1.0f, 1.0f}});
-        check(cppNode != entt::null, "ScriptEngine::createNode returns valid entity");
+        const entt::entity cppNode = scripts.createEntity("CppNode", {{2.0f, 3.0f}, 0.0f, {1.0f, 1.0f}});
+        check(cppNode != entt::null, "ScriptEngine::createEntity returns valid entity");
         const auto cppNodeId = scene.registry().get<kaira::runtime::IdComponent>(cppNode).id;
 
         kaira::shared::SpriteComponent spriteData;
@@ -1816,8 +1816,8 @@ end
         // child collider shapes attach to parent body and survive sibling add/remove
         kaira::shared::StaticBody2DComponent staticData;
         check(scripts.addComponent(cppNode, staticData), "C++ addComponent static_body2d");
-        const entt::entity colA = scripts.createNode("ColA", {{0.0f, 0.0f}, 0.0f, {1.0f, 1.0f}}, cppNodeId);
-        const entt::entity colB = scripts.createNode("ColB", {{10.0f, 0.0f}, 0.0f, {1.0f, 1.0f}}, cppNodeId);
+        const entt::entity colA = scripts.createEntity("ColA", {{0.0f, 0.0f}, 0.0f, {1.0f, 1.0f}}, cppNodeId);
+        const entt::entity colB = scripts.createEntity("ColB", {{10.0f, 0.0f}, 0.0f, {1.0f, 1.0f}}, cppNodeId);
         const auto colAId = scene.registry().get<kaira::runtime::IdComponent>(colA).id;
         const auto colBId = scene.registry().get<kaira::runtime::IdComponent>(colB).id;
         kaira::shared::Collider2DComponent boxCol;
@@ -1847,24 +1847,24 @@ end
         check(!physics.hasBody(cppNodeId), "removing last body component destroys body");
 
         // adding a second camera2d does not reset shake state on an existing camera
-        const entt::entity cam1 = scripts.createNode("Cam1");
+        const entt::entity cam1 = scripts.createEntity("Cam1");
         kaira::shared::Camera2DComponent camData;
         check(scripts.addComponent(cam1, camData), "C++ addComponent first camera2d");
         auto &cam1Comp = scene.registry().get<kaira::runtime::Camera2DComponent>(cam1);
         cam1Comp.trauma = 0.75f;
-        const entt::entity cam2 = scripts.createNode("Cam2");
+        const entt::entity cam2 = scripts.createEntity("Cam2");
         check(scripts.addComponent(cam2, camData), "C++ addComponent second camera2d");
         check(approxEqual(cam1Comp.trauma, 0.75f), "adding second camera2d preserves first camera shake state");
 
         // Lua API
         logs.clear();
         errors.clear();
-        const entt::entity driver = scripts.createNode("Driver");
+        const entt::entity driver = scripts.createEntity("Driver");
         check(scripts.loadScriptString(scene,
                                        driver,
                                        R"lua(
 function onReady()
-    local box = scene.createNode("Box", 4.0, 2.0, 0.5)
+    local box = scene.createEntity("Box", 4.0, 2.0, 0.5)
     assert(box ~= nil)
     assert(box:getName() == "Box")
     local x, y = box:getPosition()
@@ -1883,7 +1883,7 @@ function onReady()
     assert(box:addComponent("rigid_body2d", { gravityScale = 0.5, mass = 2.0 }))
     assert(box:hasComponent("rigid_body2d"))
 
-    local col = scene.createNode("BoxCollider", 0.0, 0.0, 0.0, box)
+    local col = scene.createEntity("BoxCollider", 0.0, 0.0, 0.0, box)
     assert(col:getParent() ~= nil)
     assert(col:addComponent("collider2d", { shape = "box", size = { 2, 1 } }))
     assert(col:hasComponent("collider2d"))
@@ -1906,7 +1906,7 @@ function onReady()
 end
 )lua",
                                        "dynamic_nodes.lua"),
-              "load dynamic nodes Lua test script");
+              "load dynamic entities Lua test script");
 
         const entt::entity boxEntity = [&scene]() {
             const auto view = scene.registry().view<kaira::runtime::NameComponent>();
@@ -1917,7 +1917,7 @@ end
             }
             return entt::entity{entt::null};
         }();
-        check(boxEntity != entt::null, "Lua scene.createNode created Box");
+        check(boxEntity != entt::null, "Lua scene.createEntity created Box");
         const auto boxId = scene.registry().get<kaira::runtime::IdComponent>(boxEntity).id;
         check(physics.hasBody(boxId), "Lua rigid_body2d created physics body");
         check(scripts.hasComponent(boxEntity, "point_light2d"), "Box has point_light2d");
@@ -1952,12 +1952,12 @@ function onReady()
 end
 )lua";
         }
-        const entt::entity richDriver = scripts.createNode("RichDriver");
+        const entt::entity richDriver = scripts.createEntity("RichDriver");
         check(scripts.loadScriptString(scene,
                                        richDriver,
                                        R"lua(
 function onReady()
-    local rich = scene.createNode("Rich", 0.0, 0.0, 0.0)
+    local rich = scene.createEntity("Rich", 0.0, 0.0, 0.0)
     assert(rich:addComponent("sprite", {
         shaderParams = {
             strength = 0.75,
@@ -2022,7 +2022,7 @@ end
             }
             return entt::entity{entt::null};
         }();
-        check(richEntity != entt::null, "Rich node created");
+        check(richEntity != entt::null, "Rich entity created");
         const auto &richSprite = scene.registry().get<kaira::runtime::SpriteComponent>(richEntity);
         check(richSprite.shaderParams.size() == 3, "Lua sprite shaderParams parsed");
         const auto &richAnim = scene.registry().get<kaira::runtime::AnimatedSprite2DComponent>(richEntity);
@@ -2048,7 +2048,7 @@ end
         fs::remove_all(tempDir, ec);
     }
 
-    // editor-equivalent Node property getters and setters
+    // editor-equivalent Entity property getters and setters
     {
         kaira::runtime::RuntimeScene scene;
         const entt::entity spriteEntity = scene.createEntity("SpriteNode");
@@ -2096,12 +2096,12 @@ end
         logs.clear();
         errors.clear();
         scripts.bindScene(scene);
-        const entt::entity driver = scripts.createNode("Driver");
+        const entt::entity driver = scripts.createEntity("Driver");
         check(scripts.loadScriptString(scene,
                                        driver,
                                        R"lua(
 function onReady()
-local sp = scene.findNodeByName("SpriteNode")
+local sp = scene.findEntityByName("SpriteNode")
 assert(sp ~= nil)
 local r, g, b, a = sp:getColor()
 assert(math.abs(r - 0.2) < 0.001 and math.abs(a - 0.8) < 0.001)
@@ -2133,7 +2133,7 @@ assert(sp:getTexture() == "textures/alt.png")
 assert(sp:setTexture(nil))
 assert(sp:getTexture() == nil)
 
-local tm = scene.findNodeByName("TilemapNode")
+local tm = scene.findEntityByName("TilemapNode")
 assert(tm:isVisible() == true)
 tm:setVisible(false)
 assert(tm:isVisible() == false)
@@ -2144,7 +2144,7 @@ assert(tm:getTilemapBaseLayer() == 1)
 assert(tm:setTilemapBaseLayer(-3))
 assert(tm:getTilemapBaseLayer() == -3)
 
-local lt = scene.findNodeByName("LightNode")
+local lt = scene.findEntityByName("LightNode")
 local lr, lg, lb = lt:getLightColor()
 assert(math.abs(lr - 1.0) < 0.001 and math.abs(lg - 0.5) < 0.001 and math.abs(lb - 0.25) < 0.001)
 assert(math.abs(lt:getLightIntensity() - 2.5) < 0.001)
@@ -2154,13 +2154,13 @@ assert(lt:setLightFalloff(2.25))
 assert(math.abs(lt:getLightFalloff() - 2.25) < 0.001)
 assert(lt:getLightCastShadows() == true)
 
-local oc = scene.findNodeByName("OccluderNode")
+local oc = scene.findEntityByName("OccluderNode")
 assert(oc:isOccluderEnabled() == true)
 assert(oc:setOccluderEnabled(false))
 assert(oc:isOccluderEnabled() == false)
 
-local ca = scene.findNodeByName("CamA")
-local cb = scene.findNodeByName("CamB")
+local ca = scene.findEntityByName("CamA")
+local cb = scene.findEntityByName("CamB")
 assert(ca:isCameraPrimary() == true and cb:isCameraPrimary() == false)
 assert(cb:setCameraPrimary(true))
 assert(ca:isCameraPrimary() == false and cb:isCameraPrimary() == true)
@@ -2170,7 +2170,7 @@ assert(cb:isCameraIgnoreRotation() == false)
 assert(cb:setCameraIgnoreRotation(true))
 assert(cb:isCameraIgnoreRotation() == true)
 
-local an = scene.findNodeByName("AnimNode")
+local an = scene.findEntityByName("AnimNode")
 assert(an:getPropertyAnimation() == nil)
 assert(an:isPropertyAnimationPlaying() == false)
 assert(math.abs(an:getPropertyAnimationSpeedScale() - 1.0) < 0.001)
@@ -2180,7 +2180,7 @@ assert(an:playPropertyAnimation("bump", true))
 assert(an:getPropertyAnimation() == "bump")
 assert(an:isPropertyAnimationPlaying() == true)
 
--- negative checks on a node without these components
+-- negative checks on a entity without these components
 assert(not oc:setFlipX(true))
 assert(not oc:getFlipX())
 assert(oc:getColor() == nil)
@@ -2200,15 +2200,15 @@ log("editor_props_ok")
 end
 )lua",
                                        "node_editor_properties.lua"),
-              "load node editor properties Lua test script");
-        check(errors.empty(), "node editor properties script had no errors");
+              "load entity editor properties Lua test script");
+        check(errors.empty(), "entity editor properties script had no errors");
         bool sawEditorPropsOk = false;
         for (const auto &entry : logs) {
             if (entry == "editor_props_ok") {
                 sawEditorPropsOk = true;
             }
         }
-        check(sawEditorPropsOk, "node editor properties assertions ran and passed");
+        check(sawEditorPropsOk, "entity editor properties assertions ran and passed");
 
         scripts.clearScene();
     }

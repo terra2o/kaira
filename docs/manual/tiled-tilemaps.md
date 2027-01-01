@@ -29,7 +29,7 @@ Current limitations:
 ## Adding a Tilemap in the Editor
 
 1. Place your `.tmx` map, any `.tsx` tilesets, and their atlas image files inside your project folder (for example, `maps/level1.tmx`).
-2. Add a `Tilemap` node from the Scene Hierarchy panel, or select an existing entity and click **Add Component** -> **Tilemap** in the Inspector.
+2. Add a `Tilemap` entity from the Scene Hierarchy panel, or select an existing entity and click **Add Component** -> **Tilemap** in the Inspector.
 3. In the Inspector's **Tilemap** section, set **Map Path** using the browse button (`.tmx`).
 4. Click the edit button next to **Map Path** to open the map in your default system application (such as Tiled) via `KIO::OpenUrlJob`.
 
