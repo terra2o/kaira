@@ -163,8 +163,8 @@ ReparentEntityCommand::ReparentEntityCommand(kaira::shared::Scene *scene,
                                              kaira::shared::EntityId newParent,
                                              kaira::shared::EntityId oldBeforeId,
                                              kaira::shared::EntityId newBeforeId,
-                                             kaira::shared::Transform oldTransform,
-                                             kaira::shared::Transform newTransform,
+                                             kaira::shared::Transform2D oldTransform,
+                                             kaira::shared::Transform2D newTransform,
                                              SceneSyncCallback onSync,
                                              QUndoCommand *parent)
     : QUndoCommand(i18n("Move Entity"), parent)
@@ -241,8 +241,8 @@ void RenameSceneCommand::redo()
 
 SetTransformCommand::SetTransformCommand(kaira::shared::Scene *scene,
                                          kaira::shared::EntityId entityId,
-                                         kaira::shared::Transform oldTransform,
-                                         kaira::shared::Transform newTransform,
+                                         kaira::shared::Transform2D oldTransform,
+                                         kaira::shared::Transform2D newTransform,
                                          SceneSyncCallback onSync,
                                          QUndoCommand *parent)
     : QUndoCommand(i18n("Change Transform"), parent)

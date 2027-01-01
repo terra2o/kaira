@@ -154,7 +154,7 @@ Methods on `kaira.Entity` (call with colon syntax, e.g. `entity:getPosition()`):
 | `entity:isVisible()` | `boolean` | Returns this entity's own `visible` flag. |
 | `entity:setVisible(visible)` | none | Sets this entity's own `visible` flag (hiding the subtree from rendering when `false`). |
 | `entity:isEnabled()` | `boolean` | Returns this entity's own `enabled` flag. |
-| `entity:setEnabled(enabled)` | none | Sets this entity's own `enabled` flag (skipping scripts, lights, occluders, particles, and startup audio in the subtree when `false`). |
+| `entity:setEnabled(enabled)` | `boolean` | Sets this entity's own `enabled` flag (skipping scripts, lights, occluders, particles, and startup audio in the subtree when `false`). Returns `false` if the entity is invalid. |
 | `entity:isVisibleInHierarchy()` | `boolean` | Returns `true` when this entity and all ancestors have `visible == true` and no hidden `Sprite` or `Tilemap` component. |
 | `entity:isEnabledInHierarchy()` | `boolean` | Returns `true` when this entity and all ancestors have `enabled == true` and no disabled light or occluder component. |
 
@@ -174,8 +174,10 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 | `scene.getCurrentPath()` | `string` or `nil` | Returns the `.kscene` file path of the active scene, or `nil` if empty or instantiated only in memory. |
 | `scene.setLightingEnabled(enabled)` | none | Enables or disables the 2D lightmap pass for the active scene. |
 | `scene.isLightingEnabled()` | `boolean` | Returns `true` when 2D lighting is enabled for the active scene. |
-| `scene.setAmbientColor(r, g, b, [intensity])` | none | Sets the active scene ambient color and optional intensity multiplier. |
-| `scene.getAmbientColor()` | `number, number, number, number` | Returns the active scene ambient color `(r, g, b, intensity)`. |
+| `scene.setAmbientColor(r, g, b)` | none | Sets the active scene ambient RGB color. |
+| `scene.getAmbientColor()` | `number, number, number` | Returns the active scene ambient RGB color `(r, g, b)`. |
+| `scene.setAmbientIntensity(intensity)` | none | Sets the active scene ambient intensity multiplier. |
+| `scene.getAmbientIntensity()` | `number` | Returns the active scene ambient intensity multiplier. |
 | `scene.setLightingQuality(quality)` | none | Sets the lightmap preset (`"performance"` or `"quality"`). |
 | `scene.getLightingQuality()` | `string` | Returns the active lightmap preset (`"performance"` or `"quality"`). |
 
@@ -185,6 +187,7 @@ When a non-looping property animation clip reaches its `duration`, the entity em
 | --- | --- | --- |
 | `input.isKeyDown(key)` | `boolean` | Returns `true` while the key is held down. |
 | `input.isKeyPressed(key)` | `boolean` | Returns `true` on the frame the key was pressed. |
+| `input.isKeyReleased(key)` | `boolean` | Returns `true` on the frame the key was released. |
 | `input.getTextInput()` | `string` | Returns the UTF-8 text typed during the current frame (case preserved). |
 | `input.isCharPressed(ch, caseSensitive?)` | `boolean` | Returns `true` if ASCII character `ch` was typed this frame (`caseSensitive` defaults to `false`). |
 | `input.isMouseButtonDown(button)` | `boolean` | Returns `true` while the mouse button is held down. |

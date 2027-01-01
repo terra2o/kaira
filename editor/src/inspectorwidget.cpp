@@ -3141,8 +3141,8 @@ void InspectorWidget::onTransformEdited()
         return;
     }
 
-    const kaira::shared::Transform oldTransform = entity->transform;
-    kaira::shared::Transform newTransform;
+    const kaira::shared::Transform2D oldTransform = entity->transform;
+    kaira::shared::Transform2D newTransform;
     newTransform.position = {
         static_cast<float>(m_posX->value()),
         static_cast<float>(m_posY->value()),

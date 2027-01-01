@@ -23,7 +23,7 @@ using EntityId = std::uint64_t;
 inline constexpr EntityId kInvalidEntityId = 0;
 
 /// 2D local transform (translation, rotation in radians, and scale)
-struct Transform {
+struct Transform2D {
     Vec2 position{0.0f, 0.0f}; ///< local position in 2D space
     float rotation = 0.0f; ///< rotation angle in radians
     Vec2 scale{1.0f, 1.0f}; ///< local scale factor
@@ -45,9 +45,9 @@ struct Transform {
     }
 
     /// decomposes a 2D affine matrix into local translation, rotation (radians), and scale
-    [[nodiscard]] static Transform fromMatrix(const Mat3 &mat)
+    [[nodiscard]] static Transform2D fromMatrix(const Mat3 &mat)
     {
-        Transform result;
+        Transform2D result;
         result.position = {mat[2][0], mat[2][1]};
         const float scaleX = std::hypot(mat[0][0], mat[0][1]);
         const float scaleY = std::hypot(mat[1][0], mat[1][1]);
@@ -74,11 +74,12 @@ struct Entity {
     EntityId parent = kInvalidEntityId; ///< parent entity id, or `kInvalidEntityId` for root entities
     bool visible = true; ///< whether this entity and its subtree are rendered
     bool enabled = true; ///< whether this entity and its subtree are active at runtime
-    Transform transform; ///< local 2D transform
+    Transform2D transform; ///< local 2D transform
     std::vector<ComponentData> components; ///< optional authored components attached to this entity
     std::vector<SignalConnection> signalConnections; ///< authored outgoing signal connections from this entity
 
-    /// returns a pointer to the first component of type `T`, or `nullptr` if absent
+    /// returns a pointer to the first component of type `T`, or `nullptr` if absent.
+    /// note: invalidated by subsequent `setComponent()` or `removeComponent()` calls that reallocate `components`
     template<typename T>
     [[nodiscard]] T *getComponent()
     {
@@ -90,7 +91,8 @@ struct Entity {
         return nullptr;
     }
 
-    /// returns a const pointer to the first component of type `T`, or `nullptr` if absent
+    /// returns a const pointer to the first component of type `T`, or `nullptr` if absent.
+    /// note: invalidated by subsequent `setComponent()` or `removeComponent()` calls that reallocate `components`
     template<typename T>
     [[nodiscard]] const T *getComponent() const
     {
@@ -109,7 +111,8 @@ struct Entity {
         return getComponent<T>() != nullptr;
     }
 
-    /// attaches or replaces the component of type `T` on this entity
+    /// attaches or replaces the component of type `T` on this entity.
+    /// note: adding a new component may reallocate `components` and invalidate previously returned component pointers
     template<typename T>
     T &setComponent(T value)
     {
@@ -147,7 +150,8 @@ public:
     LightingQuality lightingQuality = LightingQuality::Quality; ///< lightmap resolution and precision preset
     std::vector<Entity> entities; ///< all entities stored in the scene
 
-    /// creates a new entity and attaches it to `parent` if that entity exists
+    /// creates a new entity and attaches it to `parent` if that entity exists.
+    /// note: may reallocate `entities` and invalidate previously returned `Entity*`/`Entity&` handles; store `EntityId` across mutations
     Entity &createEntity(std::string entityName, EntityId parent = kInvalidEntityId)
     {
         Entity entity;
@@ -213,7 +217,7 @@ public:
             const Mat3 oldWorld = worldMatrix(id);
             const Mat3 newParentWorld = (newParent != kInvalidEntityId) ? worldMatrix(newParent) : Mat3(1.0f);
             if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
-                entity->transform = Transform::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
+                entity->transform = Transform2D::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
             }
         }
         entity->parent = newParent;
@@ -254,6 +258,8 @@ public:
         return true;
     }
 
+    /// returns a pointer to the entity with `id`, or `nullptr` if absent.
+    /// note: invalidated by `createEntity()`, `removeEntity()`, `moveEntity()`, or `clear()`; store `EntityId` across mutations
     [[nodiscard]] Entity *findEntity(EntityId id)
     {
         for (auto &e : entities) {
@@ -264,6 +270,8 @@ public:
         return nullptr;
     }
 
+    /// returns a const pointer to the entity with `id`, or `nullptr` if absent.
+    /// note: invalidated by `createEntity()`, `removeEntity()`, `moveEntity()`, or `clear()`; store `EntityId` across mutations
     [[nodiscard]] const Entity *findEntity(EntityId id) const
     {
         for (const auto &e : entities) {

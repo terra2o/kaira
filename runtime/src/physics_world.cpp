@@ -54,9 +54,9 @@ shared::EntityId decodeEntityId(void *userData)
     return static_cast<shared::EntityId>(reinterpret_cast<std::uintptr_t>(userData));
 }
 
-shared::Transform decomposeTransform2D(const shared::Mat3 &matrix)
+shared::Transform2D decomposeTransform2D(const shared::Mat3 &matrix)
 {
-    shared::Transform out;
+    shared::Transform2D out;
     out.position = {matrix[2][0], matrix[2][1]};
     out.scale.x = std::hypot(matrix[0][0], matrix[0][1]);
     out.scale.y = std::hypot(matrix[1][0], matrix[1][1]);
@@ -64,7 +64,7 @@ shared::Transform decomposeTransform2D(const shared::Mat3 &matrix)
     return out;
 }
 
-shared::Transform resolveEntityWorldTransform(const entt::registry &registry, entt::entity entity, const shared::Transform &fallbackLocal)
+shared::Transform2D resolveEntityWorldTransform(const entt::registry &registry, entt::entity entity, const shared::Transform2D &fallbackLocal)
 {
     if (const auto *worldComp = registry.try_get<WorldTransformComponent>(entity)) {
         return decomposeTransform2D(worldComp->world);
@@ -74,7 +74,7 @@ shared::Transform resolveEntityWorldTransform(const entt::registry &registry, en
 
 b2ShapeId attachColliderShape(b2BodyId bodyId,
                               shared::EntityId entityId,
-                              const shared::Transform &transform,
+                              const shared::Transform2D &transform,
                               const shared::Collider2DComponent &collider,
                               const PhysicsMaterial2D &material)
 {
@@ -784,7 +784,7 @@ void PhysicsWorld2D::step(float deltaTime, int subStepCount)
 }
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
-                                         const shared::Transform &transform,
+                                         const shared::Transform2D &transform,
                                          const shared::Collider2DComponent &collider,
                                          BodyType2D bodyType,
                                          const PhysicsMaterial2D &material)
@@ -814,7 +814,7 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
 }
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
-                                         const shared::Transform &transform,
+                                         const shared::Transform2D &transform,
                                          const shared::Area2DComponent &area,
                                          const shared::Collider2DComponent *collider)
 {
@@ -853,7 +853,7 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
 }
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
-                                         const shared::Transform &transform,
+                                         const shared::Transform2D &transform,
                                          const shared::CharacterBody2DComponent &characterBody,
                                          const shared::Collider2DComponent *collider)
 {
@@ -891,7 +891,7 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
 }
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
-                                         const shared::Transform &transform,
+                                         const shared::Transform2D &transform,
                                          const shared::StaticBody2DComponent &staticBody,
                                          const shared::Collider2DComponent *collider)
 {
@@ -928,7 +928,7 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
 }
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
-                                         const shared::Transform &transform,
+                                         const shared::Transform2D &transform,
                                          const shared::AnimatableBody2DComponent &animatableBody,
                                          const shared::Collider2DComponent *collider)
 {
@@ -965,7 +965,7 @@ bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
 }
 
 bool PhysicsWorld2D::createBodyForEntity(shared::EntityId entityId,
-                                         const shared::Transform &transform,
+                                         const shared::Transform2D &transform,
                                          const shared::RigidBody2DComponent &rigidBody,
                                          const shared::Collider2DComponent *collider)
 {
@@ -1056,7 +1056,7 @@ void PhysicsWorld2D::clearBodies()
     m_impl->shapeDebugColors.clear();
 }
 
-bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId, const shared::Transform &transform, const shared::TilemapData &tilemap, float pixelsPerUnit)
+bool PhysicsWorld2D::createTilemapBody(shared::EntityId entityId, const shared::Transform2D &transform, const shared::TilemapData &tilemap, float pixelsPerUnit)
 {
     if (!isInitialized() || entityId == shared::kInvalidEntityId) {
         return false;
@@ -1220,12 +1220,12 @@ void createBodyIfPresent(PhysicsWorld2D &world,
                          const entt::registry &registry,
                          entt::entity entity,
                          shared::EntityId id,
-                         const shared::Transform &localTransform,
+                         const shared::Transform2D &localTransform,
                          const BodyComp &bodyComp,
                          const SharedBodyComp &sharedBody,
                          bool forceSensor = false)
 {
-    const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, localTransform);
+    const shared::Transform2D worldTransform = resolveEntityWorldTransform(registry, entity, localTransform);
     if (const auto *colliderComp = registry.try_get<Collider2DComponent>(entity)) {
         const shared::Collider2DComponent sharedCollider{
             .shape = colliderComp->shape,
@@ -1425,7 +1425,7 @@ void syncEntityBodies(PhysicsWorld2D &world,
             if (res == nullptr) {
                 continue;
             }
-            const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp->local);
+            const shared::Transform2D worldTransform = resolveEntityWorldTransform(registry, entity, transformComp->local);
             world.createTilemapBody(idComp->id, worldTransform, res->data, tilemapComp->pixelsPerUnit);
         }
     }
@@ -1501,7 +1501,7 @@ void PhysicsWorld2D::syncAnimatableBodies(const RuntimeScene &scene)
             continue;
         }
         const auto &transformComp = animView.get<TransformComponent>(entity);
-        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        const shared::Transform2D worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
         b2Body_SetTransform(it->second, toB2(worldTransform.position), b2MakeRot(worldTransform.rotation));
     }
 
@@ -1514,7 +1514,7 @@ void PhysicsWorld2D::syncAnimatableBodies(const RuntimeScene &scene)
             continue;
         }
         const auto &transformComp = areaView.get<TransformComponent>(entity);
-        const shared::Transform worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
+        const shared::Transform2D worldTransform = resolveEntityWorldTransform(registry, entity, transformComp.local);
         b2Body_SetTransform(it->second, toB2(worldTransform.position), b2MakeRot(worldTransform.rotation));
     }
 }

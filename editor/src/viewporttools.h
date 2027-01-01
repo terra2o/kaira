@@ -36,7 +36,7 @@ enum class GizmoHandle {
 struct GizmoDragState {
     GizmoHandle handle = GizmoHandle::None;
     kaira::shared::EntityId entityId = kaira::shared::kInvalidEntityId;
-    kaira::shared::Transform startTransform{};
+    kaira::shared::Transform2D startTransform{};
     kaira::shared::Vec2 startWorldPos{0.0f, 0.0f};
     kaira::shared::Vec2 startEntityWorldPos{0.0f, 0.0f};
     kaira::shared::Vec2 startAxisX{1.0f, 0.0f};
@@ -58,7 +58,7 @@ GizmoHandle hitTest(ViewportTool tool,
 GizmoDragState beginDrag(GizmoHandle handle, const kaira::shared::Scene &scene, kaira::shared::EntityId entityId, const kaira::shared::Vec2 &worldPos);
 
 /// computes the updated local transform for the active drag
-kaira::shared::Transform applyDrag(const GizmoDragState &drag, const kaira::shared::Vec2 &currentWorldPos, bool snap, bool uniformScale = false);
+kaira::shared::Transform2D applyDrag(const GizmoDragState &drag, const kaira::shared::Vec2 &currentWorldPos, bool snap, bool uniformScale = false);
 
 /// queues selection outline and active tool gizmo overlays onto `engine`
 void drawSelectionAndGizmo(kaira::runtime::Engine &engine,

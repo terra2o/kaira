@@ -787,7 +787,7 @@ int sceneCreateEntity(lua_State *L)
     }
 
     const std::string name = lua_isstring(L, 1) ? lua_tostring(L, 1) : "";
-    shared::Transform transform{};
+    shared::Transform2D transform{};
     if (lua_isnumber(L, 2)) {
         transform.position.x = static_cast<float>(lua_tonumber(L, 2));
     }

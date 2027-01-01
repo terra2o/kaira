@@ -36,6 +36,14 @@ int inputIsKeyPressed(lua_State *L)
     return 1;
 }
 
+int inputIsKeyReleased(lua_State *L)
+{
+    const Input *input = getInput(getBridge(L));
+    const auto key = static_cast<KeyCode>(luaL_checkinteger(L, 1));
+    lua_pushboolean(L, (input && input->isKeyReleased(key)) ? 1 : 0);
+    return 1;
+}
+
 int inputGetTextInput(lua_State *L)
 {
     const Input *input = getInput(getBridge(L));
@@ -191,6 +199,7 @@ int inputGetGamepadAxis(lua_State *L)
 const luaL_Reg kInputFunctions[] = {
     {"isKeyDown", inputIsKeyDown},
     {"isKeyPressed", inputIsKeyPressed},
+    {"isKeyReleased", inputIsKeyReleased},
     {"getTextInput", inputGetTextInput},
     {"isCharPressed", inputIsCharPressed},
     {"isMouseButtonDown", inputIsMouseButtonDown},

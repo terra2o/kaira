@@ -930,7 +930,7 @@ void SceneHierarchyWidget::saveBranchAsScene(kaira::shared::EntityId rootId)
         auto &dst = extracted.createEntity(src.name);
         dst.components = src.components;
         dst.signalConnections = src.signalConnections;
-        dst.transform = (src.id == rootId) ? kaira::shared::Transform{} : src.transform;
+        dst.transform = (src.id == rootId) ? kaira::shared::Transform2D{} : src.transform;
         oldToNewId.insert(src.id, dst.id);
     }
 
@@ -1096,14 +1096,14 @@ void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId,
         return;
     }
 
-    const kaira::shared::Transform oldTransform = entity->transform;
-    kaira::shared::Transform newTransform = oldTransform;
+    const kaira::shared::Transform2D oldTransform = entity->transform;
+    kaira::shared::Transform2D newTransform = oldTransform;
     if (keepWorldTransform && oldParentId != newParentId) {
         const kaira::shared::Mat3 oldWorld = m_scene->worldMatrix(entityId);
         const kaira::shared::Mat3 newParentWorld =
             (newParentId != kaira::shared::kInvalidEntityId) ? m_scene->worldMatrix(newParentId) : kaira::shared::Mat3(1.0f);
         if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
-            newTransform = kaira::shared::Transform::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
+            newTransform = kaira::shared::Transform2D::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
         }
     }
 

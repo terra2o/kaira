@@ -29,7 +29,7 @@ bool approxEqual(float a, float b, float eps = 1e-3f)
 
 void testTransformToMatrix()
 {
-    kaira::shared::Transform t;
+    kaira::shared::Transform2D t;
     t.position = {10.0f, 20.0f};
     t.rotation = 0.0f;
     t.scale = {2.0f, 3.0f};
@@ -42,7 +42,7 @@ void testTransformToMatrix()
 
 void testTransformRotation()
 {
-    kaira::shared::Transform t;
+    kaira::shared::Transform2D t;
     t.rotation = glm::radians(90.0f);
 
     const kaira::shared::Mat3 m = t.toMatrix();

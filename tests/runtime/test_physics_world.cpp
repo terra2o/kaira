@@ -48,7 +48,7 @@ void testRaycastAndOverlap()
     kaira::runtime::PhysicsWorld2D world;
     CHECK(world.init({0.0f, 0.0f}));
 
-    kaira::shared::Transform t;
+    kaira::shared::Transform2D t;
     t.position = {5.0f, 0.0f};
 
     kaira::shared::Collider2DComponent box;
@@ -79,7 +79,7 @@ void testDynamicVelocityAndStep()
     kaira::runtime::PhysicsWorld2D world;
     CHECK(world.init({0.0f, -10.0f}));
 
-    kaira::shared::Transform t;
+    kaira::shared::Transform2D t;
     t.position = {0.0f, 5.0f};
 
     kaira::shared::Collider2DComponent circle;
@@ -188,12 +188,12 @@ void testIsGrounded()
     groundBox.size = {4.0f, 1.0f};
 
     // flat ground top is at y = 0.0
-    kaira::shared::Transform groundTr;
+    kaira::shared::Transform2D groundTr;
     groundTr.position = {0.0f, -0.5f};
     CHECK(world.createBodyForEntity(1, groundTr, groundBox, kaira::runtime::BodyType2D::Static));
 
     // player standing flush on flat ground (bottom at y = 0.0)
-    kaira::shared::Transform playerTr;
+    kaira::shared::Transform2D playerTr;
     playerTr.position = {0.0f, 0.5f};
     CHECK(world.createBodyForEntity(2, playerTr, box, kaira::runtime::BodyType2D::Dynamic));
     CHECK(world.isGrounded(2));
@@ -213,7 +213,7 @@ void testIsGrounded()
     triggerBox.shape = kaira::shared::Collider2DShape::Box;
     triggerBox.size = {4.0f, 1.0f};
     triggerBox.isTrigger = true;
-    kaira::shared::Transform triggerTr;
+    kaira::shared::Transform2D triggerTr;
     triggerTr.position = {0.0f, 1.0f};
     CHECK(world.createBodyForEntity(3, triggerTr, triggerBox, kaira::runtime::BodyType2D::Static));
     CHECK(!world.isGrounded(2));
@@ -228,7 +228,7 @@ void testIsGrounded()
     CHECK(world.isGrounded(2, 0.3f));
 
     // steep surface exceeding maxSlopeDegrees is rejected
-    kaira::shared::Transform slopeTr;
+    kaira::shared::Transform2D slopeTr;
     slopeTr.position = {10.0f, -0.5f};
     slopeTr.rotation = 1.2f; // ~68.8 degrees
     CHECK(world.createBodyForEntity(4, slopeTr, groundBox, kaira::runtime::BodyType2D::Static));
@@ -265,7 +265,7 @@ void testTilemapLandingSlideAcrossSeams()
     kaira::runtime::PhysicsWorld2D world;
     CHECK(world.init({0.0f, -20.0f}));
 
-    kaira::shared::Transform mapTr;
+    kaira::shared::Transform2D mapTr;
     CHECK(world.createTilemapBody(100, mapTr, tilemap, 16.0f));
 
     kaira::shared::RigidBody2DComponent rb;
@@ -275,7 +275,7 @@ void testTilemapLandingSlideAcrossSeams()
     box.shape = kaira::shared::Collider2DShape::Box;
     box.size = {0.8f, 0.8f};
 
-    kaira::shared::Transform playerTr;
+    kaira::shared::Transform2D playerTr;
     playerTr.position = {1.0f, 1.5f};
     const kaira::shared::EntityId playerId = 101;
     CHECK(world.createBodyForEntity(playerId, playerTr, rb, &box));
@@ -407,7 +407,7 @@ void testTilemapVerticalWallSlideAcrossTileRows()
     box.shape = kaira::shared::Collider2DShape::Box;
     box.size = {1.0f, 1.0f};
 
-    kaira::shared::Transform playerTr;
+    kaira::shared::Transform2D playerTr;
     playerTr.position = {-0.55f, -0.5f};
     const kaira::shared::EntityId playerId = 301;
     CHECK(world.createBodyForEntity(playerId, playerTr, rb, &box));
@@ -474,7 +474,7 @@ void testTilemapVerticalWallSlideWithDefaultFriction()
     box.size = {1.0f, 1.0f};
 
     // pressing continuously into the vertical wall with default friction must still fall freely
-    kaira::shared::Transform wallPlayerTr;
+    kaira::shared::Transform2D wallPlayerTr;
     wallPlayerTr.position = {-0.55f, -0.5f};
     const kaira::shared::EntityId wallPlayerId = 401;
     CHECK(world.createBodyForEntity(wallPlayerId, wallPlayerTr, rb, &box));
@@ -491,7 +491,7 @@ void testTilemapVerticalWallSlideWithDefaultFriction()
     CHECK(std::find(stuck.begin(), stuck.end(), wallPlayerId) == stuck.end());
 
     // horizontal floor segments must keep friction so a sliding body slows down
-    kaira::shared::Transform floorPlayerTr;
+    kaira::shared::Transform2D floorPlayerTr;
     floorPlayerTr.position = {1.0f, 0.5f};
     const kaira::shared::EntityId floorPlayerId = 402;
     CHECK(world.createBodyForEntity(floorPlayerId, floorPlayerTr, rb, &box));

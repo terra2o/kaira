@@ -301,9 +301,9 @@ GizmoDragState beginDrag(GizmoHandle handle, const kaira::shared::Scene &scene, 
     return state;
 }
 
-kaira::shared::Transform applyDrag(const GizmoDragState &drag, const kaira::shared::Vec2 &currentWorldPos, bool snap, bool uniformScale)
+kaira::shared::Transform2D applyDrag(const GizmoDragState &drag, const kaira::shared::Vec2 &currentWorldPos, bool snap, bool uniformScale)
 {
-    kaira::shared::Transform result = drag.startTransform;
+    kaira::shared::Transform2D result = drag.startTransform;
     const kaira::shared::Vec2 worldDelta = currentWorldPos - drag.startWorldPos;
 
     switch (drag.handle) {

@@ -353,24 +353,20 @@ struct SceneInstanceComponent {
     std::vector<EntityOverride> overrides; ///< per-instance overrides applied after expanding the sub-scene
 };
 
+namespace detail
+{
+
+template<typename Variant, typename Extra>
+struct VariantWith;
+
+template<typename... Ts, typename Extra>
+struct VariantWith<std::variant<Ts...>, Extra> {
+    using type = std::variant<Ts..., Extra>;
+};
+
+} // namespace detail
+
 /// tagged union of all authored optional components stored on a `shared::Entity`
-using ComponentData = std::variant<SpriteComponent,
-                                   AnimatedSprite2DComponent,
-                                   AnimationPlayerComponent,
-                                   Camera2DComponent,
-                                   Collider2DComponent,
-                                   Area2DComponent,
-                                   StaticBody2DComponent,
-                                   AnimatableBody2DComponent,
-                                   CharacterBody2DComponent,
-                                   RigidBody2DComponent,
-                                   AudioSourceComponent,
-                                   ScriptComponent,
-                                   SceneInstanceComponent,
-                                   TilemapComponent,
-                                   ParticleEmitter2DComponent,
-                                   PointLight2DComponent,
-                                   DirectionalLight2DComponent,
-                                   LightOccluder2DComponent>;
+using ComponentData = detail::VariantWith<OverrideComponentData, SceneInstanceComponent>::type;
 
 } // namespace kaira::shared

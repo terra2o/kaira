@@ -94,7 +94,8 @@ public:
     /// appends a 4D vector/color tween using the current default easing curve
     Tween &tweenVec4(const shared::Vec4 &from, const shared::Vec4 &to, double duration, Vec4Setter setter);
 
-    /// appends a property tween on `entity` (`"pos"`, `"rot"`, `"scale"`, `"sprite.color"`, or `"script.<prop>"`)
+    /// appends a property tween on `entity` (`"pos"`, `"rot"`, `"scale"`, `"sprite.color"`, or `"script.<prop>"`).
+    /// caller must clear or destroy this tween (via `TweenManager::clear()`) before `scene` or `scripts` is destroyed or replaced
     Tween &tweenProperty(RuntimeScene &scene,
                          entt::entity entity,
                          std::string_view propertyPath,
@@ -194,7 +195,8 @@ public:
     bool kill(TweenId id);
     /// advances all active tweens by `deltaTime` seconds and removes finished or killed ones
     void update(double deltaTime);
-    /// destroys all active tweens immediately without firing completion callbacks
+    /// destroys all active tweens immediately without firing completion callbacks.
+    /// must be called before tearing down any `RuntimeScene` or `ScriptEngine` referenced by `tweenProperty()`
     void clear();
     /// returns the number of currently tracked tweens
     [[nodiscard]] std::size_t activeCount() const

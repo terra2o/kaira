@@ -161,7 +161,7 @@ void testPrefabSpawnAndIdRemapping()
     player.clips.push_back(clip);
     rootPtr->setComponent(player);
 
-    kaira::shared::Transform spawnTransform;
+    kaira::shared::Transform2D spawnTransform;
     spawnTransform.position = {10.0f, 5.0f};
     spawnTransform.rotation = 0.0f;
 

@@ -606,7 +606,7 @@ int sceneSpawn(lua_State *L)
         return 1;
     }
 
-    shared::Transform rootTransform{};
+    shared::Transform2D rootTransform{};
     bool applyRootTransform = false;
     if (lua_isnumber(L, 2) && lua_isnumber(L, 3)) {
         rootTransform.position.x = static_cast<float>(lua_tonumber(L, 2));
@@ -721,9 +721,6 @@ int sceneSetAmbientColor(lua_State *L)
     const float g = static_cast<float>(luaL_checknumber(L, 2));
     const float b = static_cast<float>(luaL_checknumber(L, 3));
     (*bridge->scene)->setAmbientColor({r, g, b, 1.0f});
-    if (!lua_isnoneornil(L, 4)) {
-        (*bridge->scene)->setAmbientIntensity(static_cast<float>(luaL_checknumber(L, 4)));
-    }
     return 0;
 }
 
@@ -734,15 +731,34 @@ int sceneGetAmbientColor(lua_State *L)
         lua_pushnumber(L, 0.0);
         lua_pushnumber(L, 0.0);
         lua_pushnumber(L, 0.0);
-        lua_pushnumber(L, 0.0);
-        return 4;
+        return 3;
     }
     const auto &color = (*bridge->scene)->ambientColor();
     lua_pushnumber(L, color.x);
     lua_pushnumber(L, color.y);
     lua_pushnumber(L, color.z);
+    return 3;
+}
+
+int sceneSetAmbientIntensity(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->scene || !*bridge->scene) {
+        return 0;
+    }
+    (*bridge->scene)->setAmbientIntensity(static_cast<float>(luaL_checknumber(L, 1)));
+    return 0;
+}
+
+int sceneGetAmbientIntensity(lua_State *L)
+{
+    EngineBridge *bridge = getBridge(L);
+    if (!bridge || !bridge->scene || !*bridge->scene) {
+        lua_pushnumber(L, 0.0);
+        return 1;
+    }
     lua_pushnumber(L, (*bridge->scene)->ambientIntensity());
-    return 4;
+    return 1;
 }
 
 int sceneSetLightingQuality(lua_State *L)
@@ -929,10 +945,12 @@ int entitySetEnabled(lua_State *L)
     auto *ent = checkEntity(L, 1);
     const bool enabled = lua_toboolean(L, 2) != 0;
     if (!ent->scene || !ent->scene->registry().valid(ent->entity)) {
-        return 0;
+        lua_pushboolean(L, 0);
+        return 1;
     }
     ent->scene->setEntityEnabled(ent->entity, enabled);
-    return 0;
+    lua_pushboolean(L, 1);
+    return 1;
 }
 
 int entityIsVisibleInHierarchy(lua_State *L)
@@ -1169,6 +1187,8 @@ const luaL_Reg kSceneFunctions[] = {
     {"isLightingEnabled", sceneIsLightingEnabled},
     {"setAmbientColor", sceneSetAmbientColor},
     {"getAmbientColor", sceneGetAmbientColor},
+    {"setAmbientIntensity", sceneSetAmbientIntensity},
+    {"getAmbientIntensity", sceneGetAmbientIntensity},
     {"setLightingQuality", sceneSetLightingQuality},
     {"getLightingQuality", sceneGetLightingQuality},
     {nullptr, nullptr},
@@ -1787,7 +1807,7 @@ void ScriptEngine::bindSpawnedEntities(RuntimeScene &scene, std::span<const entt
     }
 }
 
-entt::entity ScriptEngine::spawnPrefab(const std::string &path, const shared::Transform &rootTransform, bool applyRootTransform, shared::EntityId parentId)
+entt::entity ScriptEngine::spawnPrefab(const std::string &path, const shared::Transform2D &rootTransform, bool applyRootTransform, shared::EntityId parentId)
 {
     if (!m_scene) {
         logMessage(ScriptLogLevel::Error, "cannot spawn prefab '" + path + "': no active scene");
@@ -1910,7 +1930,7 @@ bool ScriptEngine::loadAndBindScript(RuntimeScene &scene, entt::entity entity, c
     return true;
 }
 
-entt::entity ScriptEngine::createEntity(const std::string &name, const shared::Transform &transform, shared::EntityId parentId)
+entt::entity ScriptEngine::createEntity(const std::string &name, const shared::Transform2D &transform, shared::EntityId parentId)
 {
     if (!m_scene) {
         logMessage(ScriptLogLevel::Error, "cannot create entity: no active scene");

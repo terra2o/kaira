@@ -25,171 +25,70 @@ namespace
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::SpriteComponent &sprite)
 {
-    registry.emplace_or_replace<SpriteComponent>(handle,
-                                                 SpriteComponent{
-                                                     sprite.texturePath,
-                                                     sprite.color,
-                                                     sprite.size,
-                                                     sprite.layer,
-                                                     sprite.flipX,
-                                                     sprite.flipY,
-                                                     sprite.visible,
-                                                     {0.0f, 0.0f},
-                                                     {1.0f, 1.0f},
-                                                     sprite.shaderPath,
-                                                     sprite.shaderParams,
-                                                     sprite.useAtlas,
-                                                     sprite.atlasRegion,
-                                                 });
+    SpriteComponent runtimeSprite;
+    static_cast<shared::SpriteComponent &>(runtimeSprite) = sprite;
+    registry.emplace_or_replace<SpriteComponent>(handle, std::move(runtimeSprite));
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimatedSprite2DComponent &anim)
 {
-    registry.emplace_or_replace<AnimatedSprite2DComponent>(handle,
-                                                           AnimatedSprite2DComponent{
-                                                               anim.columns,
-                                                               anim.rows,
-                                                               anim.defaultClip,
-                                                               anim.autoplay,
-                                                               anim.clips,
-                                                           });
+    AnimatedSprite2DComponent runtimeAnim;
+    static_cast<shared::AnimatedSprite2DComponent &>(runtimeAnim) = anim;
+    registry.emplace_or_replace<AnimatedSprite2DComponent>(handle, std::move(runtimeAnim));
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimationPlayerComponent &player)
 {
-    registry.emplace_or_replace<AnimationPlayerComponent>(handle,
-                                                          AnimationPlayerComponent{
-                                                              player.defaultClip,
-                                                              player.autoplay,
-                                                              player.clips,
-                                                          });
+    AnimationPlayerComponent runtimePlayer;
+    static_cast<shared::AnimationPlayerComponent &>(runtimePlayer) = player;
+    registry.emplace_or_replace<AnimationPlayerComponent>(handle, std::move(runtimePlayer));
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Camera2DComponent &camera)
 {
-    registry.emplace_or_replace<Camera2DComponent>(handle,
-                                                   Camera2DComponent{
-                                                       camera.zoom,
-                                                       camera.nearPlane,
-                                                       camera.farPlane,
-                                                       camera.primary,
-                                                       camera.ignoreRotation,
-                                                       camera.positionSmoothingEnabled,
-                                                       camera.positionSmoothingSpeed,
-                                                       camera.followOffset,
-                                                       camera.limitsEnabled,
-                                                       camera.limitLeft,
-                                                       camera.limitRight,
-                                                       camera.limitBottom,
-                                                       camera.limitTop,
-                                                       camera.shakeMaxOffset,
-                                                       camera.shakeMaxRotation,
-                                                       camera.shakeDecay,
-                                                       camera.followTarget,
-                                                   });
+    Camera2DComponent runtimeCamera;
+    static_cast<shared::Camera2DComponent &>(runtimeCamera) = camera;
+    registry.emplace_or_replace<Camera2DComponent>(handle, std::move(runtimeCamera));
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Collider2DComponent &collider)
 {
-    registry.emplace_or_replace<Collider2DComponent>(handle,
-                                                     Collider2DComponent{
-                                                         collider.shape,
-                                                         collider.offset,
-                                                         collider.size,
-                                                         collider.radius,
-                                                         collider.isTrigger,
-                                                         collider.hasDebugColor,
-                                                         collider.debugColor,
-                                                     });
+    registry.emplace_or_replace<Collider2DComponent>(handle, collider);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::Area2DComponent &area)
 {
-    registry.emplace_or_replace<Area2DComponent>(handle,
-                                                 Area2DComponent{
-                                                     area.monitoring,
-                                                     area.monitorable,
-                                                     area.collisionLayer,
-                                                     area.collisionMask,
-                                                 });
+    registry.emplace_or_replace<Area2DComponent>(handle, area);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::CharacterBody2DComponent &body)
 {
-    registry.emplace_or_replace<CharacterBody2DComponent>(handle,
-                                                          CharacterBody2DComponent{
-                                                              body.motionMode,
-                                                              body.upDirection,
-                                                              body.floorMaxAngle,
-                                                              body.floorSnapLength,
-                                                              body.floorStopOnSlope,
-                                                              body.slideOnCeiling,
-                                                              body.wallMinSlideAngle,
-                                                              body.safeMargin,
-                                                              body.collisionLayer,
-                                                              body.collisionMask,
-                                                          });
+    registry.emplace_or_replace<CharacterBody2DComponent>(handle, body);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::StaticBody2DComponent &body)
 {
-    registry.emplace_or_replace<StaticBody2DComponent>(handle,
-                                                       StaticBody2DComponent{
-                                                           body.friction,
-                                                           body.restitution,
-                                                           body.constantLinearVelocity,
-                                                           body.constantAngularVelocity,
-                                                           body.collisionLayer,
-                                                           body.collisionMask,
-                                                       });
+    registry.emplace_or_replace<StaticBody2DComponent>(handle, body);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AnimatableBody2DComponent &body)
 {
-    registry.emplace_or_replace<AnimatableBody2DComponent>(handle,
-                                                           AnimatableBody2DComponent{
-                                                               body.friction,
-                                                               body.restitution,
-                                                               body.syncToPhysics,
-                                                               body.collisionLayer,
-                                                               body.collisionMask,
-                                                           });
+    registry.emplace_or_replace<AnimatableBody2DComponent>(handle, body);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::RigidBody2DComponent &body)
 {
-    registry.emplace_or_replace<RigidBody2DComponent>(handle,
-                                                      RigidBody2DComponent{
-                                                          body.gravityScale,
-                                                          body.mass,
-                                                          body.linearDamping,
-                                                          body.angularDamping,
-                                                          body.friction,
-                                                          body.restitution,
-                                                          body.fixedRotation,
-                                                          body.canSleep,
-                                                          body.continuousCollision,
-                                                          body.inertia,
-                                                          body.collisionLayer,
-                                                          body.collisionMask,
-                                                      });
+    registry.emplace_or_replace<RigidBody2DComponent>(handle, body);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::AudioSourceComponent &source)
 {
-    registry.emplace_or_replace<AudioSourceComponent>(handle,
-                                                      AudioSourceComponent{
-                                                          source.audioPath,
-                                                          source.volume,
-                                                          source.pitch,
-                                                          source.loop,
-                                                          source.playOnStart,
-                                                      });
+    registry.emplace_or_replace<AudioSourceComponent>(handle, source);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ScriptComponent &script)
 {
-    registry.emplace_or_replace<ScriptComponent>(handle, ScriptComponent{script.scriptPath, script.properties});
+    registry.emplace_or_replace<ScriptComponent>(handle, script);
 }
 
 void emplaceComponent(entt::registry &, entt::entity, const shared::SceneInstanceComponent &)
@@ -199,86 +98,29 @@ void emplaceComponent(entt::registry &, entt::entity, const shared::SceneInstanc
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::TilemapComponent &tilemap)
 {
-    registry.emplace_or_replace<TilemapComponent>(handle,
-                                                  TilemapComponent{
-                                                      tilemap.mapPath,
-                                                      tilemap.pixelsPerUnit,
-                                                      tilemap.baseLayer,
-                                                      tilemap.generateCollision,
-                                                      tilemap.visible,
-                                                      tilemap.tint,
-                                                      tilemap.textureFilter,
-                                                  });
+    registry.emplace_or_replace<TilemapComponent>(handle, tilemap);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::ParticleEmitter2DComponent &emitter)
 {
     ParticleEmitter2DComponent runtimeEmitter;
-    runtimeEmitter.emitting = emitter.emitting;
-    runtimeEmitter.oneShot = emitter.oneShot;
-    runtimeEmitter.localSpace = emitter.localSpace;
-    runtimeEmitter.maxParticles = emitter.maxParticles;
-    runtimeEmitter.emissionRate = emitter.emissionRate;
-    runtimeEmitter.burstCount = emitter.burstCount;
-    runtimeEmitter.lifetimeMin = emitter.lifetimeMin;
-    runtimeEmitter.lifetimeMax = emitter.lifetimeMax;
-    runtimeEmitter.spawnOffset = emitter.spawnOffset;
-    runtimeEmitter.spawnArea = emitter.spawnArea;
-    runtimeEmitter.directionAngle = emitter.directionAngle;
-    runtimeEmitter.spreadAngle = emitter.spreadAngle;
-    runtimeEmitter.speedMin = emitter.speedMin;
-    runtimeEmitter.speedMax = emitter.speedMax;
-    runtimeEmitter.gravity = emitter.gravity;
-    runtimeEmitter.damping = emitter.damping;
-    runtimeEmitter.rotationMin = emitter.rotationMin;
-    runtimeEmitter.rotationMax = emitter.rotationMax;
-    runtimeEmitter.angularVelocityMin = emitter.angularVelocityMin;
-    runtimeEmitter.angularVelocityMax = emitter.angularVelocityMax;
-    runtimeEmitter.sizeStart = emitter.sizeStart;
-    runtimeEmitter.sizeEnd = emitter.sizeEnd;
-    runtimeEmitter.colorStart = emitter.colorStart;
-    runtimeEmitter.colorEnd = emitter.colorEnd;
-    runtimeEmitter.texturePath = emitter.texturePath;
-    runtimeEmitter.layer = emitter.layer;
-    runtimeEmitter.additive = emitter.additive;
+    static_cast<shared::ParticleEmitter2DComponent &>(runtimeEmitter) = emitter;
     registry.emplace_or_replace<ParticleEmitter2DComponent>(handle, std::move(runtimeEmitter));
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::PointLight2DComponent &light)
 {
-    registry.emplace_or_replace<PointLight2DComponent>(handle,
-                                                       PointLight2DComponent{
-                                                           light.color,
-                                                           light.intensity,
-                                                           light.radius,
-                                                           light.falloff,
-                                                           light.castShadows,
-                                                           light.enabled,
-                                                       });
+    registry.emplace_or_replace<PointLight2DComponent>(handle, light);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::DirectionalLight2DComponent &light)
 {
-    registry.emplace_or_replace<DirectionalLight2DComponent>(handle,
-                                                             DirectionalLight2DComponent{
-                                                                 light.color,
-                                                                 light.intensity,
-                                                                 light.enabled,
-                                                             });
+    registry.emplace_or_replace<DirectionalLight2DComponent>(handle, light);
 }
 
 void emplaceComponent(entt::registry &registry, entt::entity handle, const shared::LightOccluder2DComponent &occluder)
 {
-    registry.emplace_or_replace<LightOccluder2DComponent>(handle,
-                                                          LightOccluder2DComponent{
-                                                              occluder.shape,
-                                                              occluder.offset,
-                                                              occluder.size,
-                                                              occluder.radius,
-                                                              occluder.polygon,
-                                                              occluder.closed,
-                                                              occluder.enabled,
-                                                          });
+    registry.emplace_or_replace<LightOccluder2DComponent>(handle, occluder);
 }
 
 bool hasParentCycle(entt::registry &registry,
@@ -471,7 +313,7 @@ shared::EntityId RuntimeScene::allocateEntityId()
     return m_nextEntityId++;
 }
 
-entt::entity RuntimeScene::createEntity(const std::string &name, const shared::Transform &transform, shared::EntityId parentId)
+entt::entity RuntimeScene::createEntity(const std::string &name, const shared::Transform2D &transform, shared::EntityId parentId)
 {
     const shared::EntityId id = allocateEntityId();
     const shared::EntityId validatedParent = (parentId != shared::kInvalidEntityId && m_idToEntity.contains(parentId)) ? parentId : shared::kInvalidEntityId;
@@ -556,7 +398,7 @@ bool RuntimeScene::setParent(entt::entity entity, shared::EntityId newParentId, 
                 }
             }
             if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
-                tr->local = shared::Transform::fromMatrix(glm::inverse(newParentWorld) * world->world);
+                tr->local = shared::Transform2D::fromMatrix(glm::inverse(newParentWorld) * world->world);
             }
         }
     }
@@ -794,7 +636,7 @@ bool RuntimeScene::isEntityEnabledInHierarchy(entt::entity entity) const
 }
 
 SpawnResult
-RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Transform &rootTransform, bool applyRootTransform, shared::EntityId parentId)
+RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Transform2D &rootTransform, bool applyRootTransform, shared::EntityId parentId)
 {
     SpawnResult result;
     if (prefab.entities.empty()) {
@@ -816,7 +658,7 @@ RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Trans
         localToNewId.emplace(src.id, newId);
 
         const entt::entity handle = m_registry.create();
-        shared::Transform transform = src.transform;
+        shared::Transform2D transform = src.transform;
         if (applyRootTransform && src.parent == shared::kInvalidEntityId) {
             transform.position = rootTransform.position;
             transform.rotation = rootTransform.rotation;
@@ -913,7 +755,7 @@ RuntimeScene::instantiatePrefab(const shared::Scene &prefab, const shared::Trans
 }
 
 SpawnResult RuntimeScene::instantiatePrefabFromFile(const std::string &path,
-                                                    const shared::Transform &rootTransform,
+                                                    const shared::Transform2D &rootTransform,
                                                     bool applyRootTransform,
                                                     shared::EntityId parentId,
                                                     std::string *outError)
@@ -927,7 +769,7 @@ SpawnResult RuntimeScene::instantiatePrefabFromFile(const std::string &path,
 
 SpawnResult RuntimeScene::instantiatePrefabFromSource(const std::string &path,
                                                       const ResourceManager &resources,
-                                                      const shared::Transform &rootTransform,
+                                                      const shared::Transform2D &rootTransform,
                                                       bool applyRootTransform,
                                                       shared::EntityId parentId,
                                                       std::string *outError)

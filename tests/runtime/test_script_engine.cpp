@@ -1348,6 +1348,7 @@ function onReady()
     log("pressed:" .. tostring(input.isKeyPressed(Key.Z))
         .. "," .. tostring(input.isKeyPressed(Key.F12))
         .. "," .. tostring(input.isKeyPressed(Key.A)))
+    log("released_init:" .. tostring(input.isKeyReleased(Key.Z)))
     log("text:" .. input.getTextInput())
     log("char_default:" .. tostring(input.isCharPressed("a"))
         .. "," .. tostring(input.isCharPressed("A"))
@@ -1355,6 +1356,11 @@ function onReady()
     log("char_sens:" .. tostring(input.isCharPressed("a", true))
         .. "," .. tostring(input.isCharPressed("A", true))
         .. "," .. tostring(input.isCharPressed("")))
+end
+
+function onUpdate()
+    log("released:" .. tostring(input.isKeyReleased(Key.Z))
+        .. "," .. tostring(input.isKeyReleased(Key.F12)))
 end
 )lua",
                                        "full_key_table.lua"),
@@ -1370,9 +1376,15 @@ end
         check(hasLog("keys:64:0"), "Lua Key table binds all 64 KeyCode values matching enum order");
         check(hasLog("down:true,true,true,true,true"), "isKeyDown works for newly bound letter, digit, control, modifier, and function keys");
         check(hasLog("pressed:true,true,false"), "isKeyPressed works for newly bound keys");
+        check(hasLog("released_init:false"), "isKeyReleased is false on press frame");
         check(hasLog("text:A"), "getTextInput returns exact frame text");
         check(hasLog("char_default:true,true,true"), "isCharPressed defaults to case-insensitive");
         check(hasLog("char_sens:false,true,false"), "isCharPressed supports opt-in case sensitivity and empty string");
+
+        keyState.beginFrame();
+        keyState.setKeyState(SDL_SCANCODE_Z, false, false);
+        scripts.update(0.016);
+        check(hasLog("released:true,false"), "isKeyReleased returns true only on release frame");
 
         scripts.clearScene();
         scripts.setInput(nullptr);
@@ -1654,8 +1666,10 @@ end
                                        R"lua(
 function onReady()
     scene.setLightingEnabled(true)
-    scene.setAmbientColor(0.2, 0.3, 0.4, 0.5)
-    local ar, ag, ab, ai = scene.getAmbientColor()
+    scene.setAmbientColor(0.2, 0.3, 0.4)
+    scene.setAmbientIntensity(0.5)
+    local ar, ag, ab = scene.getAmbientColor()
+    local ai = scene.getAmbientIntensity()
     scene.setLightingQuality("performance")
     entity:setLightEnabled(false)
     entity:setLightColor(1.0, 0.5, 0.25)
@@ -2292,10 +2306,10 @@ function onReady()
     assert(b:isVisibleInHierarchy() == false)
     entity:setVisible(true)
     assert(b:isVisibleInHierarchy() == true)
-    entity:setEnabled(false)
+    assert(entity:setEnabled(false) == true)
     assert(entity:isEnabled() == false)
     assert(b:isEnabledInHierarchy() == false)
-    entity:setEnabled(true)
+    assert(entity:setEnabled(true) == true)
     assert(b:isEnabledInHierarchy() == true)
     assert(entity:addComponent("sprite", { visible = false }) == true)
     assert(entity:isVisibleInHierarchy() == false)

@@ -115,9 +115,9 @@ public:
     void setScriptsEnabled(bool enabled);
     /// returns true when automatic Lua script execution is enabled
     [[nodiscard]] bool scriptsEnabled() const;
-    /// callback invoked once per frame with variable delta time in seconds
+    /// callback invoked once per frame with variable delta time in seconds (`double` for timer precision; cast to `float` for Box2D/GLM APIs)
     using UpdateCallback = std::function<void(double deltaTime)>;
-    /// callback invoked once for each fixed-timestep simulation step
+    /// callback invoked once for each fixed-timestep simulation step (`double` for accumulator precision; cast to `float` for `PhysicsWorld2D::step`)
     using FixedUpdateCallback = std::function<void(double fixedDeltaTime)>;
     /// callback invoked each frame before drawing with the interpolation alpha in [0, 1)
     using RenderCallback = std::function<void(double interpolationAlpha)>;

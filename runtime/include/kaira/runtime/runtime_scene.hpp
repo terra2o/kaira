@@ -34,7 +34,7 @@ struct NameComponent {
 
 /// local 2D transform component
 struct TransformComponent {
-    shared::Transform local{}; ///< local position, rotation, and scale
+    shared::Transform2D local{}; ///< local position, rotation, and scale
 };
 
 /// parent link and entity-level visibility/active state referencing another entity in the same `RuntimeScene`
@@ -49,30 +49,14 @@ struct WorldTransformComponent {
     shared::Mat3 world{1.0f}; ///< world-space matrix computed from the entity hierarchy
 };
 
-/// runtime 2D sprite component decoupled from authored string-based scene data
-struct SpriteComponent {
-    std::string texturePath; ///< project-relative texture path, or empty for a solid quad
-    shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< tint or fill color (RGBA, linear 0..1)
-    shared::Vec2 size{1.0f, 1.0f}; ///< base world-space quad dimensions before entity scale
-    int layer = 0; ///< draw order sorting layer (lower draws first)
-    bool flipX = false; ///< mirror horizontally when true
-    bool flipY = false; ///< mirror vertically when true
-    bool visible = true; ///< whether the sprite is rendered
+/// runtime 2D sprite component extending `shared::SpriteComponent` with computed frame UVs
+struct SpriteComponent : shared::SpriteComponent {
     shared::Vec2 uvMin{0.0f, 0.0f}; ///< normalized top-left UV corner (0..1)
     shared::Vec2 uvMax{1.0f, 1.0f}; ///< normalized bottom-right UV corner (0..1)
-    std::string shaderPath; ///< project-relative SPIR-V fragment shader path, or empty for the default sprite shader
-    std::vector<shared::SpriteShaderParam> shaderParams; ///< optional parameters packed into fragment push constants
-    bool useAtlas = false; ///< sample only `atlasRegion` from the texture when true
-    shared::SpriteAtlasRegion atlasRegion{}; ///< pixel-space sub-rectangle when `useAtlas` is true
 };
 
 /// runtime sprite sheet flipbook animation component and playback state
-struct AnimatedSprite2DComponent {
-    int columns = 1; ///< horizontal frame count in the sprite sheet
-    int rows = 1; ///< vertical frame count in the sprite sheet
-    std::string defaultClip; ///< clip started automatically when playback begins
-    bool autoplay = true; ///< start `defaultClip` automatically on scene load
-    std::vector<shared::SpriteAnimationClip> clips; ///< named animation clips
+struct AnimatedSprite2DComponent : shared::AnimatedSprite2DComponent {
     std::string currentClip; ///< name of the currently active clip, or empty if none
     int currentFrame = 0; ///< current 0-based sprite sheet frame index
     double frameAccumulator = 0.0; ///< elapsed seconds accumulated toward the next frame step
@@ -81,10 +65,7 @@ struct AnimatedSprite2DComponent {
 };
 
 /// runtime property animation player component and playback state
-struct AnimationPlayerComponent {
-    std::string defaultClip; ///< clip started automatically when `autoplay` is enabled
-    bool autoplay = false; ///< start `defaultClip` automatically on scene load
-    std::vector<shared::PropertyAnimationClip> clips; ///< named property animation clips
+struct AnimationPlayerComponent : shared::AnimationPlayerComponent {
     std::string currentClip; ///< name of the currently active clip, or empty if none
     double currentTime = 0.0; ///< current playback time in seconds within `currentClip`
     float speedScale = 1.0f; ///< runtime speed multiplier layered on top of the clip's own speed
@@ -92,25 +73,8 @@ struct AnimationPlayerComponent {
     bool finishedEmitted = false; ///< tracks whether `property_animation_finished` already fired for this run
 };
 
-/// runtime 2D orthographic camera component
-struct Camera2DComponent {
-    float zoom = 1.0f; ///< zoom factor (> 1 zooms in, < 1 zooms out)
-    float nearPlane = -1.0f; ///< near clipping plane distance
-    float farPlane = 1.0f; ///< far clipping plane distance
-    bool primary = false; ///< marks the active scene camera when true
-    bool ignoreRotation = false; ///< keep upright even when a parent entity rotates
-    bool positionSmoothingEnabled = false; ///< interpolate camera position exponentially each frame
-    float positionSmoothingSpeed = 5.0f; ///< exponential smoothing rate (higher snaps faster)
-    shared::Vec2 followOffset{0.0f, 0.0f}; ///< world-space offset applied to the follow target position
-    bool limitsEnabled = false; ///< clamp visible viewport edges inside the world-space limit rect
-    float limitLeft = -10000.0f; ///< minimum world X coordinate visible in the viewport
-    float limitRight = 10000.0f; ///< maximum world X coordinate visible in the viewport
-    float limitBottom = -10000.0f; ///< minimum world Y coordinate visible in the viewport
-    float limitTop = 10000.0f; ///< maximum world Y coordinate visible in the viewport
-    float shakeMaxOffset = 16.0f; ///< maximum translational screen shake offset in world units at trauma 1
-    float shakeMaxRotation = 0.05f; ///< maximum rotational screen shake offset in radians at trauma 1
-    float shakeDecay = 1.5f; ///< trauma drained per second
-    shared::EntityId followTarget = shared::kInvalidEntityId; ///< runtime target entity id to follow
+/// runtime 2D orthographic camera component extending `shared::Camera2DComponent` with smoothing and shake state
+struct Camera2DComponent : shared::Camera2DComponent {
     bool hasSmoothedPosition = false; ///< true once `smoothedPosition` has been initialized
     shared::Vec2 smoothedPosition{0.0f, 0.0f}; ///< current interpolated world position
     float trauma = 0.0f; ///< current shake trauma in `[0, 1]`
@@ -122,104 +86,37 @@ struct Camera2DComponent {
     float activeShakeDecay = -1.0f; ///< temporary decay override set by `triggerCameraShake` (`< 0` uses `shakeDecay`)
 };
 
-/// runtime 2D collider component describing shape and trigger behavior
-struct Collider2DComponent {
-    shared::Collider2DShape shape = shared::Collider2DShape::Box; ///< collision shape type
-    shared::Vec2 offset{0.0f, 0.0f}; ///< local offset from the entity transform origin
-    shared::Vec2 size{1.0f, 1.0f}; ///< width and height when `shape` is `Box`
-    float radius = 0.5f; ///< radius when `shape` is `Circle`
-    bool isTrigger = false; ///< true for non-solid overlap/trigger volumes
-    bool hasDebugColor = false; ///< when true, override global debug color with `debugColor`
-    shared::Vec4 debugColor{0.25f, 0.85f, 0.55f, 1.0f}; ///< per-collider RGBA debug color override (0..1)
-};
+/// runtime 2D collider component
+using Collider2DComponent = shared::Collider2DComponent;
 
-/// runtime 2D area component for non-solid overlap and trigger detection
-struct Area2DComponent {
-    bool monitoring = true; ///< detect overlapping bodies/areas entering this area
-    bool monitorable = true; ///< allow other areas to detect this area
-    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this area exists on
-    std::uint32_t collisionMask = 1u; ///< bitmask of layers this area monitors
-};
+/// runtime 2D area component
+using Area2DComponent = shared::Area2DComponent;
 
-/// runtime 2D character body component driven by script velocity and `moveAndSlide`
-struct CharacterBody2DComponent {
-    shared::CharacterBody2DMotionMode motionMode = shared::CharacterBody2DMotionMode::Grounded; ///< contact classification mode
-    shared::Vec2 upDirection{0.0f, 1.0f}; ///< normalized world up direction for floor/ceiling detection
-    float floorMaxAngle = 45.0f; ///< maximum surface angle in degrees considered walkable floor
-    float floorSnapLength = 0.1f; ///< downward snap distance to keep grounded on slopes
-    bool floorStopOnSlope = true; ///< prevent sliding down slopes when standing still
-    bool slideOnCeiling = true; ///< slide along ceiling normals instead of stopping vertical motion
-    float wallMinSlideAngle = 15.0f; ///< minimum angle in degrees for sliding along a wall
-    float safeMargin = 0.005f; ///< skin margin separating the character from surfaces
-    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
-    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
-};
+/// runtime 2D character body component
+using CharacterBody2DComponent = shared::CharacterBody2DComponent;
 
-/// runtime 2D static body component for immovable solid world geometry
-struct StaticBody2DComponent {
-    float friction = 0.6f; ///< surface friction coefficient
-    float restitution = 0.0f; ///< bounciness coefficient (0..1)
-    shared::Vec2 constantLinearVelocity{0.0f, 0.0f}; ///< constant surface velocity on contact
-    float constantAngularVelocity = 0.0f; ///< constant angular surface velocity in rad/s
-    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
-    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
-};
+/// runtime 2D static body component
+using StaticBody2DComponent = shared::StaticBody2DComponent;
 
-/// runtime 2D animatable (kinematic) body component moved by scripts or animation
-struct AnimatableBody2DComponent {
-    float friction = 0.6f; ///< surface friction coefficient
-    float restitution = 0.0f; ///< bounciness coefficient (0..1)
-    bool syncToPhysics = true; ///< push transform deltas into the physics world each step
-    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
-    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
-};
+/// runtime 2D animatable (kinematic) body component
+using AnimatableBody2DComponent = shared::AnimatableBody2DComponent;
 
-/// runtime 2D dynamic rigid body component simulated by forces, impulses, and gravity
-struct RigidBody2DComponent {
-    float gravityScale = 1.0f; ///< multiplier applied to world gravity
-    float mass = 1.0f; ///< body mass density multiplier
-    float linearDamping = 0.0f; ///< linear velocity damping factor
-    float angularDamping = 0.0f; ///< angular velocity damping factor
-    float friction = 0.3f; ///< surface friction coefficient
-    float restitution = 0.0f; ///< bounciness coefficient (0..1)
-    bool fixedRotation = false; ///< prevents angular rotation when true
-    bool canSleep = true; ///< allow the body to sleep when at rest
-    bool continuousCollision = false; ///< enable continuous collision detection (bullet mode)
-    float inertia = 0.0f; ///< rotational inertia override (0 = auto-compute from shapes)
-    std::uint32_t collisionLayer = 1u; ///< bitmask of layers this body exists on
-    std::uint32_t collisionMask = 1u; ///< bitmask of layers this body collides with
-};
+/// runtime 2D dynamic rigid body component
+using RigidBody2DComponent = shared::RigidBody2DComponent;
 
-/// runtime audio source component referencing a project-relative sound file
-struct AudioSourceComponent {
-    std::string audioPath; ///< project-relative path to an audio file
-    float volume = 1.0f; ///< playback volume multiplier (0..1)
-    float pitch = 1.0f; ///< playback pitch/speed multiplier
-    bool loop = false; ///< repeat playback continuously when true
-    bool playOnStart = false; ///< start playback automatically when the scene starts
-};
+/// runtime audio source component
+using AudioSourceComponent = shared::AudioSourceComponent;
 
-/// runtime Lua script component referencing a project-relative `.lua` file
-struct ScriptComponent {
-    std::string scriptPath; ///< project-relative path to a `.lua` script file
-    std::vector<shared::ScriptProperty> properties; ///< per-entity overrides for exported script properties
-};
+/// runtime Lua script component
+using ScriptComponent = shared::ScriptComponent;
 
 /// runtime component holding authored outgoing signal connections for an entity
 struct SignalConnectionsComponent {
     std::vector<shared::SignalConnection> connections; ///< connections emitted by this entity
 };
 
-/// runtime 2D tilemap component referencing a project-relative Tiled map (`.tmx`)
-struct TilemapComponent {
-    std::string mapPath; ///< project-relative path to a `.tmx` map file
-    float pixelsPerUnit = 0.0f; ///< map pixels per world unit (`0` = auto from map `tileWidth`)
-    int baseLayer = 0; ///< starting draw order layer; tile layers offset from this
-    bool generateCollision = true; ///< build static Box2D shapes from collision layers and tile shapes
-    bool visible = true; ///< whether the tilemap is rendered
-    shared::Vec4 tint{1.0f, 1.0f, 1.0f, 1.0f}; ///< global color multiplier applied to all tiles
-    shared::TextureFilterOverride textureFilter = shared::TextureFilterOverride::Inherit; ///< sampling filter override
-};
+/// runtime 2D tilemap component
+using TilemapComponent = shared::TilemapComponent;
 
 /// live simulation state for a single 2D particle
 struct Particle2D {
@@ -236,35 +133,7 @@ struct Particle2D {
 };
 
 /// runtime 2D CPU particle emitter component and simulation state
-struct ParticleEmitter2DComponent {
-    bool emitting = true; ///< spawn new particles automatically when true
-    bool oneShot = false; ///< stop emitting after a single burst or cycle
-    bool localSpace = false; ///< simulate particles in emitter-local space when true
-    int maxParticles = 256; ///< hard cap on simultaneous live particles
-    float emissionRate = 20.0f; ///< particles spawned per second during continuous emission
-    int burstCount = 0; ///< immediate particle count spawned on start/restart for bursts
-    float lifetimeMin = 0.5f; ///< minimum particle lifetime in seconds
-    float lifetimeMax = 1.0f; ///< maximum particle lifetime in seconds
-    shared::Vec2 spawnOffset{0.0f, 0.0f}; ///< local offset from entity origin
-    shared::Vec2 spawnArea{0.0f, 0.0f}; ///< box width and height centered at `spawnOffset`
-    float directionAngle = 90.0f; ///< emission direction angle in degrees (90 = +Y up)
-    float spreadAngle = 45.0f; ///< full cone spread angle in degrees around `directionAngle`
-    float speedMin = 1.0f; ///< minimum initial speed in world units/sec
-    float speedMax = 3.0f; ///< maximum initial speed in world units/sec
-    shared::Vec2 gravity{0.0f, 0.0f}; ///< constant acceleration applied each step
-    float damping = 0.0f; ///< linear velocity damping factor per second
-    float rotationMin = 0.0f; ///< minimum initial particle rotation in degrees
-    float rotationMax = 0.0f; ///< maximum initial particle rotation in degrees
-    float angularVelocityMin = 0.0f; ///< minimum angular velocity in degrees/sec
-    float angularVelocityMax = 0.0f; ///< maximum angular velocity in degrees/sec
-    float sizeStart = 0.25f; ///< quad side length at spawn
-    float sizeEnd = 0.0f; ///< quad side length at end of lifetime
-    shared::Vec4 colorStart{1.0f, 1.0f, 1.0f, 1.0f}; ///< RGBA color at spawn (linear 0..1)
-    shared::Vec4 colorEnd{1.0f, 1.0f, 1.0f, 0.0f}; ///< RGBA color at end of lifetime (linear 0..1)
-    std::string texturePath; ///< project-relative texture path, or empty for a solid quad
-    int layer = 0; ///< draw order sorting layer (lower draws first)
-    bool additive = false; ///< use additive color blending when true
-
+struct ParticleEmitter2DComponent : shared::ParticleEmitter2DComponent {
     std::vector<Particle2D> particles; ///< currently live particles
     float emitAccumulator = 0.0f; ///< fractional particle accumulator for continuous emission
     bool finishedEmitted = false; ///< tracks whether `"particles_finished"` already fired
@@ -273,32 +142,13 @@ struct ParticleEmitter2DComponent {
 };
 
 /// runtime 2D radial point light component
-struct PointLight2DComponent {
-    shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< light RGB color (linear 0..1)
-    float intensity = 1.0f; ///< brightness multiplier
-    float radius = 5.0f; ///< world-space attenuation radius
-    float falloff = 1.0f; ///< radial attenuation exponent
-    bool castShadows = false; ///< project stencil shadows from `LightOccluder2DComponent` entities
-    bool enabled = true; ///< whether this light contributes to lighting
-};
+using PointLight2DComponent = shared::PointLight2DComponent;
 
-/// runtime 2D directional light component illuminating the entire scene uniformly
-struct DirectionalLight2DComponent {
-    shared::Vec4 color{1.0f, 1.0f, 1.0f, 1.0f}; ///< light RGB color (linear 0..1)
-    float intensity = 1.0f; ///< brightness multiplier
-    bool enabled = true; ///< whether this light contributes to lighting
-};
+/// runtime 2D directional light component
+using DirectionalLight2DComponent = shared::DirectionalLight2DComponent;
 
 /// runtime 2D shadow caster shape used by shadow-casting point lights
-struct LightOccluder2DComponent {
-    shared::LightOccluder2DShape shape = shared::LightOccluder2DShape::Box; ///< occluder shape type
-    shared::Vec2 offset{0.0f, 0.0f}; ///< local offset from entity origin
-    shared::Vec2 size{1.0f, 1.0f}; ///< width and height when `shape` is `Box`
-    float radius = 0.5f; ///< radius when `shape` is `Circle`
-    std::vector<shared::Vec2> polygon; ///< local-space vertices when `shape` is `Polygon`
-    bool closed = true; ///< connect last vertex back to first for `Polygon` shapes
-    bool enabled = true; ///< whether this occluder casts shadows
-};
+using LightOccluder2DComponent = shared::LightOccluder2DComponent;
 
 /// outcome of instantiating a prefab into an existing `RuntimeScene`
 struct SpawnResult {
@@ -326,7 +176,7 @@ public:
     /// allocates a fresh `EntityId` unused in this scene
     [[nodiscard]] shared::EntityId allocateEntityId();
     /// creates a new empty entity with id, name, local transform, hierarchy, and world transform components
-    entt::entity createEntity(const std::string &name = {}, const shared::Transform &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
+    entt::entity createEntity(const std::string &name = {}, const shared::Transform2D &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
     /// attaches or replaces runtime component `T` on a valid `entity`
     template<typename T, typename... Args>
     T &addComponent(entt::entity entity, Args &&...args)
@@ -388,19 +238,19 @@ public:
     [[nodiscard]] bool isEntityEnabledInHierarchy(entt::entity entity) const;
     /// appends all entities from `prefab` into this scene with remapped ids, parents, signal targets, and animation track targets
     SpawnResult instantiatePrefab(const shared::Scene &prefab,
-                                  const shared::Transform &rootTransform = {},
+                                  const shared::Transform2D &rootTransform = {},
                                   bool applyRootTransform = false,
                                   shared::EntityId parentId = shared::kInvalidEntityId);
     /// loads and resolves a `.kscene` prefab from disk and appends it into this scene
     SpawnResult instantiatePrefabFromFile(const std::string &path,
-                                          const shared::Transform &rootTransform = {},
+                                          const shared::Transform2D &rootTransform = {},
                                           bool applyRootTransform = false,
                                           shared::EntityId parentId = shared::kInvalidEntityId,
                                           std::string *outError = nullptr);
     /// loads and resolves a prefab through `resources` (preferring `.ksceneb` when packed) and appends it into this scene
     SpawnResult instantiatePrefabFromSource(const std::string &path,
                                             const ResourceManager &resources,
-                                            const shared::Transform &rootTransform = {},
+                                            const shared::Transform2D &rootTransform = {},
                                             bool applyRootTransform = false,
                                             shared::EntityId parentId = shared::kInvalidEntityId,
                                             std::string *outError = nullptr);

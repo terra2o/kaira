@@ -27,7 +27,7 @@ class Input;
 class PhysicsWorld2D;
 class ResourceManager;
 class RuntimeScene;
-struct ScriptComponent;
+using ScriptComponent = shared::ScriptComponent;
 class SignalDispatcher;
 class TweenManager;
 class UiContext;
@@ -142,11 +142,11 @@ public:
     void bindSignalConnections(RuntimeScene &scene);
     /// spawns a `.kscene` prefab into the active scene, initializes its physics/animations/scripts/signals, and calls `onReady()`
     entt::entity spawnPrefab(const std::string &path,
-                             const shared::Transform &rootTransform = {},
+                             const shared::Transform2D &rootTransform = {},
                              bool applyRootTransform = false,
                              shared::EntityId parentId = shared::kInvalidEntityId);
     /// creates a new empty entity in the active scene and returns its handle (or `entt::null` if no scene is active)
-    entt::entity createEntity(const std::string &name = {}, const shared::Transform &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
+    entt::entity createEntity(const std::string &name = {}, const shared::Transform2D &transform = {}, shared::EntityId parentId = shared::kInvalidEntityId);
     /// attaches or replaces `component` on `entity` in the active scene and synchronizes dependent runtime subsystems
     bool addComponent(entt::entity entity, const shared::ComponentData &component);
     /// removes the component identified by `typeName` (snake_case) from `entity` and tears down dependent runtime state

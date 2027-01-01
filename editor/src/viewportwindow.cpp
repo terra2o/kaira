@@ -770,7 +770,7 @@ void ViewportWindow::commitGizmoDrag()
     }
     const auto entityId = m_dragState.entityId;
     const auto oldTransform = m_dragState.startTransform;
-    kaira::shared::Transform newTransform = oldTransform;
+    kaira::shared::Transform2D newTransform = oldTransform;
     bool found = false;
     if (m_scene != nullptr) {
         if (auto *entity = m_scene->findEntity(entityId)) {

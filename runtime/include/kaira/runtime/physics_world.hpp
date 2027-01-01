@@ -118,44 +118,44 @@ public:
     /// returns current world gravity in m/s^2
     [[nodiscard]] shared::Vec2 gravity() const;
 
-    /// advances the simulation by `deltaTime` seconds and dispatches queued contact/sensor events
+    /// advances the simulation by `deltaTime` seconds (`float` to match Box2D) and dispatches queued contact/sensor events
     void step(float deltaTime, int subStepCount = 4);
 
     /// creates or replaces a body for `entityId` using the given transform and collider
     bool createBodyForEntity(shared::EntityId entityId,
-                             const shared::Transform &transform,
+                             const shared::Transform2D &transform,
                              const shared::Collider2DComponent &collider,
                              BodyType2D bodyType = BodyType2D::Static,
                              const PhysicsMaterial2D &material = {});
     /// creates or replaces a sensor-only body for `entityId` using the given transform, area, and optional collider
     bool createBodyForEntity(shared::EntityId entityId,
-                             const shared::Transform &transform,
+                             const shared::Transform2D &transform,
                              const shared::Area2DComponent &area,
                              const shared::Collider2DComponent *collider = nullptr);
     /// creates or replaces a kinematic query-backed body for `entityId` using the given transform, character body, and optional collider
     bool createBodyForEntity(shared::EntityId entityId,
-                             const shared::Transform &transform,
+                             const shared::Transform2D &transform,
                              const shared::CharacterBody2DComponent &characterBody,
                              const shared::Collider2DComponent *collider = nullptr);
     /// creates or replaces a static body for `entityId` using the given transform, static body, and optional collider
     bool createBodyForEntity(shared::EntityId entityId,
-                             const shared::Transform &transform,
+                             const shared::Transform2D &transform,
                              const shared::StaticBody2DComponent &staticBody,
                              const shared::Collider2DComponent *collider = nullptr);
     /// creates or replaces a kinematic body for `entityId` using the given transform, animatable body, and optional collider
     bool createBodyForEntity(shared::EntityId entityId,
-                             const shared::Transform &transform,
+                             const shared::Transform2D &transform,
                              const shared::AnimatableBody2DComponent &animatableBody,
                              const shared::Collider2DComponent *collider = nullptr);
     /// creates or replaces a dynamic body for `entityId` using the given transform, rigid body, and optional collider
     bool createBodyForEntity(shared::EntityId entityId,
-                             const shared::Transform &transform,
+                             const shared::Transform2D &transform,
                              const shared::RigidBody2DComponent &rigidBody,
                              const shared::Collider2DComponent *collider = nullptr);
     /// creates or replaces a static body for `entityId` from collision layers and tile collision shapes in `tilemap`,
     /// merging adjacent axis-aligned boxes to avoid internal seams; vertical wall segments on generated boundary loops
     /// use zero friction to prevent dynamic bodies from sticking while pressing into walls
-    bool createTilemapBody(shared::EntityId entityId, const shared::Transform &transform, const shared::TilemapData &tilemap, float pixelsPerUnit = 0.0f);
+    bool createTilemapBody(shared::EntityId entityId, const shared::Transform2D &transform, const shared::TilemapData &tilemap, float pixelsPerUnit = 0.0f);
     /// removes the physics body associated with `entityId`, if present
     void destroyBodyForEntity(shared::EntityId entityId);
     /// returns true when `entityId` has an active physics body

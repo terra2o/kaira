@@ -93,7 +93,7 @@ public:
     /// closes all loaded documents
     void clearDocuments();
 
-    /// registers a font face from raw font file bytes (for example `FontResource::data`); caller must keep `data` alive until UI shutdown
+    /// registers a font face from raw font file bytes (for example `FontResource::data`); the context copies and owns the bytes until UI shutdown
     bool loadFontFaceFromMemory(std::span<const uint8_t> data, std::string_view family, bool fallbackFace = false);
     /// registers a font face from a font file on disk (relative paths resolve against `project.kaira` when a `ResourceManager` is attached)
     bool loadFontFaceFromFile(const std::string &path, bool fallbackFace = false);
@@ -108,7 +108,8 @@ public:
     bool removeDataModel(const std::string &name);
     /// returns true when a data model with `name` exists
     [[nodiscard]] bool hasDataModel(const std::string &name) const;
-    /// creates or updates a dynamic value on `modelName` and marks it dirty for RmlUi; returns false if the model does not exist
+    /// creates or updates a dynamic value on `modelName` and marks it dirty for RmlUi; returns false if the model does not exist.
+    /// note: keys must be created before loading documents (`loadDocumentFromFile` / `loadDocumentFromMemory`) for RmlUi `data-model` bindings to observe them
     bool setDataModelValue(const std::string &modelName, const std::string &key, const UiValue &value);
     /// returns the current value stored for `key` on `modelName`, if present
     [[nodiscard]] std::optional<UiValue> getDataModelValue(const std::string &modelName, const std::string &key) const;

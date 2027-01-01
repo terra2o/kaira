@@ -179,6 +179,8 @@ struct UiContext::Impl {
     std::unordered_map<std::string, DataModelEntry> dataModels;
     std::vector<EventListenerEntry> eventListeners;
     std::unordered_map<uint64_t, size_t> listenerIndexById;
+    // keeps font byte buffers alive for RmlUi until shutdown
+    std::vector<std::vector<uint8_t>> ownedFontBuffers;
     SignalDispatcher *signalDispatcher = nullptr;
     shared::EntityId signalEmitter = kUiSignalEmitterId;
     ResourceManager *resources = nullptr;
@@ -425,11 +427,16 @@ bool UiContext::loadFontFaceFromMemory(std::span<const uint8_t> data, std::strin
     }
     ScopedUiInterfaces guard(m_impl->activeRenderInterface, &m_impl->systemInterface, &m_impl->fileInterface);
     const Rml::String familyName(family.data(), family.size());
-    return Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()),
-                             familyName,
-                             Rml::Style::FontStyle::Normal,
-                             Rml::Style::FontWeight::Auto,
-                             fallbackFace);
+    std::vector<uint8_t> ownedBytes(data.begin(), data.end());
+    const bool loaded = Rml::LoadFontFace(Rml::Span<const Rml::byte>(ownedBytes.data(), ownedBytes.size()),
+                                          familyName,
+                                          Rml::Style::FontStyle::Normal,
+                                          Rml::Style::FontWeight::Auto,
+                                          fallbackFace);
+    if (loaded) {
+        m_impl->ownedFontBuffers.push_back(std::move(ownedBytes));
+    }
+    return loaded;
 }
 
 bool UiContext::loadFontFaceFromFile(const std::string &path, bool fallbackFace)
@@ -839,6 +846,7 @@ bool UiContextInternal::initHeadless(UiContext &ui, uint32_t width, uint32_t hei
                                     ui.m_impl->fileInterface,
                                     ui.m_impl->context,
                                     ui.m_impl->nextContextId)) {
+        ui.m_impl->ownedFontBuffers.clear();
         ui.m_impl->headlessRenderInterface.reset();
         return false;
     }
@@ -912,6 +920,7 @@ void UiContextInternal::shutdown(UiContext &ui)
         }
     }
 
+    ui.m_impl->ownedFontBuffers.clear();
     ui.m_impl->headlessRenderInterface.reset();
     ui.m_impl->activeRenderInterface = nullptr;
     ui.m_impl->headless = false;
