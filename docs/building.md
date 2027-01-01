@@ -9,7 +9,7 @@ All builds:
 - Vulkan SDK / headers and loader
 - GLSL-to-SPIR-V compiler (`glslc` or `glslangValidator`)
 - GLM
-- Box2D 3.x (`box2d::box2d`)
+- Box2D 3.1.x (`box2d::box2d`; 3.2+ has breaking API changes not yet supported)
 - FreeType (`Freetype::Freetype`, FTL license)
 
 Editor builds (`KAIRA_BUILD_EDITOR=ON`):

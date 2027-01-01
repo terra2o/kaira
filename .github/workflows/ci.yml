@@ -151,7 +151,22 @@ jobs:
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install `
             --triplet x64-windows `
             --x-install-root C:\vcpkg_installed `
-            sdl3 glm box2d freetype vulkan-headers vulkan-loader glslang[tools]
+            sdl3 glm freetype vulkan-headers vulkan-loader glslang[tools]
+
+      - name: Install Box2D 3.1.1
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch v3.1.1 https://github.com/erincatto/box2d.git C:\box2d_src
+          cmake -S C:\box2d_src -B C:\box2d_src\build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DBOX2D_BUILD_UNIT_TESTS=OFF `
+            -DBOX2D_BUILD_SAMPLES=OFF `
+            -DBOX2D_DOCS=OFF `
+            -DCMAKE_INSTALL_PREFIX=C:\box2d_install
+          cmake --build C:\box2d_src\build -j
+          cmake --install C:\box2d_src\build
+          Remove-Item -Recurse -Force C:\box2d_src
 
       - name: Configure
         shell: pwsh
@@ -160,6 +175,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_INSTALLED_DIR=C:\vcpkg_installed `
+            -Dbox2d_DIR=C:\box2d_install\lib\cmake\box2d `
             -DCMAKE_PROGRAM_PATH="C:\vcpkg_installed\x64-windows\tools\glslang" `
             -DKAIRA_BUILD_EDITOR=OFF `
             -DKAIRA_BUILD_TOOLS=OFF `
