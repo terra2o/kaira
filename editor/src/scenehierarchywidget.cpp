@@ -481,10 +481,16 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
 
         if (m_scene != nullptr) {
             const auto *selectedEntity = m_scene->findEntity(id);
-            if (selectedEntity != nullptr && selectedEntity->hasComponent<kaira::shared::SceneInstanceComponent>()) {
-                QAction *makeLocalAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Make Local"));
-                connect(makeLocalAction, &QAction::triggered, this, [this, id]() {
-                    makeInstanceLocal(id);
+            if (selectedEntity != nullptr) {
+                if (selectedEntity->hasComponent<kaira::shared::SceneInstanceComponent>()) {
+                    QAction *makeLocalAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-copy")), i18n("Make Local"));
+                    connect(makeLocalAction, &QAction::triggered, this, [this, id]() {
+                        makeInstanceLocal(id);
+                    });
+                }
+                QAction *saveBranchAction = menu.addAction(QIcon::fromTheme(QStringLiteral("document-save-as")), i18n("Save Branch as Scene..."));
+                connect(saveBranchAction, &QAction::triggered, this, [this, id]() {
+                    saveBranchAsScene(id);
                 });
             }
         }
@@ -666,6 +672,148 @@ void SceneHierarchyWidget::makeInstanceLocal(kaira::shared::EntityId instanceRoo
         rebuild();
         selectEntity(instanceRootId);
         Q_EMIT entityChanged(instanceRootId);
+        Q_EMIT sceneModified();
+    }
+}
+
+void SceneHierarchyWidget::saveBranchAsScene(kaira::shared::EntityId rootId)
+{
+    if (m_scene == nullptr || m_projectRoot.isEmpty()) {
+        return;
+    }
+    const auto *rootEntity = m_scene->findEntity(rootId);
+    if (rootEntity == nullptr) {
+        return;
+    }
+
+    const QString defaultFile = QDir(m_projectRoot).filePath(QString::fromStdString(rootEntity->name) + QStringLiteral(".kscene"));
+    QString savePath = QFileDialog::getSaveFileName(this, i18n("Save Branch as Scene"), defaultFile, i18n("Kaira Scenes (*.kscene)"));
+    if (savePath.isEmpty()) {
+        return;
+    }
+    if (!savePath.endsWith(QStringLiteral(".kscene"), Qt::CaseInsensitive)) {
+        savePath += QStringLiteral(".kscene");
+    }
+
+    const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+    const QString canonicalDir = QFileInfo(QFileInfo(savePath).absolutePath()).canonicalFilePath();
+    const QString relativeDir = QDir(canonicalRoot).relativeFilePath(canonicalDir);
+    if (canonicalDir.isEmpty() || relativeDir.startsWith(QStringLiteral("..")) || QFileInfo(relativeDir).isAbsolute()) {
+        KMessageBox::error(this, i18n("Saved scenes must be located inside the current project folder."), i18n("Save Branch as Scene"));
+        return;
+    }
+    const QString storedPath =
+        (relativeDir == QStringLiteral(".")) ? QFileInfo(savePath).fileName() : QDir(relativeDir).filePath(QFileInfo(savePath).fileName());
+
+    // collect the root and all descendants in breadth-first order
+    std::vector<kaira::shared::Entity> oldSubtree;
+    std::vector<kaira::shared::EntityId> pendingIds{rootId};
+    for (std::size_t i = 0; i < pendingIds.size(); ++i) {
+        const auto currentId = pendingIds[i];
+        const auto *entity = m_scene->findEntity(currentId);
+        if (entity == nullptr) {
+            continue;
+        }
+        oldSubtree.push_back(*entity);
+        for (const auto &candidate : m_scene->entities) {
+            if (candidate.parent == currentId) {
+                pendingIds.push_back(candidate.id);
+            }
+        }
+    }
+    if (oldSubtree.empty()) {
+        return;
+    }
+
+    std::size_t rootIndex = 0;
+    for (std::size_t i = 0; i < m_scene->entities.size(); ++i) {
+        if (m_scene->entities[i].id == rootId) {
+            rootIndex = i;
+            break;
+        }
+    }
+
+    kaira::shared::Scene extracted;
+    extracted.name = QFileInfo(savePath).completeBaseName().toStdString();
+    QHash<kaira::shared::EntityId, kaira::shared::EntityId> oldToNewId;
+    for (const auto &src : oldSubtree) {
+        auto &dst = extracted.createEntity(src.name);
+        dst.components = src.components;
+        dst.signalConnections = src.signalConnections;
+        dst.transform = (src.id == rootId) ? kaira::shared::Transform{} : src.transform;
+        oldToNewId.insert(src.id, dst.id);
+    }
+
+    for (std::size_t i = 0; i < oldSubtree.size(); ++i) {
+        const auto &src = oldSubtree[i];
+        auto &dst = extracted.entities[i];
+        if (src.id == rootId) {
+            dst.parent = kaira::shared::kInvalidEntityId;
+        } else {
+            const auto parentIt = oldToNewId.constFind(src.parent);
+            dst.parent = (parentIt != oldToNewId.constEnd()) ? parentIt.value() : kaira::shared::kInvalidEntityId;
+        }
+
+        std::erase_if(dst.signalConnections, [&oldToNewId](kaira::shared::SignalConnection &conn) {
+            const auto targetIt = oldToNewId.constFind(conn.target);
+            if (targetIt == oldToNewId.constEnd()) {
+                return true;
+            }
+            conn.target = targetIt.value();
+            return false;
+        });
+
+        if (auto *player = dst.getComponent<kaira::shared::AnimationPlayerComponent>()) {
+            for (auto &clip : player->clips) {
+                std::erase_if(clip.tracks, [&oldToNewId](kaira::shared::PropertyAnimationTrack &track) {
+                    if (track.targetEntityId == kaira::shared::kInvalidEntityId) {
+                        return false;
+                    }
+                    const auto targetIt = oldToNewId.constFind(track.targetEntityId);
+                    if (targetIt == oldToNewId.constEnd()) {
+                        return true;
+                    }
+                    track.targetEntityId = targetIt.value();
+                    return false;
+                });
+            }
+        }
+    }
+
+    const auto saveResult = kaira::shared::saveScene(extracted, savePath.toStdString());
+    if (!saveResult.ok) {
+        KMessageBox::error(this, i18n("Failed to save branch as scene: %1", QString::fromStdString(saveResult.error)), i18n("Save Branch as Scene"));
+        return;
+    }
+
+    kaira::shared::Entity newInstanceRoot;
+    newInstanceRoot.id = rootEntity->id;
+    newInstanceRoot.name = rootEntity->name;
+    newInstanceRoot.parent = rootEntity->parent;
+    newInstanceRoot.transform = rootEntity->transform;
+    kaira::shared::SceneInstanceComponent instance;
+    instance.scenePath = storedPath.toStdString();
+    newInstanceRoot.components.emplace_back(std::move(instance));
+
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new ReplaceBranchWithInstanceCommand(m_scene,
+                                                               rootId,
+                                                               std::move(oldSubtree),
+                                                               std::move(newInstanceRoot),
+                                                               rootIndex,
+                                                               [this](kaira::shared::EntityId targetId) {
+                                                                   rebuild();
+                                                                   selectEntity(targetId);
+                                                                   Q_EMIT entityChanged(targetId);
+                                                               }));
+    } else {
+        m_scene->removeEntity(rootId);
+        const std::size_t insertPos = std::min(rootIndex, m_scene->entities.size());
+        m_scene->entities.insert(m_scene->entities.begin() + static_cast<std::ptrdiff_t>(insertPos), std::move(newInstanceRoot));
+        m_scene->syncNextId();
+        rebuild();
+        selectEntity(rootId);
+        Q_EMIT entityChanged(rootId);
         Q_EMIT sceneModified();
     }
 }

@@ -469,3 +469,54 @@ void MakeInstanceLocalCommand::redo()
         m_onSync(m_instanceRootId);
     }
 }
+
+ReplaceBranchWithInstanceCommand::ReplaceBranchWithInstanceCommand(kaira::shared::Scene *scene,
+                                                                   kaira::shared::EntityId rootId,
+                                                                   std::vector<kaira::shared::Entity> oldSubtree,
+                                                                   kaira::shared::Entity newInstanceRoot,
+                                                                   std::size_t rootIndex,
+                                                                   SceneSyncCallback onSync,
+                                                                   QUndoCommand *parent)
+    : QUndoCommand(i18n("Save Branch as Scene"), parent)
+    , m_scene(scene)
+    , m_rootId(rootId)
+    , m_oldSubtree(std::move(oldSubtree))
+    , m_newInstanceRoot(std::move(newInstanceRoot))
+    , m_rootIndex(rootIndex)
+    , m_onSync(std::move(onSync))
+{
+}
+
+void ReplaceBranchWithInstanceCommand::undo()
+{
+    if (m_scene == nullptr || m_oldSubtree.empty()) {
+        return;
+    }
+    m_scene->removeEntity(m_rootId);
+
+    const std::size_t insertPos = std::min(m_rootIndex, m_scene->entities.size());
+    m_scene->entities.insert(m_scene->entities.begin() + static_cast<std::ptrdiff_t>(insertPos), m_oldSubtree[0]);
+    for (std::size_t i = 1; i < m_oldSubtree.size(); ++i) {
+        if (m_scene->findEntity(m_oldSubtree[i].id) == nullptr) {
+            m_scene->entities.push_back(m_oldSubtree[i]);
+        }
+    }
+    m_scene->syncNextId();
+    if (m_onSync) {
+        m_onSync(m_rootId);
+    }
+}
+
+void ReplaceBranchWithInstanceCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_scene->removeEntity(m_rootId);
+    const std::size_t insertPos = std::min(m_rootIndex, m_scene->entities.size());
+    m_scene->entities.insert(m_scene->entities.begin() + static_cast<std::ptrdiff_t>(insertPos), m_newInstanceRoot);
+    m_scene->syncNextId();
+    if (m_onSync) {
+        m_onSync(m_rootId);
+    }
+}

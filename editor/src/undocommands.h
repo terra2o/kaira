@@ -291,3 +291,26 @@ private:
     std::vector<kaira::shared::Entity> m_addedEntities;
     SceneSyncCallback m_onSync;
 };
+
+class ReplaceBranchWithInstanceCommand : public QUndoCommand
+{
+public:
+    ReplaceBranchWithInstanceCommand(kaira::shared::Scene *scene,
+                                     kaira::shared::EntityId rootId,
+                                     std::vector<kaira::shared::Entity> oldSubtree,
+                                     kaira::shared::Entity newInstanceRoot,
+                                     std::size_t rootIndex,
+                                     SceneSyncCallback onSync,
+                                     QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    kaira::shared::Scene *m_scene = nullptr;
+    kaira::shared::EntityId m_rootId = kaira::shared::kInvalidEntityId;
+    std::vector<kaira::shared::Entity> m_oldSubtree;
+    kaira::shared::Entity m_newInstanceRoot;
+    std::size_t m_rootIndex = 0;
+    SceneSyncCallback m_onSync;
+};
