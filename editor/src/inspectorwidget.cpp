@@ -4,6 +4,7 @@
 #include "inspectorwidget.h"
 #include "atlasregiondialog.h"
 #include "componentdescriptors.h"
+#include "componentregistry.h"
 #include "descriptorsection.h"
 #include "inspectormulti.h"
 #include "selectionutils.h"
@@ -57,13 +58,6 @@
 
 namespace
 {
-
-bool hasPhysicsBody(const kaira::shared::Entity &entity)
-{
-    return entity.hasComponent<kaira::shared::Area2DComponent>() || entity.hasComponent<kaira::shared::CharacterBody2DComponent>()
-        || entity.hasComponent<kaira::shared::StaticBody2DComponent>() || entity.hasComponent<kaira::shared::AnimatableBody2DComponent>()
-        || entity.hasComponent<kaira::shared::RigidBody2DComponent>();
-}
 
 template<typename... Ts>
 struct ComponentOverloaded : Ts... {
@@ -2425,44 +2419,6 @@ void InspectorWidget::setEntities(const std::vector<kaira::shared::EntityId> &id
     m_updating = false;
 }
 
-template<typename T>
-void InspectorWidget::addComponentToSelected(const QString &label, bool isPhysicsBody)
-{
-    if (m_scene == nullptr || !hasEntitySelection()) {
-        return;
-    }
-    std::vector<ComponentEntry<T>> entries;
-    for (const auto id : m_entityIds) {
-        const auto *entity = m_scene->findEntity(id);
-        if (entity == nullptr || entity->hasComponent<T>()) {
-            continue;
-        }
-        if (isPhysicsBody && hasPhysicsBody(*entity)) {
-            continue;
-        }
-        entries.push_back({id, std::nullopt, T{}});
-    }
-    if (entries.empty()) {
-        return;
-    }
-    const QString text = entries.size() == 1 ? i18n("Add %1", label) : i18n("Add %1 (%2 Entities)", label, static_cast<int>(entries.size()));
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentBatchCommand<T>(m_scene, std::move(entries), text, [this](const auto &ids) {
-            refreshEntities(ids);
-        }));
-    } else {
-        std::vector<kaira::shared::EntityId> changedIds;
-        for (const auto &entry : entries) {
-            if (auto *entity = m_scene->findEntity(entry.entityId)) {
-                entity->setComponent(T{});
-                changedIds.push_back(entry.entityId);
-            }
-        }
-        refreshEntities(changedIds);
-        Q_EMIT sceneModified();
-    }
-}
-
 void InspectorWidget::populateAddComponentMenu(QMenu *menu)
 {
     menu->clear();
@@ -2471,80 +2427,49 @@ void InspectorWidget::populateAddComponentMenu(QMenu *menu)
         return;
     }
 
-    auto addAction = [this, menu, &entities]<typename T>(const QString &label) {
-        QAction *action = menu->addAction(label);
-        const bool allHave = std::all_of(entities.begin(), entities.end(), [](const auto *e) {
-            return e->template hasComponent<T>();
+    const auto registry = ComponentRegistry::entries();
+    std::optional<ComponentMenuGroup> prevGroup;
+    for (const auto &entry : registry) {
+        if (prevGroup.has_value() && *prevGroup != entry.group) {
+            menu->addSeparator();
+        }
+        prevGroup = entry.group;
+
+        QAction *action = menu->addAction(entry.label);
+        const bool allHave = std::all_of(entities.begin(), entities.end(), [&entry](const auto *e) {
+            return entry.has(*e);
         });
         if (allHave) {
             action->setEnabled(false);
             action->setToolTip(entities.size() == 1 ? i18n("Already attached to this entity") : i18n("Already attached to all selected entities"));
-            return;
+            continue;
         }
-        connect(action, &QAction::triggered, this, [this, label]() {
-            addComponentToSelected<T>(label, false);
-        });
-    };
-
-    auto addBodyAction = [this, menu, &entities]<typename T>(const QString &label) {
-        QAction *action = menu->addAction(label);
-        const bool allHave = std::all_of(entities.begin(), entities.end(), [](const auto *e) {
-            return e->template hasComponent<T>();
-        });
-        const bool anyEligible = std::any_of(entities.begin(), entities.end(), [](const auto *e) {
-            return !e->template hasComponent<T>() && !hasPhysicsBody(*e);
-        });
-        if (allHave) {
-            action->setEnabled(false);
-            action->setToolTip(entities.size() == 1 ? i18n("Already attached to this entity") : i18n("Already attached to all selected entities"));
-            return;
+        if (entry.isPhysicsBody) {
+            const bool anyEligible = std::any_of(entities.begin(), entities.end(), [&entry](const auto *e) {
+                return !entry.has(*e) && !ComponentRegistry::hasPhysicsBody(*e);
+            });
+            if (!anyEligible) {
+                action->setEnabled(false);
+                action->setToolTip(i18n("Only one physics body type can be attached per entity"));
+                continue;
+            }
         }
-        if (!anyEligible) {
-            action->setEnabled(false);
-            action->setToolTip(i18n("Only one physics body type can be attached per entity"));
-            return;
+        if (!entry.add) {
+            connect(action, &QAction::triggered, this, &InspectorWidget::onBrowseScript);
+            continue;
         }
-        connect(action, &QAction::triggered, this, [this, label]() {
-            addComponentToSelected<T>(label, true);
+        connect(action, &QAction::triggered, this, [this, addFn = entry.add]() {
+            addFn(
+                m_scene,
+                m_undoStack,
+                m_entityIds,
+                [this](const auto &ids) {
+                    refreshEntities(ids);
+                },
+                [this]() {
+                    Q_EMIT sceneModified();
+                });
         });
-    };
-
-    addAction.template operator()<kaira::shared::SpriteComponent>(i18n("Sprite"));
-    addAction.template operator()<kaira::shared::AnimatedSprite2DComponent>(i18n("Animated Sprite 2D"));
-    addAction.template operator()<kaira::shared::AnimationPlayerComponent>(i18n("Animation Player"));
-    addAction.template operator()<kaira::shared::Camera2DComponent>(i18n("Camera 2D"));
-    addAction.template operator()<kaira::shared::AudioSourceComponent>(i18n("Audio Source"));
-    addAction.template operator()<kaira::shared::TilemapComponent>(i18n("Tilemap"));
-    addAction.template operator()<kaira::shared::ParticleEmitter2DComponent>(i18n("Particle Emitter 2D"));
-
-    menu->addSeparator();
-
-    addAction.template operator()<kaira::shared::PointLight2DComponent>(i18n("Point Light 2D"));
-    addAction.template operator()<kaira::shared::DirectionalLight2DComponent>(i18n("Directional Light 2D"));
-    addAction.template operator()<kaira::shared::LightOccluder2DComponent>(i18n("Light Occluder 2D"));
-
-    menu->addSeparator();
-
-    addAction.template operator()<kaira::shared::Collider2DComponent>(i18n("Collider 2D"));
-    addBodyAction.template operator()<kaira::shared::Area2DComponent>(i18n("Area 2D"));
-    addBodyAction.template operator()<kaira::shared::CharacterBody2DComponent>(i18n("Character Body 2D"));
-    addBodyAction.template operator()<kaira::shared::StaticBody2DComponent>(i18n("Static Body 2D"));
-    addBodyAction.template operator()<kaira::shared::AnimatableBody2DComponent>(i18n("Animatable Body 2D"));
-    addBodyAction.template operator()<kaira::shared::RigidBody2DComponent>(i18n("Rigid Body 2D"));
-
-    menu->addSeparator();
-
-    addAction.template operator()<kaira::shared::SceneInstanceComponent>(i18n("Scene Instance"));
-    QAction *scriptAction = menu->addAction(i18n("Script"));
-    const bool allHaveScript = std::all_of(entities.begin(), entities.end(), [](const kaira::shared::Entity *e) {
-        const auto *s = e->getComponent<kaira::shared::ScriptComponent>();
-        return s != nullptr && !s->scriptPath.empty();
-    });
-    if (allHaveScript) {
-        scriptAction->setEnabled(false);
-        scriptAction->setToolTip(entities.size() == 1 ? i18n("Already attached to this entity") : i18n("Already attached to all selected entities"));
-    } else {
-        connect(scriptAction, &QAction::triggered, this, &InspectorWidget::onBrowseScript);
     }
 }
 
@@ -2979,12 +2904,12 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
                                             QColor::fromRgbF(collider->debugColor.r, collider->debugColor.g, collider->debugColor.b, collider->debugColor.a));
 
         const bool anyOrphan = std::any_of(entities.begin(), entities.end(), [this](const auto *e) {
-            if (hasPhysicsBody(*e)) {
+            if (ComponentRegistry::hasPhysicsBody(*e)) {
                 return false;
             }
             if (e->parent != kaira::shared::kInvalidEntityId) {
                 if (const auto *parent = m_scene->findEntity(e->parent)) {
-                    return !hasPhysicsBody(*parent);
+                    return !ComponentRegistry::hasPhysicsBody(*parent);
                 }
             }
             return true;

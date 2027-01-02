@@ -246,8 +246,6 @@ private:
     void applyMode(Mode mode);
     void updateComponentSections(const std::vector<const kaira::shared::Entity *> &entities);
     void populateAddComponentMenu(QMenu *menu);
-    template<typename T>
-    void addComponentToSelected(const QString &label, bool isPhysicsBody = false);
     void updateScriptPropertiesSection(const std::vector<const kaira::shared::Entity *> &entities);
     void rebuildShaderParamsList(const kaira::shared::SpriteComponent &sprite);
     void applySpriteValue(const kaira::shared::SpriteComponent &oldVal, const kaira::shared::SpriteComponent &newVal, const QString &text);

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "componentdescriptors.h"
+#include "componentregistry.h"
 #include "selectionutils.h"
 #include "undocommands.h"
 
@@ -301,6 +302,41 @@ void testComponentDescriptors()
     check(ComponentDescriptors::directionalLight2D().size() == 3, "directionalLight2D descriptor should expose 3 fields");
 }
 
+void testComponentRegistry()
+{
+    const auto registry = ComponentRegistry::entries();
+    check(registry.size() == 18, "component registry should list all 18 built-in components");
+
+    int bodyCount = 0;
+    for (const auto &entry : registry) {
+        if (entry.isPhysicsBody) {
+            ++bodyCount;
+        }
+    }
+    check(bodyCount == 5, "component registry should mark exactly 5 mutually exclusive physics body types");
+
+    kaira::shared::Scene scene;
+    const auto idA = scene.createEntity("A").id;
+    const auto idB = scene.createEntity("B").id;
+    scene.findEntity(idA)->setComponent(kaira::shared::StaticBody2DComponent{});
+
+    check(ComponentRegistry::hasPhysicsBody(*scene.findEntity(idA)), "entity A with StaticBody2D should report hasPhysicsBody");
+    check(!ComponentRegistry::hasPhysicsBody(*scene.findEntity(idB)), "entity B without body should not report hasPhysicsBody");
+
+    const auto rbIt = std::find_if(registry.begin(), registry.end(), [](const auto &entry) {
+        return entry.label == QStringLiteral("Rigid Body 2D");
+    });
+    check(rbIt != registry.end() && static_cast<bool>(rbIt->add), "registry should contain Rigid Body 2D with an add callback");
+
+    QUndoStack stack;
+    rbIt->add(&scene, &stack, {idA, idB}, nullptr, nullptr);
+    check(!scene.findEntity(idA)->hasComponent<kaira::shared::RigidBody2DComponent>(),
+          "registry add should skip entity A because it already has a physics body");
+    check(scene.findEntity(idB)->hasComponent<kaira::shared::RigidBody2DComponent>(), "registry add should attach RigidBody2D to eligible entity B");
+    stack.undo();
+    check(!scene.findEntity(idB)->hasComponent<kaira::shared::RigidBody2DComponent>(), "undo should remove RigidBody2D from entity B");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -315,6 +351,7 @@ int main(int argc, char **argv)
     testDeleteEntitiesCommand();
     testReparentEntitiesCommand();
     testComponentDescriptors();
+    testComponentRegistry();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) failed.\n";
