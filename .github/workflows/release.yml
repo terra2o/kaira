@@ -418,6 +418,22 @@ jobs:
             Write-Warning "No breeze-dark icon theme or RCC found; runtime relies on KIconLoader palette recoloring."
           }
 
+          # verify bundled Breeze color schemes are staged where KColorSchemeManager looks on Windows
+          $colorSchemesDir = Join-Path $stagedDataDir "color-schemes"
+          foreach ($scheme in @("BreezeLight.colors", "BreezeDark.colors")) {
+            $schemePath = Join-Path $colorSchemesDir $scheme
+            if (!(Test-Path $schemePath)) {
+              $fallbackScheme = Join-Path "editor\color-schemes" $scheme
+              if (Test-Path $fallbackScheme) {
+                New-Item -ItemType Directory -Force -Path $colorSchemesDir | Out-Null
+                Copy-Item $fallbackScheme $schemePath -Force
+                Write-Host "Copied $fallbackScheme to $schemePath"
+              } else {
+                throw "Missing color scheme $schemePath"
+              }
+            }
+          }
+
           # bundle glslangValidator for shader compilation invoked from the editor and CLI tools
           $glslangToolsDir = "C:\vcpkg_installed\x64-windows\tools\glslang"
           foreach ($tool in @("glslangValidator.exe", "glslang.exe")) {

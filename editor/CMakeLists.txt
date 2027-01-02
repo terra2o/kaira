@@ -117,6 +117,13 @@ install(TARGETS kaira_editor
 install(FILES io.github.terra2o.kaira.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES io.github.terra2o.kaira.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
 install(FILES src/kaira_editor.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
+if(WIN32)
+    install(FILES
+        color-schemes/BreezeLight.colors
+        color-schemes/BreezeDark.colors
+        DESTINATION ${KDE_INSTALL_DATADIR}/color-schemes
+    )
+endif()
 ecm_install_icons(
     ICONS icons/sc-apps-io.github.terra2o.kaira.svg
     DESTINATION ${KDE_INSTALL_ICONDIR}

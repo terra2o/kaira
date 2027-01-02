@@ -190,7 +190,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </para>
 <sect1 id="preferences">
 <title>Preferences</title>
-<para>Open the configuration dialog from the <guimenu>Settings</guimenu> menu to customize &kaira; Editor:</para>
+<para>Choose a color scheme from <menuchoice><guimenu>Settings</guimenu><guimenuitem>Color Scheme</guimenuitem></menuchoice> (defaulting to the system theme, with <filename>BreezeLight.colors</filename> and <filename>BreezeDark.colors</filename> bundled on Windows). Open the configuration dialog from the <guimenu>Settings</guimenu> menu to customize &kaira; Editor:</para>
 <itemizedlist>
   <listitem><para><guilabel>General</guilabel>: Enable or disable automatic saving and set the auto-save interval.</para></listitem>
   <listitem><para><guilabel>Paths</guilabel>: Override the path to <command>kaira_runtime_runner</command> and the &kaira; source directory used for C++ project builds.</para></listitem>

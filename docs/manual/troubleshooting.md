@@ -26,7 +26,7 @@ When opening a scene saved in an older format version, the editor offers to migr
 
 ## Dark or invisible editor icons on Windows dark mode
 
-On Windows, the editor syncs its icon theme (`breeze-dark` or `breeze`) and `KIconLoader` palette with the system color scheme and application palette. If icons still render dark against a dark background, confirm your packaged build contains `KIconEnginePlugin.dll` under `plugins/` (for example, `plugins/kiconthemes6/iconengines/KIconEnginePlugin.dll`) and Breeze icon assets (`bin/KF6BreezeIcons.dll`, or `icontheme.rcc`, `breeze*.rcc`, or `breeze` and `breeze-dark` directories under `bin/data/` or `bin/data/icons/`).
+On Windows, the editor keeps the native Windows widget style, activates the bundled `breeze` icon theme, and initializes `KColorSchemeManager` so `BreezeLight.colors` and `BreezeDark.colors` track the system light/dark mode (or your selection under **Settings -> Color Scheme**). If icons still render dark against a dark background, confirm your packaged build contains `KIconEnginePlugin.dll` under `plugins/` (for example, `plugins/kiconthemes6/iconengines/KIconEnginePlugin.dll`), Breeze icon assets (`bin/KF6BreezeIcons.dll`, or `icontheme.rcc`, `breeze*.rcc`, or `breeze` and `breeze-dark` directories under `bin/data/` or `bin/data/icons/`), and `BreezeLight.colors` / `BreezeDark.colors` under `bin/data/color-schemes/`.
 
 ## `Unable to create KIO worker` on Windows
 

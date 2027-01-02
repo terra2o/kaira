@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com> -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<gui name="kaira_editor" version="1">
+<gui name="kaira_editor" version="2">
   <MenuBar>
     <Menu name="file">
       <Action name="file_new"/>
@@ -56,6 +56,8 @@
       <Action name="viewport_preview_lighting"/>
     </Menu>
     <Menu name="settings">
+      <Action name="options_color_scheme"/>
+      <Separator/>
       <Action name="options_configure"/>
     </Menu>
     <Menu name="help">

@@ -26,6 +26,9 @@
 #include <kaira/shared/scene_serializer.hpp>
 
 #include <KActionCollection>
+#include <KActionMenu>
+#include <KColorSchemeManager>
+#include <KColorSchemeMenu>
 #include <KConfigGroup>
 #include <KLocalizedString>
 #include <KMessageBox>
@@ -33,6 +36,7 @@
 #include <KRecentFilesAction>
 #include <KSharedConfig>
 #include <KStandardAction>
+#include <kcolorscheme_version.h>
 
 #include <QAbstractSpinBox>
 #include <QAction>
@@ -845,6 +849,16 @@ void MainWindow::setupActions()
 
     m_closeProjectAction = KStandardAction::close(this, &MainWindow::onCloseProject, actions);
     m_closeProjectAction->setText(i18n("Close Project"));
+
+#if KCOLORSCHEME_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    KColorSchemeManager *colorSchemeManager = KColorSchemeManager::instance();
+#else
+    auto *colorSchemeManager = QCoreApplication::instance()->findChild<KColorSchemeManager *>();
+    if (colorSchemeManager == nullptr) {
+        colorSchemeManager = new KColorSchemeManager(this);
+    }
+#endif
+    actions->addAction(QStringLiteral("options_color_scheme"), KColorSchemeMenu::createMenu(colorSchemeManager, actions));
 
     KStandardAction::preferences(this, &MainWindow::onOpenSettings, actions);
     KStandardAction::quit(this, &MainWindow::close, actions);
