@@ -177,4 +177,19 @@ if(KAIRA_BUILD_EDITOR)
         KF6::I18n
     )
     add_test(NAME editor.update_version COMMAND test_update_version)
+
+    add_executable(test_multi_selection
+        editor/test_multi_selection.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/selectionutils.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/undocommands.cpp
+    )
+    target_include_directories(test_multi_selection PRIVATE
+        ${CMAKE_SOURCE_DIR}/editor/src
+    )
+    target_link_libraries(test_multi_selection PRIVATE
+        kaira::shared
+        Qt6::Widgets
+        KF6::I18n
+    )
+    add_test(NAME editor.multi_selection COMMAND test_multi_selection)
 endif()

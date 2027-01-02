@@ -7,6 +7,9 @@
 
 #include <QWidget>
 
+#include <vector>
+
+class QMenu;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QToolButton;
@@ -25,13 +28,17 @@ public:
     void refreshEntityName(kaira::shared::EntityId id);
     void refreshSceneName();
     void selectEntity(kaira::shared::EntityId id);
+    void selectEntities(const std::vector<kaira::shared::EntityId> &ids);
     void addChildCollider(kaira::shared::EntityId parentId);
     [[nodiscard]] kaira::shared::EntityId selectedEntityId() const;
+    [[nodiscard]] std::vector<kaira::shared::EntityId> selectedEntityIds() const;
 
 Q_SIGNALS:
     void entitySelected(kaira::shared::EntityId id);
+    void entitiesSelected(const std::vector<kaira::shared::EntityId> &ids);
     void sceneSelected();
     void entityChanged(kaira::shared::EntityId id);
+    void entitiesChanged(const std::vector<kaira::shared::EntityId> &ids);
     void sceneModified();
 
 private Q_SLOTS:
@@ -46,10 +53,12 @@ private Q_SLOTS:
 private:
     void populateCreateMenu(QMenu *menu, kaira::shared::EntityId parentId);
     void createEntityWithParent(kaira::shared::EntityId parentId, const std::string &name, std::vector<kaira::shared::ComponentData> initialComponents = {});
-    void reparentEntity(kaira::shared::EntityId entityId,
-                        kaira::shared::EntityId newParentId,
-                        kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId,
-                        bool keepWorldTransform = true);
+    void reparentEntities(const std::vector<kaira::shared::EntityId> &entityIds,
+                          kaira::shared::EntityId newParentId,
+                          kaira::shared::EntityId beforeId = kaira::shared::kInvalidEntityId,
+                          bool keepWorldTransform = true);
+    void attachScriptToEntities(const std::vector<kaira::shared::EntityId> &entityIds);
+    void detachScriptFromEntities(const std::vector<kaira::shared::EntityId> &entityIds);
     void makeInstanceLocal(kaira::shared::EntityId instanceRootId);
     void applyOverridesToSource(kaira::shared::EntityId instanceRootId);
     void saveBranchAsScene(kaira::shared::EntityId rootId);

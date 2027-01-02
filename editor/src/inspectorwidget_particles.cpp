@@ -220,82 +220,9 @@ kaira::shared::ParticleEmitter2DComponent makeParticlePreset(int presetId, const
 
 } // namespace
 
-void InspectorWidget::onParticleEmitterEdited()
-{
-    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity) {
-        return;
-    }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (entity == nullptr) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>();
-    if (existing == nullptr) {
-        return;
-    }
-
-    const kaira::shared::ParticleEmitter2DComponent oldVal = *existing;
-    kaira::shared::ParticleEmitter2DComponent newVal;
-    newVal.emitting = m_particleEmitting->isChecked();
-    newVal.oneShot = m_particleOneShot->isChecked();
-    newVal.localSpace = m_particleLocalSpace->isChecked();
-    newVal.additive = m_particleAdditive->isChecked();
-    newVal.maxParticles = m_particleMaxParticles->value();
-    newVal.emissionRate = static_cast<float>(m_particleEmissionRate->value());
-    newVal.burstCount = m_particleBurstCount->value();
-    newVal.lifetimeMin = static_cast<float>(m_particleLifetimeMin->value());
-    newVal.lifetimeMax = static_cast<float>(m_particleLifetimeMax->value());
-    newVal.spawnOffset = {static_cast<float>(m_particleOffsetX->value()), static_cast<float>(m_particleOffsetY->value())};
-    newVal.spawnArea = {static_cast<float>(m_particleAreaX->value()), static_cast<float>(m_particleAreaY->value())};
-    newVal.directionAngle = static_cast<float>(m_particleDirection->value());
-    newVal.spreadAngle = static_cast<float>(m_particleSpread->value());
-    newVal.speedMin = static_cast<float>(m_particleSpeedMin->value());
-    newVal.speedMax = static_cast<float>(m_particleSpeedMax->value());
-    newVal.gravity = {static_cast<float>(m_particleGravityX->value()), static_cast<float>(m_particleGravityY->value())};
-    newVal.damping = static_cast<float>(m_particleDamping->value());
-    newVal.rotationMin = static_cast<float>(m_particleRotationMin->value());
-    newVal.rotationMax = static_cast<float>(m_particleRotationMax->value());
-    newVal.angularVelocityMin = static_cast<float>(m_particleAngVelMin->value());
-    newVal.angularVelocityMax = static_cast<float>(m_particleAngVelMax->value());
-    newVal.sizeStart = static_cast<float>(m_particleSizeStart->value());
-    newVal.sizeEnd = static_cast<float>(m_particleSizeEnd->value());
-
-    const QColor cStart = m_particleColorStart->color();
-    const QColor cEnd = m_particleColorEnd->color();
-    newVal.colorStart = {
-        static_cast<float>(cStart.redF()),
-        static_cast<float>(cStart.greenF()),
-        static_cast<float>(cStart.blueF()),
-        static_cast<float>(cStart.alphaF()),
-    };
-    newVal.colorEnd = {
-        static_cast<float>(cEnd.redF()),
-        static_cast<float>(cEnd.greenF()),
-        static_cast<float>(cEnd.blueF()),
-        static_cast<float>(cEnd.alphaF()),
-    };
-    newVal.layer = m_particleLayer->value();
-    newVal.texturePath = m_particleTextureEdit->text().trimmed().toStdString();
-
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::ParticleEmitter2DComponent>(m_scene,
-                                                                                             m_entityId,
-                                                                                             oldVal,
-                                                                                             newVal,
-                                                                                             i18n("Edit Particle Emitter 2D"),
-                                                                                             [this](kaira::shared::EntityId id) {
-                                                                                                 refreshEntity(id);
-                                                                                                 Q_EMIT sceneModified();
-                                                                                             }));
-    } else {
-        entity->setComponent(newVal);
-        Q_EMIT sceneModified();
-    }
-}
-
 void InspectorWidget::onBrowseParticleTexture()
 {
-    if (m_scene == nullptr || m_mode != Mode::Entity) {
+    if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
     const QString startDir = m_projectRoot.isEmpty() ? QDir::homePath() : m_projectRoot;
@@ -313,48 +240,48 @@ void InspectorWidget::onBrowseParticleTexture()
         }
         relativePath = QDir::cleanPath(rel);
     }
+    const std::string texturePath = relativePath.toStdString();
     m_particleTextureEdit->setText(relativePath);
-    onParticleEmitterEdited();
+    const bool prevUpdating = m_updating;
+    m_updating = false;
+    applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Edit Particle Emitter 2D"), [&texturePath](auto &c) {
+        if (c.texturePath == texturePath) {
+            return false;
+        }
+        c.texturePath = texturePath;
+        return true;
+    });
+    m_updating = prevUpdating;
 }
 
 void InspectorWidget::onClearParticleTexture()
 {
     m_particleTextureEdit->clear();
-    onParticleEmitterEdited();
+    const bool prevUpdating = m_updating;
+    m_updating = false;
+    applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Edit Particle Emitter 2D"), [](auto &c) {
+        if (c.texturePath.empty()) {
+            return false;
+        }
+        c.texturePath.clear();
+        return true;
+    });
+    m_updating = prevUpdating;
 }
 
 void InspectorWidget::onApplyParticlePreset(int presetId)
 {
-    if (m_scene == nullptr || m_mode != Mode::Entity) {
+    if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (entity == nullptr) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::ParticleEmitter2DComponent>();
-    if (existing == nullptr) {
-        return;
-    }
-
-    const kaira::shared::ParticleEmitter2DComponent oldVal = *existing;
-    const kaira::shared::ParticleEmitter2DComponent newVal = makeParticlePreset(presetId, oldVal);
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::ParticleEmitter2DComponent>(m_scene,
-                                                                                             m_entityId,
-                                                                                             oldVal,
-                                                                                             newVal,
-                                                                                             i18n("Apply Particle Preset"),
-                                                                                             [this](kaira::shared::EntityId id) {
-                                                                                                 refreshEntity(id);
-                                                                                                 Q_EMIT sceneModified();
-                                                                                             }));
-    } else {
-        entity->setComponent(newVal);
-        refreshEntity(m_entityId);
-        Q_EMIT sceneModified();
-    }
-    if (m_particlePreviewActive) {
+    const bool prevUpdating = m_updating;
+    m_updating = false;
+    applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Apply Particle Preset"), [presetId](auto &c) {
+        c = makeParticlePreset(presetId, c);
+        return true;
+    });
+    m_updating = prevUpdating;
+    if (!isMultiSelection() && m_particlePreviewActive) {
         Q_EMIT particlePreviewRestartRequested(m_entityId);
     }
 }

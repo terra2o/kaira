@@ -715,14 +715,22 @@ void MainWindow::setupDocks()
 
     splitDockWidget(m_sceneHierarchyDock, m_assetBrowserDock, Qt::Vertical);
 
-    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_inspectorWidget, &InspectorWidget::setEntity);
-    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_animationWidget, &AnimationTimelineWidget::setEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitiesSelected, m_inspectorWidget, &InspectorWidget::setEntities);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitiesSelected, m_animationWidget, [this](const std::vector<kaira::shared::EntityId> &ids) {
+        m_animationWidget->setEntity(ids.size() == 1 ? ids.front() : kaira::shared::kInvalidEntityId);
+    });
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneSelected, m_inspectorWidget, &InspectorWidget::setSceneSelected);
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneSelected, m_animationWidget, [this]() {
         m_animationWidget->setEntity(kaira::shared::kInvalidEntityId);
     });
     connect(m_hierarchyWidget, &SceneHierarchyWidget::entityChanged, m_inspectorWidget, &InspectorWidget::refreshEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitiesChanged, m_inspectorWidget, &InspectorWidget::refreshEntities);
     connect(m_hierarchyWidget, &SceneHierarchyWidget::entityChanged, m_animationWidget, &AnimationTimelineWidget::refreshEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitiesChanged, m_animationWidget, [this](const std::vector<kaira::shared::EntityId> &ids) {
+        if (ids.size() == 1) {
+            m_animationWidget->refreshEntity(ids.front());
+        }
+    });
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneModified, this, &MainWindow::onSceneModified);
     connect(m_inspectorWidget, &InspectorWidget::entityRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshEntityName);
     connect(m_inspectorWidget, &InspectorWidget::sceneRenamed, m_hierarchyWidget, &SceneHierarchyWidget::refreshSceneName);
@@ -777,13 +785,13 @@ void MainWindow::setupDocks()
         m_outputWidget->appendMessage(message, isError ? OutputLogWidget::LogLevel::Error : OutputLogWidget::LogLevel::Info);
     });
     connect(m_fileSystemWidget, &FileSystemWidget::shaderCompiled, m_viewportWindow, &ViewportWindow::reloadShader);
-    connect(m_viewportWindow, &ViewportWindow::entitySelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntity);
-    connect(m_viewportWindow, &ViewportWindow::entityTransformChanged, m_inspectorWidget, &InspectorWidget::refreshEntity);
+    connect(m_viewportWindow, &ViewportWindow::entitiesSelected, m_hierarchyWidget, &SceneHierarchyWidget::selectEntities);
+    connect(m_viewportWindow, &ViewportWindow::entitiesTransformChanged, m_inspectorWidget, &InspectorWidget::refreshEntities);
     connect(m_viewportWindow, &ViewportWindow::sceneModified, this, &MainWindow::onSceneModified);
-    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitySelected, m_viewportWindow, &ViewportWindow::setSelectedEntity);
+    connect(m_hierarchyWidget, &SceneHierarchyWidget::entitiesSelected, m_viewportWindow, &ViewportWindow::setSelectedEntities);
     connect(m_hierarchyWidget, &SceneHierarchyWidget::sceneSelected, this, [this]() {
         if (m_viewportWindow) {
-            m_viewportWindow->setSelectedEntity(kaira::shared::kInvalidEntityId);
+            m_viewportWindow->setSelectedEntities({});
         }
     });
 }
@@ -1664,7 +1672,10 @@ void MainWindow::resetSceneView()
         m_hierarchyWidget->rebuild();
     }
     if (m_inspectorWidget != nullptr) {
-        m_inspectorWidget->setEntity(kaira::shared::kInvalidEntityId);
+        m_inspectorWidget->setEntities({});
+    }
+    if (m_viewportWindow != nullptr) {
+        m_viewportWindow->setSelectedEntities({});
     }
     if (m_animationWidget != nullptr) {
         m_animationWidget->setScene(&m_scene);

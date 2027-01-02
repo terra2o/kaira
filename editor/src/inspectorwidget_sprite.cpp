@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "atlasregiondialog.h"
+#include "inspectormulti.h"
 #include "inspectorwidget.h"
 #include "undocommands.h"
 
@@ -263,50 +264,6 @@ void InspectorWidget::rebuildShaderParamsList(const kaira::shared::SpriteCompone
     }
 }
 
-void InspectorWidget::onSpriteEdited()
-{
-    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
-        return;
-    }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (entity == nullptr) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::SpriteComponent>();
-    if (existing == nullptr) {
-        return;
-    }
-
-    const kaira::shared::SpriteComponent oldVal = *existing;
-    kaira::shared::SpriteComponent newVal = *existing;
-    newVal.texturePath = m_spriteTextureEdit->text().trimmed().toStdString();
-    newVal.color = {
-        static_cast<float>(m_spriteColorR->value()),
-        static_cast<float>(m_spriteColorG->value()),
-        static_cast<float>(m_spriteColorB->value()),
-        static_cast<float>(m_spriteColorA->value()),
-    };
-    newVal.size = {
-        static_cast<float>(m_spriteSizeX->value()),
-        static_cast<float>(m_spriteSizeY->value()),
-    };
-    newVal.layer = m_spriteLayer->value();
-    newVal.flipX = m_spriteFlipX->isChecked();
-    newVal.flipY = m_spriteFlipY->isChecked();
-    newVal.visible = m_spriteVisible->isChecked();
-    newVal.useAtlas = m_spriteUseAtlas->isChecked();
-    newVal.atlasRegion = {
-        static_cast<float>(m_spriteAtlasX->value()),
-        static_cast<float>(m_spriteAtlasY->value()),
-        static_cast<float>(m_spriteAtlasW->value()),
-        static_cast<float>(m_spriteAtlasH->value()),
-    };
-    m_spriteAtlasRow->setVisible(newVal.useAtlas);
-    newVal.shaderPath = m_spriteShaderEdit->text().trimmed().toStdString();
-
-    applySpriteValue(oldVal, newVal, i18n("Edit Sprite"));
-}
-
 void InspectorWidget::onBrowseShader()
 {
     const QString path = QFileDialog::getOpenFileName(this, i18n("Select SPIR-V Shader"), m_projectRoot, i18n("SPIR-V Shaders (*.spv)"));
@@ -324,17 +281,30 @@ void InspectorWidget::onBrowseShader()
         }
         storedPath = relative;
     }
+    const std::string shaderPath = storedPath.toStdString();
     m_spriteShaderEdit->setText(storedPath);
-    onSpriteEdited();
+    applyComponentField<kaira::shared::SpriteComponent>(i18n("Edit Sprite"), [&shaderPath](auto &c) {
+        if (c.shaderPath == shaderPath) {
+            return false;
+        }
+        c.shaderPath = shaderPath;
+        return true;
+    });
 }
 
 void InspectorWidget::onClearShader()
 {
-    if (m_spriteShaderEdit->text().isEmpty()) {
+    if (!InspectorMulti::isMixedLineEdit(m_spriteShaderEdit) && m_spriteShaderEdit->text().isEmpty()) {
         return;
     }
     m_spriteShaderEdit->clear();
-    onSpriteEdited();
+    applyComponentField<kaira::shared::SpriteComponent>(i18n("Clear Sprite Shader"), [](auto &c) {
+        if (c.shaderPath.empty()) {
+            return false;
+        }
+        c.shaderPath.clear();
+        return true;
+    });
 }
 
 void InspectorWidget::onAddShaderParam()
@@ -374,8 +344,15 @@ void InspectorWidget::onBrowseTexture()
         }
         storedPath = relative;
     }
+    const std::string texturePath = storedPath.toStdString();
     m_spriteTextureEdit->setText(storedPath);
-    onSpriteEdited();
+    applyComponentField<kaira::shared::SpriteComponent>(i18n("Edit Sprite"), [&texturePath](auto &c) {
+        if (c.texturePath == texturePath) {
+            return false;
+        }
+        c.texturePath = texturePath;
+        return true;
+    });
 }
 
 void InspectorWidget::onSelectAtlasRegion()

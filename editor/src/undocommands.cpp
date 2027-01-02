@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "undocommands.h"
+#include "selectionutils.h"
 
 #include <KLocalizedString>
 
 #include <algorithm>
+#include <unordered_set>
 #include <utility>
 
 namespace
@@ -561,5 +563,267 @@ void SetEntityFlagsCommand::apply(bool visible, bool enabled)
     }
     if (m_onSync) {
         m_onSync(m_entityId);
+    }
+}
+
+DeleteEntitiesCommand::DeleteEntitiesCommand(kaira::shared::Scene *scene,
+                                             const std::vector<kaira::shared::EntityId> &entityIds,
+                                             MultiSceneSyncCallback onSync,
+                                             QUndoCommand *parent)
+    : QUndoCommand(i18np("Delete Entity", "Delete %1 Entities", static_cast<int>(entityIds.size())), parent)
+    , m_scene(scene)
+    , m_onSync(std::move(onSync))
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    m_rootIds = SelectionUtils::filterTopLevelEntities(*m_scene, entityIds);
+    setText(i18np("Delete Entity", "Delete %1 Entities", static_cast<int>(m_rootIds.size())));
+
+    std::unordered_set<kaira::shared::EntityId> seen;
+    for (const auto rootId : m_rootIds) {
+        const auto subtree = captureSubtree(m_scene, rootId);
+        for (const auto &entity : subtree) {
+            if (seen.insert(entity.id).second) {
+                m_snapshot.push_back(entity);
+            }
+        }
+    }
+}
+
+void DeleteEntitiesCommand::undo()
+{
+    if (m_scene == nullptr || m_snapshot.empty()) {
+        return;
+    }
+    for (const auto &entity : m_snapshot) {
+        if (m_scene->findEntity(entity.id) == nullptr) {
+            m_scene->entities.push_back(entity);
+        }
+    }
+    m_scene->syncNextId();
+    if (m_onSync) {
+        m_onSync(m_rootIds);
+    }
+}
+
+void DeleteEntitiesCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    for (const auto rootId : m_rootIds) {
+        m_scene->removeEntity(rootId);
+    }
+    if (m_onSync) {
+        m_onSync({});
+    }
+}
+
+ReparentEntitiesCommand::ReparentEntitiesCommand(kaira::shared::Scene *scene,
+                                                 std::vector<ReparentEntry> entries,
+                                                 MultiSceneSyncCallback onSync,
+                                                 QUndoCommand *parent)
+    : QUndoCommand(i18np("Move Entity", "Move %1 Entities", static_cast<int>(entries.size())), parent)
+    , m_scene(scene)
+    , m_entries(std::move(entries))
+    , m_onSync(std::move(onSync))
+{
+}
+
+std::vector<kaira::shared::EntityId> ReparentEntitiesCommand::affectedIds() const
+{
+    std::vector<kaira::shared::EntityId> ids;
+    ids.reserve(m_entries.size());
+    for (const auto &entry : m_entries) {
+        ids.push_back(entry.entityId);
+    }
+    return ids;
+}
+
+void ReparentEntitiesCommand::undo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    for (auto it = m_entries.rbegin(); it != m_entries.rend(); ++it) {
+        m_scene->moveEntity(it->entityId, it->oldParent, it->oldBeforeId);
+        if (auto *entity = m_scene->findEntity(it->entityId)) {
+            entity->transform = it->oldTransform;
+        }
+    }
+    if (m_onSync) {
+        m_onSync(affectedIds());
+    }
+}
+
+void ReparentEntitiesCommand::redo()
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    for (const auto &entry : m_entries) {
+        m_scene->moveEntity(entry.entityId, entry.newParent, entry.newBeforeId);
+        if (auto *entity = m_scene->findEntity(entry.entityId)) {
+            entity->transform = entry.newTransform;
+        }
+    }
+    if (m_onSync) {
+        m_onSync(affectedIds());
+    }
+}
+
+SetTransformsCommand::SetTransformsCommand(kaira::shared::Scene *scene,
+                                           std::vector<EntityTransformEntry> entries,
+                                           const QString &text,
+                                           MultiSceneSyncCallback onSync,
+                                           bool allowMerge,
+                                           QUndoCommand *parent)
+    : QUndoCommand(text, parent)
+    , m_scene(scene)
+    , m_entries(std::move(entries))
+    , m_onSync(std::move(onSync))
+    , m_allowMerge(allowMerge)
+{
+}
+
+int SetTransformsCommand::id() const
+{
+    return m_allowMerge ? kCommandId : -1;
+}
+
+bool SetTransformsCommand::mergeWith(const QUndoCommand *other)
+{
+    if (!m_allowMerge || other->id() != id()) {
+        return false;
+    }
+    const auto *otherCmd = static_cast<const SetTransformsCommand *>(other);
+    if (otherCmd->text() != text() || otherCmd->m_entries.size() != m_entries.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < m_entries.size(); ++i) {
+        if (m_entries[i].entityId != otherCmd->m_entries[i].entityId) {
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i < m_entries.size(); ++i) {
+        m_entries[i].newTransform = otherCmd->m_entries[i].newTransform;
+    }
+    return true;
+}
+
+void SetTransformsCommand::undo()
+{
+    apply(false);
+}
+
+void SetTransformsCommand::redo()
+{
+    apply(true);
+}
+
+void SetTransformsCommand::apply(bool useNew)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    std::vector<kaira::shared::EntityId> ids;
+    ids.reserve(m_entries.size());
+    for (const auto &entry : m_entries) {
+        ids.push_back(entry.entityId);
+        if (auto *entity = m_scene->findEntity(entry.entityId)) {
+            entity->transform = useNew ? entry.newTransform : entry.oldTransform;
+        }
+    }
+    if (m_onSync) {
+        m_onSync(ids);
+    }
+}
+
+SetEntityFlagsBatchCommand::SetEntityFlagsBatchCommand(kaira::shared::Scene *scene,
+                                                       std::vector<EntityFlagsEntry> entries,
+                                                       const QString &text,
+                                                       MultiSceneSyncCallback onSync,
+                                                       QUndoCommand *parent)
+    : QUndoCommand(text, parent)
+    , m_scene(scene)
+    , m_entries(std::move(entries))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void SetEntityFlagsBatchCommand::undo()
+{
+    apply(false);
+}
+
+void SetEntityFlagsBatchCommand::redo()
+{
+    apply(true);
+}
+
+void SetEntityFlagsBatchCommand::apply(bool useNew)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    std::vector<kaira::shared::EntityId> ids;
+    ids.reserve(m_entries.size());
+    for (const auto &entry : m_entries) {
+        ids.push_back(entry.entityId);
+        if (auto *entity = m_scene->findEntity(entry.entityId)) {
+            entity->visible = useNew ? entry.newVisible : entry.oldVisible;
+            entity->enabled = useNew ? entry.newEnabled : entry.oldEnabled;
+        }
+    }
+    if (m_onSync) {
+        m_onSync(ids);
+    }
+}
+
+SetScriptBatchCommand::SetScriptBatchCommand(kaira::shared::Scene *scene,
+                                             std::vector<ScriptPathEntry> entries,
+                                             const QString &text,
+                                             MultiSceneSyncCallback onSync,
+                                             QUndoCommand *parent)
+    : QUndoCommand(text, parent)
+    , m_scene(scene)
+    , m_entries(std::move(entries))
+    , m_onSync(std::move(onSync))
+{
+}
+
+void SetScriptBatchCommand::undo()
+{
+    apply(false);
+}
+
+void SetScriptBatchCommand::redo()
+{
+    apply(true);
+}
+
+void SetScriptBatchCommand::apply(bool useNew)
+{
+    if (m_scene == nullptr) {
+        return;
+    }
+    std::vector<kaira::shared::EntityId> ids;
+    ids.reserve(m_entries.size());
+    for (const auto &entry : m_entries) {
+        ids.push_back(entry.entityId);
+        auto *entity = m_scene->findEntity(entry.entityId);
+        if (entity == nullptr) {
+            continue;
+        }
+        const std::string &path = useNew ? entry.newPath : entry.oldPath;
+        if (path.empty()) {
+            entity->removeComponent<kaira::shared::ScriptComponent>();
+        } else {
+            entity->setComponent(kaira::shared::ScriptComponent{path});
+        }
+    }
+    if (m_onSync) {
+        m_onSync(ids);
     }
 }

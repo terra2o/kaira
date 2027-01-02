@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "scenehierarchywidget.h"
+#include "selectionutils.h"
 #include "undocommands.h"
 
 #include <kaira/shared/scene_resolver.hpp>
@@ -27,7 +28,9 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <functional>
+#include <unordered_map>
 
 namespace
 {
@@ -57,7 +60,8 @@ bool hasSceneFileUrl(const QMimeData *mimeData)
 class SceneTreeWidget : public QTreeWidget
 {
 public:
-    using MoveCallback = std::function<void(kaira::shared::EntityId, kaira::shared::EntityId, kaira::shared::EntityId, bool invertKeepWorld)>;
+    using MoveCallback =
+        std::function<void(const std::vector<kaira::shared::EntityId> &, kaira::shared::EntityId, kaira::shared::EntityId, bool invertKeepWorld)>;
     using SceneFileDropCallback = std::function<void(const QString &filePath, kaira::shared::EntityId parentId)>;
 
     explicit SceneTreeWidget(MoveCallback onMove, SceneFileDropCallback onSceneFileDropped, QWidget *parent = nullptr)
@@ -115,13 +119,21 @@ protected:
             }
         }
 
-        QTreeWidgetItem *draggedItem = currentItem();
-        if (draggedItem == nullptr) {
-            event->ignore();
-            return;
+        std::vector<kaira::shared::EntityId> draggedIds;
+        for (QTreeWidgetItem *selected : selectedItems()) {
+            const auto selectedId = entityIdFromItem(selected);
+            if (selectedId != kaira::shared::kInvalidEntityId) {
+                draggedIds.push_back(selectedId);
+            }
         }
-        const auto draggedId = entityIdFromItem(draggedItem);
-        if (draggedId == kaira::shared::kInvalidEntityId) {
+        if (QTreeWidgetItem *draggedItem = currentItem()) {
+            const auto currentId = entityIdFromItem(draggedItem);
+            if (currentId != kaira::shared::kInvalidEntityId) {
+                draggedIds.push_back(currentId);
+            }
+        }
+        draggedIds = SelectionUtils::normalizeSelection(draggedIds);
+        if (draggedIds.empty()) {
             event->ignore();
             return;
         }
@@ -135,7 +147,7 @@ protected:
             // ignore Qt's internal move so the tree stays driven by shared::Scene
             event->ignore();
             if (m_onMove) {
-                m_onMove(draggedId, newParentId, beforeId, invertKeepWorld);
+                m_onMove(draggedIds, newParentId, beforeId, invertKeepWorld);
             }
         };
 
@@ -218,10 +230,13 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
     layout->addLayout(toolbarLayout);
 
     m_tree = new SceneTreeWidget(
-        [this](kaira::shared::EntityId entityId, kaira::shared::EntityId newParentId, kaira::shared::EntityId beforeId, bool invertKeepWorld) {
+        [this](const std::vector<kaira::shared::EntityId> &entityIds,
+               kaira::shared::EntityId newParentId,
+               kaira::shared::EntityId beforeId,
+               bool invertKeepWorld) {
             const bool baseKeepWorld = m_keepWorldTransformButton->isChecked();
             const bool keepWorld = invertKeepWorld ? !baseKeepWorld : baseKeepWorld;
-            reparentEntity(entityId, newParentId, beforeId, keepWorld);
+            reparentEntities(entityIds, newParentId, beforeId, keepWorld);
         },
         [this](const QString &filePath, kaira::shared::EntityId parentId) {
             QString storedPath = filePath;
@@ -240,6 +255,7 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
         },
         this);
     m_tree->setHeaderHidden(true);
+    m_tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
     m_tree->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::DoubleClicked);
     m_tree->setDragEnabled(true);
@@ -258,7 +274,7 @@ SceneHierarchyWidget::SceneHierarchyWidget(kaira::shared::Scene *scene, QUndoSta
 
 void SceneHierarchyWidget::rebuild()
 {
-    const kaira::shared::EntityId previousSelection = selectedEntityId();
+    const auto previousSelection = selectedEntityIds();
     m_updating = true;
     m_tree->clear();
 
@@ -338,12 +354,21 @@ void SceneHierarchyWidget::rebuild()
 
     m_updating = false;
 
-    if (previousSelection != kaira::shared::kInvalidEntityId) {
-        if (QTreeWidgetItem *item = findItemById(previousSelection)) {
-            m_tree->setCurrentItem(item);
+    if (!previousSelection.empty()) {
+        m_updating = true;
+        QTreeWidgetItem *lastItem = nullptr;
+        for (const auto id : previousSelection) {
+            if (QTreeWidgetItem *item = findItemById(id)) {
+                item->setSelected(true);
+                lastItem = item;
+            }
         }
+        if (lastItem != nullptr) {
+            m_tree->setCurrentItem(lastItem, 0, QItemSelectionModel::NoUpdate);
+        }
+        m_updating = false;
     }
-    m_deleteButton->setEnabled(selectedEntityId() != kaira::shared::kInvalidEntityId);
+    m_deleteButton->setEnabled(!selectedEntityIds().empty());
 }
 
 void SceneHierarchyWidget::refreshEntityName(kaira::shared::EntityId id)
@@ -379,14 +404,28 @@ void SceneHierarchyWidget::refreshSceneName()
 
 void SceneHierarchyWidget::selectEntity(kaira::shared::EntityId id)
 {
+    if (id == kaira::shared::kInvalidEntityId) {
+        selectEntities({});
+        return;
+    }
+    selectEntities({id});
+}
+
+void SceneHierarchyWidget::selectEntities(const std::vector<kaira::shared::EntityId> &ids)
+{
+    const auto normalized = SelectionUtils::normalizeSelection(ids);
     m_updating = true;
     m_tree->clearSelection();
-    if (id != kaira::shared::kInvalidEntityId) {
+    QTreeWidgetItem *primaryItem = nullptr;
+    for (const auto id : normalized) {
         if (QTreeWidgetItem *item = findItemById(id)) {
             item->setSelected(true);
-            m_tree->setCurrentItem(item);
-            m_tree->scrollToItem(item);
+            primaryItem = item;
         }
+    }
+    if (primaryItem != nullptr) {
+        m_tree->setCurrentItem(primaryItem, 0, QItemSelectionModel::NoUpdate);
+        m_tree->scrollToItem(primaryItem);
     }
     m_updating = false;
     onSelectionChanged();
@@ -394,11 +433,33 @@ void SceneHierarchyWidget::selectEntity(kaira::shared::EntityId id)
 
 kaira::shared::EntityId SceneHierarchyWidget::selectedEntityId() const
 {
+    const auto ids = selectedEntityIds();
+    return ids.empty() ? kaira::shared::kInvalidEntityId : ids.back();
+}
+
+std::vector<kaira::shared::EntityId> SceneHierarchyWidget::selectedEntityIds() const
+{
+    std::vector<kaira::shared::EntityId> ids;
     const auto items = m_tree->selectedItems();
-    if (items.isEmpty()) {
-        return kaira::shared::kInvalidEntityId;
+    ids.reserve(static_cast<std::size_t>(items.size()));
+    const auto currentId = entityIdFromItem(m_tree->currentItem());
+    bool hasCurrent = false;
+    for (QTreeWidgetItem *item : items) {
+        const auto id = entityIdFromItem(item);
+        if (id == kaira::shared::kInvalidEntityId) {
+            continue;
+        }
+        if (id == currentId) {
+            hasCurrent = true;
+            continue;
+        }
+        ids.push_back(id);
     }
-    return entityIdFromItem(items.first());
+    // keep the current item last so callers treat it as the primary selection
+    if (hasCurrent) {
+        ids.push_back(currentId);
+    }
+    return SelectionUtils::normalizeSelection(ids);
 }
 
 void SceneHierarchyWidget::onSelectionChanged()
@@ -409,16 +470,41 @@ void SceneHierarchyWidget::onSelectionChanged()
     const auto items = m_tree->selectedItems();
     if (items.isEmpty()) {
         m_deleteButton->setEnabled(false);
+        Q_EMIT entitiesSelected({});
         Q_EMIT entitySelected(kaira::shared::kInvalidEntityId);
         return;
     }
-    const auto id = entityIdFromItem(items.first());
-    m_deleteButton->setEnabled(id != kaira::shared::kInvalidEntityId);
-    if (id == kaira::shared::kInvalidEntityId) {
-        Q_EMIT sceneSelected();
-    } else {
-        Q_EMIT entitySelected(id);
+
+    bool hasValid = false;
+    bool hasInvalid = false;
+    for (QTreeWidgetItem *item : items) {
+        if (entityIdFromItem(item) == kaira::shared::kInvalidEntityId) {
+            hasInvalid = true;
+        } else {
+            hasValid = true;
+        }
     }
+
+    if (hasValid && hasInvalid) {
+        m_updating = true;
+        for (QTreeWidgetItem *item : items) {
+            if (entityIdFromItem(item) == kaira::shared::kInvalidEntityId) {
+                item->setSelected(false);
+            }
+        }
+        m_updating = false;
+    }
+
+    if (!hasValid) {
+        m_deleteButton->setEnabled(false);
+        Q_EMIT sceneSelected();
+        return;
+    }
+
+    const auto ids = selectedEntityIds();
+    m_deleteButton->setEnabled(!ids.empty());
+    Q_EMIT entitiesSelected(ids);
+    Q_EMIT entitySelected(ids.empty() ? kaira::shared::kInvalidEntityId : ids.back());
 }
 
 void SceneHierarchyWidget::onItemChanged(QTreeWidgetItem *item, int column)
@@ -483,10 +569,42 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
 {
     QTreeWidgetItem *item = m_tree->itemAt(pos);
     const auto id = entityIdFromItem(item);
+    const auto selectedIds = selectedEntityIds();
 
     QMenu menu(this);
     QMenu *createMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Entity"));
     populateCreateMenu(createMenu, kaira::shared::kInvalidEntityId);
+
+    if (selectedIds.size() > 1) {
+        QAction *attachScriptAction = menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("Attach Script..."));
+        connect(attachScriptAction, &QAction::triggered, this, [this, selectedIds]() {
+            attachScriptToEntities(selectedIds);
+        });
+
+        bool anyHasScript = false;
+        if (m_scene != nullptr) {
+            for (const auto selectedId : selectedIds) {
+                if (const auto *entity = m_scene->findEntity(selectedId); entity != nullptr && entity->hasComponent<kaira::shared::ScriptComponent>()) {
+                    anyHasScript = true;
+                    break;
+                }
+            }
+        }
+        if (anyHasScript) {
+            QAction *detachScriptAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-clear")), i18n("Detach Script"));
+            connect(detachScriptAction, &QAction::triggered, this, [this, selectedIds]() {
+                detachScriptFromEntities(selectedIds);
+            });
+        }
+
+        menu.addSeparator();
+
+        QAction *deleteAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-delete")), i18n("Delete (%1)", static_cast<int>(selectedIds.size())));
+        connect(deleteAction, &QAction::triggered, this, &SceneHierarchyWidget::onDeleteEntity);
+
+        menu.exec(m_tree->viewport()->mapToGlobal(pos));
+        return;
+    }
 
     if (id != kaira::shared::kInvalidEntityId) {
         QMenu *createChildMenu = menu.addMenu(QIcon::fromTheme(QStringLiteral("list-add")), i18n("Create Child Entity"));
@@ -516,60 +634,14 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
 
         QAction *attachScriptAction = menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-lua")), i18n("Attach Script..."));
         connect(attachScriptAction, &QAction::triggered, this, [this, id]() {
-            if (m_scene == nullptr) {
-                return;
-            }
-            const QString path = QFileDialog::getOpenFileName(this, i18n("Select Lua Script"), m_projectRoot, i18n("Lua Scripts (*.lua)"));
-            if (path.isEmpty()) {
-                return;
-            }
-            QString storedPath = path;
-            if (!m_projectRoot.isEmpty()) {
-                const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
-                const QString canonicalFile = QFileInfo(path).canonicalFilePath();
-                const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
-                if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
-                    KMessageBox::error(this, i18n("Scripts must be located inside the current project folder."), i18n("Attach Script"));
-                    return;
-                }
-                storedPath = relative;
-            }
-            if (auto *entity = m_scene->findEntity(id)) {
-                const auto *existing = entity->getComponent<kaira::shared::ScriptComponent>();
-                const std::string oldPath = existing ? existing->scriptPath : std::string();
-                const std::string newPath = storedPath.toStdString();
-                if (oldPath == newPath) {
-                    return;
-                }
-                if (m_undoStack != nullptr) {
-                    m_undoStack->push(new SetScriptCommand(m_scene, id, oldPath, newPath, [this](kaira::shared::EntityId targetId) {
-                        Q_EMIT entityChanged(targetId);
-                    }));
-                } else {
-                    entity->setComponent(kaira::shared::ScriptComponent{newPath});
-                    Q_EMIT entityChanged(id);
-                    Q_EMIT sceneModified();
-                }
-            }
+            attachScriptToEntities({id});
         });
 
         if (m_scene != nullptr) {
             if (const auto *entity = m_scene->findEntity(id); entity != nullptr && entity->hasComponent<kaira::shared::ScriptComponent>()) {
                 QAction *detachScriptAction = menu.addAction(QIcon::fromTheme(QStringLiteral("edit-clear")), i18n("Detach Script"));
                 connect(detachScriptAction, &QAction::triggered, this, [this, id]() {
-                    if (auto *target = m_scene->findEntity(id)) {
-                        const auto *existing = target->getComponent<kaira::shared::ScriptComponent>();
-                        const std::string oldPath = existing ? existing->scriptPath : std::string();
-                        if (m_undoStack != nullptr) {
-                            m_undoStack->push(new SetScriptCommand(m_scene, id, oldPath, {}, [this](kaira::shared::EntityId targetId) {
-                                Q_EMIT entityChanged(targetId);
-                            }));
-                        } else {
-                            target->removeComponent<kaira::shared::ScriptComponent>();
-                            Q_EMIT entityChanged(id);
-                            Q_EMIT sceneModified();
-                        }
-                    }
+                    detachScriptFromEntities({id});
                 });
             }
         }
@@ -590,6 +662,102 @@ void SceneHierarchyWidget::onCustomContextMenu(const QPoint &pos)
     }
 
     menu.exec(m_tree->viewport()->mapToGlobal(pos));
+}
+
+void SceneHierarchyWidget::attachScriptToEntities(const std::vector<kaira::shared::EntityId> &entityIds)
+{
+    if (m_scene == nullptr || entityIds.empty()) {
+        return;
+    }
+    const QString path = QFileDialog::getOpenFileName(this, i18n("Select Lua Script"), m_projectRoot, i18n("Lua Scripts (*.lua)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    QString storedPath = path;
+    if (!m_projectRoot.isEmpty()) {
+        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
+        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
+        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
+        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
+            KMessageBox::error(this, i18n("Scripts must be located inside the current project folder."), i18n("Attach Script"));
+            return;
+        }
+        storedPath = relative;
+    }
+    const std::string newPath = storedPath.toStdString();
+    std::vector<ScriptPathEntry> entries;
+    for (const auto id : entityIds) {
+        const auto *entity = m_scene->findEntity(id);
+        if (entity == nullptr) {
+            continue;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::ScriptComponent>();
+        const std::string oldPath = existing ? existing->scriptPath : std::string();
+        if (oldPath == newPath) {
+            continue;
+        }
+        entries.push_back({id, oldPath, newPath});
+    }
+    if (entries.empty()) {
+        return;
+    }
+    if (m_undoStack != nullptr) {
+        const QString label = i18np("Set Script", "Set Script on %1 Entities", static_cast<int>(entries.size()));
+        m_undoStack->push(new SetScriptBatchCommand(m_scene, std::move(entries), label, [this](const auto &ids) {
+            Q_EMIT entitiesChanged(ids);
+            if (ids.size() == 1) {
+                Q_EMIT entityChanged(ids.front());
+            }
+        }));
+        return;
+    }
+    std::vector<kaira::shared::EntityId> changedIds;
+    for (const auto &entry : entries) {
+        if (auto *entity = m_scene->findEntity(entry.entityId)) {
+            entity->setComponent(kaira::shared::ScriptComponent{entry.newPath});
+            changedIds.push_back(entry.entityId);
+        }
+    }
+    Q_EMIT entitiesChanged(changedIds);
+    Q_EMIT sceneModified();
+}
+
+void SceneHierarchyWidget::detachScriptFromEntities(const std::vector<kaira::shared::EntityId> &entityIds)
+{
+    if (m_scene == nullptr || entityIds.empty()) {
+        return;
+    }
+    std::vector<ScriptPathEntry> entries;
+    for (const auto id : entityIds) {
+        const auto *entity = m_scene->findEntity(id);
+        if (entity == nullptr || !entity->hasComponent<kaira::shared::ScriptComponent>()) {
+            continue;
+        }
+        const auto *existing = entity->getComponent<kaira::shared::ScriptComponent>();
+        entries.push_back({id, existing->scriptPath, {}});
+    }
+    if (entries.empty()) {
+        return;
+    }
+    if (m_undoStack != nullptr) {
+        const QString label = i18np("Detach Script", "Detach Script from %1 Entities", static_cast<int>(entries.size()));
+        m_undoStack->push(new SetScriptBatchCommand(m_scene, std::move(entries), label, [this](const auto &ids) {
+            Q_EMIT entitiesChanged(ids);
+            if (ids.size() == 1) {
+                Q_EMIT entityChanged(ids.front());
+            }
+        }));
+        return;
+    }
+    std::vector<kaira::shared::EntityId> changedIds;
+    for (const auto &entry : entries) {
+        if (auto *entity = m_scene->findEntity(entry.entityId)) {
+            entity->removeComponent<kaira::shared::ScriptComponent>();
+            changedIds.push_back(entry.entityId);
+        }
+    }
+    Q_EMIT entitiesChanged(changedIds);
+    Q_EMIT sceneModified();
 }
 
 void SceneHierarchyWidget::setUndoStack(QUndoStack *undoStack)
@@ -1053,84 +1221,94 @@ void SceneHierarchyWidget::createEntityWithParent(kaira::shared::EntityId parent
     }
 }
 
-void SceneHierarchyWidget::reparentEntity(kaira::shared::EntityId entityId,
-                                          kaira::shared::EntityId newParentId,
-                                          kaira::shared::EntityId beforeId,
-                                          bool keepWorldTransform)
+void SceneHierarchyWidget::reparentEntities(const std::vector<kaira::shared::EntityId> &entityIds,
+                                            kaira::shared::EntityId newParentId,
+                                            kaira::shared::EntityId beforeId,
+                                            bool keepWorldTransform)
 {
-    if (m_scene == nullptr || entityId == kaira::shared::kInvalidEntityId) {
-        return;
-    }
-    const auto *entity = m_scene->findEntity(entityId);
-    if (entity == nullptr || entityId == newParentId || entityId == beforeId) {
-        return;
-    }
-    // reject cycles before pushing onto the undo stack
-    if (newParentId != kaira::shared::kInvalidEntityId) {
-        kaira::shared::EntityId currentId = newParentId;
-        std::size_t remaining = m_scene->entities.size();
-        while (currentId != kaira::shared::kInvalidEntityId && remaining > 0) {
-            if (currentId == entityId) {
-                return;
-            }
-            const auto *ancestor = m_scene->findEntity(currentId);
-            if (ancestor == nullptr) {
-                return;
-            }
-            currentId = ancestor->parent;
-            --remaining;
-        }
-    }
-
-    const auto oldParentId = entity->parent;
-    kaira::shared::EntityId oldBeforeId = kaira::shared::kInvalidEntityId;
-    if (QTreeWidgetItem *item = findItemById(entityId)) {
-        if (QTreeWidgetItem *parentItem = item->parent()) {
-            const int nextIndex = parentItem->indexOfChild(item) + 1;
-            if (nextIndex < parentItem->childCount()) {
-                oldBeforeId = entityIdFromItem(parentItem->child(nextIndex));
-            }
-        }
-    }
-    if (oldParentId == newParentId && oldBeforeId == beforeId) {
+    if (m_scene == nullptr || entityIds.empty()) {
         return;
     }
 
-    const kaira::shared::Transform2D oldTransform = entity->transform;
-    kaira::shared::Transform2D newTransform = oldTransform;
-    if (keepWorldTransform && oldParentId != newParentId) {
-        const kaira::shared::Mat3 oldWorld = m_scene->worldMatrix(entityId);
-        const kaira::shared::Mat3 newParentWorld =
-            (newParentId != kaira::shared::kInvalidEntityId) ? m_scene->worldMatrix(newParentId) : kaira::shared::Mat3(1.0f);
-        if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
-            newTransform = kaira::shared::Transform2D::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
+    auto topLevelIds = SelectionUtils::filterTopLevelEntities(*m_scene, entityIds);
+    if (topLevelIds.empty()) {
+        return;
+    }
+
+    // preserve current scene order so redo keeps relative sibling order and reverse undo restores oldBeforeId links safely
+    std::unordered_map<kaira::shared::EntityId, std::size_t> orderById;
+    orderById.reserve(m_scene->entities.size());
+    for (std::size_t i = 0; i < m_scene->entities.size(); ++i) {
+        orderById.emplace(m_scene->entities[i].id, i);
+    }
+    std::sort(topLevelIds.begin(), topLevelIds.end(), [&orderById](auto a, auto b) {
+        return orderById[a] < orderById[b];
+    });
+
+    // reject dropping onto any dragged entity or its descendant to prevent cycles
+    for (const auto id : topLevelIds) {
+        if (id == newParentId || id == beforeId || SelectionUtils::isDescendantOf(*m_scene, newParentId, id)) {
+            return;
         }
+    }
+
+    std::vector<ReparentEntry> entries;
+    entries.reserve(topLevelIds.size());
+    for (const auto entityId : topLevelIds) {
+        const auto *entity = m_scene->findEntity(entityId);
+        if (entity == nullptr) {
+            continue;
+        }
+        const auto oldParentId = entity->parent;
+        kaira::shared::EntityId oldBeforeId = kaira::shared::kInvalidEntityId;
+        if (QTreeWidgetItem *item = findItemById(entityId)) {
+            if (QTreeWidgetItem *parentItem = item->parent()) {
+                const int nextIndex = parentItem->indexOfChild(item) + 1;
+                if (nextIndex < parentItem->childCount()) {
+                    oldBeforeId = entityIdFromItem(parentItem->child(nextIndex));
+                }
+            }
+        }
+        if (oldParentId == newParentId && oldBeforeId == beforeId) {
+            continue;
+        }
+
+        const kaira::shared::Transform2D oldTransform = entity->transform;
+        kaira::shared::Transform2D newTransform = oldTransform;
+        if (keepWorldTransform && oldParentId != newParentId) {
+            const kaira::shared::Mat3 oldWorld = m_scene->worldMatrix(entityId);
+            const kaira::shared::Mat3 newParentWorld =
+                (newParentId != kaira::shared::kInvalidEntityId) ? m_scene->worldMatrix(newParentId) : kaira::shared::Mat3(1.0f);
+            if (std::abs(glm::determinant(newParentWorld)) > 1e-8f) {
+                newTransform = kaira::shared::Transform2D::fromMatrix(glm::inverse(newParentWorld) * oldWorld);
+            }
+        }
+        entries.push_back({entityId, oldParentId, newParentId, oldBeforeId, beforeId, oldTransform, newTransform});
+    }
+
+    if (entries.empty()) {
+        return;
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new ReparentEntityCommand(m_scene,
-                                                    entityId,
-                                                    oldParentId,
-                                                    newParentId,
-                                                    oldBeforeId,
-                                                    beforeId,
-                                                    oldTransform,
-                                                    newTransform,
-                                                    [this](kaira::shared::EntityId targetId) {
-                                                        rebuild();
-                                                        if (QTreeWidgetItem *item = findItemById(targetId)) {
-                                                            m_tree->setCurrentItem(item);
-                                                        }
-                                                        Q_EMIT entitySelected(targetId);
-                                                        Q_EMIT entityChanged(targetId);
-                                                    }));
-    } else if (m_scene->moveEntity(entityId, newParentId, beforeId, keepWorldTransform)) {
-        rebuild();
-        if (QTreeWidgetItem *item = findItemById(entityId)) {
-            m_tree->setCurrentItem(item);
+        m_undoStack->push(new ReparentEntitiesCommand(m_scene, std::move(entries), [this](const auto &targetIds) {
+            rebuild();
+            selectEntities(targetIds);
+            Q_EMIT entitiesChanged(targetIds);
+        }));
+    } else {
+        std::vector<kaira::shared::EntityId> movedIds;
+        for (const auto &entry : entries) {
+            if (m_scene->moveEntity(entry.entityId, entry.newParent, entry.newBeforeId, false)) {
+                if (auto *entity = m_scene->findEntity(entry.entityId)) {
+                    entity->transform = entry.newTransform;
+                }
+                movedIds.push_back(entry.entityId);
+            }
         }
-        Q_EMIT entitySelected(entityId);
-        Q_EMIT entityChanged(entityId);
+        rebuild();
+        selectEntities(movedIds);
+        Q_EMIT entitiesChanged(movedIds);
         Q_EMIT sceneModified();
     }
 }
@@ -1151,24 +1329,26 @@ void SceneHierarchyWidget::onDeleteEntity()
     if (m_scene == nullptr) {
         return;
     }
-    const auto id = selectedEntityId();
-    if (id == kaira::shared::kInvalidEntityId) {
+    const auto ids = selectedEntityIds();
+    if (ids.empty()) {
         return;
     }
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new DeleteEntityCommand(m_scene, id, [this](kaira::shared::EntityId targetId) {
+        m_undoStack->push(new DeleteEntitiesCommand(m_scene, ids, [this](const auto &targetIds) {
             rebuild();
-            if (targetId != kaira::shared::kInvalidEntityId) {
-                if (QTreeWidgetItem *item = findItemById(targetId)) {
-                    m_tree->setCurrentItem(item);
-                }
-            }
-            Q_EMIT entitySelected(targetId);
+            selectEntities(targetIds);
         }));
-    } else if (m_scene->removeEntity(id)) {
-        rebuild();
-        Q_EMIT entitySelected(kaira::shared::kInvalidEntityId);
-        Q_EMIT sceneModified();
+    } else {
+        const auto topLevel = SelectionUtils::filterTopLevelEntities(*m_scene, ids);
+        bool removedAny = false;
+        for (const auto id : topLevel) {
+            removedAny = m_scene->removeEntity(id) || removedAny;
+        }
+        if (removedAny) {
+            rebuild();
+            selectEntities({});
+            Q_EMIT sceneModified();
+        }
     }
 }
 

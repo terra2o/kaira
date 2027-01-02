@@ -15,16 +15,23 @@ Above the viewport toolbar, a scene tab bar keeps multiple `.kscene` files open 
 
 Above the viewport, a compact toolbar provides transform tools:
 
-- **Select** (`Q`): select entities without showing a transform gizmo.
-- **Move** (`W`): translate the selected entity along X, Y, or both axes.
-- **Rotate** (`E`): rotate the selected entity around its origin.
-- **Scale** (`R`): scale the selected entity along X, Y, or both axes.
+- Select (`Q`): select one or more entities without showing a transform gizmo.
+- Move (`W`): translate the selected entities along X, Y, or both axes.
+- Rotate (`E`): rotate the selected entities around their origin or shared centroid.
+- Scale (`R`): scale the selected entities along X, Y, or both axes (scaling offsets around the shared centroid when multiple entities are selected).
+
+Selection controls inside the 2D viewport:
+
+- Click an entity to select it alone, or click empty space to deselect.
+- Hold `Ctrl` and click an entity to toggle it in the selection.
+- Hold `Shift` and click an entity to add it to the selection.
+- Left-click and drag past a 4 px threshold to draw a marquee selection box. Combine with `Ctrl` to toggle matching entities or `Shift` to add them. Press `Esc` or right-click to cancel a marquee drag.
 
 Useful modifiers while dragging a gizmo handle:
 
-- Hold **Shift** to snap position, rotation (15 degree steps), or scale (0.1 steps).
-- Hold **Ctrl** while dragging a single scale axis to scale both X and Y uniformly.
-- Press **Esc** or right-click during a drag to cancel and restore the previous transform.
+- Hold `Shift` to snap position (snaps the shared delta for multi-entity moves to preserve spacing), rotation (15 degree steps), or scale (0.1 steps).
+- Hold `Ctrl` while dragging a single scale axis to scale both X and Y uniformly.
+- Press `Esc` or right-click during a drag to cancel and restore the previous transforms.
 
 ## Script Editor
 
@@ -45,18 +52,22 @@ In **Filesystem**, the **Create New...** menu includes **New UI Document...** (b
 
 ## Scene Hierarchy
 
-The **Scene Hierarchy** dock lists the entity tree for the active `.kscene` file. From here you can:
+The Scene Hierarchy dock lists the entity tree for the active `.kscene` file. From here you can:
 
+- Select multiple entities with `Ctrl+Click` or `Shift+Click` (scene roots and read-only instanced children never mix with entity multi-selections).
 - Add typed entities and child entities.
-- Drag and drop entities to reparent them. Use the **Keep World** toolbar toggle (on by default) to preserve world transforms on reparent, or hold **Shift** while dropping to invert the toggle for that single drop.
-- Drag `.kscene` files from the **Filesystem** panel into the hierarchy to create nested **Scene Instances**.
+- Drag and drop one or more selected entities to reparent them in one undoable step. Use the Keep World toolbar toggle (on by default) to preserve world transforms on reparent, or hold `Shift` while dropping to invert the toggle for that single drop.
+- Attach or detach a Lua script across all selected entities, or delete multiple entities together from the context menu.
+- Drag `.kscene` files from the Filesystem panel into the hierarchy to create nested Scene Instances.
 - Inspect instanced children (shown read-only inside the instance).
-- Use **Make Local** to flatten a scene instance into editable local entities.
-- Use **Apply Overrides to Source** to write matching overrides back into the referenced `.kscene` file; any unapplied overrides remain on the instance and are reported in a dialog.
+- Use Make Local to flatten a scene instance into editable local entities.
+- Use Apply Overrides to Source to write matching overrides back into the referenced `.kscene` file; any unapplied overrides remain on the instance and are reported in a dialog.
 
 ## Inspector
 
-The **Inspector** dock displays and edits properties for the currently selected entity. Four-component inputs stack one box per row, forms wrap labels above fields on narrow docks, and toolbar actions on **Animated Sprite 2D** preview, **Scene Instance** overrides, and **Light Occluder 2D** use icon-only buttons with tooltips to reduce horizontal width. Scrollbars stay available whenever the dock narrows past the content minimum width.
+The Inspector dock displays and edits properties for the selected entity or entities. Four-component inputs stack one box per row, forms wrap labels above fields on narrow docks, and toolbar actions on Animated Sprite 2D preview, Scene Instance overrides, and Light Occluder 2D use icon-only buttons with tooltips to reduce horizontal width. Scrollbars stay available whenever the dock narrows past the content minimum width.
+
+When multiple entities are selected, the Inspector hides Name and ID, shows the count of selected entities, and lists only components shared by every selected entity. Editing any field applies only that field to all selected entities in one undoable step without overwriting untouched properties. Checkboxes display a partially checked state when values differ, text and combo fields display `Mixed`, and numeric inputs show the primary entity's value in italic with a tooltip. Use `Add Component` to attach a component to every selected entity that lacks it, or click a component's remove button to remove it from all selected entities. Per-entity list and preview sub-editors (shader parameters, animation clips and previews, occluder polygon vertices, scene instance overrides, signals, and particle live preview) hide while multiple entities are selected, while `Script Properties` remain editable when all selected entities share the same script path.
 
 - Name and local 2D **Transform** (`position`, `rotation`, `scale`).
 - Type-specific component editors: **Sprite**, **Animated Sprite 2D**, **Animation Player**, **Camera 2D**, **Collider 2D**, **Area 2D**, **Static Body 2D**, **Animatable Body 2D**, **Character Body 2D**, **Rigid Body 2D**, **Audio Source**, **Script**, **Scene Instance**, **Tilemap**, **Particle Emitter 2D**, **Point Light 2D**, **Directional Light 2D**, and **Light Occluder 2D**.

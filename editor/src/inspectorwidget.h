@@ -3,9 +3,15 @@
 
 #pragma once
 
+#include "undocommands.h"
+
 #include <kaira/shared/scene.hpp>
 
+#include <KLocalizedString>
+
 #include <QWidget>
+
+#include <vector>
 
 class KColorButton;
 class QAbstractSpinBox;
@@ -33,10 +39,12 @@ public:
     explicit InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
 
     void setEntity(kaira::shared::EntityId id);
+    void setEntities(const std::vector<kaira::shared::EntityId> &ids);
     void setUndoStack(QUndoStack *undoStack);
     void setProjectRoot(const QString &path);
-    void setSceneSelected();
     void refreshEntity(kaira::shared::EntityId id);
+    void refreshEntities(const std::vector<kaira::shared::EntityId> &ids);
+    void setSceneSelected();
     void refresh();
 
     static void makeCompactSpinBox(QAbstractSpinBox *box, int minWidth = 48);
@@ -60,26 +68,17 @@ Q_SIGNALS:
 
 private Q_SLOTS:
     void onNameEdited();
-    void onEntityFlagsEdited();
-    void onTransformEdited();
+    void onEntityVisibleEdited();
+    void onEntityEnabledEdited();
     void onScriptEdited();
     void onBrowseScript();
     void onClearScript();
     void onOpenScript();
-    void onAreaEdited();
-    void onCharacterBodyEdited();
-    void onStaticBodyEdited();
-    void onAnimatableBodyEdited();
-    void onRigidBodyEdited();
-    void onAudioSourceEdited();
     void onBrowseAudio();
-    void onSceneInstanceEdited();
     void onBrowseSceneInstance();
     void onOpenSceneInstance();
-    void onTilemapEdited();
     void onBrowseTilemap();
     void onOpenTilemapInTiled();
-    void onParticleEmitterEdited();
     void onBrowseParticleTexture();
     void onClearParticleTexture();
     void onApplyParticlePreset(int presetId);
@@ -90,31 +89,23 @@ private Q_SLOTS:
     void onSceneLightingEdited();
     void onApplySceneLightingPreset(int presetId);
     void onEnableSceneLighting();
-    void onPointLightEdited();
     void onApplyPointLightPreset(int presetId);
-    void onDirectionalLightEdited();
     void onApplyDirectionalLightPreset(int presetId);
-    void onLightOccluderEdited();
     void onMatchOccluderToCollider();
     void onMatchOccluderToSprite();
     void onAddOccluderVertex();
     void onResetOccluderSquare();
     void onReverseOccluderWinding();
     void onCreateOccluderFromCollider();
-    void onSpriteEdited();
     void onBrowseShader();
     void onClearShader();
     void onAddShaderParam();
-    void onAnimatedSpriteEdited();
-    void onAnimationPlayerEdited();
     void onAddAnimationClip();
     void onPreviewPlayPause();
     void onPreviewStop();
     void onPreviewTick();
     void onBrowseTexture();
     void onSelectAtlasRegion();
-    void onCameraEdited();
-    void onColliderEdited();
     void onConnectSignal();
 
 private:
@@ -122,19 +113,143 @@ private:
         None,
         Scene,
         Entity,
+        MultiEntity,
     };
+
+    enum class TransformField {
+        PosX,
+        PosY,
+        Rotation,
+        ScaleX,
+        ScaleY,
+    };
+
+    [[nodiscard]] bool hasEntitySelection() const;
+    [[nodiscard]] bool isMultiSelection() const;
+    [[nodiscard]] std::vector<const kaira::shared::Entity *> selectedEntities() const;
+    template<typename T>
+    [[nodiscard]] bool allSelectedHaveComponent() const
+    {
+        if (m_scene == nullptr || m_entityIds.empty()) {
+            return false;
+        }
+        for (const auto id : m_entityIds) {
+            const auto *entity = m_scene->findEntity(id);
+            if (entity == nullptr || !entity->hasComponent<T>()) {
+                return false;
+            }
+        }
+        return true;
+    }
+    template<typename T>
+    [[nodiscard]] std::vector<const T *> collectSelectedComponents() const
+    {
+        std::vector<const T *> result;
+        if (m_scene == nullptr) {
+            return result;
+        }
+        result.reserve(m_entityIds.size());
+        for (const auto id : m_entityIds) {
+            if (const auto *entity = m_scene->findEntity(id)) {
+                if (const auto *comp = entity->getComponent<T>()) {
+                    result.push_back(comp);
+                }
+            }
+        }
+        return result;
+    }
+    template<typename T, typename Fn>
+    void applyComponentField(const QString &undoLabel, Fn &&mutate)
+    {
+        if (m_updating || m_scene == nullptr || !hasEntitySelection()) {
+            return;
+        }
+        std::vector<ComponentEntry<T>> entries;
+        entries.reserve(m_entityIds.size());
+        for (const auto id : m_entityIds) {
+            const auto *entity = m_scene->findEntity(id);
+            const auto *existing = entity ? entity->getComponent<T>() : nullptr;
+            if (existing == nullptr) {
+                continue;
+            }
+            T updated = *existing;
+            if (!mutate(updated)) {
+                continue;
+            }
+            entries.push_back({id, *existing, updated});
+        }
+        if (entries.empty()) {
+            return;
+        }
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentBatchCommand<T>(m_scene, std::move(entries), undoLabel, [this](const auto &ids) {
+                refreshEntities(ids);
+            }));
+            return;
+        }
+        std::vector<kaira::shared::EntityId> changedIds;
+        changedIds.reserve(entries.size());
+        for (const auto &entry : entries) {
+            if (auto *entity = m_scene->findEntity(entry.entityId); entity && entry.newValue.has_value()) {
+                entity->setComponent(*entry.newValue);
+                changedIds.push_back(entry.entityId);
+            }
+        }
+        if (!changedIds.empty()) {
+            refreshEntities(changedIds);
+            Q_EMIT sceneModified();
+        }
+    }
+    template<typename T>
+    void removeComponentFromSelected(const QString &label)
+    {
+        if (m_scene == nullptr || !hasEntitySelection()) {
+            return;
+        }
+        std::vector<ComponentEntry<T>> entries;
+        for (const auto id : m_entityIds) {
+            const auto *entity = m_scene->findEntity(id);
+            const auto *existing = entity ? entity->getComponent<T>() : nullptr;
+            if (existing == nullptr) {
+                continue;
+            }
+            entries.push_back({id, *existing, std::nullopt});
+        }
+        if (entries.empty()) {
+            return;
+        }
+        const QString text = entries.size() == 1 ? i18n("Remove %1", label) : i18n("Remove %1 (%2 Entities)", label, static_cast<int>(entries.size()));
+        if (m_undoStack != nullptr) {
+            m_undoStack->push(new SetComponentBatchCommand<T>(m_scene, std::move(entries), text, [this](const auto &ids) {
+                refreshEntities(ids);
+            }));
+            return;
+        }
+        std::vector<kaira::shared::EntityId> changedIds;
+        for (const auto &entry : entries) {
+            if (kaira::shared::Entity *entity = m_scene->findEntity(entry.entityId)) {
+                entity->template removeComponent<T>();
+                changedIds.push_back(entry.entityId);
+            }
+        }
+        refreshEntities(changedIds);
+        Q_EMIT sceneModified();
+    }
+    void applyTransformField(TransformField field, double value);
+    void applyEntityFlag(bool isVisibleFlag, bool value);
+    void applyScriptPath(const std::string &newPath, const QString &undoLabel);
 
     QDoubleSpinBox *createSpinBox(double value, double step = 0.1);
     void applyMode(Mode mode);
-    void updateComponentSections(const kaira::shared::Entity *entity);
+    void updateComponentSections(const std::vector<const kaira::shared::Entity *> &entities);
     void populateAddComponentMenu(QMenu *menu);
     template<typename T>
-    void addComponentToSelected(const QString &label);
-    void updateScriptPropertiesSection(const kaira::shared::ScriptComponent *script);
+    void addComponentToSelected(const QString &label, bool isPhysicsBody = false);
+    void updateScriptPropertiesSection(const std::vector<const kaira::shared::Entity *> &entities);
     void rebuildShaderParamsList(const kaira::shared::SpriteComponent &sprite);
     void applySpriteValue(const kaira::shared::SpriteComponent &oldVal, const kaira::shared::SpriteComponent &newVal, const QString &text);
-    void updateAnimatedSpriteSection(const kaira::shared::Entity *entity);
-    void updateAnimationPlayerSection(const kaira::shared::Entity *entity);
+    void updateAnimatedSpriteSection(const std::vector<const kaira::shared::Entity *> &entities);
+    void updateAnimationPlayerSection(const std::vector<const kaira::shared::Entity *> &entities);
     void rebuildAnimationClipsList(const kaira::shared::AnimatedSprite2DComponent &anim);
     void removeAnimationClipAt(std::size_t index);
     void applyAnimatedSpriteValue(const kaira::shared::AnimatedSprite2DComponent &oldVal,
@@ -170,8 +285,10 @@ private:
     QString m_projectRoot;
     Mode m_mode = Mode::None;
     kaira::shared::EntityId m_entityId = kaira::shared::kInvalidEntityId;
+    std::vector<kaira::shared::EntityId> m_entityIds;
 
     QLabel *m_emptyLabel = nullptr;
+    QLabel *m_multiSelectionLabel = nullptr;
     QWidget *m_editorContainer = nullptr;
     QFormLayout *m_form = nullptr;
     QLineEdit *m_nameEdit = nullptr;
@@ -221,6 +338,7 @@ private:
     QLineEdit *m_spriteShaderEdit = nullptr;
     QWidget *m_spriteShaderParamsContainer = nullptr;
     QVBoxLayout *m_spriteShaderParamsLayout = nullptr;
+    QWidget *m_spriteShaderParamsWrapper = nullptr;
 
     // animated sprite 2d section
     QGroupBox *m_animSpriteGroup = nullptr;
@@ -229,7 +347,9 @@ private:
     QSpinBox *m_animRows = nullptr;
     QCheckBox *m_animAutoplay = nullptr;
     QComboBox *m_animDefaultClip = nullptr;
+    QWidget *m_animClipsHeader = nullptr;
     QWidget *m_animClipsContainer = nullptr;
+    QWidget *m_animPreviewBox = nullptr;
     QLabel *m_animPreviewLabel = nullptr;
     QComboBox *m_animPreviewClip = nullptr;
     QToolButton *m_animPreviewPlayButton = nullptr;
@@ -244,6 +364,7 @@ private:
     QCheckBox *m_animPlayerAutoplay = nullptr;
     QComboBox *m_animPlayerDefaultClip = nullptr;
     QLabel *m_animPlayerClipCount = nullptr;
+    QPushButton *m_animPlayerOpenTimelineBtn = nullptr;
 
     // camera 2d section
     QGroupBox *m_cameraGroup = nullptr;
@@ -363,6 +484,7 @@ private:
 
     // particle emitter section
     QGroupBox *m_particleGroup = nullptr;
+    QWidget *m_particlePreviewBar = nullptr;
     QPushButton *m_particlePreviewToggle = nullptr;
     QCheckBox *m_particleEmitting = nullptr;
     QCheckBox *m_particleOneShot = nullptr;

@@ -160,58 +160,11 @@ void InspectorWidget::onEnableSceneLighting()
     }
 }
 
-void InspectorWidget::onPointLightEdited()
-{
-    if (m_updating || m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
-        return;
-    }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::PointLight2DComponent>();
-    if (!existing) {
-        return;
-    }
-    const kaira::shared::PointLight2DComponent oldVal = *existing;
-    kaira::shared::PointLight2DComponent newVal = oldVal;
-    const QColor c = m_pointLightColor->color();
-    newVal.enabled = m_pointLightEnabled->isChecked();
-    newVal.castShadows = m_pointLightCastShadows->isChecked();
-    newVal.color = {static_cast<float>(c.redF()), static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 1.0f};
-    newVal.intensity = static_cast<float>(m_pointLightIntensity->value());
-    newVal.radius = static_cast<float>(m_pointLightRadius->value());
-    newVal.falloff = static_cast<float>(m_pointLightFalloff->value());
-
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::PointLight2DComponent>(m_scene,
-                                                                                        m_entityId,
-                                                                                        oldVal,
-                                                                                        newVal,
-                                                                                        i18n("Edit Point Light 2D"),
-                                                                                        [this](kaira::shared::EntityId targetId) {
-                                                                                            refreshEntity(targetId);
-                                                                                        }));
-    } else {
-        entity->setComponent(newVal);
-        Q_EMIT sceneModified();
-    }
-}
-
 void InspectorWidget::onApplyPointLightPreset(int presetId)
 {
-    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+    if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::PointLight2DComponent>();
-    if (!existing) {
-        return;
-    }
-    const kaira::shared::PointLight2DComponent oldVal = *existing;
     kaira::shared::PointLight2DComponent newVal;
     newVal.enabled = true;
     switch (presetId) {
@@ -261,71 +214,20 @@ void InspectorWidget::onApplyPointLightPreset(int presetId)
         return;
     }
 
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::PointLight2DComponent>(m_scene,
-                                                                                        m_entityId,
-                                                                                        oldVal,
-                                                                                        newVal,
-                                                                                        i18n("Apply Point Light Preset"),
-                                                                                        [this](kaira::shared::EntityId targetId) {
-                                                                                            refreshEntity(targetId);
-                                                                                        }));
-    } else {
-        entity->setComponent(newVal);
-        refreshEntity(m_entityId);
-        Q_EMIT sceneModified();
-    }
-}
-
-void InspectorWidget::onDirectionalLightEdited()
-{
-    if (m_updating || m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
-        return;
-    }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::DirectionalLight2DComponent>();
-    if (!existing) {
-        return;
-    }
-    const kaira::shared::DirectionalLight2DComponent oldVal = *existing;
-    kaira::shared::DirectionalLight2DComponent newVal = oldVal;
-    const QColor c = m_dirLightColor->color();
-    newVal.enabled = m_dirLightEnabled->isChecked();
-    newVal.color = {static_cast<float>(c.redF()), static_cast<float>(c.greenF()), static_cast<float>(c.blueF()), 1.0f};
-    newVal.intensity = static_cast<float>(m_dirLightIntensity->value());
-
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::DirectionalLight2DComponent>(m_scene,
-                                                                                              m_entityId,
-                                                                                              oldVal,
-                                                                                              newVal,
-                                                                                              i18n("Edit Directional Light 2D"),
-                                                                                              [this](kaira::shared::EntityId targetId) {
-                                                                                                  refreshEntity(targetId);
-                                                                                              }));
-    } else {
-        entity->setComponent(newVal);
-        Q_EMIT sceneModified();
-    }
+    const bool prevUpdating = m_updating;
+    m_updating = false;
+    applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Apply Point Light Preset"), [&newVal](auto &c) {
+        c = newVal;
+        return true;
+    });
+    m_updating = prevUpdating;
 }
 
 void InspectorWidget::onApplyDirectionalLightPreset(int presetId)
 {
-    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+    if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::DirectionalLight2DComponent>();
-    if (!existing) {
-        return;
-    }
-    const kaira::shared::DirectionalLight2DComponent oldVal = *existing;
     kaira::shared::DirectionalLight2DComponent newVal;
     newVal.enabled = true;
     switch (presetId) {
@@ -349,20 +251,13 @@ void InspectorWidget::onApplyDirectionalLightPreset(int presetId)
         return;
     }
 
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::DirectionalLight2DComponent>(m_scene,
-                                                                                              m_entityId,
-                                                                                              oldVal,
-                                                                                              newVal,
-                                                                                              i18n("Apply Directional Light Preset"),
-                                                                                              [this](kaira::shared::EntityId targetId) {
-                                                                                                  refreshEntity(targetId);
-                                                                                              }));
-    } else {
-        entity->setComponent(newVal);
-        refreshEntity(m_entityId);
-        Q_EMIT sceneModified();
-    }
+    const bool prevUpdating = m_updating;
+    m_updating = false;
+    applyComponentField<kaira::shared::DirectionalLight2DComponent>(i18n("Apply Directional Light Preset"), [&newVal](auto &c) {
+        c = newVal;
+        return true;
+    });
+    m_updating = prevUpdating;
 }
 
 void InspectorWidget::applyLightOccluderValue(const kaira::shared::LightOccluder2DComponent &oldVal,
@@ -392,77 +287,92 @@ void InspectorWidget::applyLightOccluderValue(const kaira::shared::LightOccluder
     }
 }
 
-void InspectorWidget::onLightOccluderEdited()
-{
-    if (m_updating || m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
-        return;
-    }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
-    if (!existing) {
-        return;
-    }
-    const kaira::shared::LightOccluder2DComponent oldVal = *existing;
-    kaira::shared::LightOccluder2DComponent newVal = oldVal;
-    newVal.enabled = m_occluderEnabled->isChecked();
-    newVal.shape = static_cast<kaira::shared::LightOccluder2DShape>(m_occluderShape->currentData().toInt());
-    newVal.offset = {static_cast<float>(m_occluderOffsetX->value()), static_cast<float>(m_occluderOffsetY->value())};
-    newVal.size = {static_cast<float>(m_occluderSizeX->value()), static_cast<float>(m_occluderSizeY->value())};
-    newVal.radius = static_cast<float>(m_occluderRadius->value());
-    newVal.closed = m_occluderClosed->isChecked();
-    if (newVal.shape == kaira::shared::LightOccluder2DShape::Polygon && newVal.polygon.empty()) {
-        newVal.polygon = {{-0.5f, -0.5f}, {0.5f, -0.5f}, {0.5f, 0.5f}, {-0.5f, 0.5f}};
-    }
-    applyLightOccluderValue(oldVal, newVal, i18n("Edit Light Occluder 2D"));
-}
-
 void InspectorWidget::onMatchOccluderToCollider()
 {
-    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+    if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity) {
+    std::vector<ComponentEntry<kaira::shared::LightOccluder2DComponent>> entries;
+    for (const auto id : m_entityIds) {
+        const auto *entity = m_scene->findEntity(id);
+        const auto *existing = entity ? entity->getComponent<kaira::shared::LightOccluder2DComponent>() : nullptr;
+        const auto *collider = entity ? entity->getComponent<kaira::shared::Collider2DComponent>() : nullptr;
+        if (!existing || !collider) {
+            continue;
+        }
+        kaira::shared::LightOccluder2DComponent newVal = *existing;
+        newVal.offset = collider->offset;
+        if (collider->shape == kaira::shared::Collider2DShape::Circle) {
+            newVal.shape = kaira::shared::LightOccluder2DShape::Circle;
+            newVal.radius = collider->radius;
+        } else {
+            newVal.shape = kaira::shared::LightOccluder2DShape::Box;
+            newVal.size = collider->size;
+        }
+        entries.push_back({id, *existing, newVal});
+    }
+    if (entries.empty()) {
         return;
     }
-    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
-    const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
-    if (!existing || !collider) {
-        return;
-    }
-    kaira::shared::LightOccluder2DComponent newVal = *existing;
-    newVal.offset = collider->offset;
-    if (collider->shape == kaira::shared::Collider2DShape::Circle) {
-        newVal.shape = kaira::shared::LightOccluder2DShape::Circle;
-        newVal.radius = collider->radius;
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
+                                                                                                std::move(entries),
+                                                                                                i18n("Match Occluder to Collider"),
+                                                                                                [this](const auto &ids) {
+                                                                                                    refreshEntities(ids);
+                                                                                                }));
     } else {
-        newVal.shape = kaira::shared::LightOccluder2DShape::Box;
-        newVal.size = collider->size;
+        std::vector<kaira::shared::EntityId> ids;
+        for (const auto &entry : entries) {
+            if (auto *entity = m_scene->findEntity(entry.entityId); entity && entry.newValue.has_value()) {
+                entity->setComponent(*entry.newValue);
+                ids.push_back(entry.entityId);
+            }
+        }
+        refreshEntities(ids);
+        Q_EMIT sceneModified();
     }
-    applyLightOccluderValue(*existing, newVal, i18n("Match Occluder to Collider"));
 }
 
 void InspectorWidget::onMatchOccluderToSprite()
 {
-    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+    if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity) {
+    std::vector<ComponentEntry<kaira::shared::LightOccluder2DComponent>> entries;
+    for (const auto id : m_entityIds) {
+        const auto *entity = m_scene->findEntity(id);
+        const auto *existing = entity ? entity->getComponent<kaira::shared::LightOccluder2DComponent>() : nullptr;
+        const auto *sprite = entity ? entity->getComponent<kaira::shared::SpriteComponent>() : nullptr;
+        if (!existing || !sprite) {
+            continue;
+        }
+        kaira::shared::LightOccluder2DComponent newVal = *existing;
+        newVal.shape = kaira::shared::LightOccluder2DShape::Box;
+        newVal.size = sprite->size;
+        entries.push_back({id, *existing, newVal});
+    }
+    if (entries.empty()) {
         return;
     }
-    const auto *existing = entity->getComponent<kaira::shared::LightOccluder2DComponent>();
-    const auto *sprite = entity->getComponent<kaira::shared::SpriteComponent>();
-    if (!existing || !sprite) {
-        return;
+    if (m_undoStack != nullptr) {
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
+                                                                                                std::move(entries),
+                                                                                                i18n("Match Occluder to Sprite"),
+                                                                                                [this](const auto &ids) {
+                                                                                                    refreshEntities(ids);
+                                                                                                }));
+    } else {
+        std::vector<kaira::shared::EntityId> ids;
+        for (const auto &entry : entries) {
+            if (auto *entity = m_scene->findEntity(entry.entityId); entity && entry.newValue.has_value()) {
+                entity->setComponent(*entry.newValue);
+                ids.push_back(entry.entityId);
+            }
+        }
+        refreshEntities(ids);
+        Q_EMIT sceneModified();
     }
-    kaira::shared::LightOccluder2DComponent newVal = *existing;
-    newVal.shape = kaira::shared::LightOccluder2DShape::Box;
-    newVal.size = sprite->size;
-    applyLightOccluderValue(*existing, newVal, i18n("Match Occluder to Sprite"));
 }
 
 void InspectorWidget::onAddOccluderVertex()
@@ -523,39 +433,50 @@ void InspectorWidget::onReverseOccluderWinding()
 
 void InspectorWidget::onCreateOccluderFromCollider()
 {
-    if (m_scene == nullptr || m_entityId == kaira::shared::kInvalidEntityId) {
+    if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (!entity || entity->hasComponent<kaira::shared::LightOccluder2DComponent>()) {
-        return;
+    std::vector<ComponentEntry<kaira::shared::LightOccluder2DComponent>> entries;
+    for (const auto id : m_entityIds) {
+        const auto *entity = m_scene->findEntity(id);
+        if (!entity || entity->hasComponent<kaira::shared::LightOccluder2DComponent>()) {
+            continue;
+        }
+        const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
+        if (!collider) {
+            continue;
+        }
+        kaira::shared::LightOccluder2DComponent occluder;
+        occluder.enabled = true;
+        occluder.offset = collider->offset;
+        if (collider->shape == kaira::shared::Collider2DShape::Circle) {
+            occluder.shape = kaira::shared::LightOccluder2DShape::Circle;
+            occluder.radius = collider->radius;
+        } else {
+            occluder.shape = kaira::shared::LightOccluder2DShape::Box;
+            occluder.size = collider->size;
+        }
+        entries.push_back({id, std::nullopt, occluder});
     }
-    const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>();
-    if (!collider) {
+    if (entries.empty()) {
         return;
-    }
-    kaira::shared::LightOccluder2DComponent occluder;
-    occluder.enabled = true;
-    occluder.offset = collider->offset;
-    if (collider->shape == kaira::shared::Collider2DShape::Circle) {
-        occluder.shape = kaira::shared::LightOccluder2DShape::Circle;
-        occluder.radius = collider->radius;
-    } else {
-        occluder.shape = kaira::shared::LightOccluder2DShape::Box;
-        occluder.size = collider->size;
     }
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
-                                                                                           m_entityId,
-                                                                                           std::nullopt,
-                                                                                           occluder,
-                                                                                           i18n("Create Occluder from Collider"),
-                                                                                           [this](kaira::shared::EntityId targetId) {
-                                                                                               refreshEntity(targetId);
-                                                                                           }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
+                                                                                                std::move(entries),
+                                                                                                i18n("Create Occluder from Collider"),
+                                                                                                [this](const auto &ids) {
+                                                                                                    refreshEntities(ids);
+                                                                                                }));
     } else {
-        entity->setComponent(occluder);
-        refreshEntity(m_entityId);
+        std::vector<kaira::shared::EntityId> ids;
+        for (const auto &entry : entries) {
+            if (auto *entity = m_scene->findEntity(entry.entityId); entity && entry.newValue.has_value()) {
+                entity->setComponent(*entry.newValue);
+                ids.push_back(entry.entityId);
+            }
+        }
+        refreshEntities(ids);
         Q_EMIT sceneModified();
     }
 }

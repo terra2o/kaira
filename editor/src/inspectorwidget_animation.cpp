@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "atlasregiondialog.h"
+#include "inspectormulti.h"
 #include "inspectorwidget.h"
 #include "undocommands.h"
 
@@ -235,106 +236,130 @@ void InspectorWidget::rebuildAnimationClipsList(const kaira::shared::AnimatedSpr
     }
 }
 
-void InspectorWidget::updateAnimatedSpriteSection(const kaira::shared::Entity *entity)
+void InspectorWidget::updateAnimatedSpriteSection(const std::vector<const kaira::shared::Entity *> &entities)
 {
-    const auto *anim = entity ? entity->getComponent<kaira::shared::AnimatedSprite2DComponent>() : nullptr;
-    m_animSpriteGroup->setVisible(anim != nullptr);
-    if (anim == nullptr) {
+    if (entities.empty() || !allSelectedHaveComponent<kaira::shared::AnimatedSprite2DComponent>()) {
+        m_animSpriteGroup->setVisible(false);
         stopPreviewTimer();
         return;
     }
 
-    const bool hasSprite = (entity->getComponent<kaira::shared::SpriteComponent>() != nullptr);
-    m_animNoSpriteWarning->setVisible(!hasSprite);
+    const bool multi = entities.size() > 1;
+    const auto comps = collectSelectedComponents<kaira::shared::AnimatedSprite2DComponent>();
+    const auto *anim = comps.back();
+    m_animSpriteGroup->setVisible(true);
+
+    const bool anyMissingSprite = std::any_of(entities.begin(), entities.end(), [](const auto *e) {
+        return !e->template hasComponent<kaira::shared::SpriteComponent>();
+    });
+    m_animNoSpriteWarning->setVisible(anyMissingSprite);
 
     m_animColumns->setValue(std::max(1, anim->columns));
     m_animRows->setValue(std::max(1, anim->rows));
-    m_animAutoplay->setChecked(anim->autoplay);
+    InspectorMulti::setMixedNumericHint(m_animColumns,
+                                        !InspectorMulti::allEqual(
+                                            comps,
+                                            [](const auto &c) {
+                                                return c.columns;
+                                            },
+                                            std::equal_to<>{}));
+    InspectorMulti::setMixedNumericHint(m_animRows,
+                                        !InspectorMulti::allEqual(
+                                            comps,
+                                            [](const auto &c) {
+                                                return c.rows;
+                                            },
+                                            std::equal_to<>{}));
+    InspectorMulti::setMixedCheckBox(m_animAutoplay,
+                                     InspectorMulti::allEqual(
+                                         comps,
+                                         [](const auto &c) {
+                                             return c.autoplay;
+                                         },
+                                         std::equal_to<>{}),
+                                     anim->autoplay);
     syncPreviewClipSelector(*anim);
-    rebuildAnimationClipsList(*anim);
-    updatePreviewFrame();
-}
-
-void InspectorWidget::updateAnimationPlayerSection(const kaira::shared::Entity *entity)
-{
-    const auto *player = entity ? entity->getComponent<kaira::shared::AnimationPlayerComponent>() : nullptr;
-    m_animPlayerGroup->setVisible(player != nullptr);
-    if (player == nullptr) {
-        return;
-    }
-
-    m_animPlayerAutoplay->setChecked(player->autoplay);
-    m_animPlayerClipCount->setText(QString::number(player->clips.size()));
-    m_animPlayerDefaultClip->clear();
-    m_animPlayerDefaultClip->addItem(i18n("None"), QString());
-    int selectedIdx = 0;
-    for (std::size_t i = 0; i < player->clips.size(); ++i) {
-        const QString name = QString::fromStdString(player->clips[i].name);
-        m_animPlayerDefaultClip->addItem(name, name);
-        if (player->clips[i].name == player->defaultClip) {
-            selectedIdx = static_cast<int>(i) + 1;
+    if (multi) {
+        m_animDefaultClip->clear();
+        m_animDefaultClip->addItem(i18n("(None)"), QString());
+        std::unordered_set<std::string> seen;
+        for (const auto *comp : comps) {
+            for (const auto &clip : comp->clips) {
+                if (seen.insert(clip.name).second) {
+                    const QString qname = QString::fromStdString(clip.name);
+                    m_animDefaultClip->addItem(qname, qname);
+                }
+            }
         }
     }
-    m_animPlayerDefaultClip->setCurrentIndex(selectedIdx);
+    InspectorMulti::setMixedComboBox(m_animDefaultClip,
+                                     InspectorMulti::allEqual(
+                                         comps,
+                                         [](const auto &c) {
+                                             return c.defaultClip;
+                                         },
+                                         std::equal_to<>{}),
+                                     QString::fromStdString(anim->defaultClip));
+
+    m_animClipsHeader->setVisible(!multi);
+    m_animClipsContainer->setVisible(!multi);
+    m_animPreviewBox->setVisible(!multi);
+    if (!multi) {
+        rebuildAnimationClipsList(*anim);
+        updatePreviewFrame();
+    } else {
+        stopPreviewTimer();
+    }
 }
 
-void InspectorWidget::onAnimationPlayerEdited()
+void InspectorWidget::updateAnimationPlayerSection(const std::vector<const kaira::shared::Entity *> &entities)
 {
-    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
-        return;
-    }
-    auto *entity = m_scene->findEntity(m_entityId);
-    if (entity == nullptr) {
-        return;
-    }
-    const auto *existing = entity->getComponent<kaira::shared::AnimationPlayerComponent>();
-    if (existing == nullptr) {
+    if (entities.empty() || !allSelectedHaveComponent<kaira::shared::AnimationPlayerComponent>()) {
+        m_animPlayerGroup->setVisible(false);
         return;
     }
 
-    const kaira::shared::AnimationPlayerComponent oldVal = *existing;
-    kaira::shared::AnimationPlayerComponent newVal = *existing;
-    newVal.autoplay = m_animPlayerAutoplay->isChecked();
-    newVal.defaultClip = m_animPlayerDefaultClip->currentData().toString().toStdString();
-    if (newVal.autoplay == oldVal.autoplay && newVal.defaultClip == oldVal.defaultClip) {
-        return;
-    }
+    const bool multi = entities.size() > 1;
+    const auto comps = collectSelectedComponents<kaira::shared::AnimationPlayerComponent>();
+    const auto *player = comps.back();
+    m_animPlayerGroup->setVisible(true);
 
-    if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::AnimationPlayerComponent>(m_scene,
-                                                                                           m_entityId,
-                                                                                           oldVal,
-                                                                                           newVal,
-                                                                                           i18n("Edit Animation Player"),
-                                                                                           [this](kaira::shared::EntityId targetId) {
-                                                                                               refreshEntity(targetId);
-                                                                                               Q_EMIT sceneModified();
-                                                                                           }));
-        return;
-    }
+    InspectorMulti::setMixedCheckBox(m_animPlayerAutoplay,
+                                     InspectorMulti::allEqual(
+                                         comps,
+                                         [](const auto &c) {
+                                             return c.autoplay;
+                                         },
+                                         std::equal_to<>{}),
+                                     player->autoplay);
+    const bool sameClipCount = InspectorMulti::allEqual(
+        comps,
+        [](const auto &c) {
+            return c.clips.size();
+        },
+        std::equal_to<>{});
+    m_animPlayerClipCount->setText(sameClipCount ? QString::number(player->clips.size()) : i18n("Mixed"));
+    m_animPlayerOpenTimelineBtn->setVisible(!multi);
 
-    entity->setComponent(newVal);
-    Q_EMIT sceneModified();
-}
-
-void InspectorWidget::onAnimatedSpriteEdited()
-{
-    if (m_updating || m_scene == nullptr || m_mode != Mode::Entity || m_entityId == kaira::shared::kInvalidEntityId) {
-        return;
+    m_animPlayerDefaultClip->clear();
+    m_animPlayerDefaultClip->addItem(i18n("None"), QString());
+    std::unordered_set<std::string> seenClips;
+    for (const auto *comp : comps) {
+        for (const auto &clip : comp->clips) {
+            if (seenClips.insert(clip.name).second) {
+                const QString name = QString::fromStdString(clip.name);
+                m_animPlayerDefaultClip->addItem(name, name);
+            }
+        }
     }
-    auto *entity = m_scene->findEntity(m_entityId);
-    const auto *existing = entity ? entity->getComponent<kaira::shared::AnimatedSprite2DComponent>() : nullptr;
-    if (existing == nullptr) {
-        return;
-    }
-
-    const kaira::shared::AnimatedSprite2DComponent oldVal = *existing;
-    kaira::shared::AnimatedSprite2DComponent newVal = *existing;
-    newVal.columns = std::max(1, m_animColumns->value());
-    newVal.rows = std::max(1, m_animRows->value());
-    newVal.autoplay = m_animAutoplay->isChecked();
-    newVal.defaultClip = m_animDefaultClip->currentData().toString().toStdString();
-    applyAnimatedSpriteValue(oldVal, newVal, i18n("Edit Animated Sprite 2D"));
+    InspectorMulti::setMixedComboBox(m_animPlayerDefaultClip,
+                                     InspectorMulti::allEqual(
+                                         comps,
+                                         [](const auto &c) {
+                                             return c.defaultClip;
+                                         },
+                                         std::equal_to<>{}),
+                                     QString::fromStdString(player->defaultClip));
 }
 
 void InspectorWidget::onAddAnimationClip()

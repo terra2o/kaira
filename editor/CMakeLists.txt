@@ -40,6 +40,7 @@ add_executable(kaira_editor
     src/viewporttools.cpp
     src/viewportwindow.cpp
     src/scenehierarchywidget.cpp
+    src/selectionutils.cpp
     src/inspectorwidget.cpp
     src/inspectorwidget_animation.cpp
     src/inspectorwidget_lighting.cpp

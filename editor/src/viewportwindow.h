@@ -13,6 +13,8 @@
 #include <QString>
 #include <QWindow>
 
+#include <vector>
+
 class KDirWatch;
 class QUndoStack;
 
@@ -44,6 +46,8 @@ public:
 public Q_SLOTS:
     /// updates the currently selected entity displayed with selection outlines and gizmos
     void setSelectedEntity(kaira::shared::EntityId id);
+    /// updates the currently selected entities displayed with selection outlines and shared gizmo
+    void setSelectedEntities(const std::vector<kaira::shared::EntityId> &ids);
     /// switches the active viewport manipulation tool
     void setActiveTool(ViewportTool tool);
     /// applies a non-destructive property animation preview pose on top of the rendered runtime scene
@@ -66,8 +70,12 @@ public Q_SLOTS:
 Q_SIGNALS:
     /// emitted when the user clicks an entity in the viewport, or `kInvalidEntityId` on empty space
     void entitySelected(kaira::shared::EntityId id);
+    /// emitted when selection changes via click, modifier click, or marquee box selection
+    void entitiesSelected(const std::vector<kaira::shared::EntityId> &ids);
     /// emitted during or after a gizmo drag so the inspector stays in sync
     void entityTransformChanged(kaira::shared::EntityId id);
+    /// emitted during or after a multi-entity gizmo drag so the inspector stays in sync
+    void entitiesTransformChanged(const std::vector<kaira::shared::EntityId> &ids);
     /// emitted when a gizmo edit is committed, undone, or redone
     void sceneModified();
 
@@ -93,6 +101,9 @@ private:
     kaira::shared::Vec2 screenToWorld(const QPointF &pixelPos) const;
     void cancelGizmoDrag();
     void commitGizmoDrag();
+    void cancelMarquee();
+    void applySingleClickSelection(kaira::shared::EntityId picked, Qt::KeyboardModifiers modifiers);
+    void applyMarqueeSelection(const QPointF &startPos, const QPointF &endPos, Qt::KeyboardModifiers modifiers);
     void updateHoverCursor();
     void onWatchedFileChanged(const QString &path);
     void applyPropertyAnimationPreview();
@@ -124,13 +135,18 @@ private:
     kaira::runtime::ScriptEngine::LogCallback m_scriptLogCallback;
     kaira::runtime::CollisionDebugOptions m_collisionDebugOptions{};
     kaira::shared::Vec2 m_gravity = kaira::shared::kDefaultGravity;
-    kaira::shared::EntityId m_selectedEntityId = kaira::shared::kInvalidEntityId;
+    std::vector<kaira::shared::EntityId> m_selectedEntityIds;
     PropertyAnimationPreviewState m_animPreview{};
     ParticlePreviewState m_particlePreview{};
     ViewportTool m_activeTool = ViewportTool::Select;
     GizmoHandle m_hoveredHandle = GizmoHandle::None;
-    GizmoDragState m_dragState{};
+    MultiGizmoDragState m_dragState{};
     bool m_isDraggingGizmo = false;
+    bool m_marqueePending = false;
+    bool m_isMarqueeSelecting = false;
+    QPointF m_marqueeStartPos;
+    QPointF m_marqueeCurrentPos;
+    Qt::KeyboardModifiers m_marqueeModifiers = Qt::NoModifier;
     QPointF m_lastMousePos;
     bool m_hasLastMousePos = false;
     bool m_isPanning = false;

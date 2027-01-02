@@ -14,6 +14,44 @@
 #include <vector>
 
 using SceneSyncCallback = std::function<void(kaira::shared::EntityId)>;
+using MultiSceneSyncCallback = std::function<void(const std::vector<kaira::shared::EntityId> &)>;
+
+struct EntityTransformEntry {
+    kaira::shared::EntityId entityId = kaira::shared::kInvalidEntityId;
+    kaira::shared::Transform2D oldTransform{};
+    kaira::shared::Transform2D newTransform{};
+};
+
+struct EntityFlagsEntry {
+    kaira::shared::EntityId entityId = kaira::shared::kInvalidEntityId;
+    bool oldVisible = true;
+    bool oldEnabled = true;
+    bool newVisible = true;
+    bool newEnabled = true;
+};
+
+struct ScriptPathEntry {
+    kaira::shared::EntityId entityId = kaira::shared::kInvalidEntityId;
+    std::string oldPath;
+    std::string newPath;
+};
+
+struct ReparentEntry {
+    kaira::shared::EntityId entityId = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId oldParent = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId newParent = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId oldBeforeId = kaira::shared::kInvalidEntityId;
+    kaira::shared::EntityId newBeforeId = kaira::shared::kInvalidEntityId;
+    kaira::shared::Transform2D oldTransform{};
+    kaira::shared::Transform2D newTransform{};
+};
+
+template<typename T>
+struct ComponentEntry {
+    kaira::shared::EntityId entityId = kaira::shared::kInvalidEntityId;
+    std::optional<T> oldValue;
+    std::optional<T> newValue;
+};
 
 class CreateEntityCommand : public QUndoCommand
 {
@@ -340,4 +378,161 @@ private:
     kaira::shared::Entity m_newInstanceRoot;
     std::size_t m_rootIndex = 0;
     SceneSyncCallback m_onSync;
+};
+
+class DeleteEntitiesCommand : public QUndoCommand
+{
+public:
+    DeleteEntitiesCommand(kaira::shared::Scene *scene,
+                          const std::vector<kaira::shared::EntityId> &entityIds,
+                          MultiSceneSyncCallback onSync,
+                          QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    kaira::shared::Scene *m_scene = nullptr;
+    std::vector<kaira::shared::EntityId> m_rootIds;
+    std::vector<kaira::shared::Entity> m_snapshot;
+    MultiSceneSyncCallback m_onSync;
+};
+
+class ReparentEntitiesCommand : public QUndoCommand
+{
+public:
+    ReparentEntitiesCommand(kaira::shared::Scene *scene, std::vector<ReparentEntry> entries, MultiSceneSyncCallback onSync, QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    std::vector<kaira::shared::EntityId> affectedIds() const;
+
+    kaira::shared::Scene *m_scene = nullptr;
+    std::vector<ReparentEntry> m_entries;
+    MultiSceneSyncCallback m_onSync;
+};
+
+class SetTransformsCommand : public QUndoCommand
+{
+public:
+    static constexpr int kCommandId = 2;
+
+    SetTransformsCommand(kaira::shared::Scene *scene,
+                         std::vector<EntityTransformEntry> entries,
+                         const QString &text,
+                         MultiSceneSyncCallback onSync,
+                         bool allowMerge = true,
+                         QUndoCommand *parent = nullptr);
+
+    int id() const override;
+    bool mergeWith(const QUndoCommand *other) override;
+    void undo() override;
+    void redo() override;
+
+private:
+    void apply(bool useNew);
+
+    kaira::shared::Scene *m_scene = nullptr;
+    std::vector<EntityTransformEntry> m_entries;
+    MultiSceneSyncCallback m_onSync;
+    bool m_allowMerge = true;
+};
+
+class SetEntityFlagsBatchCommand : public QUndoCommand
+{
+public:
+    SetEntityFlagsBatchCommand(kaira::shared::Scene *scene,
+                               std::vector<EntityFlagsEntry> entries,
+                               const QString &text,
+                               MultiSceneSyncCallback onSync,
+                               QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    void apply(bool useNew);
+
+    kaira::shared::Scene *m_scene = nullptr;
+    std::vector<EntityFlagsEntry> m_entries;
+    MultiSceneSyncCallback m_onSync;
+};
+
+class SetScriptBatchCommand : public QUndoCommand
+{
+public:
+    SetScriptBatchCommand(kaira::shared::Scene *scene,
+                          std::vector<ScriptPathEntry> entries,
+                          const QString &text,
+                          MultiSceneSyncCallback onSync,
+                          QUndoCommand *parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    void apply(bool useNew);
+
+    kaira::shared::Scene *m_scene = nullptr;
+    std::vector<ScriptPathEntry> m_entries;
+    MultiSceneSyncCallback m_onSync;
+};
+
+template<typename T>
+class SetComponentBatchCommand : public QUndoCommand
+{
+public:
+    SetComponentBatchCommand(kaira::shared::Scene *scene,
+                             std::vector<ComponentEntry<T>> entries,
+                             const QString &text,
+                             MultiSceneSyncCallback onSync,
+                             QUndoCommand *parent = nullptr)
+        : QUndoCommand(text, parent)
+        , m_scene(scene)
+        , m_entries(std::move(entries))
+        , m_onSync(std::move(onSync))
+    {
+    }
+
+    void undo() override
+    {
+        apply(false);
+    }
+
+    void redo() override
+    {
+        apply(true);
+    }
+
+private:
+    void apply(bool useNew)
+    {
+        if (m_scene == nullptr) {
+            return;
+        }
+        std::vector<kaira::shared::EntityId> ids;
+        ids.reserve(m_entries.size());
+        for (const auto &entry : m_entries) {
+            ids.push_back(entry.entityId);
+            kaira::shared::Entity *entity = m_scene->findEntity(entry.entityId);
+            if (entity == nullptr) {
+                continue;
+            }
+            const auto &value = useNew ? entry.newValue : entry.oldValue;
+            if (value.has_value()) {
+                entity->setComponent(*value);
+            } else {
+                entity->template removeComponent<T>();
+            }
+        }
+        if (m_onSync) {
+            m_onSync(ids);
+        }
+    }
+
+    kaira::shared::Scene *m_scene = nullptr;
+    std::vector<ComponentEntry<T>> m_entries;
+    MultiSceneSyncCallback m_onSync;
 };
