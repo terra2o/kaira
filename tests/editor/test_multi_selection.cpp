@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "componentdescriptors.h"
 #include "selectionutils.h"
 #include "undocommands.h"
 
@@ -259,6 +260,47 @@ void testReparentEntitiesCommand()
           "undo should restore original sibling order [A, B, C, D]");
 }
 
+void testComponentDescriptors()
+{
+    // verify descriptor tables round-trip representative field types without drifting from component structs
+    kaira::shared::Area2DComponent area{};
+    const auto areaFields = ComponentDescriptors::area2D();
+    check(areaFields.size() == 2 && areaFields[0].kind == PropertyKind::Bool, "area2D descriptor should expose two bool fields");
+    areaFields[0].setBool(area, false);
+    check(!area.monitoring && !areaFields[0].getBool(area), "area2D bool descriptor should read and write monitoring");
+
+    kaira::shared::CharacterBody2DComponent cb{};
+    const auto cbFields = ComponentDescriptors::characterBody2D();
+    check(cbFields.size() == 8 && cbFields[0].kind == PropertyKind::Enum && cbFields[1].kind == PropertyKind::Vec2,
+          "characterBody2D descriptor should start with enum motionMode and vec2 upDirection");
+    cbFields[0].setInt(cb, static_cast<int>(kaira::shared::CharacterBody2DMotionMode::Floating));
+    check(cb.motionMode == kaira::shared::CharacterBody2DMotionMode::Floating, "enum descriptor should update motionMode");
+    cbFields[1].setVec2(cb, {0.5f, -0.5f});
+    check(near(cb.upDirection.x, 0.5f) && near(cb.upDirection.y, -0.5f), "vec2 descriptor should update upDirection");
+
+    kaira::shared::RigidBody2DComponent rb{};
+    const auto rbFields = ComponentDescriptors::rigidBody2D();
+    check(rbFields.size() == 10, "rigidBody2D descriptor should expose all 10 fields");
+    rbFields[1].setFloat(rb, 4.5f);
+    check(near(rb.mass, 4.5f) && near(rbFields[1].getFloat(rb), 4.5f), "float descriptor should read and write mass");
+
+    kaira::shared::AudioSourceComponent audio{};
+    const auto audioFields = ComponentDescriptors::audioSource();
+    check(audioFields.size() == 5 && audioFields[0].kind == PropertyKind::AssetPath, "audioSource descriptor should expose assetPath first");
+    audioFields[0].setString(audio, "audio/jump.wav");
+    check(audio.audioPath == "audio/jump.wav", "assetPath descriptor should update audioPath");
+
+    kaira::shared::PointLight2DComponent light{};
+    const auto lightFields = ComponentDescriptors::pointLight2D();
+    check(lightFields.size() == 6 && lightFields[2].kind == PropertyKind::ColorRgb, "pointLight2D descriptor should expose colorRgb field");
+    lightFields[2].setColor(light, {0.2f, 0.4f, 0.8f, 1.0f});
+    check(near(light.color.x, 0.2f) && near(light.color.y, 0.4f) && near(light.color.z, 0.8f), "color descriptor should update light color");
+
+    check(ComponentDescriptors::staticBody2D().size() == 4, "staticBody2D descriptor should expose 4 fields");
+    check(ComponentDescriptors::animatableBody2D().size() == 3, "animatableBody2D descriptor should expose 3 fields");
+    check(ComponentDescriptors::directionalLight2D().size() == 3, "directionalLight2D descriptor should expose 3 fields");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -272,6 +314,7 @@ int main(int argc, char **argv)
     testFlagsAndComponentBatch();
     testDeleteEntitiesCommand();
     testReparentEntitiesCommand();
+    testComponentDescriptors();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) failed.\n";

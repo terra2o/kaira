@@ -3,6 +3,8 @@
 
 #include "inspectorwidget.h"
 #include "atlasregiondialog.h"
+#include "componentdescriptors.h"
+#include "descriptorform.h"
 #include "inspectormulti.h"
 #include "selectionutils.h"
 #include "undocommands.h"
@@ -720,6 +722,26 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_colliderCreateOccluderBtn, &QPushButton::clicked, this, &InspectorWidget::onCreateOccluderFromCollider);
     componentsLayout->addWidget(m_colliderGroup);
 
+    auto makeDescriptorForm = [this]<typename T>(QWidget *parent, QFormLayout *form, QString undoLabel, std::vector<PropertyDescriptor<T>> fields) {
+        return std::make_unique<DescriptorForm<T>>(
+            parent,
+            form,
+            std::move(undoLabel),
+            std::move(fields),
+            [this](const QString &label, const std::function<bool(T &)> &mutate) {
+                applyComponentField<T>(label, mutate);
+            },
+            [this](double val, double step) {
+                return createSpinBox(val, step);
+            },
+            [this]() {
+                return m_projectRoot;
+            },
+            [this]() {
+                return m_updating;
+            });
+    };
+
     // area 2d section
     m_areaGroup = new QGroupBox(i18n("Area 2D"), m_componentsContainer);
     auto *areaOuterLayout = new QVBoxLayout(m_areaGroup);
@@ -749,10 +771,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *areaForm = new QFormLayout();
     configureCompactForm(areaForm);
-    m_areaMonitoring = new QCheckBox(i18n("Monitoring"), m_areaGroup);
-    areaForm->addRow(QString(), m_areaMonitoring);
-    m_areaMonitorable = new QCheckBox(i18n("Monitorable"), m_areaGroup);
-    areaForm->addRow(QString(), m_areaMonitorable);
+    m_areaForm = makeDescriptorForm(m_areaGroup, areaForm, i18n("Edit Area 2D"), ComponentDescriptors::area2D());
     areaOuterLayout->addLayout(areaForm);
     componentsLayout->addWidget(m_areaGroup);
 
@@ -785,39 +804,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *cbForm = new QFormLayout();
     configureCompactForm(cbForm);
-    m_cbMotionMode = new QComboBox(m_characterBodyGroup);
-    makeCompactComboBox(m_cbMotionMode);
-    m_cbMotionMode->addItem(i18n("Grounded"), static_cast<int>(kaira::shared::CharacterBody2DMotionMode::Grounded));
-    m_cbMotionMode->addItem(i18n("Floating"), static_cast<int>(kaira::shared::CharacterBody2DMotionMode::Floating));
-    cbForm->addRow(i18n("Motion Mode"), m_cbMotionMode);
-
-    m_cbUpX = createSpinBox(0.0, 0.1);
-    m_cbUpY = createSpinBox(1.0, 0.1);
-    auto *cbUpRow = new QHBoxLayout();
-    cbUpRow->addWidget(m_cbUpX);
-    cbUpRow->addWidget(m_cbUpY);
-    cbForm->addRow(i18n("Up Direction"), cbUpRow);
-
-    m_cbFloorMaxAngle = createSpinBox(45.0, 1.0);
-    m_cbFloorMaxAngle->setRange(0.0, 90.0);
-    cbForm->addRow(i18n("Floor Max Angle"), m_cbFloorMaxAngle);
-
-    m_cbFloorSnapLength = createSpinBox(0.1, 0.05);
-    m_cbFloorSnapLength->setRange(0.0, 10.0);
-    cbForm->addRow(i18n("Floor Snap Length"), m_cbFloorSnapLength);
-
-    m_cbWallMinSlideAngle = createSpinBox(15.0, 1.0);
-    m_cbWallMinSlideAngle->setRange(0.0, 90.0);
-    cbForm->addRow(i18n("Wall Angle"), m_cbWallMinSlideAngle);
-
-    m_cbSafeMargin = createSpinBox(0.005, 0.001);
-    m_cbSafeMargin->setRange(0.0, 1.0);
-    cbForm->addRow(i18n("Safe Margin"), m_cbSafeMargin);
-
-    m_cbFloorStopOnSlope = new QCheckBox(i18n("Floor Stop On Slope"), m_characterBodyGroup);
-    cbForm->addRow(QString(), m_cbFloorStopOnSlope);
-    m_cbSlideOnCeiling = new QCheckBox(i18n("Slide On Ceiling"), m_characterBodyGroup);
-    cbForm->addRow(QString(), m_cbSlideOnCeiling);
+    m_characterBodyForm = makeDescriptorForm(m_characterBodyGroup, cbForm, i18n("Edit Character Body 2D"), ComponentDescriptors::characterBody2D());
     cbOuterLayout->addLayout(cbForm);
     componentsLayout->addWidget(m_characterBodyGroup);
 
@@ -850,20 +837,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *sbForm = new QFormLayout();
     configureCompactForm(sbForm);
-    m_sbFriction = createSpinBox(0.6, 0.05);
-    m_sbFriction->setRange(0.0, 10.0);
-    sbForm->addRow(i18n("Friction"), m_sbFriction);
-    m_sbRestitution = createSpinBox(0.0, 0.05);
-    m_sbRestitution->setRange(0.0, 1.0);
-    sbForm->addRow(i18n("Restitution"), m_sbRestitution);
-    m_sbConstLinX = createSpinBox(0.0, 0.1);
-    m_sbConstLinY = createSpinBox(0.0, 0.1);
-    auto *sbLinRow = new QHBoxLayout();
-    sbLinRow->addWidget(m_sbConstLinX);
-    sbLinRow->addWidget(m_sbConstLinY);
-    sbForm->addRow(i18n("Linear Vel"), sbLinRow);
-    m_sbConstAng = createSpinBox(0.0, 0.1);
-    sbForm->addRow(i18n("Angular Vel"), m_sbConstAng);
+    m_staticBodyForm = makeDescriptorForm(m_staticBodyGroup, sbForm, i18n("Edit Static Body 2D"), ComponentDescriptors::staticBody2D());
     sbOuterLayout->addLayout(sbForm);
     componentsLayout->addWidget(m_staticBodyGroup);
 
@@ -896,14 +870,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *abForm = new QFormLayout();
     configureCompactForm(abForm);
-    m_abFriction = createSpinBox(0.6, 0.05);
-    m_abFriction->setRange(0.0, 10.0);
-    abForm->addRow(i18n("Friction"), m_abFriction);
-    m_abRestitution = createSpinBox(0.0, 0.05);
-    m_abRestitution->setRange(0.0, 1.0);
-    abForm->addRow(i18n("Restitution"), m_abRestitution);
-    m_abSyncToPhysics = new QCheckBox(i18n("Sync To Physics"), m_animatableBodyGroup);
-    abForm->addRow(QString(), m_abSyncToPhysics);
+    m_animatableBodyForm = makeDescriptorForm(m_animatableBodyGroup, abForm, i18n("Edit Animatable Body 2D"), ComponentDescriptors::animatableBody2D());
     abOuterLayout->addLayout(abForm);
     componentsLayout->addWidget(m_animatableBodyGroup);
 
@@ -936,39 +903,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *rbForm = new QFormLayout();
     configureCompactForm(rbForm);
-    m_rbGravityScale = createSpinBox(1.0, 0.1);
-    rbForm->addRow(i18n("Gravity Scale"), m_rbGravityScale);
-
-    m_rbMass = createSpinBox(1.0, 0.1);
-    m_rbMass->setRange(0.001, 100000.0);
-    rbForm->addRow(i18n("Mass"), m_rbMass);
-
-    m_rbLinearDamping = createSpinBox(0.0, 0.05);
-    m_rbLinearDamping->setRange(0.0, 100.0);
-    rbForm->addRow(i18n("Linear Damping"), m_rbLinearDamping);
-
-    m_rbAngularDamping = createSpinBox(0.0, 0.05);
-    m_rbAngularDamping->setRange(0.0, 100.0);
-    rbForm->addRow(i18n("Angular Damping"), m_rbAngularDamping);
-
-    m_rbFriction = createSpinBox(0.3, 0.05);
-    m_rbFriction->setRange(0.0, 10.0);
-    rbForm->addRow(i18n("Friction"), m_rbFriction);
-
-    m_rbRestitution = createSpinBox(0.0, 0.05);
-    m_rbRestitution->setRange(0.0, 1.0);
-    rbForm->addRow(i18n("Restitution"), m_rbRestitution);
-
-    m_rbInertia = createSpinBox(0.0, 0.1);
-    m_rbInertia->setRange(0.0, 100000.0);
-    rbForm->addRow(i18n("Inertia"), m_rbInertia);
-
-    m_rbFixedRotation = new QCheckBox(i18n("Fixed Rotation"), m_rigidBodyGroup);
-    rbForm->addRow(QString(), m_rbFixedRotation);
-    m_rbCanSleep = new QCheckBox(i18n("Can Sleep"), m_rigidBodyGroup);
-    rbForm->addRow(QString(), m_rbCanSleep);
-    m_rbContinuousCollision = new QCheckBox(i18n("Continuous Collision"), m_rigidBodyGroup);
-    rbForm->addRow(QString(), m_rbContinuousCollision);
+    m_rigidBodyForm = makeDescriptorForm(m_rigidBodyGroup, rbForm, i18n("Edit Rigid Body 2D"), ComponentDescriptors::rigidBody2D());
     rbOuterLayout->addLayout(rbForm);
     componentsLayout->addWidget(m_rigidBodyGroup);
 
@@ -984,32 +919,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     auto *audioForm = new QFormLayout();
     configureCompactForm(audioForm);
-    auto *audioPathRow = new QWidget(m_audioSourceGroup);
-    auto *audioPathLayout = new QHBoxLayout(audioPathRow);
-    audioPathLayout->setContentsMargins(0, 0, 0, 0);
-    m_audioPathEdit = new QLineEdit(audioPathRow);
-    makeCompactLineEdit(m_audioPathEdit);
-    m_audioPathEdit->setPlaceholderText(i18n("audio/sound.wav"));
-    auto *browseAudioButton = new QToolButton(audioPathRow);
-    browseAudioButton->setIcon(QIcon::fromTheme(QStringLiteral("document-open")));
-    browseAudioButton->setToolTip(i18n("Browse audio file"));
-    audioPathLayout->addWidget(m_audioPathEdit);
-    audioPathLayout->addWidget(browseAudioButton);
-    audioForm->addRow(i18n("Audio Path"), audioPathRow);
-
-    m_audioVolume = createSpinBox(1.0, 0.05);
-    m_audioVolume->setRange(0.0, 1.0);
-    audioForm->addRow(i18n("Volume"), m_audioVolume);
-
-    m_audioPitch = createSpinBox(1.0, 0.05);
-    m_audioPitch->setRange(0.1, 4.0);
-    audioForm->addRow(i18n("Pitch"), m_audioPitch);
-
-    m_audioLoop = new QCheckBox(i18n("Loop"), m_audioSourceGroup);
-    audioForm->addRow(QString(), m_audioLoop);
-
-    m_audioPlayOnStart = new QCheckBox(i18n("Play on Start"), m_audioSourceGroup);
-    audioForm->addRow(QString(), m_audioPlayOnStart);
+    m_audioSourceForm = makeDescriptorForm(m_audioSourceGroup, audioForm, i18n("Edit Audio Source"), ComponentDescriptors::audioSource());
     audioOuterLayout->addLayout(audioForm);
     componentsLayout->addWidget(m_audioSourceGroup);
 
@@ -1663,21 +1573,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     auto *plForm = new QFormLayout();
     configureCompactForm(plForm);
     pointLightOuter->addLayout(plForm);
-    m_pointLightEnabled = new QCheckBox(i18n("Enabled"), m_pointLightGroup);
-    plForm->addRow(QString(), m_pointLightEnabled);
-    m_pointLightCastShadows = new QCheckBox(i18n("Cast Shadows"), m_pointLightGroup);
-    plForm->addRow(QString(), m_pointLightCastShadows);
-    m_pointLightColor = new KColorButton(Qt::white, m_pointLightGroup);
-    plForm->addRow(i18n("Color"), m_pointLightColor);
-    m_pointLightIntensity = createSpinBox(1.0, 0.1);
-    m_pointLightIntensity->setRange(0.0, 20.0);
-    plForm->addRow(i18n("Intensity"), m_pointLightIntensity);
-    m_pointLightRadius = createSpinBox(5.0, 0.25);
-    m_pointLightRadius->setRange(0.01, 1000.0);
-    plForm->addRow(i18n("Radius"), m_pointLightRadius);
-    m_pointLightFalloff = createSpinBox(1.0, 0.1);
-    m_pointLightFalloff->setRange(0.05, 10.0);
-    plForm->addRow(i18n("Falloff"), m_pointLightFalloff);
+    m_pointLightForm = makeDescriptorForm(m_pointLightGroup, plForm, i18n("Edit Point Light 2D"), ComponentDescriptors::pointLight2D());
     componentsLayout->addWidget(m_pointLightGroup);
 
     // directional light 2d section
@@ -1726,13 +1622,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     auto *dlForm = new QFormLayout();
     configureCompactForm(dlForm);
     dirLightOuter->addLayout(dlForm);
-    m_dirLightEnabled = new QCheckBox(i18n("Enabled"), m_dirLightGroup);
-    dlForm->addRow(QString(), m_dirLightEnabled);
-    m_dirLightColor = new KColorButton(Qt::white, m_dirLightGroup);
-    dlForm->addRow(i18n("Color"), m_dirLightColor);
-    m_dirLightIntensity = createSpinBox(1.0, 0.1);
-    m_dirLightIntensity->setRange(0.0, 20.0);
-    dlForm->addRow(i18n("Intensity"), m_dirLightIntensity);
+    m_dirLightForm = makeDescriptorForm(m_dirLightGroup, dlForm, i18n("Edit Directional Light 2D"), ComponentDescriptors::directionalLight2D());
     componentsLayout->addWidget(m_dirLightGroup);
 
     // light occluder 2d section
@@ -1888,192 +1778,6 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
             return true;
         };
     };
-
-    // area 2d
-    bindCheck(m_areaMonitoring, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::Area2DComponent>(i18n("Edit Area 2D"), makeValueMutator(&kaira::shared::Area2DComponent::monitoring, val));
-    });
-    bindCheck(m_areaMonitorable, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::Area2DComponent>(i18n("Edit Area 2D"), makeValueMutator(&kaira::shared::Area2DComponent::monitorable, val));
-    });
-
-    // character body 2d
-    bindComboData(m_cbMotionMode, [this, makeValueMutator](const QVariant &data) {
-        const auto mode = static_cast<kaira::shared::CharacterBody2DMotionMode>(data.toInt());
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(i18n("Edit Character Body 2D"),
-                                                                     makeValueMutator(&kaira::shared::CharacterBody2DComponent::motionMode, mode));
-    });
-    connect(m_cbUpX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
-        const float f = static_cast<float>(val);
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(i18n("Edit Character Body 2D"), [f](auto &c) {
-            if (InspectorMulti::floatsEqual(c.upDirection.x, f)) {
-                return false;
-            }
-            c.upDirection.x = f;
-            return true;
-        });
-    });
-    connect(m_cbUpY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
-        const float f = static_cast<float>(val);
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(i18n("Edit Character Body 2D"), [f](auto &c) {
-            if (InspectorMulti::floatsEqual(c.upDirection.y, f)) {
-                return false;
-            }
-            c.upDirection.y = f;
-            return true;
-        });
-    });
-    connect(m_cbFloorMaxAngle, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(
-            i18n("Edit Character Body 2D"),
-            makeFloatMutator(&kaira::shared::CharacterBody2DComponent::floorMaxAngle, static_cast<float>(val)));
-    });
-    connect(m_cbFloorSnapLength, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(
-            i18n("Edit Character Body 2D"),
-            makeFloatMutator(&kaira::shared::CharacterBody2DComponent::floorSnapLength, static_cast<float>(val)));
-    });
-    connect(m_cbWallMinSlideAngle, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(
-            i18n("Edit Character Body 2D"),
-            makeFloatMutator(&kaira::shared::CharacterBody2DComponent::wallMinSlideAngle, static_cast<float>(val)));
-    });
-    connect(m_cbSafeMargin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(
-            i18n("Edit Character Body 2D"),
-            makeFloatMutator(&kaira::shared::CharacterBody2DComponent::safeMargin, static_cast<float>(val)));
-    });
-    bindCheck(m_cbFloorStopOnSlope, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(i18n("Edit Character Body 2D"),
-                                                                     makeValueMutator(&kaira::shared::CharacterBody2DComponent::floorStopOnSlope, val));
-    });
-    bindCheck(m_cbSlideOnCeiling, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::CharacterBody2DComponent>(i18n("Edit Character Body 2D"),
-                                                                     makeValueMutator(&kaira::shared::CharacterBody2DComponent::slideOnCeiling, val));
-    });
-
-    // static body 2d
-    connect(m_sbFriction, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::StaticBody2DComponent>(i18n("Edit Static Body 2D"),
-                                                                  makeFloatMutator(&kaira::shared::StaticBody2DComponent::friction, static_cast<float>(val)));
-    });
-    connect(m_sbRestitution, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::StaticBody2DComponent>(
-            i18n("Edit Static Body 2D"),
-            makeFloatMutator(&kaira::shared::StaticBody2DComponent::restitution, static_cast<float>(val)));
-    });
-    connect(m_sbConstLinX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
-        const float f = static_cast<float>(val);
-        applyComponentField<kaira::shared::StaticBody2DComponent>(i18n("Edit Static Body 2D"), [f](auto &c) {
-            if (InspectorMulti::floatsEqual(c.constantLinearVelocity.x, f)) {
-                return false;
-            }
-            c.constantLinearVelocity.x = f;
-            return true;
-        });
-    });
-    connect(m_sbConstLinY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
-        const float f = static_cast<float>(val);
-        applyComponentField<kaira::shared::StaticBody2DComponent>(i18n("Edit Static Body 2D"), [f](auto &c) {
-            if (InspectorMulti::floatsEqual(c.constantLinearVelocity.y, f)) {
-                return false;
-            }
-            c.constantLinearVelocity.y = f;
-            return true;
-        });
-    });
-    connect(m_sbConstAng, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::StaticBody2DComponent>(
-            i18n("Edit Static Body 2D"),
-            makeFloatMutator(&kaira::shared::StaticBody2DComponent::constantAngularVelocity, static_cast<float>(val)));
-    });
-
-    // animatable body 2d
-    connect(m_abFriction, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::AnimatableBody2DComponent>(
-            i18n("Edit Animatable Body 2D"),
-            makeFloatMutator(&kaira::shared::AnimatableBody2DComponent::friction, static_cast<float>(val)));
-    });
-    connect(m_abRestitution, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::AnimatableBody2DComponent>(
-            i18n("Edit Animatable Body 2D"),
-            makeFloatMutator(&kaira::shared::AnimatableBody2DComponent::restitution, static_cast<float>(val)));
-    });
-    bindCheck(m_abSyncToPhysics, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::AnimatableBody2DComponent>(i18n("Edit Animatable Body 2D"),
-                                                                      makeValueMutator(&kaira::shared::AnimatableBody2DComponent::syncToPhysics, val));
-    });
-
-    // rigid body 2d
-    connect(m_rbGravityScale, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeFloatMutator(&kaira::shared::RigidBody2DComponent::gravityScale, static_cast<float>(val)));
-    });
-    connect(m_rbMass, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeFloatMutator(&kaira::shared::RigidBody2DComponent::mass, static_cast<float>(val)));
-    });
-    connect(m_rbLinearDamping, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(
-            i18n("Edit Rigid Body 2D"),
-            makeFloatMutator(&kaira::shared::RigidBody2DComponent::linearDamping, static_cast<float>(val)));
-    });
-    connect(m_rbAngularDamping, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(
-            i18n("Edit Rigid Body 2D"),
-            makeFloatMutator(&kaira::shared::RigidBody2DComponent::angularDamping, static_cast<float>(val)));
-    });
-    connect(m_rbFriction, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeFloatMutator(&kaira::shared::RigidBody2DComponent::friction, static_cast<float>(val)));
-    });
-    connect(m_rbRestitution, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeFloatMutator(&kaira::shared::RigidBody2DComponent::restitution, static_cast<float>(val)));
-    });
-    connect(m_rbInertia, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeFloatMutator(&kaira::shared::RigidBody2DComponent::inertia, static_cast<float>(val)));
-    });
-    bindCheck(m_rbFixedRotation, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeValueMutator(&kaira::shared::RigidBody2DComponent::fixedRotation, val));
-    });
-    bindCheck(m_rbCanSleep, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeValueMutator(&kaira::shared::RigidBody2DComponent::canSleep, val));
-    });
-    bindCheck(m_rbContinuousCollision, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::RigidBody2DComponent>(i18n("Edit Rigid Body 2D"),
-                                                                 makeValueMutator(&kaira::shared::RigidBody2DComponent::continuousCollision, val));
-    });
-
-    // audio source
-    bindLineEdit(m_audioPathEdit, [this](const std::string &path) {
-        applyComponentField<kaira::shared::AudioSourceComponent>(i18n("Edit Audio Source"), [&path](auto &c) {
-            if (c.audioPath == path) {
-                return false;
-            }
-            c.audioPath = path;
-            return true;
-        });
-    });
-    connect(browseAudioButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseAudio);
-    connect(m_audioVolume, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::AudioSourceComponent>(i18n("Edit Audio Source"),
-                                                                 makeFloatMutator(&kaira::shared::AudioSourceComponent::volume, static_cast<float>(val)));
-    });
-    connect(m_audioPitch, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::AudioSourceComponent>(i18n("Edit Audio Source"),
-                                                                 makeFloatMutator(&kaira::shared::AudioSourceComponent::pitch, static_cast<float>(val)));
-    });
-    bindCheck(m_audioLoop, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::AudioSourceComponent>(i18n("Edit Audio Source"), makeValueMutator(&kaira::shared::AudioSourceComponent::loop, val));
-    });
-    bindCheck(m_audioPlayOnStart, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::AudioSourceComponent>(i18n("Edit Audio Source"),
-                                                                 makeValueMutator(&kaira::shared::AudioSourceComponent::playOnStart, val));
-    });
 
     // scene instance
     bindLineEdit(m_sceneInstancePathEdit, [this](const std::string &path) {
@@ -2271,61 +1975,6 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_sceneAmbientColor, &KColorButton::changed, this, &InspectorWidget::onSceneLightingEdited);
     connect(m_sceneAmbientIntensity, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &InspectorWidget::onSceneLightingEdited);
     connect(m_sceneLightingQuality, qOverload<int>(&QComboBox::currentIndexChanged), this, &InspectorWidget::onSceneLightingEdited);
-
-    // point light 2d
-    bindCheck(m_pointLightEnabled, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Edit Point Light 2D"),
-                                                                  makeValueMutator(&kaira::shared::PointLight2DComponent::enabled, val));
-    });
-    bindCheck(m_pointLightCastShadows, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Edit Point Light 2D"),
-                                                                  makeValueMutator(&kaira::shared::PointLight2DComponent::castShadows, val));
-    });
-    connect(m_pointLightColor, &KColorButton::changed, this, [this](const QColor &color) {
-        const kaira::shared::Vec4 next{static_cast<float>(color.redF()), static_cast<float>(color.greenF()), static_cast<float>(color.blueF()), 1.0f};
-        applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Edit Point Light 2D"), [&next](auto &c) {
-            if (InspectorMulti::floatsEqual(c.color.x, next.x) && InspectorMulti::floatsEqual(c.color.y, next.y)
-                && InspectorMulti::floatsEqual(c.color.z, next.z)) {
-                return false;
-            }
-            c.color = next;
-            return true;
-        });
-    });
-    connect(m_pointLightIntensity, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Edit Point Light 2D"),
-                                                                  makeFloatMutator(&kaira::shared::PointLight2DComponent::intensity, static_cast<float>(val)));
-    });
-    connect(m_pointLightRadius, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Edit Point Light 2D"),
-                                                                  makeFloatMutator(&kaira::shared::PointLight2DComponent::radius, static_cast<float>(val)));
-    });
-    connect(m_pointLightFalloff, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Edit Point Light 2D"),
-                                                                  makeFloatMutator(&kaira::shared::PointLight2DComponent::falloff, static_cast<float>(val)));
-    });
-
-    // directional light 2d
-    bindCheck(m_dirLightEnabled, [this, makeValueMutator](bool val) {
-        applyComponentField<kaira::shared::DirectionalLight2DComponent>(i18n("Edit Directional Light 2D"),
-                                                                        makeValueMutator(&kaira::shared::DirectionalLight2DComponent::enabled, val));
-    });
-    connect(m_dirLightColor, &KColorButton::changed, this, [this](const QColor &color) {
-        const kaira::shared::Vec4 next{static_cast<float>(color.redF()), static_cast<float>(color.greenF()), static_cast<float>(color.blueF()), 1.0f};
-        applyComponentField<kaira::shared::DirectionalLight2DComponent>(i18n("Edit Directional Light 2D"), [&next](auto &c) {
-            if (InspectorMulti::floatsEqual(c.color.x, next.x) && InspectorMulti::floatsEqual(c.color.y, next.y)
-                && InspectorMulti::floatsEqual(c.color.z, next.z)) {
-                return false;
-            }
-            c.color = next;
-            return true;
-        });
-    });
-    connect(m_dirLightIntensity, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
-        applyComponentField<kaira::shared::DirectionalLight2DComponent>(
-            i18n("Edit Directional Light 2D"),
-            makeFloatMutator(&kaira::shared::DirectionalLight2DComponent::intensity, static_cast<float>(val)));
-    });
 
     // light occluder 2d
     bindCheck(m_occluderEnabled, [this, makeValueMutator](bool val) {
@@ -2646,6 +2295,8 @@ QWidget *InspectorWidget::makeLabeledRow(const QString &labelText, QWidget *fiel
     layout->addWidget(field, 1);
     return row;
 }
+
+InspectorWidget::~InspectorWidget() = default;
 
 QDoubleSpinBox *InspectorWidget::createSpinBox(double value, double step)
 {
@@ -3456,24 +3107,7 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
     const bool showArea = allSelectedHaveComponent<kaira::shared::Area2DComponent>();
     m_areaGroup->setVisible(showArea);
     if (showArea) {
-        const auto comps = collectSelectedComponents<kaira::shared::Area2DComponent>();
-        const auto *area = comps.back();
-        InspectorMulti::setMixedCheckBox(m_areaMonitoring,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.monitoring;
-                                             },
-                                             eqExact),
-                                         area->monitoring);
-        InspectorMulti::setMixedCheckBox(m_areaMonitorable,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.monitorable;
-                                             },
-                                             eqExact),
-                                         area->monitorable);
+        m_areaForm->refresh(collectSelectedComponents<kaira::shared::Area2DComponent>());
         m_areaNoColliderWarning->setVisible(anyMissingCollider());
     }
 
@@ -3481,80 +3115,7 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
     const bool showCb = allSelectedHaveComponent<kaira::shared::CharacterBody2DComponent>();
     m_characterBodyGroup->setVisible(showCb);
     if (showCb) {
-        const auto comps = collectSelectedComponents<kaira::shared::CharacterBody2DComponent>();
-        const auto *cb = comps.back();
-        InspectorMulti::setMixedComboBox(m_cbMotionMode,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.motionMode;
-                                             },
-                                             eqExact),
-                                         static_cast<int>(cb->motionMode));
-        m_cbUpX->setValue(cb->upDirection.x);
-        m_cbUpY->setValue(cb->upDirection.y);
-        m_cbFloorMaxAngle->setValue(cb->floorMaxAngle);
-        m_cbFloorSnapLength->setValue(cb->floorSnapLength);
-        m_cbWallMinSlideAngle->setValue(cb->wallMinSlideAngle);
-        m_cbSafeMargin->setValue(cb->safeMargin);
-        InspectorMulti::setMixedNumericHint(m_cbUpX,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.upDirection.x;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_cbUpY,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.upDirection.y;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_cbFloorMaxAngle,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.floorMaxAngle;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_cbFloorSnapLength,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.floorSnapLength;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_cbWallMinSlideAngle,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.wallMinSlideAngle;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_cbSafeMargin,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.safeMargin;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedCheckBox(m_cbFloorStopOnSlope,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.floorStopOnSlope;
-                                             },
-                                             eqExact),
-                                         cb->floorStopOnSlope);
-        InspectorMulti::setMixedCheckBox(m_cbSlideOnCeiling,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.slideOnCeiling;
-                                             },
-                                             eqExact),
-                                         cb->slideOnCeiling);
+        m_characterBodyForm->refresh(collectSelectedComponents<kaira::shared::CharacterBody2DComponent>());
         m_cbNoColliderWarning->setVisible(anyMissingCollider());
     }
 
@@ -3562,48 +3123,7 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
     const bool showSb = allSelectedHaveComponent<kaira::shared::StaticBody2DComponent>();
     m_staticBodyGroup->setVisible(showSb);
     if (showSb) {
-        const auto comps = collectSelectedComponents<kaira::shared::StaticBody2DComponent>();
-        const auto *sb = comps.back();
-        m_sbFriction->setValue(sb->friction);
-        m_sbRestitution->setValue(sb->restitution);
-        m_sbConstLinX->setValue(sb->constantLinearVelocity.x);
-        m_sbConstLinY->setValue(sb->constantLinearVelocity.y);
-        m_sbConstAng->setValue(sb->constantAngularVelocity);
-        InspectorMulti::setMixedNumericHint(m_sbFriction,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.friction;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_sbRestitution,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.restitution;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_sbConstLinX,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.constantLinearVelocity.x;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_sbConstLinY,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.constantLinearVelocity.y;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_sbConstAng,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.constantAngularVelocity;
-                                                },
-                                                eqFloat));
+        m_staticBodyForm->refresh(collectSelectedComponents<kaira::shared::StaticBody2DComponent>());
         m_sbNoColliderWarning->setVisible(anyMissingCollider());
     }
 
@@ -3611,32 +3131,7 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
     const bool showAb = allSelectedHaveComponent<kaira::shared::AnimatableBody2DComponent>();
     m_animatableBodyGroup->setVisible(showAb);
     if (showAb) {
-        const auto comps = collectSelectedComponents<kaira::shared::AnimatableBody2DComponent>();
-        const auto *ab = comps.back();
-        m_abFriction->setValue(ab->friction);
-        m_abRestitution->setValue(ab->restitution);
-        InspectorMulti::setMixedNumericHint(m_abFriction,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.friction;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_abRestitution,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.restitution;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedCheckBox(m_abSyncToPhysics,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.syncToPhysics;
-                                             },
-                                             eqExact),
-                                         ab->syncToPhysics);
+        m_animatableBodyForm->refresh(collectSelectedComponents<kaira::shared::AnimatableBody2DComponent>());
         m_abNoColliderWarning->setVisible(anyMissingCollider());
     }
 
@@ -3644,88 +3139,7 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
     const bool showRb = allSelectedHaveComponent<kaira::shared::RigidBody2DComponent>();
     m_rigidBodyGroup->setVisible(showRb);
     if (showRb) {
-        const auto comps = collectSelectedComponents<kaira::shared::RigidBody2DComponent>();
-        const auto *rb = comps.back();
-        m_rbGravityScale->setValue(rb->gravityScale);
-        m_rbMass->setValue(rb->mass);
-        m_rbLinearDamping->setValue(rb->linearDamping);
-        m_rbAngularDamping->setValue(rb->angularDamping);
-        m_rbFriction->setValue(rb->friction);
-        m_rbRestitution->setValue(rb->restitution);
-        m_rbInertia->setValue(rb->inertia);
-        InspectorMulti::setMixedNumericHint(m_rbGravityScale,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.gravityScale;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_rbMass,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.mass;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_rbLinearDamping,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.linearDamping;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_rbAngularDamping,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.angularDamping;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_rbFriction,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.friction;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_rbRestitution,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.restitution;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_rbInertia,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.inertia;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedCheckBox(m_rbFixedRotation,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.fixedRotation;
-                                             },
-                                             eqExact),
-                                         rb->fixedRotation);
-        InspectorMulti::setMixedCheckBox(m_rbCanSleep,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.canSleep;
-                                             },
-                                             eqExact),
-                                         rb->canSleep);
-        InspectorMulti::setMixedCheckBox(m_rbContinuousCollision,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.continuousCollision;
-                                             },
-                                             eqExact),
-                                         rb->continuousCollision);
+        m_rigidBodyForm->refresh(collectSelectedComponents<kaira::shared::RigidBody2DComponent>());
         m_rbNoColliderWarning->setVisible(anyMissingCollider());
     }
 
@@ -3733,49 +3147,7 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
     const bool showAudio = allSelectedHaveComponent<kaira::shared::AudioSourceComponent>();
     m_audioSourceGroup->setVisible(showAudio);
     if (showAudio) {
-        const auto comps = collectSelectedComponents<kaira::shared::AudioSourceComponent>();
-        const auto *audio = comps.back();
-        InspectorMulti::setMixedLineEdit(m_audioPathEdit,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.audioPath;
-                                             },
-                                             eqExact),
-                                         QString::fromStdString(audio->audioPath),
-                                         i18n("audio/sound.wav"));
-        m_audioVolume->setValue(audio->volume);
-        m_audioPitch->setValue(audio->pitch);
-        InspectorMulti::setMixedNumericHint(m_audioVolume,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.volume;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_audioPitch,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.pitch;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedCheckBox(m_audioLoop,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.loop;
-                                             },
-                                             eqExact),
-                                         audio->loop);
-        InspectorMulti::setMixedCheckBox(m_audioPlayOnStart,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.playOnStart;
-                                             },
-                                             eqExact),
-                                         audio->playOnStart);
+        m_audioSourceForm->refresh(collectSelectedComponents<kaira::shared::AudioSourceComponent>());
     }
 
     updateScriptPropertiesSection(entities);
@@ -4179,99 +3551,16 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
     const bool showPointLight = allSelectedHaveComponent<kaira::shared::PointLight2DComponent>();
     m_pointLightGroup->setVisible(showPointLight);
     if (showPointLight) {
-        const auto comps = collectSelectedComponents<kaira::shared::PointLight2DComponent>();
-        const auto *pointLight = comps.back();
         m_pointLightDisabledWarning->setVisible(!sceneLightingOn);
-        InspectorMulti::setMixedCheckBox(m_pointLightEnabled,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.enabled;
-                                             },
-                                             eqExact),
-                                         pointLight->enabled);
-        InspectorMulti::setMixedCheckBox(m_pointLightCastShadows,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.castShadows;
-                                             },
-                                             eqExact),
-                                         pointLight->castShadows);
-        const auto eqRgb = [&eqFloat](const auto &a, const auto &b) {
-            return eqFloat(a.x, b.x) && eqFloat(a.y, b.y) && eqFloat(a.z, b.z);
-        };
-        InspectorMulti::setMixedColorButton(m_pointLightColor,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.color;
-                                                },
-                                                eqRgb),
-                                            QColor::fromRgbF(std::clamp(pointLight->color.x, 0.0f, 1.0f),
-                                                             std::clamp(pointLight->color.y, 0.0f, 1.0f),
-                                                             std::clamp(pointLight->color.z, 0.0f, 1.0f)));
-        m_pointLightIntensity->setValue(pointLight->intensity);
-        m_pointLightRadius->setValue(pointLight->radius);
-        m_pointLightFalloff->setValue(pointLight->falloff);
-        InspectorMulti::setMixedNumericHint(m_pointLightIntensity,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.intensity;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_pointLightRadius,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.radius;
-                                                },
-                                                eqFloat));
-        InspectorMulti::setMixedNumericHint(m_pointLightFalloff,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.falloff;
-                                                },
-                                                eqFloat));
+        m_pointLightForm->refresh(collectSelectedComponents<kaira::shared::PointLight2DComponent>());
     }
 
     // directional light 2d
     const bool showDirLight = allSelectedHaveComponent<kaira::shared::DirectionalLight2DComponent>();
     m_dirLightGroup->setVisible(showDirLight);
     if (showDirLight) {
-        const auto comps = collectSelectedComponents<kaira::shared::DirectionalLight2DComponent>();
-        const auto *dirLight = comps.back();
         m_dirLightDisabledWarning->setVisible(!sceneLightingOn);
-        InspectorMulti::setMixedCheckBox(m_dirLightEnabled,
-                                         InspectorMulti::allEqual(
-                                             comps,
-                                             [](const auto &c) {
-                                                 return c.enabled;
-                                             },
-                                             eqExact),
-                                         dirLight->enabled);
-        const auto eqRgb = [&eqFloat](const auto &a, const auto &b) {
-            return eqFloat(a.x, b.x) && eqFloat(a.y, b.y) && eqFloat(a.z, b.z);
-        };
-        InspectorMulti::setMixedColorButton(
-            m_dirLightColor,
-            !InspectorMulti::allEqual(
-                comps,
-                [](const auto &c) {
-                    return c.color;
-                },
-                eqRgb),
-            QColor::fromRgbF(std::clamp(dirLight->color.x, 0.0f, 1.0f), std::clamp(dirLight->color.y, 0.0f, 1.0f), std::clamp(dirLight->color.z, 0.0f, 1.0f)));
-        m_dirLightIntensity->setValue(dirLight->intensity);
-        InspectorMulti::setMixedNumericHint(m_dirLightIntensity,
-                                            !InspectorMulti::allEqual(
-                                                comps,
-                                                [](const auto &c) {
-                                                    return c.intensity;
-                                                },
-                                                eqFloat));
+        m_dirLightForm->refresh(collectSelectedComponents<kaira::shared::DirectionalLight2DComponent>());
     }
 
     // light occluder 2d
@@ -4980,34 +4269,6 @@ void InspectorWidget::onOpenTilemapInTiled()
     }
     auto *job = new KIO::OpenUrlJob(QUrl::fromLocalFile(mapPath));
     job->start();
-}
-
-void InspectorWidget::onBrowseAudio()
-{
-    const QString path = QFileDialog::getOpenFileName(this, i18n("Select Audio File"), m_projectRoot, i18n("Audio Files (*.wav *.ogg *.mp3 *.flac)"));
-    if (path.isEmpty()) {
-        return;
-    }
-    QString storedPath = path;
-    if (!m_projectRoot.isEmpty()) {
-        const QString canonicalRoot = QFileInfo(m_projectRoot).canonicalFilePath();
-        const QString canonicalFile = QFileInfo(path).canonicalFilePath();
-        const QString relative = QDir(canonicalRoot).relativeFilePath(canonicalFile);
-        if (relative.startsWith(QStringLiteral("..")) || QFileInfo(relative).isAbsolute()) {
-            KMessageBox::error(this, i18n("Audio files must be located inside the current project folder."), i18n("Select Audio File"));
-            return;
-        }
-        storedPath = relative;
-    }
-    const std::string audioPath = storedPath.toStdString();
-    m_audioPathEdit->setText(storedPath);
-    applyComponentField<kaira::shared::AudioSourceComponent>(i18n("Edit Audio Source"), [&audioPath](auto &c) {
-        if (c.audioPath == audioPath) {
-            return false;
-        }
-        c.audioPath = audioPath;
-        return true;
-    });
 }
 
 void InspectorWidget::onBrowseSceneInstance()

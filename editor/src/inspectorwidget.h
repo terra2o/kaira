@@ -11,7 +11,11 @@
 
 #include <QWidget>
 
+#include <memory>
 #include <vector>
+
+template<typename T>
+class DescriptorForm;
 
 class KColorButton;
 class QAbstractSpinBox;
@@ -37,6 +41,7 @@ class InspectorWidget : public QWidget
 
 public:
     explicit InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoStack, QWidget *parent = nullptr);
+    ~InspectorWidget() override;
 
     void setEntity(kaira::shared::EntityId id);
     void setEntities(const std::vector<kaira::shared::EntityId> &ids);
@@ -74,7 +79,6 @@ private Q_SLOTS:
     void onBrowseScript();
     void onClearScript();
     void onOpenScript();
-    void onBrowseAudio();
     void onBrowseSceneInstance();
     void onOpenSceneInstance();
     void onBrowseTilemap();
@@ -402,60 +406,32 @@ private:
 
     // area 2d section
     QGroupBox *m_areaGroup = nullptr;
-    QCheckBox *m_areaMonitoring = nullptr;
-    QCheckBox *m_areaMonitorable = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::Area2DComponent>> m_areaForm;
     QWidget *m_areaNoColliderWarning = nullptr;
 
     // character body 2d section
     QGroupBox *m_characterBodyGroup = nullptr;
-    QComboBox *m_cbMotionMode = nullptr;
-    QDoubleSpinBox *m_cbUpX = nullptr;
-    QDoubleSpinBox *m_cbUpY = nullptr;
-    QDoubleSpinBox *m_cbFloorMaxAngle = nullptr;
-    QDoubleSpinBox *m_cbFloorSnapLength = nullptr;
-    QCheckBox *m_cbFloorStopOnSlope = nullptr;
-    QCheckBox *m_cbSlideOnCeiling = nullptr;
-    QDoubleSpinBox *m_cbWallMinSlideAngle = nullptr;
-    QDoubleSpinBox *m_cbSafeMargin = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::CharacterBody2DComponent>> m_characterBodyForm;
     QWidget *m_cbNoColliderWarning = nullptr;
 
     // static body 2d section
     QGroupBox *m_staticBodyGroup = nullptr;
-    QDoubleSpinBox *m_sbFriction = nullptr;
-    QDoubleSpinBox *m_sbRestitution = nullptr;
-    QDoubleSpinBox *m_sbConstLinX = nullptr;
-    QDoubleSpinBox *m_sbConstLinY = nullptr;
-    QDoubleSpinBox *m_sbConstAng = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::StaticBody2DComponent>> m_staticBodyForm;
     QWidget *m_sbNoColliderWarning = nullptr;
 
     // animatable body 2d section
     QGroupBox *m_animatableBodyGroup = nullptr;
-    QDoubleSpinBox *m_abFriction = nullptr;
-    QDoubleSpinBox *m_abRestitution = nullptr;
-    QCheckBox *m_abSyncToPhysics = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::AnimatableBody2DComponent>> m_animatableBodyForm;
     QWidget *m_abNoColliderWarning = nullptr;
 
     // rigid body 2d section
     QGroupBox *m_rigidBodyGroup = nullptr;
-    QDoubleSpinBox *m_rbGravityScale = nullptr;
-    QDoubleSpinBox *m_rbMass = nullptr;
-    QDoubleSpinBox *m_rbLinearDamping = nullptr;
-    QDoubleSpinBox *m_rbAngularDamping = nullptr;
-    QDoubleSpinBox *m_rbFriction = nullptr;
-    QDoubleSpinBox *m_rbRestitution = nullptr;
-    QCheckBox *m_rbFixedRotation = nullptr;
-    QCheckBox *m_rbCanSleep = nullptr;
-    QCheckBox *m_rbContinuousCollision = nullptr;
-    QDoubleSpinBox *m_rbInertia = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::RigidBody2DComponent>> m_rigidBodyForm;
     QWidget *m_rbNoColliderWarning = nullptr;
 
     // audio source section
     QGroupBox *m_audioSourceGroup = nullptr;
-    QLineEdit *m_audioPathEdit = nullptr;
-    QDoubleSpinBox *m_audioVolume = nullptr;
-    QDoubleSpinBox *m_audioPitch = nullptr;
-    QCheckBox *m_audioLoop = nullptr;
-    QCheckBox *m_audioPlayOnStart = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::AudioSourceComponent>> m_audioSourceForm;
 
     // scene instance section
     QGroupBox *m_sceneInstanceGroup = nullptr;
@@ -537,19 +513,12 @@ private:
     // point light 2d section
     QGroupBox *m_pointLightGroup = nullptr;
     QWidget *m_pointLightDisabledWarning = nullptr;
-    QCheckBox *m_pointLightEnabled = nullptr;
-    QCheckBox *m_pointLightCastShadows = nullptr;
-    KColorButton *m_pointLightColor = nullptr;
-    QDoubleSpinBox *m_pointLightIntensity = nullptr;
-    QDoubleSpinBox *m_pointLightRadius = nullptr;
-    QDoubleSpinBox *m_pointLightFalloff = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::PointLight2DComponent>> m_pointLightForm;
 
     // directional light 2d section
     QGroupBox *m_dirLightGroup = nullptr;
     QWidget *m_dirLightDisabledWarning = nullptr;
-    QCheckBox *m_dirLightEnabled = nullptr;
-    KColorButton *m_dirLightColor = nullptr;
-    QDoubleSpinBox *m_dirLightIntensity = nullptr;
+    std::unique_ptr<DescriptorForm<kaira::shared::DirectionalLight2DComponent>> m_dirLightForm;
 
     // light occluder 2d section
     QGroupBox *m_occluderGroup = nullptr;
