@@ -14,8 +14,7 @@
 #include <memory>
 #include <vector>
 
-template<typename T>
-class DescriptorForm;
+class InspectorSection;
 
 class KColorButton;
 class QAbstractSpinBox;
@@ -404,34 +403,8 @@ private:
     QCheckBox *m_colUseDebugColor = nullptr;
     KColorButton *m_colDebugColor = nullptr;
 
-    // area 2d section
-    QGroupBox *m_areaGroup = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::Area2DComponent>> m_areaForm;
-    QWidget *m_areaNoColliderWarning = nullptr;
-
-    // character body 2d section
-    QGroupBox *m_characterBodyGroup = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::CharacterBody2DComponent>> m_characterBodyForm;
-    QWidget *m_cbNoColliderWarning = nullptr;
-
-    // static body 2d section
-    QGroupBox *m_staticBodyGroup = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::StaticBody2DComponent>> m_staticBodyForm;
-    QWidget *m_sbNoColliderWarning = nullptr;
-
-    // animatable body 2d section
-    QGroupBox *m_animatableBodyGroup = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::AnimatableBody2DComponent>> m_animatableBodyForm;
-    QWidget *m_abNoColliderWarning = nullptr;
-
-    // rigid body 2d section
-    QGroupBox *m_rigidBodyGroup = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::RigidBody2DComponent>> m_rigidBodyForm;
-    QWidget *m_rbNoColliderWarning = nullptr;
-
-    // audio source section
-    QGroupBox *m_audioSourceGroup = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::AudioSourceComponent>> m_audioSourceForm;
+    // generic component sections managed through InspectorSection::update()
+    std::vector<std::unique_ptr<InspectorSection>> m_sections;
 
     // scene instance section
     QGroupBox *m_sceneInstanceGroup = nullptr;
@@ -509,16 +482,6 @@ private:
     KColorButton *m_sceneAmbientColor = nullptr;
     QDoubleSpinBox *m_sceneAmbientIntensity = nullptr;
     QComboBox *m_sceneLightingQuality = nullptr;
-
-    // point light 2d section
-    QGroupBox *m_pointLightGroup = nullptr;
-    QWidget *m_pointLightDisabledWarning = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::PointLight2DComponent>> m_pointLightForm;
-
-    // directional light 2d section
-    QGroupBox *m_dirLightGroup = nullptr;
-    QWidget *m_dirLightDisabledWarning = nullptr;
-    std::unique_ptr<DescriptorForm<kaira::shared::DirectionalLight2DComponent>> m_dirLightForm;
 
     // light occluder 2d section
     QGroupBox *m_occluderGroup = nullptr;

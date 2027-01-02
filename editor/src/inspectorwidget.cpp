@@ -4,7 +4,7 @@
 #include "inspectorwidget.h"
 #include "atlasregiondialog.h"
 #include "componentdescriptors.h"
-#include "descriptorform.h"
+#include "descriptorsection.h"
 #include "inspectormulti.h"
 #include "selectionutils.h"
 #include "undocommands.h"
@@ -722,206 +722,134 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(m_colliderCreateOccluderBtn, &QPushButton::clicked, this, &InspectorWidget::onCreateOccluderFromCollider);
     componentsLayout->addWidget(m_colliderGroup);
 
-    auto makeDescriptorForm = [this]<typename T>(QWidget *parent, QFormLayout *form, QString undoLabel, std::vector<PropertyDescriptor<T>> fields) {
-        return std::make_unique<DescriptorForm<T>>(
-            parent,
-            form,
-            std::move(undoLabel),
-            std::move(fields),
-            [this](const QString &label, const std::function<bool(T &)> &mutate) {
-                applyComponentField<T>(label, mutate);
-            },
-            [this](double val, double step) {
-                return createSpinBox(val, step);
-            },
-            [this]() {
-                return m_projectRoot;
-            },
-            [this]() {
-                return m_updating;
-            });
+    const auto addDescriptorSection =
+        [this, componentsLayout]<typename T>(DescriptorSectionOptions options, std::vector<PropertyDescriptor<T>> fields, const QString &removeLabel) {
+            auto section = std::make_unique<DescriptorSection<T>>(
+                m_componentsContainer,
+                std::move(options),
+                std::move(fields),
+                [this](const QString &label, const std::function<bool(T &)> &mutate) {
+                    applyComponentField<T>(label, mutate);
+                },
+                [this, removeLabel]() {
+                    removeComponentFromSelected<T>(removeLabel);
+                },
+                [this](double val, double step) {
+                    return createSpinBox(val, step);
+                },
+                [this]() {
+                    return m_projectRoot;
+                },
+                [this]() {
+                    return m_updating;
+                });
+            componentsLayout->addWidget(section->widget());
+            m_sections.push_back(std::move(section));
+        };
+    const auto requestChildColliders = [this]() {
+        for (const auto id : m_entityIds) {
+            Q_EMIT addChildColliderRequested(id);
+        }
+    };
+    const auto isMissingCollider = [this](const std::vector<const kaira::shared::Entity *> &entities) {
+        if (m_scene == nullptr) {
+            return false;
+        }
+        return std::any_of(entities.begin(), entities.end(), [this](const auto *e) {
+            if (e->template hasComponent<kaira::shared::Collider2DComponent>()) {
+                return false;
+            }
+            for (const auto &candidate : m_scene->entities) {
+                if (candidate.parent == e->id && candidate.hasComponent<kaira::shared::Collider2DComponent>()) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    };
+    const auto isSceneLightingDisabled = [this](const std::vector<const kaira::shared::Entity *> &) {
+        return m_scene == nullptr || !m_scene->lightingEnabled;
     };
 
-    // area 2d section
-    m_areaGroup = new QGroupBox(i18n("Area 2D"), m_componentsContainer);
-    auto *areaOuterLayout = new QVBoxLayout(m_areaGroup);
-    auto *areaHeaderLayout = new QHBoxLayout();
-    areaHeaderLayout->addStretch();
-    areaHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Area 2D"), [this]() {
-        removeComponentFromSelected<kaira::shared::Area2DComponent>(i18n("Area 2D"));
-    }));
-    areaOuterLayout->addLayout(areaHeaderLayout);
+    const QString areaLabel = i18n("Area 2D");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = areaLabel,
+            .removeTooltip = i18n("Remove Area 2D"),
+            .undoLabel = i18n("Edit Area 2D"),
+            .warningText = i18n("No Collider 2D child entity attached. This area will not detect overlaps."),
+            .warningButtonText = i18n("Add Child Collider 2D"),
+            .onWarningButtonClicked = requestChildColliders,
+            .isWarningVisible = isMissingCollider,
+        },
+        ComponentDescriptors::area2D(),
+        areaLabel);
 
-    m_areaNoColliderWarning = new QWidget(m_areaGroup);
-    auto *areaWarnLayout = new QVBoxLayout(m_areaNoColliderWarning);
-    areaWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *areaWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This area will not detect overlaps."), m_areaNoColliderWarning);
-    areaWarnLabel->setWordWrap(true);
-    auto *areaAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_areaNoColliderWarning);
-    areaWarnLayout->addWidget(areaWarnLabel);
-    areaWarnLayout->addWidget(areaAddColliderBtn);
-    m_areaNoColliderWarning->setStyleSheet(
-        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
-    areaOuterLayout->addWidget(m_areaNoColliderWarning);
-    connect(areaAddColliderBtn, &QPushButton::clicked, this, [this]() {
-        for (const auto id : m_entityIds) {
-            Q_EMIT addChildColliderRequested(id);
-        }
-    });
+    const QString cbLabel = i18n("Character Body 2D");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = cbLabel,
+            .removeTooltip = i18n("Remove Character Body 2D"),
+            .undoLabel = i18n("Edit Character Body 2D"),
+            .warningText = i18n("No Collider 2D child entity attached. This body will not collide with anything."),
+            .warningButtonText = i18n("Add Child Collider 2D"),
+            .onWarningButtonClicked = requestChildColliders,
+            .isWarningVisible = isMissingCollider,
+        },
+        ComponentDescriptors::characterBody2D(),
+        cbLabel);
 
-    auto *areaForm = new QFormLayout();
-    configureCompactForm(areaForm);
-    m_areaForm = makeDescriptorForm(m_areaGroup, areaForm, i18n("Edit Area 2D"), ComponentDescriptors::area2D());
-    areaOuterLayout->addLayout(areaForm);
-    componentsLayout->addWidget(m_areaGroup);
+    const QString sbLabel = i18n("Static Body 2D");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = sbLabel,
+            .removeTooltip = i18n("Remove Static Body 2D"),
+            .undoLabel = i18n("Edit Static Body 2D"),
+            .warningText = i18n("No Collider 2D child entity attached. This body will not collide with anything."),
+            .warningButtonText = i18n("Add Child Collider 2D"),
+            .onWarningButtonClicked = requestChildColliders,
+            .isWarningVisible = isMissingCollider,
+        },
+        ComponentDescriptors::staticBody2D(),
+        sbLabel);
 
-    // character body 2d section
-    m_characterBodyGroup = new QGroupBox(i18n("Character Body 2D"), m_componentsContainer);
-    auto *cbOuterLayout = new QVBoxLayout(m_characterBodyGroup);
-    auto *cbHeaderLayout = new QHBoxLayout();
-    cbHeaderLayout->addStretch();
-    cbHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Character Body 2D"), [this]() {
-        removeComponentFromSelected<kaira::shared::CharacterBody2DComponent>(i18n("Character Body 2D"));
-    }));
-    cbOuterLayout->addLayout(cbHeaderLayout);
+    const QString abLabel = i18n("Animatable Body 2D");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = abLabel,
+            .removeTooltip = i18n("Remove Animatable Body 2D"),
+            .undoLabel = i18n("Edit Animatable Body 2D"),
+            .warningText = i18n("No Collider 2D child entity attached. This body will not collide with anything."),
+            .warningButtonText = i18n("Add Child Collider 2D"),
+            .onWarningButtonClicked = requestChildColliders,
+            .isWarningVisible = isMissingCollider,
+        },
+        ComponentDescriptors::animatableBody2D(),
+        abLabel);
 
-    m_cbNoColliderWarning = new QWidget(m_characterBodyGroup);
-    auto *cbWarnLayout = new QVBoxLayout(m_cbNoColliderWarning);
-    cbWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *cbWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_cbNoColliderWarning);
-    cbWarnLabel->setWordWrap(true);
-    auto *cbAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_cbNoColliderWarning);
-    cbWarnLayout->addWidget(cbWarnLabel);
-    cbWarnLayout->addWidget(cbAddColliderBtn);
-    m_cbNoColliderWarning->setStyleSheet(
-        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
-    cbOuterLayout->addWidget(m_cbNoColliderWarning);
-    connect(cbAddColliderBtn, &QPushButton::clicked, this, [this]() {
-        for (const auto id : m_entityIds) {
-            Q_EMIT addChildColliderRequested(id);
-        }
-    });
+    const QString rbLabel = i18n("Rigid Body 2D");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = rbLabel,
+            .removeTooltip = i18n("Remove Rigid Body 2D"),
+            .undoLabel = i18n("Edit Rigid Body 2D"),
+            .warningText = i18n("No Collider 2D child entity attached. This body will not collide with anything."),
+            .warningButtonText = i18n("Add Child Collider 2D"),
+            .onWarningButtonClicked = requestChildColliders,
+            .isWarningVisible = isMissingCollider,
+        },
+        ComponentDescriptors::rigidBody2D(),
+        rbLabel);
 
-    auto *cbForm = new QFormLayout();
-    configureCompactForm(cbForm);
-    m_characterBodyForm = makeDescriptorForm(m_characterBodyGroup, cbForm, i18n("Edit Character Body 2D"), ComponentDescriptors::characterBody2D());
-    cbOuterLayout->addLayout(cbForm);
-    componentsLayout->addWidget(m_characterBodyGroup);
-
-    // static body 2d section
-    m_staticBodyGroup = new QGroupBox(i18n("Static Body 2D"), m_componentsContainer);
-    auto *sbOuterLayout = new QVBoxLayout(m_staticBodyGroup);
-    auto *sbHeaderLayout = new QHBoxLayout();
-    sbHeaderLayout->addStretch();
-    sbHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Static Body 2D"), [this]() {
-        removeComponentFromSelected<kaira::shared::StaticBody2DComponent>(i18n("Static Body 2D"));
-    }));
-    sbOuterLayout->addLayout(sbHeaderLayout);
-
-    m_sbNoColliderWarning = new QWidget(m_staticBodyGroup);
-    auto *sbWarnLayout = new QVBoxLayout(m_sbNoColliderWarning);
-    sbWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *sbWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_sbNoColliderWarning);
-    sbWarnLabel->setWordWrap(true);
-    auto *sbAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_sbNoColliderWarning);
-    sbWarnLayout->addWidget(sbWarnLabel);
-    sbWarnLayout->addWidget(sbAddColliderBtn);
-    m_sbNoColliderWarning->setStyleSheet(
-        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
-    sbOuterLayout->addWidget(m_sbNoColliderWarning);
-    connect(sbAddColliderBtn, &QPushButton::clicked, this, [this]() {
-        for (const auto id : m_entityIds) {
-            Q_EMIT addChildColliderRequested(id);
-        }
-    });
-
-    auto *sbForm = new QFormLayout();
-    configureCompactForm(sbForm);
-    m_staticBodyForm = makeDescriptorForm(m_staticBodyGroup, sbForm, i18n("Edit Static Body 2D"), ComponentDescriptors::staticBody2D());
-    sbOuterLayout->addLayout(sbForm);
-    componentsLayout->addWidget(m_staticBodyGroup);
-
-    // animatable body 2d section
-    m_animatableBodyGroup = new QGroupBox(i18n("Animatable Body 2D"), m_componentsContainer);
-    auto *abOuterLayout = new QVBoxLayout(m_animatableBodyGroup);
-    auto *abHeaderLayout = new QHBoxLayout();
-    abHeaderLayout->addStretch();
-    abHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Animatable Body 2D"), [this]() {
-        removeComponentFromSelected<kaira::shared::AnimatableBody2DComponent>(i18n("Animatable Body 2D"));
-    }));
-    abOuterLayout->addLayout(abHeaderLayout);
-
-    m_abNoColliderWarning = new QWidget(m_animatableBodyGroup);
-    auto *abWarnLayout = new QVBoxLayout(m_abNoColliderWarning);
-    abWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *abWarnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_abNoColliderWarning);
-    abWarnLabel->setWordWrap(true);
-    auto *abAddColliderBtn = new QPushButton(i18n("Add Child Collider 2D"), m_abNoColliderWarning);
-    abWarnLayout->addWidget(abWarnLabel);
-    abWarnLayout->addWidget(abAddColliderBtn);
-    m_abNoColliderWarning->setStyleSheet(
-        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
-    abOuterLayout->addWidget(m_abNoColliderWarning);
-    connect(abAddColliderBtn, &QPushButton::clicked, this, [this]() {
-        for (const auto id : m_entityIds) {
-            Q_EMIT addChildColliderRequested(id);
-        }
-    });
-
-    auto *abForm = new QFormLayout();
-    configureCompactForm(abForm);
-    m_animatableBodyForm = makeDescriptorForm(m_animatableBodyGroup, abForm, i18n("Edit Animatable Body 2D"), ComponentDescriptors::animatableBody2D());
-    abOuterLayout->addLayout(abForm);
-    componentsLayout->addWidget(m_animatableBodyGroup);
-
-    // rigid body 2d section
-    m_rigidBodyGroup = new QGroupBox(i18n("Rigid Body 2D"), m_componentsContainer);
-    auto *rbOuterLayout = new QVBoxLayout(m_rigidBodyGroup);
-    auto *rbHeaderLayout = new QHBoxLayout();
-    rbHeaderLayout->addStretch();
-    rbHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Rigid Body 2D"), [this]() {
-        removeComponentFromSelected<kaira::shared::RigidBody2DComponent>(i18n("Rigid Body 2D"));
-    }));
-    rbOuterLayout->addLayout(rbHeaderLayout);
-
-    m_rbNoColliderWarning = new QWidget(m_rigidBodyGroup);
-    auto *warnLayout = new QVBoxLayout(m_rbNoColliderWarning);
-    warnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *warnLabel = new QLabel(i18n("No Collider 2D child entity attached. This body will not collide with anything."), m_rbNoColliderWarning);
-    warnLabel->setWordWrap(true);
-    auto *addColliderQuickButton = new QPushButton(i18n("Add Child Collider 2D"), m_rbNoColliderWarning);
-    warnLayout->addWidget(warnLabel);
-    warnLayout->addWidget(addColliderQuickButton);
-    m_rbNoColliderWarning->setStyleSheet(
-        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
-    rbOuterLayout->addWidget(m_rbNoColliderWarning);
-    connect(addColliderQuickButton, &QPushButton::clicked, this, [this]() {
-        for (const auto id : m_entityIds) {
-            Q_EMIT addChildColliderRequested(id);
-        }
-    });
-
-    auto *rbForm = new QFormLayout();
-    configureCompactForm(rbForm);
-    m_rigidBodyForm = makeDescriptorForm(m_rigidBodyGroup, rbForm, i18n("Edit Rigid Body 2D"), ComponentDescriptors::rigidBody2D());
-    rbOuterLayout->addLayout(rbForm);
-    componentsLayout->addWidget(m_rigidBodyGroup);
-
-    // audio source section
-    m_audioSourceGroup = new QGroupBox(i18n("Audio Source"), m_componentsContainer);
-    auto *audioOuterLayout = new QVBoxLayout(m_audioSourceGroup);
-    auto *audioHeaderLayout = new QHBoxLayout();
-    audioHeaderLayout->addStretch();
-    audioHeaderLayout->addWidget(makeRemoveButton(i18n("Remove Audio Source"), [this]() {
-        removeComponentFromSelected<kaira::shared::AudioSourceComponent>(i18n("Audio Source"));
-    }));
-    audioOuterLayout->addLayout(audioHeaderLayout);
-
-    auto *audioForm = new QFormLayout();
-    configureCompactForm(audioForm);
-    m_audioSourceForm = makeDescriptorForm(m_audioSourceGroup, audioForm, i18n("Edit Audio Source"), ComponentDescriptors::audioSource());
-    audioOuterLayout->addLayout(audioForm);
-    componentsLayout->addWidget(m_audioSourceGroup);
+    const QString audioLabel = i18n("Audio Source");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = audioLabel,
+            .removeTooltip = i18n("Remove Audio Source"),
+            .undoLabel = i18n("Edit Audio Source"),
+        },
+        ComponentDescriptors::audioSource(),
+        audioLabel);
 
     // scene instance section
     m_sceneInstanceGroup = new QGroupBox(i18n("Scene Instance"), m_componentsContainer);
@@ -1522,10 +1450,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     // signals section
     // point light 2d section
-    m_pointLightGroup = new QGroupBox(i18n("Point Light 2D"), m_componentsContainer);
-    auto *pointLightOuter = new QVBoxLayout(m_pointLightGroup);
-    auto *pointLightHeader = new QHBoxLayout();
-    auto *pointLightPresetBtn = new QToolButton(m_pointLightGroup);
+    auto *pointLightPresetBtn = new QToolButton();
     pointLightPresetBtn->setText(i18n("Presets"));
     pointLightPresetBtn->setIcon(QIcon::fromTheme(QStringLiteral("lightbulb")));
     pointLightPresetBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -1550,37 +1475,27 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         onApplyPointLightPreset(5);
     });
     pointLightPresetBtn->setMenu(pointLightPresetMenu);
-    pointLightHeader->addWidget(pointLightPresetBtn);
-    pointLightHeader->addStretch();
-    pointLightHeader->addWidget(makeRemoveButton(i18n("Remove Point Light 2D"), [this]() {
-        removeComponentFromSelected<kaira::shared::PointLight2DComponent>(i18n("Point Light 2D"));
-    }));
-    pointLightOuter->addLayout(pointLightHeader);
 
-    m_pointLightDisabledWarning = new QWidget(m_pointLightGroup);
-    auto *plWarnLayout = new QVBoxLayout(m_pointLightDisabledWarning);
-    plWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *plWarnLabel = new QLabel(i18n("Scene 2D lighting is disabled. Lights will not render until enabled."), m_pointLightDisabledWarning);
-    plWarnLabel->setWordWrap(true);
-    auto *plEnableBtn = new QPushButton(i18n("Enable Scene Lighting"), m_pointLightDisabledWarning);
-    connect(plEnableBtn, &QPushButton::clicked, this, &InspectorWidget::onEnableSceneLighting);
-    plWarnLayout->addWidget(plWarnLabel);
-    plWarnLayout->addWidget(plEnableBtn);
-    m_pointLightDisabledWarning->setStyleSheet(
-        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
-    pointLightOuter->addWidget(m_pointLightDisabledWarning);
-
-    auto *plForm = new QFormLayout();
-    configureCompactForm(plForm);
-    pointLightOuter->addLayout(plForm);
-    m_pointLightForm = makeDescriptorForm(m_pointLightGroup, plForm, i18n("Edit Point Light 2D"), ComponentDescriptors::pointLight2D());
-    componentsLayout->addWidget(m_pointLightGroup);
+    const QString pointLightLabel = i18n("Point Light 2D");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = pointLightLabel,
+            .removeTooltip = i18n("Remove Point Light 2D"),
+            .undoLabel = i18n("Edit Point Light 2D"),
+            .headerLeadingWidget = pointLightPresetBtn,
+            .warningText = i18n("Scene 2D lighting is disabled. Lights will not render until enabled."),
+            .warningButtonText = i18n("Enable Scene Lighting"),
+            .onWarningButtonClicked =
+                [this]() {
+                    onEnableSceneLighting();
+                },
+            .isWarningVisible = isSceneLightingDisabled,
+        },
+        ComponentDescriptors::pointLight2D(),
+        pointLightLabel);
 
     // directional light 2d section
-    m_dirLightGroup = new QGroupBox(i18n("Directional Light 2D"), m_componentsContainer);
-    auto *dirLightOuter = new QVBoxLayout(m_dirLightGroup);
-    auto *dirLightHeader = new QHBoxLayout();
-    auto *dirLightPresetBtn = new QToolButton(m_dirLightGroup);
+    auto *dirLightPresetBtn = new QToolButton();
     dirLightPresetBtn->setText(i18n("Presets"));
     dirLightPresetBtn->setIcon(QIcon::fromTheme(QStringLiteral("weather-clear")));
     dirLightPresetBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -1599,31 +1514,24 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         onApplyDirectionalLightPreset(3);
     });
     dirLightPresetBtn->setMenu(dirLightPresetMenu);
-    dirLightHeader->addWidget(dirLightPresetBtn);
-    dirLightHeader->addStretch();
-    dirLightHeader->addWidget(makeRemoveButton(i18n("Remove Directional Light 2D"), [this]() {
-        removeComponentFromSelected<kaira::shared::DirectionalLight2DComponent>(i18n("Directional Light 2D"));
-    }));
-    dirLightOuter->addLayout(dirLightHeader);
 
-    m_dirLightDisabledWarning = new QWidget(m_dirLightGroup);
-    auto *dlWarnLayout = new QVBoxLayout(m_dirLightDisabledWarning);
-    dlWarnLayout->setContentsMargins(6, 6, 6, 6);
-    auto *dlWarnLabel = new QLabel(i18n("Scene 2D lighting is disabled. Lights will not render until enabled."), m_dirLightDisabledWarning);
-    dlWarnLabel->setWordWrap(true);
-    auto *dlEnableBtn = new QPushButton(i18n("Enable Scene Lighting"), m_dirLightDisabledWarning);
-    connect(dlEnableBtn, &QPushButton::clicked, this, &InspectorWidget::onEnableSceneLighting);
-    dlWarnLayout->addWidget(dlWarnLabel);
-    dlWarnLayout->addWidget(dlEnableBtn);
-    m_dirLightDisabledWarning->setStyleSheet(
-        QStringLiteral("background-color: rgba(245, 194, 17, 0.18); border: 1px solid rgba(245, 194, 17, 0.5); border-radius: 4px;"));
-    dirLightOuter->addWidget(m_dirLightDisabledWarning);
-
-    auto *dlForm = new QFormLayout();
-    configureCompactForm(dlForm);
-    dirLightOuter->addLayout(dlForm);
-    m_dirLightForm = makeDescriptorForm(m_dirLightGroup, dlForm, i18n("Edit Directional Light 2D"), ComponentDescriptors::directionalLight2D());
-    componentsLayout->addWidget(m_dirLightGroup);
+    const QString dirLightLabel = i18n("Directional Light 2D");
+    addDescriptorSection(
+        DescriptorSectionOptions{
+            .title = dirLightLabel,
+            .removeTooltip = i18n("Remove Directional Light 2D"),
+            .undoLabel = i18n("Edit Directional Light 2D"),
+            .headerLeadingWidget = dirLightPresetBtn,
+            .warningText = i18n("Scene 2D lighting is disabled. Lights will not render until enabled."),
+            .warningButtonText = i18n("Enable Scene Lighting"),
+            .onWarningButtonClicked =
+                [this]() {
+                    onEnableSceneLighting();
+                },
+            .isWarningVisible = isSceneLightingDisabled,
+        },
+        ComponentDescriptors::directionalLight2D(),
+        dirLightLabel);
 
     // light occluder 2d section
     m_occluderGroup = new QGroupBox(i18n("Light Occluder 2D"), m_componentsContainer);
@@ -2649,17 +2557,12 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
         m_animPlayerGroup->setVisible(false);
         m_cameraGroup->setVisible(false);
         m_colliderGroup->setVisible(false);
-        m_areaGroup->setVisible(false);
-        m_characterBodyGroup->setVisible(false);
-        m_staticBodyGroup->setVisible(false);
-        m_animatableBodyGroup->setVisible(false);
-        m_rigidBodyGroup->setVisible(false);
-        m_audioSourceGroup->setVisible(false);
+        for (const auto &section : m_sections) {
+            section->hide();
+        }
         m_sceneInstanceGroup->setVisible(false);
         m_tilemapGroup->setVisible(false);
         m_particleGroup->setVisible(false);
-        m_pointLightGroup->setVisible(false);
-        m_dirLightGroup->setVisible(false);
         m_occluderGroup->setVisible(false);
         m_scriptPropsGroup->setVisible(false);
         m_signalsGroup->setVisible(false);
@@ -3089,65 +2992,8 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
         m_colNoBodyWarning->setVisible(anyOrphan);
     }
 
-    const auto anyMissingCollider = [this, &entities]() {
-        return std::any_of(entities.begin(), entities.end(), [this](const auto *e) {
-            if (e->template hasComponent<kaira::shared::Collider2DComponent>()) {
-                return false;
-            }
-            for (const auto &candidate : m_scene->entities) {
-                if (candidate.parent == e->id && candidate.hasComponent<kaira::shared::Collider2DComponent>()) {
-                    return false;
-                }
-            }
-            return true;
-        });
-    };
-
-    // area 2d
-    const bool showArea = allSelectedHaveComponent<kaira::shared::Area2DComponent>();
-    m_areaGroup->setVisible(showArea);
-    if (showArea) {
-        m_areaForm->refresh(collectSelectedComponents<kaira::shared::Area2DComponent>());
-        m_areaNoColliderWarning->setVisible(anyMissingCollider());
-    }
-
-    // character body 2d
-    const bool showCb = allSelectedHaveComponent<kaira::shared::CharacterBody2DComponent>();
-    m_characterBodyGroup->setVisible(showCb);
-    if (showCb) {
-        m_characterBodyForm->refresh(collectSelectedComponents<kaira::shared::CharacterBody2DComponent>());
-        m_cbNoColliderWarning->setVisible(anyMissingCollider());
-    }
-
-    // static body 2d
-    const bool showSb = allSelectedHaveComponent<kaira::shared::StaticBody2DComponent>();
-    m_staticBodyGroup->setVisible(showSb);
-    if (showSb) {
-        m_staticBodyForm->refresh(collectSelectedComponents<kaira::shared::StaticBody2DComponent>());
-        m_sbNoColliderWarning->setVisible(anyMissingCollider());
-    }
-
-    // animatable body 2d
-    const bool showAb = allSelectedHaveComponent<kaira::shared::AnimatableBody2DComponent>();
-    m_animatableBodyGroup->setVisible(showAb);
-    if (showAb) {
-        m_animatableBodyForm->refresh(collectSelectedComponents<kaira::shared::AnimatableBody2DComponent>());
-        m_abNoColliderWarning->setVisible(anyMissingCollider());
-    }
-
-    // rigid body 2d
-    const bool showRb = allSelectedHaveComponent<kaira::shared::RigidBody2DComponent>();
-    m_rigidBodyGroup->setVisible(showRb);
-    if (showRb) {
-        m_rigidBodyForm->refresh(collectSelectedComponents<kaira::shared::RigidBody2DComponent>());
-        m_rbNoColliderWarning->setVisible(anyMissingCollider());
-    }
-
-    // audio source
-    const bool showAudio = allSelectedHaveComponent<kaira::shared::AudioSourceComponent>();
-    m_audioSourceGroup->setVisible(showAudio);
-    if (showAudio) {
-        m_audioSourceForm->refresh(collectSelectedComponents<kaira::shared::AudioSourceComponent>());
+    for (const auto &section : m_sections) {
+        section->update(entities);
     }
 
     updateScriptPropertiesSection(entities);
@@ -3543,24 +3389,6 @@ void InspectorWidget::updateComponentSections(const std::vector<const kaira::sha
                                              eqExact),
                                          QString::fromStdString(emitter->texturePath),
                                          i18n("Project-relative path (empty = solid quad)"));
-    }
-
-    const bool sceneLightingOn = (m_scene != nullptr && m_scene->lightingEnabled);
-
-    // point light 2d
-    const bool showPointLight = allSelectedHaveComponent<kaira::shared::PointLight2DComponent>();
-    m_pointLightGroup->setVisible(showPointLight);
-    if (showPointLight) {
-        m_pointLightDisabledWarning->setVisible(!sceneLightingOn);
-        m_pointLightForm->refresh(collectSelectedComponents<kaira::shared::PointLight2DComponent>());
-    }
-
-    // directional light 2d
-    const bool showDirLight = allSelectedHaveComponent<kaira::shared::DirectionalLight2DComponent>();
-    m_dirLightGroup->setVisible(showDirLight);
-    if (showDirLight) {
-        m_dirLightDisabledWarning->setVisible(!sceneLightingOn);
-        m_dirLightForm->refresh(collectSelectedComponents<kaira::shared::DirectionalLight2DComponent>());
     }
 
     // light occluder 2d
