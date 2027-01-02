@@ -587,8 +587,6 @@ void InspectorWidget::setScriptPropertyOverride(const std::string &propName, con
 
 void InspectorWidget::resetScriptPropertyOverride(const std::string &propName)
 {
-    const bool prevUpdating = m_updating;
-    m_updating = false;
     applyComponentField<kaira::shared::ScriptComponent>(i18n("Reset Script Property"), [&propName](auto &c) {
         return std::erase_if(c.properties,
                              [&propName](const kaira::shared::ScriptProperty &prop) {
@@ -596,7 +594,6 @@ void InspectorWidget::resetScriptPropertyOverride(const std::string &propName)
                              })
             > 0;
     });
-    m_updating = prevUpdating;
 }
 
 void InspectorWidget::setSceneInstanceOverride(const std::vector<std::uint64_t> &targetPath,

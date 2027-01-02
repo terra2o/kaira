@@ -595,7 +595,7 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_animPlayerDefaultClip, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int idx) {
-        if (idx < 0) {
+        if (m_updating || idx < 0) {
             return;
         }
         const std::string val = m_animPlayerDefaultClip->currentData().toString().toStdString();
@@ -1342,6 +1342,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     bindParticleCheck(m_particleAdditive, &kaira::shared::ParticleEmitter2DComponent::additive);
     auto bindParticleInt = [this](QSpinBox *box, auto fieldPtr) {
         connect(box, qOverload<int>(&QSpinBox::valueChanged), this, [this, fieldPtr](int val) {
+            if (m_updating) {
+                return;
+            }
             applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Edit Particle Emitter 2D"), [fieldPtr, val](auto &c) {
                 if (c.*fieldPtr == val) {
                     return false;
@@ -1356,6 +1359,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     bindParticleInt(m_particleLayer, &kaira::shared::ParticleEmitter2DComponent::layer);
     auto bindParticleFloat = [this](QDoubleSpinBox *box, auto fieldPtr) {
         connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, fieldPtr](double val) {
+            if (m_updating) {
+                return;
+            }
             const float f = static_cast<float>(val);
             applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Edit Particle Emitter 2D"), [fieldPtr, f](auto &c) {
                 if (InspectorMulti::floatsEqual(c.*fieldPtr, f)) {
@@ -1382,6 +1388,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     bindParticleFloat(m_particleSizeEnd, &kaira::shared::ParticleEmitter2DComponent::sizeEnd);
     auto bindParticleVec2 = [this](QDoubleSpinBox *box, auto vecPtr, auto compPtr) {
         connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, vecPtr, compPtr](double val) {
+            if (m_updating) {
+                return;
+            }
             const float f = static_cast<float>(val);
             applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Edit Particle Emitter 2D"), [vecPtr, compPtr, f](auto &c) {
                 if (InspectorMulti::floatsEqual((c.*vecPtr).*compPtr, f)) {
@@ -1400,6 +1409,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     bindParticleVec2(m_particleGravityY, &kaira::shared::ParticleEmitter2DComponent::gravity, &kaira::shared::Vec2::y);
     auto bindParticleColor = [this](KColorButton *btn, auto fieldPtr) {
         connect(btn, &KColorButton::changed, this, [this, fieldPtr](const QColor &color) {
+            if (m_updating) {
+                return;
+            }
             const kaira::shared::Vec4 next{static_cast<float>(color.redF()),
                                            static_cast<float>(color.greenF()),
                                            static_cast<float>(color.blueF()),
@@ -1647,8 +1659,8 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     };
     const auto bindComboData = [this](QComboBox *combo, auto setter) {
-        connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), this, [combo, setter](int idx) {
-            if (idx < 0) {
+        connect(combo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, combo, setter](int idx) {
+            if (m_updating || idx < 0) {
                 return;
             }
             setter(combo->itemData(idx));
@@ -1707,10 +1719,16 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(browseTilemapButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseTilemap);
     connect(openTilemapButton, &QToolButton::clicked, this, &InspectorWidget::onOpenTilemapInTiled);
     connect(m_tilemapPixelsPerUnit, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::TilemapComponent>(i18n("Edit Tilemap"),
                                                              makeFloatMutator(&kaira::shared::TilemapComponent::pixelsPerUnit, static_cast<float>(val)));
     });
     connect(m_tilemapBaseLayer, qOverload<int>(&QSpinBox::valueChanged), this, [this, makeValueMutator](int val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::TilemapComponent>(i18n("Edit Tilemap"), makeValueMutator(&kaira::shared::TilemapComponent::baseLayer, val));
     });
     bindCheck(m_tilemapGenerateCollision, [this, makeValueMutator](bool val) {
@@ -1721,6 +1739,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     });
     auto bindTilemapTint = [this](QDoubleSpinBox *box, auto componentPtr) {
         connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, componentPtr](double val) {
+            if (m_updating) {
+                return;
+            }
             const float f = static_cast<float>(val);
             applyComponentField<kaira::shared::TilemapComponent>(i18n("Edit Tilemap"), [componentPtr, f](auto &c) {
                 if (InspectorMulti::floatsEqual(c.tint.*componentPtr, f)) {
@@ -1753,6 +1774,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     connect(browseTexButton, &QToolButton::clicked, this, &InspectorWidget::onBrowseTexture);
     auto bindSpriteColor = [this](QDoubleSpinBox *box, auto componentPtr) {
         connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, componentPtr](double val) {
+            if (m_updating) {
+                return;
+            }
             const float f = static_cast<float>(val);
             applyComponentField<kaira::shared::SpriteComponent>(i18n("Edit Sprite"), [componentPtr, f](auto &c) {
                 if (InspectorMulti::floatsEqual(c.color.*componentPtr, f)) {
@@ -1768,6 +1792,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     bindSpriteColor(m_spriteColorB, &kaira::shared::Vec4::z);
     bindSpriteColor(m_spriteColorA, &kaira::shared::Vec4::w);
     connect(m_spriteSizeX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::SpriteComponent>(i18n("Edit Sprite"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.size.x, f)) {
@@ -1778,6 +1805,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_spriteSizeY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::SpriteComponent>(i18n("Edit Sprite"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.size.y, f)) {
@@ -1788,6 +1818,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_spriteLayer, qOverload<int>(&QSpinBox::valueChanged), this, [this, makeValueMutator](int val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::SpriteComponent>(i18n("Edit Sprite"), makeValueMutator(&kaira::shared::SpriteComponent::layer, val));
     });
     bindCheck(m_spriteFlipX, [this, makeValueMutator](bool val) {
@@ -1805,6 +1838,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
     });
     auto bindAtlasField = [this](QDoubleSpinBox *box, auto fieldPtr) {
         connect(box, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, fieldPtr](double val) {
+            if (m_updating) {
+                return;
+            }
             const float f = static_cast<float>(val);
             applyComponentField<kaira::shared::SpriteComponent>(i18n("Edit Sprite"), [fieldPtr, f](auto &c) {
                 if (InspectorMulti::floatsEqual(c.atlasRegion.*fieldPtr, f)) {
@@ -1835,6 +1871,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     // animated sprite 2d
     connect(m_animColumns, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
+        if (m_updating) {
+            return;
+        }
         const int clamped = std::max(1, val);
         applyComponentField<kaira::shared::AnimatedSprite2DComponent>(i18n("Edit Animated Sprite 2D"), [clamped](auto &c) {
             if (c.columns == clamped) {
@@ -1845,6 +1884,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_animRows, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
+        if (m_updating) {
+            return;
+        }
         const int clamped = std::max(1, val);
         applyComponentField<kaira::shared::AnimatedSprite2DComponent>(i18n("Edit Animated Sprite 2D"), [clamped](auto &c) {
             if (c.rows == clamped) {
@@ -1897,6 +1939,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_occluderOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::LightOccluder2DComponent>(i18n("Edit Light Occluder 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.offset.x, f)) {
@@ -1907,6 +1952,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_occluderOffsetY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::LightOccluder2DComponent>(i18n("Edit Light Occluder 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.offset.y, f)) {
@@ -1917,6 +1965,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_occluderSizeX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::LightOccluder2DComponent>(i18n("Edit Light Occluder 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.size.x, f)) {
@@ -1927,6 +1978,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_occluderSizeY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::LightOccluder2DComponent>(i18n("Edit Light Occluder 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.size.y, f)) {
@@ -1937,6 +1991,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_occluderRadius, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::LightOccluder2DComponent>(
             i18n("Edit Light Occluder 2D"),
             makeFloatMutator(&kaira::shared::LightOccluder2DComponent::radius, static_cast<float>(val)));
@@ -1971,14 +2028,23 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
 
     // camera 2d
     connect(m_camZoom, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::zoom, static_cast<float>(val)));
     });
     connect(m_camNear, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::nearPlane, static_cast<float>(val)));
     });
     connect(m_camFar, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::farPlane, static_cast<float>(val)));
     });
@@ -1999,11 +2065,17 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
                                                               makeValueMutator(&kaira::shared::Camera2DComponent::positionSmoothingEnabled, val));
     });
     connect(m_camSmoothingSpeed, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(
             i18n("Edit Camera 2D"),
             makeFloatMutator(&kaira::shared::Camera2DComponent::positionSmoothingSpeed, static_cast<float>(val)));
     });
     connect(m_camFollowOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.followOffset.x, f)) {
@@ -2014,6 +2086,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_camFollowOffsetY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.followOffset.y, f)) {
@@ -2031,30 +2106,51 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"), makeValueMutator(&kaira::shared::Camera2DComponent::limitsEnabled, val));
     });
     connect(m_camLimitLeft, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::limitLeft, static_cast<float>(val)));
     });
     connect(m_camLimitRight, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::limitRight, static_cast<float>(val)));
     });
     connect(m_camLimitBottom, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::limitBottom, static_cast<float>(val)));
     });
     connect(m_camLimitTop, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::limitTop, static_cast<float>(val)));
     });
     connect(m_camShakeMaxOffset, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::shakeMaxOffset, static_cast<float>(val)));
     });
     connect(m_camShakeMaxRotation, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::shakeMaxRotation, static_cast<float>(val)));
     });
     connect(m_camShakeDecay, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Camera2DComponent>(i18n("Edit Camera 2D"),
                                                               makeFloatMutator(&kaira::shared::Camera2DComponent::shakeDecay, static_cast<float>(val)));
     });
@@ -2065,6 +2161,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         applyComponentField<kaira::shared::Collider2DComponent>(i18n("Edit Collider 2D"), makeValueMutator(&kaira::shared::Collider2DComponent::shape, shape));
     });
     connect(m_colOffsetX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::Collider2DComponent>(i18n("Edit Collider 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.offset.x, f)) {
@@ -2075,6 +2174,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_colOffsetY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::Collider2DComponent>(i18n("Edit Collider 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.offset.y, f)) {
@@ -2085,6 +2187,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_colSizeX, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::Collider2DComponent>(i18n("Edit Collider 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.size.x, f)) {
@@ -2095,6 +2200,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_colSizeY, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
+        if (m_updating) {
+            return;
+        }
         const float f = static_cast<float>(val);
         applyComponentField<kaira::shared::Collider2DComponent>(i18n("Edit Collider 2D"), [f](auto &c) {
             if (InspectorMulti::floatsEqual(c.size.y, f)) {
@@ -2105,6 +2213,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
         });
     });
     connect(m_colRadius, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this, makeFloatMutator](double val) {
+        if (m_updating) {
+            return;
+        }
         applyComponentField<kaira::shared::Collider2DComponent>(i18n("Edit Collider 2D"),
                                                                 makeFloatMutator(&kaira::shared::Collider2DComponent::radius, static_cast<float>(val)));
     });
@@ -2118,6 +2229,9 @@ InspectorWidget::InspectorWidget(kaira::shared::Scene *scene, QUndoStack *undoSt
                                                                 makeValueMutator(&kaira::shared::Collider2DComponent::hasDebugColor, val));
     });
     connect(m_colDebugColor, &KColorButton::changed, this, [this](const QColor &color) {
+        if (m_updating) {
+            return;
+        }
         const kaira::shared::Vec4 next{static_cast<float>(color.redF()),
                                        static_cast<float>(color.greenF()),
                                        static_cast<float>(color.blueF()),

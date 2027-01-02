@@ -164,7 +164,7 @@ private:
     template<typename T, typename Fn>
     void applyComponentField(const QString &undoLabel, Fn &&mutate)
     {
-        if (m_updating || m_scene == nullptr || !hasEntitySelection()) {
+        if (m_scene == nullptr || !hasEntitySelection()) {
             return;
         }
         std::vector<ComponentEntry<T>> entries;

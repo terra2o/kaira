@@ -214,13 +214,10 @@ void InspectorWidget::onApplyPointLightPreset(int presetId)
         return;
     }
 
-    const bool prevUpdating = m_updating;
-    m_updating = false;
     applyComponentField<kaira::shared::PointLight2DComponent>(i18n("Apply Point Light Preset"), [&newVal](auto &c) {
         c = newVal;
         return true;
     });
-    m_updating = prevUpdating;
 }
 
 void InspectorWidget::onApplyDirectionalLightPreset(int presetId)
@@ -251,13 +248,10 @@ void InspectorWidget::onApplyDirectionalLightPreset(int presetId)
         return;
     }
 
-    const bool prevUpdating = m_updating;
-    m_updating = false;
     applyComponentField<kaira::shared::DirectionalLight2DComponent>(i18n("Apply Directional Light Preset"), [&newVal](auto &c) {
         c = newVal;
         return true;
     });
-    m_updating = prevUpdating;
 }
 
 void InspectorWidget::applyLightOccluderValue(const kaira::shared::LightOccluder2DComponent &oldVal,

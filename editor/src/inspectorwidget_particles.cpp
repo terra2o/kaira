@@ -242,8 +242,6 @@ void InspectorWidget::onBrowseParticleTexture()
     }
     const std::string texturePath = relativePath.toStdString();
     m_particleTextureEdit->setText(relativePath);
-    const bool prevUpdating = m_updating;
-    m_updating = false;
     applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Edit Particle Emitter 2D"), [&texturePath](auto &c) {
         if (c.texturePath == texturePath) {
             return false;
@@ -251,14 +249,11 @@ void InspectorWidget::onBrowseParticleTexture()
         c.texturePath = texturePath;
         return true;
     });
-    m_updating = prevUpdating;
 }
 
 void InspectorWidget::onClearParticleTexture()
 {
     m_particleTextureEdit->clear();
-    const bool prevUpdating = m_updating;
-    m_updating = false;
     applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Edit Particle Emitter 2D"), [](auto &c) {
         if (c.texturePath.empty()) {
             return false;
@@ -266,7 +261,6 @@ void InspectorWidget::onClearParticleTexture()
         c.texturePath.clear();
         return true;
     });
-    m_updating = prevUpdating;
 }
 
 void InspectorWidget::onApplyParticlePreset(int presetId)
@@ -274,13 +268,10 @@ void InspectorWidget::onApplyParticlePreset(int presetId)
     if (m_scene == nullptr || !hasEntitySelection()) {
         return;
     }
-    const bool prevUpdating = m_updating;
-    m_updating = false;
     applyComponentField<kaira::shared::ParticleEmitter2DComponent>(i18n("Apply Particle Preset"), [presetId](auto &c) {
         c = makeParticlePreset(presetId, c);
         return true;
     });
-    m_updating = prevUpdating;
     if (!isMultiSelection() && m_particlePreviewActive) {
         Q_EMIT particlePreviewRestartRequested(m_entityId);
     }
