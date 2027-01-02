@@ -230,11 +230,39 @@ if(UNIX AND NOT APPLE)
 endif()
 
 option(KAIRA_MINGW_STATIC_STDLIB "Statically link libgcc, libstdc++, and winpthread on MinGW builds" ON)
+option(KAIRA_RUNNER_EMBED_DEFAULT_ICON "Embed the default Kaira logo into kaira_runtime_runner" ON)
 
 if(KAIRA_BUILD_RUNTIME_RUNNER)
     add_executable(kaira_runtime_runner
         runner/main.cpp
     )
+    if(KAIRA_RUNNER_EMBED_DEFAULT_ICON)
+        set(KAIRA_RUNNER_DEFAULT_ICON_PNG "${PROJECT_SOURCE_DIR}/editor/icons/io.github.terra2o.kaira-128.png")
+        set(KAIRA_RUNNER_DEFAULT_ICON_ICO "${PROJECT_SOURCE_DIR}/editor/icons/io.github.terra2o.kaira.ico")
+        if(EXISTS "${KAIRA_RUNNER_DEFAULT_ICON_PNG}")
+            # keep trademarked Kaira logo out of kaira_runtime so MIT game binaries do not embed it
+            set(KAIRA_RUNNER_ICON_HPP "${CMAKE_CURRENT_BINARY_DIR}/generated/kaira_runner_default_icon.hpp")
+            add_custom_command(
+                OUTPUT "${KAIRA_RUNNER_ICON_HPP}"
+                COMMAND ${CMAKE_COMMAND}
+                    -DINPUT_FILE=${KAIRA_RUNNER_DEFAULT_ICON_PNG}
+                    -DOUTPUT_HPP=${KAIRA_RUNNER_ICON_HPP}
+                    -DSYMBOL_NAME=kKairaDefaultWindowIconBytes
+                    -DSPDX_LICENSE=LicenseRef-Kaira-Trademark
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinary.cmake"
+                DEPENDS "${KAIRA_RUNNER_DEFAULT_ICON_PNG}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedBinary.cmake"
+                COMMENT "Embedding default Kaira runner window icon"
+                VERBATIM
+            )
+            add_custom_target(kaira_runner_default_icon DEPENDS "${KAIRA_RUNNER_ICON_HPP}")
+            add_dependencies(kaira_runtime_runner kaira_runner_default_icon)
+            target_include_directories(kaira_runtime_runner PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+            target_compile_definitions(kaira_runtime_runner PRIVATE KAIRA_RUNNER_HAS_DEFAULT_ICON=1)
+        endif()
+        if(WIN32 AND EXISTS "${KAIRA_RUNNER_DEFAULT_ICON_ICO}")
+            target_sources(kaira_runtime_runner PRIVATE runner/kaira_runner.rc)
+        endif()
+    endif()
     if(WIN32 AND KAIRA_WINDOWS_GUI_SUBSYSTEM)
         set_target_properties(kaira_runtime_runner PROPERTIES WIN32_EXECUTABLE TRUE)
         if(MSVC)

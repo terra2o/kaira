@@ -6,7 +6,7 @@ set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${CMAKE_MODULE_PATH})
 set(QT_MAJOR_VERSION 6)
 include(KDEInstallDirs6)
 
-find_package(Qt6 REQUIRED COMPONENTS Core)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui)
 find_package(KF6 REQUIRED COMPONENTS
     CoreAddons
     I18n
@@ -16,6 +16,7 @@ find_package(KF6 REQUIRED COMPONENTS
 add_executable(kaira_export
     src/export_main.cpp
     ${CMAKE_SOURCE_DIR}/editor/src/projectexporter.cpp
+    ${CMAKE_SOURCE_DIR}/editor/src/winpeicon.cpp
 )
 
 target_include_directories(kaira_export PRIVATE
@@ -25,6 +26,7 @@ target_include_directories(kaira_export PRIVATE
 target_link_libraries(kaira_export PRIVATE
     kaira::shared
     Qt6::Core
+    Qt6::Gui
     KF6::CoreAddons
     KF6::I18n
     KF6::Archive

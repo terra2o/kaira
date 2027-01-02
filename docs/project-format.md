@@ -33,6 +33,7 @@ Optional keys:
 - `cpp_build_dir`: optional project-relative (or absolute) CMake build directory for C++/hybrid projects (defaults to `build/<build-type>` in the editor)
 - `cpp_target`: optional CMake target name built for C++/hybrid projects (empty builds the default target)
 - `cpp_executable`: optional executable path relative to the build directory or project root for C++/hybrid projects
+- `icon`: optional project-relative path to a game icon image. PNG, JPEG, and BMP work in both the runtime and Windows `.exe` embedding. TGA works in the runtime window icon, and in Windows `.exe` embedding when the Qt TGA image format plugin (`qtimageformats`) is installed. `.ico` files are supported only as Windows export overrides via `--icon` or the Export Game dialog, not as `project.icon`. Leaving `icon` empty or unreadable falls back to the default Kaira logo in `kaira_runtime_runner` (controlled by `KAIRA_RUNNER_EMBED_DEFAULT_ICON`), and Windows standalone exports embed `icon` into the `.exe` resource unless overridden with `--icon` (resolved relative to CWD on the CLI) or disabled with `--no-embed-icon`.
 
 Unknown sections are ignored for forward compatibility.
 
@@ -121,7 +122,7 @@ Supported `override` property keys cover entity fields (`name`, `visible`, `enab
 Exported archives built with `kaira_export --cook` serialize `project.kaira` and `.kscene` files into little-endian, versioned binary files defined in `shared/` (pure C++20, zero Qt/KF dependencies):
 
 - `shared/include/kaira/shared/binary_io.hpp`: little-endian stream/span reader and writer primitives with IEEE-754 float serialization (`std::bit_cast`), 64 MiB string limits, and 1,000,000-element container caps.
-- `shared/include/kaira/shared/project_binary_serializer.hpp`: `project.kairab` (magic `"KPRB"`, format version `1`, reserved `u32` flags, schema version, all `Project` fields). Rejects bad magic, unsupported versions, truncated buffers, invalid enum tags, and trailing bytes.
+- `shared/include/kaira/shared/project_binary_serializer.hpp`: `project.kairab` (magic `"KPRB"`, format version `2`, reserved `u32` flags, schema version, all `Project` fields; v2 adds the optional `icon` path string, and v1 files remain loadable). Rejects bad magic, unsupported versions, truncated buffers, invalid enum tags, and trailing bytes.
 - `shared/include/kaira/shared/scene_binary_serializer.hpp`: `.ksceneb` (magic `"KSCB"`, format version `3`, reserved `u32` flags, scene metadata and lighting settings, entity list, transforms, signal connections, and all 18 `ComponentData` types keyed by explicit stable `u8` tags; v2 adds `removedComponents` and `addedComponents` lists to `SceneInstanceComponent` overrides, and v3 adds entity-level `visible` and `enabled` booleans. Older v1 and v2 files remain loadable).
 
 `kaira_export --cook` replaces `project.kaira` with `project.kairab` and each `.kscene` with its `.ksceneb` counterpart (mapped via `binaryScenePathFor()`), while copying textures, audio, fonts, precompiled SPIR-V shaders, tilemaps, Lua scripts, and RmlUi files verbatim into the archive.
@@ -130,7 +131,7 @@ When reading from a packed `AssetSource`, `kaira_runtime_runner` and `RuntimeSce
 
 ## Standalone Export Layout
 
-`kaira_export --standalone --project <dir> --output <outDir> [--runner <exe>] [--exe-name <name>] [--cook] [--validate]` produces a runnable folder containing:
+`kaira_export --standalone --project <dir> --output <outDir> [--runner <exe>] [--exe-name <name>] [--icon <file> | --no-embed-icon] [--cook] [--validate]` produces a runnable folder containing:
 
 ```text
 <outDir>/

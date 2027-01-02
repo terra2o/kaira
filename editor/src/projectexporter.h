@@ -35,8 +35,10 @@ struct StandaloneExportOptions {
     QString outputDir;
     QString runnerPath;
     QString executableName;
+    QString iconPath; ///< optional override image (.ico/.png/.bmp/.jpg) to embed into Windows executables
     QStringList extraExcludes;
     bool cookAssets = true;
+    bool embedIcon = true; ///< when true, embed iconPath or project.icon into Windows executables
     std::function<void(int current, int total, const QString &relativePath)> onProgress;
 };
 

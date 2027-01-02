@@ -21,7 +21,7 @@ namespace kaira::shared
 /// default filename for a cooked binary project manifest inside a pack
 inline constexpr const char *kBinaryProjectManifestFilename = "project.kairab";
 /// current cooked binary project manifest format version
-inline constexpr std::uint32_t kBinaryProjectFormatVersion = 1;
+inline constexpr std::uint32_t kBinaryProjectFormatVersion = 2;
 
 namespace detail
 {
@@ -41,7 +41,8 @@ inline ProjectIoResult writeProjectBinary(const Project &project, BinaryWriter &
     if (!writer.writeBytes(kBinaryProjectMagic.data(), kBinaryProjectMagic.size()) || !writer.writeU32(kBinaryProjectFormatVersion) || !writer.writeU32(0u)
         || !writer.writeU32(static_cast<std::uint32_t>(kProjectFormatVersion)) || !writer.writeString(project.name) || !writer.writeString(project.kairaVersion)
         || !writer.writeString(project.entryScene) || !writer.writeU8(filterTag) || !writer.writeVec2(project.gravity) || !writer.writeU8(modeTag)
-        || !writer.writeString(project.cppBuildDir) || !writer.writeString(project.cppTarget) || !writer.writeString(project.cppExecutable)) {
+        || !writer.writeString(project.cppBuildDir) || !writer.writeString(project.cppTarget) || !writer.writeString(project.cppExecutable)
+        || !writer.writeString(project.icon)) {
         return {false, writer.error()};
     }
 
@@ -62,8 +63,9 @@ inline ProjectIoResult readProjectBinary(BinaryReader &reader, Project &outProje
     if (!reader.readU32(version) || !reader.readU32(flags)) {
         return {false, "truncated binary project header"};
     }
-    if (version != kBinaryProjectFormatVersion) {
-        return {false, "unsupported binary project version " + std::to_string(version) + " (expected: " + std::to_string(kBinaryProjectFormatVersion) + ")"};
+    if (version < 1u || version > kBinaryProjectFormatVersion) {
+        return {false,
+                "unsupported binary project version " + std::to_string(version) + " (supported: 1.." + std::to_string(kBinaryProjectFormatVersion) + ")"};
     }
 
     Project loaded;
@@ -73,6 +75,9 @@ inline ProjectIoResult readProjectBinary(BinaryReader &reader, Project &outProje
     if (!reader.readU32(schemaVersion) || !reader.readString(loaded.name) || !reader.readString(loaded.kairaVersion) || !reader.readString(loaded.entryScene)
         || !reader.readU8(filterTag) || !reader.readVec2(loaded.gravity) || !reader.readU8(modeTag) || !reader.readString(loaded.cppBuildDir)
         || !reader.readString(loaded.cppTarget) || !reader.readString(loaded.cppExecutable)) {
+        return {false, reader.error()};
+    }
+    if (version >= 2u && !reader.readString(loaded.icon)) {
         return {false, reader.error()};
     }
 

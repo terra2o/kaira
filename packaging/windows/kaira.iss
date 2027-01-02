@@ -34,6 +34,7 @@ Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
 ChangesEnvironment=yes
+SetupIconFile=..\..\editor\icons\io.github.terra2o.kaira.ico
 UninstallDisplayIcon={app}\bin\kaira_editor.exe
 LicenseFile={#StagingDir}\LICENSE
 

@@ -44,6 +44,7 @@ struct Project {
     std::string cppBuildDir; ///< optional project-relative CMake build directory
     std::string cppTarget; ///< optional CMake target name (empty builds default target)
     std::string cppExecutable; ///< optional executable path relative to build dir or project root
+    std::string icon; ///< optional project-relative path to the game icon image (PNG, JPEG, BMP, or TGA)
 };
 
 } // namespace kaira::shared

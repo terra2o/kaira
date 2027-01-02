@@ -11,6 +11,10 @@ if(NOT DEFINED INPUT_FILE OR NOT DEFINED OUTPUT_HPP OR NOT DEFINED SYMBOL_NAME)
     message(FATAL_ERROR "EmbedBinary.cmake requires INPUT_FILE, OUTPUT_HPP, and SYMBOL_NAME")
 endif()
 
+if(NOT DEFINED SPDX_LICENSE)
+    set(SPDX_LICENSE "MIT")
+endif()
+
 file(READ "${INPUT_FILE}" HEX_DATA HEX)
 string(LENGTH "${HEX_DATA}" HEX_LEN)
 math(EXPR BYTE_COUNT "${HEX_LEN} / 2")
@@ -25,7 +29,7 @@ string(REGEX REPLACE "((0x[0-9a-f][0-9a-f], ){16})" "\\1\n    " BYTE_LIST "${BYT
 
 set(HEADER_CONTENT
 "// SPDX-FileCopyrightText: 2026 Muhammet Taha \"terra2o\" Kırçalı <terra2o@protonmail.com>
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: ${SPDX_LICENSE}
 
 #pragma once
 

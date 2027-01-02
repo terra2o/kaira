@@ -37,7 +37,7 @@ texture_filter = linear
 gravity = 0 -9.81
 ```
 
-Configure the project name, entry scene, default texture filter, and default physics world gravity in **Project Settings** (`project.kaira`). The `gravity` setting initializes the 2D physics world in m/s^2 at startup (`0 -9.81` by default). Use `physics.setGravity(gx, gy)` from Lua if you need to override it at runtime.
+Configure the project name, entry scene, application icon, default texture filter, and default physics world gravity in **Project Settings** (`project.kaira`). The `icon` field accepts a project-relative PNG, JPEG, or BMP image for both the runtime window icon and Windows `.exe` embedding (TGA works at runtime, and during Windows export when the Qt TGA plugin is installed; `.ico` files work as export-time overrides in **Export Game**). The `gravity` setting initializes the 2D physics world in m/s^2 at startup (`0 -9.81` by default). Use `physics.setGravity(gx, gy)` from Lua if you need to override it at runtime.
 
 Scenes are stored as plain-text `.kscene` files containing a tree of 2D entities with transforms and optional components. A typical project layout looks like:
 

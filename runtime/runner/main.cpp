@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "pack_discovery.hpp"
+#ifdef KAIRA_RUNNER_HAS_DEFAULT_ICON
+#include "kaira_runner_default_icon.hpp"
+#endif
 
 #include "kaira/runtime/engine.hpp"
 #include "kaira/runtime/zip_asset_source.hpp"
@@ -156,6 +159,7 @@ std::filesystem::path resolveExecutablePath(const char *argv0)
 int main(int argc, char *argv[])
 {
     std::string windowTitle = "Kaira Runtime";
+    std::string iconPath;
     std::filesystem::path projectDir;
     std::filesystem::path scenePath;
     std::filesystem::path sceneArgPath;
@@ -245,6 +249,7 @@ int main(int argc, char *argv[])
         if (!project.name.empty()) {
             windowTitle = project.name;
         }
+        iconPath = project.icon;
         defaultTextureFilter = project.textureFilter;
         defaultGravity = project.gravity;
         if (!project.entryScene.empty()) {
@@ -267,6 +272,7 @@ int main(int argc, char *argv[])
         if (!project.name.empty()) {
             windowTitle = project.name;
         }
+        iconPath = project.icon;
         defaultTextureFilter = project.textureFilter;
         defaultGravity = project.gravity;
 
@@ -297,6 +303,9 @@ int main(int argc, char *argv[])
     if (!engine.init(windowTitle.c_str(), 1280, 720)) {
         return 1;
     }
+#ifdef KAIRA_RUNNER_HAS_DEFAULT_ICON
+    engine.setWindowIconFromMemory(kaira::runtime::ui_theme::kKairaDefaultWindowIconBytes);
+#endif
     engine.setCollisionDebugOptions(collisionDebugOptions);
 
     engine.scripts().setLogCallback([](kaira::runtime::ScriptLogLevel level, const std::string &message) {
@@ -316,6 +325,16 @@ int main(int argc, char *argv[])
         engine.resources().setDefaultTextureFilter(defaultTextureFilter);
         engine.physics().setGravity(defaultGravity);
         engine.scripts().setBasePath(projectDir.string());
+    }
+
+    if (!iconPath.empty()) {
+        std::vector<std::uint8_t> iconBytes;
+        std::string iconError;
+        if (!engine.resources().readAssetBytes(iconPath, iconBytes, &iconError)) {
+            std::cerr << "warning: failed to read project icon '" << iconPath << "': " << iconError << '\n';
+        } else if (!engine.setWindowIconFromMemory(iconBytes, &iconError)) {
+            std::cerr << "warning: failed to apply project icon '" << iconPath << "': " << iconError << '\n';
+        }
     }
 
     if (!scenePath.empty()) {

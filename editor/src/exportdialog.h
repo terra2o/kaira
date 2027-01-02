@@ -32,10 +32,12 @@ struct ExportDialogResult {
     QString outputPath;
     QString runnerPath;
     QString executableName;
+    QString iconPath;
     QStringList extraExcludes;
     bool cookAssets = true;
     bool validateProject = true;
     bool runAfterExport = false;
+    bool embedIcon = true;
 };
 
 class ExportDialog : public KPageDialog
@@ -66,6 +68,8 @@ private:
         QWidget *downloadProgressRow = nullptr;
         QProgressBar *downloadProgressBar = nullptr;
         QPushButton *cancelDownloadButton = nullptr;
+        QCheckBox *embedIconCheck = nullptr;
+        KUrlRequester *iconRequester = nullptr;
         QCheckBox *cookCheck = nullptr;
         QCheckBox *validateCheck = nullptr;
         QCheckBox *runAfterExportCheck = nullptr;

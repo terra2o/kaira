@@ -217,6 +217,12 @@ parseProjectEntry(const std::string &key, const std::string &rawValue, std::size
         }
         return {true, {}};
     }
+    if (key == "icon") {
+        if (!parseQuotedOrRawString(rawValue, loaded.icon)) {
+            return {false, "invalid icon on line " + std::to_string(lineNumber)};
+        }
+        return {true, {}};
+    }
     return {true, {}};
 }
 
@@ -252,6 +258,9 @@ inline ProjectIoResult saveProject(const Project &project, const std::string &pa
     }
     if (!project.cppExecutable.empty()) {
         out << "cpp_executable = " << std::quoted(project.cppExecutable) << '\n';
+    }
+    if (!project.icon.empty()) {
+        out << "icon = " << std::quoted(project.icon) << '\n';
     }
 
     if (!out.good()) {

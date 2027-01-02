@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "projectexporter.h"
+#include "winpeicon.h"
 
 #include <kaira/shared/project_binary_serializer.hpp>
 #include <kaira/shared/project_serializer.hpp>
@@ -209,6 +210,23 @@ QString resolveStandaloneExecutableName(const exporter::StandaloneExportOptions 
     }
 
     return exporter::sanitizeExecutableName(projectName, options.runnerPath);
+}
+
+QString resolveWindowsExportIconPath(const exporter::StandaloneExportOptions &options)
+{
+    const QString overridePath = options.iconPath.trimmed();
+    if (!overridePath.isEmpty()) {
+        return QFileInfo(overridePath).absoluteFilePath();
+    }
+
+    const QString manifestPath = QDir(options.projectDir).filePath(QStringLiteral("project.kaira"));
+    kaira::shared::Project project;
+    if (kaira::shared::loadProject(manifestPath.toStdString(), project).ok && !project.icon.empty()) {
+        const QString projectIcon = QString::fromStdString(project.icon);
+        const QFileInfo iconInfo(projectIcon);
+        return iconInfo.isRelative() ? QDir(options.projectDir).filePath(projectIcon) : projectIcon;
+    }
+    return {};
 }
 
 } // namespace
@@ -421,6 +439,17 @@ QString exportStandaloneBundle(const StandaloneExportOptions &options, QString *
     const QFileDevice::Permissions execPerms = sourcePerms | QFileDevice::ExeOwner | QFileDevice::ExeGroup | QFileDevice::ExeOther;
     QFile::setPermissions(destExePath, execPerms);
 #endif
+
+    const bool isWindowsExe = exeName.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive) || srcExePath.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive);
+    if (isWindowsExe && options.embedIcon) {
+        const QString iconPath = resolveWindowsExportIconPath(options);
+        if (!iconPath.isEmpty()) {
+            const QString iconError = winpeicon::embedIconInWindowsExecutable(destExePath, iconPath);
+            if (!iconError.isEmpty()) {
+                return iconError;
+            }
+        }
+    }
 
     if (outExecutablePath != nullptr) {
         *outExecutablePath = destExePath;

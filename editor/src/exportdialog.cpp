@@ -306,6 +306,26 @@ ExportDialog::TargetPage ExportDialog::createTargetPage(exporter::ExportTarget t
         execLayout->addWidget(page.downloadProgressRow);
 
         rootLayout->addWidget(execGroup);
+
+        if (target == exporter::ExportTarget::Windows) {
+            auto *iconGroup = new QGroupBox(i18n("Executable Icon"), container);
+            auto *iconLayout = new QVBoxLayout(iconGroup);
+            page.embedIconCheck = new QCheckBox(i18n("Embed icon into Windows executable"), iconGroup);
+            page.embedIconCheck->setChecked(true);
+            iconLayout->addWidget(page.embedIconCheck);
+
+            auto *iconForm = new QFormLayout();
+            page.iconRequester = new KUrlRequester(iconGroup);
+            page.iconRequester->setMode(KFile::File | KFile::ExistingOnly | KFile::LocalOnly);
+            page.iconRequester->setNameFilter(i18n("*.png *.ico *.bmp *.jpg *.jpeg *.tga|Icon Images\n*|All Files"));
+            const QString projectIcon = QString::fromStdString(m_project.icon);
+            page.iconRequester->setPlaceholderText(projectIcon.isEmpty() ? i18n("Default Kaira logo") : i18n("Project icon (%1)", projectIcon));
+            iconForm->addRow(i18n("&Custom icon:"), page.iconRequester);
+            iconLayout->addLayout(iconForm);
+
+            connect(page.embedIconCheck, &QCheckBox::toggled, page.iconRequester, &QWidget::setEnabled);
+            rootLayout->addWidget(iconGroup);
+        }
     }
 
     auto *optionsGroup = new QGroupBox(i18n("Options"), container);
@@ -457,6 +477,15 @@ void ExportDialog::loadSettings()
             }
         }
 
+        if (page.embedIconCheck != nullptr) {
+            const bool embed = group.readEntry(QStringLiteral("EmbedIcon"), true);
+            page.embedIconCheck->setChecked(embed);
+            if (page.iconRequester != nullptr) {
+                page.iconRequester->setText(group.readEntry(QStringLiteral("CustomIconPath"), QString()));
+                page.iconRequester->setEnabled(embed);
+            }
+        }
+
         updateRunAfterExportState(page);
         updateRunnerWarning(page);
     }
@@ -493,6 +522,12 @@ void ExportDialog::saveSettings() const
         }
         if (page.runnerRequester != nullptr) {
             group.writeEntry(QStringLiteral("CustomRunnerPath"), page.runnerRequester->text().trimmed());
+        }
+        if (page.embedIconCheck != nullptr) {
+            group.writeEntry(QStringLiteral("EmbedIcon"), page.embedIconCheck->isChecked());
+        }
+        if (page.iconRequester != nullptr) {
+            group.writeEntry(QStringLiteral("CustomIconPath"), page.iconRequester->text().trimmed());
         }
     }
 
@@ -728,8 +763,12 @@ void ExportDialog::accept()
     if (isStandalone) {
         const QString runnerHint = (page->target == exporter::ExportTarget::Windows) ? QStringLiteral("kaira_runtime_runner.exe") : m_result.runnerPath;
         m_result.executableName = exporter::sanitizeExecutableName(QString::fromStdString(m_project.name), runnerHint);
+        m_result.embedIcon = (page->embedIconCheck == nullptr) || page->embedIconCheck->isChecked();
+        m_result.iconPath = (page->iconRequester != nullptr) ? page->iconRequester->text().trimmed() : QString();
     } else {
         m_result.executableName.clear();
+        m_result.embedIcon = false;
+        m_result.iconPath.clear();
     }
     m_result.extraExcludes = currentExcludes(*page);
     m_result.cookAssets = page->cookCheck->isChecked();

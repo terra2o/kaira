@@ -1,0 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Muhammet Taha "terra2o" Kırçalı <terra2o@protonmail.com>
+// SPDX-License-Identifier: MIT
+
+LANGUAGE 0, 0
+IDI_ICON1 ICON "../../editor/icons/io.github.terra2o.kaira.ico"

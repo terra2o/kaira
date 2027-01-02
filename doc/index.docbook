@@ -83,7 +83,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     Open <guimenuitem>Project Settings...</guimenuitem> to edit the project name, entry
     scene, default texture filter (<guilabel>Linear</guilabel> or <guilabel>Nearest</guilabel>),
     and default 2D physics world gravity (<guilabel>Gravity (X / Y)</guilabel> in m/s^2,
-    defaulting to <literal>0 -9.81</literal>).
+    defaulting to <literal>0 -9.81</literal>). You can also choose an optional
+    <guilabel>Application Icon</guilabel> (PNG, JPEG, or BMP for both runtime and Windows
+    export; TGA is supported at runtime, and for Windows export when the Qt TGA image format
+    plugin is installed); leaving it empty displays the default &kaira; logo on running
+    games in <command>kaira_runtime_runner</command>, and Windows standalone exports embed
+    the project icon (or a custom override, including <filename>.ico</filename>, chosen in
+    the <guilabel>Export Game</guilabel> dialog) directly into the <filename>.exe</filename>.
     Scenes are stored as plain-text <filename>.kscene</filename> files containing a
     hierarchy of 2D entities with position, rotation, and scale transforms.
     The editor opens each scene in its own tab above the 2D viewport toolbar with an independent undo

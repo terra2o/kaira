@@ -12,9 +12,11 @@
 #include "vulkan_renderer.hpp"
 
 #include <SDL3/SDL.h>
+#include <stb_image.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace kaira::runtime
 {
@@ -195,6 +197,54 @@ bool Engine::init(const char *title, int width, int height)
     });
     bindSensorSignals();
     return true;
+}
+
+bool Engine::setWindowIconFromMemory(std::span<const uint8_t> bytes, std::string *outError)
+{
+    if (!m_impl->window) {
+        if (outError) {
+            *outError = "no standalone window is available for setting an icon";
+        }
+        return false;
+    }
+    if (bytes.empty() || bytes.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+        if (outError) {
+            *outError = "window icon buffer is empty or too large";
+        }
+        return false;
+    }
+
+    int iconW = 0;
+    int iconH = 0;
+    int channels = 0;
+    stbi_uc *pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &iconW, &iconH, &channels, 4);
+    if (!pixels || iconW <= 0 || iconH <= 0) {
+        if (pixels) {
+            stbi_image_free(pixels);
+        }
+        if (outError) {
+            const char *reason = stbi_failure_reason();
+            *outError = reason ? reason : "failed to decode window icon image";
+        }
+        return false;
+    }
+
+    SDL_Surface *surface = SDL_CreateSurfaceFrom(iconW, iconH, SDL_PIXELFORMAT_RGBA32, pixels, iconW * 4);
+    if (!surface) {
+        stbi_image_free(pixels);
+        if (outError) {
+            *outError = SDL_GetError();
+        }
+        return false;
+    }
+
+    const bool ok = SDL_SetWindowIcon(m_impl->window, surface);
+    if (!ok && outError) {
+        *outError = SDL_GetError();
+    }
+    SDL_DestroySurface(surface);
+    stbi_image_free(pixels);
+    return ok;
 }
 
 bool Engine::initEmbedded(const NativeWindowHandle &handle)

@@ -50,8 +50,13 @@ int main(int argc, char *argv[])
     aboutData.addCredit(QStringLiteral("Yiğit \"Kvaz\""), i18n("Kaira logo design (Discord: kvtwo)"), QString(), QString(), QString());
     KAboutData::setApplicationData(aboutData);
 
+#ifdef Q_OS_WIN
+    // load the rasterized icon directly so titlebars and About Kaira do not depend on hicolor or QtSvg
+    const QIcon appIcon(QStringLiteral(":/icons/io.github.terra2o.kaira.png"));
+#else
     // fall back to the embedded copy when running straight from the build directory
     const QIcon appIcon = QIcon::fromTheme(QStringLiteral("io.github.terra2o.kaira"), QIcon(QStringLiteral(":/icons/io.github.terra2o.kaira.svg")));
+#endif
     app.setWindowIcon(appIcon);
 
     KCrash::initialize();

@@ -61,6 +61,8 @@ public:
 
     /// initializes a standalone SDL3 window and Vulkan renderer
     bool init(const char *title = "Kaira", int width = 1280, int height = 720);
+    /// decodes an image from memory (PNG, JPEG, BMP, TGA) and sets it as the standalone window icon
+    bool setWindowIconFromMemory(std::span<const uint8_t> bytes, std::string *outError = nullptr);
     /// initializes the Vulkan renderer inside an existing native window
     bool initEmbedded(const NativeWindowHandle &handle);
     /// notifies the renderer that the viewport size changed

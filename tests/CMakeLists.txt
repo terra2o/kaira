@@ -153,6 +153,7 @@ if(KAIRA_BUILD_EDITOR)
     add_executable(test_project_exporter
         editor/test_project_exporter.cpp
         ${CMAKE_SOURCE_DIR}/editor/src/projectexporter.cpp
+        ${CMAKE_SOURCE_DIR}/editor/src/winpeicon.cpp
     )
     target_include_directories(test_project_exporter PRIVATE
         ${CMAKE_SOURCE_DIR}/editor/src
@@ -160,6 +161,7 @@ if(KAIRA_BUILD_EDITOR)
     target_link_libraries(test_project_exporter PRIVATE
         kaira::shared
         Qt6::Core
+        Qt6::Gui
         KF6::I18n
         KF6::Archive
     )

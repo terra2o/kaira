@@ -68,6 +68,7 @@ add_executable(kaira_editor
     src/updatechecker.cpp
     src/updateinstaller.cpp
     src/updateversion.cpp
+    src/winpeicon.cpp
     src/kairaeditor.qrc
 )
 
@@ -103,6 +104,10 @@ target_compile_definitions(kaira_editor PRIVATE
     KAIRA_VERSION="${PROJECT_VERSION}"
     KAIRA_DEFAULT_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
 )
+
+if(WIN32)
+    target_sources(kaira_editor PRIVATE src/kaira_editor.rc)
+endif()
 
 if(WIN32 AND KAIRA_WINDOWS_GUI_SUBSYSTEM)
     set_target_properties(kaira_editor PROPERTIES WIN32_EXECUTABLE TRUE)

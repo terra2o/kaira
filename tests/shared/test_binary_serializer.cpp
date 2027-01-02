@@ -633,12 +633,15 @@ void testBinaryProjectRoundTripsAndValidation()
     project.cppBuildDir = "build/release";
     project.cppTarget = "game_app";
     project.cppExecutable = "bin/game_app";
+    project.icon = "assets/icon.png";
 
     std::vector<std::uint8_t> bytes;
     CHECK(saveProjectBinaryToBytes(project, bytes).ok);
 
     Project loaded;
-    CHECK(loadProjectBinaryFromBytes(bytes, loaded).ok);
+    const auto loadResult = loadProjectBinaryFromBytes(bytes, loaded);
+    CHECK(loadResult.ok);
+    CHECK(loadResult.loadedVersion == static_cast<int>(kBinaryProjectFormatVersion));
     CHECK(loaded.formatVersion == kProjectFormatVersion);
     CHECK(loaded.name == project.name);
     CHECK(loaded.kairaVersion == project.kairaVersion);
@@ -649,6 +652,30 @@ void testBinaryProjectRoundTripsAndValidation()
     CHECK(loaded.cppBuildDir == project.cppBuildDir);
     CHECK(loaded.cppTarget == project.cppTarget);
     CHECK(loaded.cppExecutable == project.cppExecutable);
+    CHECK(loaded.icon == project.icon);
+
+    // v1 binary project manifest (without icon field) should remain loadable
+    std::vector<std::uint8_t> v1Bytes;
+    detail::BinaryWriter v1Writer(v1Bytes);
+    CHECK(v1Writer.writeBytes(detail::kBinaryProjectMagic.data(), detail::kBinaryProjectMagic.size()));
+    CHECK(v1Writer.writeU32(1u));
+    CHECK(v1Writer.writeU32(0u));
+    CHECK(v1Writer.writeU32(static_cast<std::uint32_t>(kProjectFormatVersion)));
+    CHECK(v1Writer.writeString("LegacyGame"));
+    CHECK(v1Writer.writeString("0.86.0"));
+    CHECK(v1Writer.writeString("scenes/main.kscene"));
+    CHECK(v1Writer.writeU8(0u));
+    CHECK(v1Writer.writeVec2({0.0f, -9.81f}));
+    CHECK(v1Writer.writeU8(0u));
+    CHECK(v1Writer.writeString(""));
+    CHECK(v1Writer.writeString(""));
+    CHECK(v1Writer.writeString(""));
+    Project v1Loaded;
+    const auto v1Result = loadProjectBinaryFromBytes(v1Bytes, v1Loaded);
+    CHECK(v1Result.ok);
+    CHECK(v1Result.loadedVersion == 1);
+    CHECK(v1Loaded.name == "LegacyGame");
+    CHECK(v1Loaded.icon.empty());
 
     CHECK(bytes.size() >= 8);
     if (bytes.size() < 8) {

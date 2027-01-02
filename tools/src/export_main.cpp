@@ -91,6 +91,10 @@ int main(int argc, char *argv[])
                                           i18n("platform"));
     const QCommandLineOption runnerOption(QStringLiteral("runner"), i18n("Path to the runtime executable to bundle in standalone mode."), i18n("file"));
     const QCommandLineOption exeNameOption(QStringLiteral("exe-name"), i18n("Override filename for the bundled executable in standalone mode."), i18n("name"));
+    const QCommandLineOption iconOption(QStringLiteral("icon"),
+                                        i18n("Override icon image (.ico, .png, .jpeg, .jpg, .bmp, .tga) embedded into Windows standalone executables."),
+                                        i18n("file"));
+    const QCommandLineOption noEmbedIconOption(QStringLiteral("no-embed-icon"), i18n("Skip embedding a custom icon into Windows standalone executables."));
 
     parser.addOption(projectOption);
     parser.addOption(outputOption);
@@ -102,6 +106,8 @@ int main(int argc, char *argv[])
     parser.addOption(targetOption);
     parser.addOption(runnerOption);
     parser.addOption(exeNameOption);
+    parser.addOption(iconOption);
+    parser.addOption(noEmbedIconOption);
     parser.process(app);
 
     QTextStream out(stdout);
@@ -149,6 +155,9 @@ int main(int argc, char *argv[])
         standaloneOptions.outputDir = outputPath;
         standaloneOptions.runnerPath = runnerPath;
         standaloneOptions.executableName = parser.value(exeNameOption);
+        const QString rawIcon = parser.value(iconOption).trimmed();
+        standaloneOptions.iconPath = rawIcon.isEmpty() ? QString() : QFileInfo(rawIcon).absoluteFilePath();
+        standaloneOptions.embedIcon = !parser.isSet(noEmbedIconOption);
         standaloneOptions.extraExcludes = parser.values(excludeOption);
         standaloneOptions.cookAssets = parser.isSet(cookOption);
         standaloneOptions.onProgress = progressFn;

@@ -2025,6 +2025,14 @@ void MainWindow::onExportProject()
             args.append(QStringLiteral("--exe-name"));
             args.append(exportCfg.executableName);
         }
+        if (!exportCfg.embedIcon) {
+            args.append(QStringLiteral("--no-embed-icon"));
+        } else if (!exportCfg.iconPath.isEmpty()) {
+            const QFileInfo iconInfo(exportCfg.iconPath);
+            const QString resolvedIcon = iconInfo.isRelative() ? QDir(projectDir()).filePath(exportCfg.iconPath) : exportCfg.iconPath;
+            args.append(QStringLiteral("--icon"));
+            args.append(resolvedIcon);
+        }
     }
     if (exportCfg.cookAssets) {
         args.append(QStringLiteral("--cook"));
@@ -2177,6 +2185,34 @@ void MainWindow::onProjectSettings()
     auto *entrySceneEdit = new QLineEdit(QString::fromStdString(m_project.entryScene), &dialog);
     form->addRow(i18n("Entry Scene"), entrySceneEdit);
 
+    auto *iconRow = new QHBoxLayout();
+    auto *iconEdit = new QLineEdit(QString::fromStdString(m_project.icon), &dialog);
+    iconEdit->setPlaceholderText(i18n("Default Kaira logo (PNG, JPEG, BMP, or TGA relative to project)"));
+    auto *iconBrowseButton = new QPushButton(i18n("Browse..."), &dialog);
+    connect(iconBrowseButton, &QPushButton::clicked, &dialog, [this, &dialog, iconEdit]() {
+        const QString chosen = QFileDialog::getOpenFileName(&dialog,
+                                                            i18n("Select Application Icon"),
+                                                            projectDir(),
+                                                            i18n("Image Files (*.png *.jpg *.jpeg *.bmp *.tga);;All Files (*)"));
+        if (chosen.isEmpty()) {
+            return;
+        }
+        const QDir root(projectDir());
+        const QString rel = QDir::cleanPath(root.relativeFilePath(chosen));
+        if (rel.startsWith(QLatin1String("..")) || QDir::isAbsolutePath(rel)) {
+            KMessageBox::information(&dialog,
+                                     i18n("This image is outside the project directory. Exported game archives will not include it, so the runtime window "
+                                          "icon will fall back to the default Kaira logo on other machines."),
+                                     i18n("External Application Icon"));
+            iconEdit->setText(chosen);
+            return;
+        }
+        iconEdit->setText(rel);
+    });
+    iconRow->addWidget(iconEdit, 1);
+    iconRow->addWidget(iconBrowseButton);
+    form->addRow(i18n("Application Icon"), iconRow);
+
     auto *filterCombo = new QComboBox(&dialog);
     filterCombo->addItem(i18n("Linear (smooth)"), static_cast<int>(kaira::shared::TextureFilter::Linear));
     filterCombo->addItem(i18n("Nearest (pixel art)"), static_cast<int>(kaira::shared::TextureFilter::Nearest));
@@ -2238,6 +2274,7 @@ void MainWindow::onProjectSettings()
         m_project.name = trimmedName.toStdString();
     }
     m_project.entryScene = entrySceneEdit->text().trimmed().toStdString();
+    m_project.icon = iconEdit->text().trimmed().toStdString();
     m_project.textureFilter = static_cast<kaira::shared::TextureFilter>(filterCombo->currentData().toInt());
     m_project.gravity = {
         static_cast<float>(gravityXSpin->value()),

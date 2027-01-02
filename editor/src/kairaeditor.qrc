@@ -7,5 +7,6 @@
   </qresource>
   <qresource prefix="/icons">
     <file alias="io.github.terra2o.kaira.svg">../icons/sc-apps-io.github.terra2o.kaira.svg</file>
+    <file alias="io.github.terra2o.kaira.png">../icons/io.github.terra2o.kaira-128.png</file>
   </qresource>
 </RCC>
