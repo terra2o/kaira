@@ -427,6 +427,55 @@ jobs:
             }
           }
 
+          # bundle KIO helper executables (spawned out-of-process, so dumpbin cannot discover them)
+          $kioworkerCandidates = @(
+            "C:\CraftRoot\bin\kioworker.exe",
+            "C:\CraftRoot\bin\kf6\kioworker.exe",
+            "C:\CraftRoot\bin\libexec\kf6\kioworker.exe",
+            "C:\CraftRoot\lib\libexec\kf6\kioworker.exe",
+            "C:\CraftRoot\libexec\kf6\kioworker.exe"
+          )
+          $kioworkerSrc = $kioworkerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($null -eq $kioworkerSrc) {
+            $kioworkerMatch = Get-ChildItem -Path "C:\CraftRoot" -Filter "kioworker.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -ne $kioworkerMatch) {
+              $kioworkerSrc = $kioworkerMatch.FullName
+            }
+          }
+          if ($null -eq $kioworkerSrc) {
+            throw "kioworker.exe not found under C:\CraftRoot"
+          }
+          Copy-Item $kioworkerSrc staging\bin\kioworker.exe -Force
+          Write-Host "Copied kioworker.exe from $kioworkerSrc"
+
+          # kiod6 is optional for public HTTPS requests; bundle it when Craft provides it
+          $kiodSrc = @(
+            "C:\CraftRoot\bin\kiod6.exe",
+            "C:\CraftRoot\bin\kf6\kiod6.exe",
+            "C:\CraftRoot\bin\libexec\kf6\kiod6.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($null -ne $kiodSrc) {
+            Copy-Item $kiodSrc staging\bin\kiod6.exe -Force
+            Write-Host "Copied kiod6.exe from $kiodSrc"
+          }
+
+          # verify KIO worker plugins and Qt TLS backends are staged for HTTPS requests
+          $kioPluginDir = "staging\plugins\kf6\kio"
+          $kioPlugins = @(Get-ChildItem -Path $kioPluginDir -Filter "*.dll" -File -ErrorAction SilentlyContinue)
+          if ($kioPlugins.Count -eq 0) {
+            throw "No KIO worker plugin DLLs found under $kioPluginDir"
+          }
+          Write-Host "Found $($kioPlugins.Count) KIO worker plugin(s) under $kioPluginDir"
+
+          $tlsPluginDir = "staging\plugins\tls"
+          $tlsPlugins = @(Get-ChildItem -Path $tlsPluginDir -Filter "*.dll" -File -ErrorAction SilentlyContinue)
+          if ($tlsPlugins.Count -eq 0) {
+            Write-Warning "No Qt TLS backend plugin DLLs found under $tlsPluginDir; HTTPS requests may fail."
+          } else {
+            Write-Host "Staged Qt TLS backend plugin(s):"
+            $tlsPlugins | ForEach-Object { Write-Host "  $($_.FullName)" }
+          }
+
           # bundle loose MSVC CRT DLLs so users do not need a separate VC++ redist install
           if ($env:VCToolsRedistDir) {
             $crtDir = Get-ChildItem -Path "$env:VCToolsRedistDir\x64" -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue | Select-Object -First 1
