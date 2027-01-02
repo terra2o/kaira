@@ -117,6 +117,9 @@ void drawSelectionAndGizmo(kaira::runtime::Engine &engine,
 /// draws a world-space marquee selection rectangle outline onto `engine`
 void drawMarqueeRect(kaira::runtime::Engine &engine, const kaira::shared::Vec2 &worldA, const kaira::shared::Vec2 &worldB);
 
+/// returns the topmost entity under `worldPos`, or `kInvalidEntityId` when nothing is hit
+kaira::shared::EntityId pickEntityAt(const kaira::shared::Scene &scene, const kaira::shared::Camera2D &camera, const kaira::shared::Vec2 &worldPos);
+
 /// returns entities whose sprite/collider bounding box or origin intersects the world-space rectangle
 std::vector<kaira::shared::EntityId>
 pickEntitiesInRect(const kaira::shared::Scene &scene, const kaira::shared::Vec2 &worldA, const kaira::shared::Vec2 &worldB);

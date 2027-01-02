@@ -249,6 +249,33 @@ bool computeGizmoFrame(const kaira::shared::Scene &scene,
     return true;
 }
 
+struct EntityPickShape {
+    enum class Kind {
+        Point,
+        Box,
+        Circle,
+    };
+
+    Kind kind = Kind::Point;
+    kaira::shared::Vec2 offset{0.0f, 0.0f};
+    kaira::shared::Vec2 size{0.0f, 0.0f};
+    float radius = 0.0f;
+};
+
+EntityPickShape entityPickShape(const kaira::shared::Entity &entity)
+{
+    if (const auto *sprite = entity.getComponent<kaira::shared::SpriteComponent>()) {
+        return {EntityPickShape::Kind::Box, {0.0f, 0.0f}, sprite->size, 0.0f};
+    }
+    if (const auto *collider = entity.getComponent<kaira::shared::Collider2DComponent>()) {
+        if (collider->shape == kaira::shared::Collider2DShape::Box) {
+            return {EntityPickShape::Kind::Box, collider->offset, collider->size, 0.0f};
+        }
+        return {EntityPickShape::Kind::Circle, collider->offset, {0.0f, 0.0f}, collider->radius};
+    }
+    return {};
+}
+
 void drawEntitySelectionOverlay(kaira::runtime::Engine &engine,
                                 const kaira::shared::Scene &scene,
                                 kaira::shared::EntityId entityId,
@@ -263,16 +290,13 @@ void drawEntitySelectionOverlay(kaira::runtime::Engine &engine,
     const kaira::shared::Mat3 world = scene.worldMatrix(entityId);
     const kaira::shared::Vec2 origin{world[2][0], world[2][1]};
 
-    if (const auto *sprite = entity->getComponent<kaira::shared::SpriteComponent>()) {
-        drawBoxOutline(engine, world, {0.0f, 0.0f}, sprite->size, 1.5f * unit, selectionColor);
-    } else if (const auto *collider = entity->getComponent<kaira::shared::Collider2DComponent>()) {
-        if (collider->shape == kaira::shared::Collider2DShape::Box) {
-            drawBoxOutline(engine, world, collider->offset, collider->size, 1.5f * unit, selectionColor);
-        } else {
-            const kaira::shared::Vec2 center = transformPoint(world, collider->offset);
-            const float radius = collider->radius * std::hypot(world[0][0], world[0][1]);
-            engine.addOverlayCircleOutline(center, radius, 1.5f * unit, selectionColor, 48);
-        }
+    const EntityPickShape shape = entityPickShape(*entity);
+    if (shape.kind == EntityPickShape::Kind::Box) {
+        drawBoxOutline(engine, world, shape.offset, shape.size, 1.5f * unit, selectionColor);
+    } else if (shape.kind == EntityPickShape::Kind::Circle) {
+        const kaira::shared::Vec2 center = transformPoint(world, shape.offset);
+        const float radius = shape.radius * std::hypot(world[0][0], world[0][1]);
+        engine.addOverlayCircleOutline(center, radius, 1.5f * unit, selectionColor, 48);
     } else if (!entity->hasComponent<kaira::shared::ParticleEmitter2DComponent>() && !entity->hasComponent<kaira::shared::PointLight2DComponent>()
                && !entity->hasComponent<kaira::shared::DirectionalLight2DComponent>() && !entity->hasComponent<kaira::shared::LightOccluder2DComponent>()) {
         const float cross = 8.0f * unit;
@@ -405,19 +429,16 @@ void computeEntityWorldAabb(const kaira::shared::Scene &scene, const kaira::shar
         }
     };
 
-    if (const auto *sprite = entity.getComponent<kaira::shared::SpriteComponent>()) {
-        expandBox({0.0f, 0.0f}, sprite->size);
+    const EntityPickShape shape = entityPickShape(entity);
+    if (shape.kind == EntityPickShape::Kind::Box) {
+        expandBox(shape.offset, shape.size);
         return;
     }
-    if (const auto *collider = entity.getComponent<kaira::shared::Collider2DComponent>()) {
-        if (collider->shape == kaira::shared::Collider2DShape::Box) {
-            expandBox(collider->offset, collider->size);
-        } else {
-            const kaira::shared::Vec2 center = transformPoint(world, collider->offset);
-            const float radius = collider->radius * std::max(std::hypot(world[0][0], world[0][1]), std::hypot(world[1][0], world[1][1]));
-            outMin = {center.x - radius, center.y - radius};
-            outMax = {center.x + radius, center.y + radius};
-        }
+    if (shape.kind == EntityPickShape::Kind::Circle) {
+        const kaira::shared::Vec2 center = transformPoint(world, shape.offset);
+        const float radius = shape.radius * std::max(std::hypot(world[0][0], world[0][1]), std::hypot(world[1][0], world[1][1]));
+        outMin = {center.x - radius, center.y - radius};
+        outMax = {center.x + radius, center.y + radius};
         return;
     }
 
@@ -856,6 +877,38 @@ void drawMarqueeRect(kaira::runtime::Engine &engine, const kaira::shared::Vec2 &
     engine.addOverlayLine({maxX, minY}, {maxX, maxY}, thickness, kColorMarquee);
     engine.addOverlayLine({maxX, maxY}, {minX, maxY}, thickness, kColorMarquee);
     engine.addOverlayLine({minX, maxY}, {minX, minY}, thickness, kColorMarquee);
+}
+
+kaira::shared::EntityId pickEntityAt(const kaira::shared::Scene &scene, const kaira::shared::Camera2D &camera, const kaira::shared::Vec2 &worldPos)
+{
+    const float fallbackRadius = 12.0f / std::max(camera.zoom, 0.0001f);
+
+    for (auto it = scene.entities.rbegin(); it != scene.entities.rend(); ++it) {
+        const kaira::shared::Mat3 worldMat = scene.worldMatrix(it->id);
+        if (std::abs(glm::determinant(worldMat)) < 1e-6f) {
+            continue;
+        }
+        const EntityPickShape shape = entityPickShape(*it);
+        if (shape.kind == EntityPickShape::Kind::Point) {
+            const kaira::shared::Vec2 origin{worldMat[2][0], worldMat[2][1]};
+            if (std::hypot(worldPos.x - origin.x, worldPos.y - origin.y) <= fallbackRadius) {
+                return it->id;
+            }
+            continue;
+        }
+
+        const glm::vec3 local = glm::inverse(worldMat) * glm::vec3(worldPos.x, worldPos.y, 1.0f);
+        const float lx = local.x - shape.offset.x;
+        const float ly = local.y - shape.offset.y;
+        if (shape.kind == EntityPickShape::Kind::Box) {
+            if (std::abs(lx) <= std::abs(shape.size.x) * 0.5f && std::abs(ly) <= std::abs(shape.size.y) * 0.5f) {
+                return it->id;
+            }
+        } else if (std::hypot(lx, ly) <= shape.radius) {
+            return it->id;
+        }
+    }
+    return kaira::shared::kInvalidEntityId;
 }
 
 std::vector<kaira::shared::EntityId> pickEntitiesInRect(const kaira::shared::Scene &scene, const kaira::shared::Vec2 &worldA, const kaira::shared::Vec2 &worldB)

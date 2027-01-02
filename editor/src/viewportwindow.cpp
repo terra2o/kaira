@@ -1000,42 +1000,5 @@ kaira::shared::EntityId ViewportWindow::pickEntityAt(const QPointF &pixelPos) co
     if (m_scene == nullptr) {
         return kaira::shared::kInvalidEntityId;
     }
-
-    const auto &cam = m_engine.camera();
-    const kaira::shared::Vec2 worldPos = screenToWorld(pixelPos);
-    const float fallbackRadius = 12.0f / std::max(cam.zoom, 0.0001f);
-
-    for (auto it = m_scene->entities.rbegin(); it != m_scene->entities.rend(); ++it) {
-        const kaira::shared::Mat3 worldMat = m_scene->worldMatrix(it->id);
-        const float det = glm::determinant(worldMat);
-        if (std::abs(det) < 1e-6f) {
-            continue;
-        }
-        const glm::vec3 local = glm::inverse(worldMat) * glm::vec3(worldPos.x, worldPos.y, 1.0f);
-        if (const auto *sprite = it->getComponent<kaira::shared::SpriteComponent>()) {
-            const float halfW = sprite->size.x * 0.5f;
-            const float halfH = sprite->size.y * 0.5f;
-            if (std::abs(local.x) <= halfW && std::abs(local.y) <= halfH) {
-                return it->id;
-            }
-            continue;
-        }
-        if (const auto *collider = it->getComponent<kaira::shared::Collider2DComponent>()) {
-            const float lx = local.x - collider->offset.x;
-            const float ly = local.y - collider->offset.y;
-            if (collider->shape == kaira::shared::Collider2DShape::Box) {
-                if (std::abs(lx) <= collider->size.x * 0.5f && std::abs(ly) <= collider->size.y * 0.5f) {
-                    return it->id;
-                }
-            } else if (std::hypot(lx, ly) <= collider->radius) {
-                return it->id;
-            }
-            continue;
-        }
-        const kaira::shared::Vec2 origin{worldMat[2][0], worldMat[2][1]};
-        if (std::hypot(worldPos.x - origin.x, worldPos.y - origin.y) <= fallbackRadius) {
-            return it->id;
-        }
-    }
-    return kaira::shared::kInvalidEntityId;
+    return ViewportTools::pickEntityAt(*m_scene, m_engine.camera(), screenToWorld(pixelPos));
 }
