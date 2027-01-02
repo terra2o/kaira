@@ -266,14 +266,10 @@ void InspectorWidget::applyLightOccluderValue(const kaira::shared::LightOccluder
         return;
     }
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::LightOccluder2DComponent>(m_scene,
-                                                                                           m_entityId,
-                                                                                           oldVal,
-                                                                                           newVal,
-                                                                                           undoLabel,
-                                                                                           [this](kaira::shared::EntityId targetId) {
-                                                                                               refreshEntity(targetId);
-                                                                                           }));
+        m_undoStack->push(
+            new SetComponentBatchCommand<kaira::shared::LightOccluder2DComponent>(m_scene, {{m_entityId, oldVal, newVal}}, undoLabel, [this](const auto &ids) {
+                refreshEntities(ids);
+            }));
     } else {
         entity->setComponent(newVal);
         refreshEntity(m_entityId);

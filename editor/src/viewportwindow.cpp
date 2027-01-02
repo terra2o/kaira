@@ -938,27 +938,18 @@ void ViewportWindow::commitGizmoDrag()
     }
 
     if (m_undoStack != nullptr) {
-        if (entries.size() == 1) {
-            const auto &e = entries.front();
-            m_undoStack->push(new SetTransformCommand(m_scene, e.entityId, e.oldTransform, e.newTransform, [this](kaira::shared::EntityId id) {
-                Q_EMIT entitiesTransformChanged({id});
-                Q_EMIT entityTransformChanged(id);
+        m_undoStack->push(new SetTransformsCommand(
+            m_scene,
+            std::move(entries),
+            i18np("Change Transform", "Change Transform (%1 Entities)", static_cast<int>(entries.size())),
+            [this](const auto &ids) {
+                Q_EMIT entitiesTransformChanged(ids);
+                if (ids.size() == 1) {
+                    Q_EMIT entityTransformChanged(ids.front());
+                }
                 Q_EMIT sceneModified();
-            }));
-        } else {
-            m_undoStack->push(new SetTransformsCommand(
-                m_scene,
-                std::move(entries),
-                i18np("Change Transform", "Change Transform (%1 Entities)", static_cast<int>(entries.size())),
-                [this](const auto &ids) {
-                    Q_EMIT entitiesTransformChanged(ids);
-                    if (ids.size() == 1) {
-                        Q_EMIT entityTransformChanged(ids.front());
-                    }
-                    Q_EMIT sceneModified();
-                },
-                false));
-        }
+            },
+            false));
         return;
     }
 

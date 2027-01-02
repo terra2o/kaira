@@ -1015,16 +1015,14 @@ void SceneHierarchyWidget::applyOverridesToSource(kaira::shared::EntityId instan
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
-                                                                                         instanceRootId,
-                                                                                         oldInstance,
-                                                                                         updatedInstance,
-                                                                                         i18n("Apply Overrides to Source"),
-                                                                                         [this](kaira::shared::EntityId targetId) {
-                                                                                             rebuild();
-                                                                                             selectEntity(targetId);
-                                                                                             Q_EMIT entityChanged(targetId);
-                                                                                         }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                              {{instanceRootId, oldInstance, updatedInstance}},
+                                                                                              i18n("Apply Overrides to Source"),
+                                                                                              [this](const auto &ids) {
+                                                                                                  rebuild();
+                                                                                                  selectEntities(ids);
+                                                                                                  Q_EMIT entitiesChanged(ids);
+                                                                                              }));
     } else {
         instanceRoot->setComponent(updatedInstance);
         rebuild();

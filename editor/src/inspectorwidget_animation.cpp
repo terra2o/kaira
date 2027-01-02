@@ -75,14 +75,10 @@ void InspectorWidget::applyAnimatedSpriteValue(const kaira::shared::AnimatedSpri
         return;
     }
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::AnimatedSprite2DComponent>(m_scene,
-                                                                                            m_entityId,
-                                                                                            oldVal,
-                                                                                            newVal,
-                                                                                            undoLabel,
-                                                                                            [this](kaira::shared::EntityId targetId) {
-                                                                                                refreshEntity(targetId);
-                                                                                            }));
+        m_undoStack->push(
+            new SetComponentBatchCommand<kaira::shared::AnimatedSprite2DComponent>(m_scene, {{m_entityId, oldVal, newVal}}, undoLabel, [this](const auto &ids) {
+                refreshEntities(ids);
+            }));
     } else {
         entity->setComponent(newVal);
         refreshEntity(m_entityId);

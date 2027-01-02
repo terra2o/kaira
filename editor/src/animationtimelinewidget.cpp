@@ -852,15 +852,13 @@ void AnimationTimelineWidget::applyPlayerEdit(const kaira::shared::AnimationPlay
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::AnimationPlayerComponent>(m_scene,
-                                                                                           m_entityId,
-                                                                                           oldVal,
-                                                                                           newVal,
-                                                                                           undoLabel,
-                                                                                           [this](kaira::shared::EntityId targetId) {
-                                                                                               refreshEntity(targetId);
-                                                                                               Q_EMIT sceneModified();
-                                                                                           }));
+        m_undoStack->push(
+            new SetComponentBatchCommand<kaira::shared::AnimationPlayerComponent>(m_scene, {{m_entityId, oldVal, newVal}}, undoLabel, [this](const auto &ids) {
+                if (!ids.empty()) {
+                    refreshEntity(ids.front());
+                }
+                Q_EMIT sceneModified();
+            }));
         return;
     }
 

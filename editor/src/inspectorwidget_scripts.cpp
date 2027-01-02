@@ -642,14 +642,12 @@ void InspectorWidget::setSceneInstanceOverride(const std::vector<std::uint64_t> 
 
 doneUpdating:
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
-                                                                                         m_entityId,
-                                                                                         oldVal,
-                                                                                         newVal,
-                                                                                         i18n("Override Script Property"),
-                                                                                         [this](kaira::shared::EntityId targetId) {
-                                                                                             refreshEntity(targetId);
-                                                                                         }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                              {{m_entityId, oldVal, newVal}},
+                                                                                              i18n("Override Script Property"),
+                                                                                              [this](const auto &ids) {
+                                                                                                  refreshEntities(ids);
+                                                                                              }));
     } else {
         entity->setComponent(newVal);
         refreshEntity(m_entityId);

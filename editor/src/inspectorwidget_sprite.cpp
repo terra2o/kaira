@@ -62,10 +62,9 @@ void InspectorWidget::applySpriteValue(const kaira::shared::SpriteComponent &old
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(
-            new SetComponentCommand<kaira::shared::SpriteComponent>(m_scene, m_entityId, oldVal, newVal, text, [this](kaira::shared::EntityId targetId) {
-                refreshEntity(targetId);
-            }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SpriteComponent>(m_scene, {{m_entityId, oldVal, newVal}}, text, [this](const auto &ids) {
+            refreshEntities(ids);
+        }));
     } else {
         entity->setComponent(newVal);
         refreshEntity(m_entityId);

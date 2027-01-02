@@ -3652,14 +3652,12 @@ void InspectorWidget::revertSceneInstanceOverride(std::size_t overrideIndex, std
     pruneEmptyEntityOverride(updatedInstance, overrideIndex);
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
-                                                                                         m_entityId,
-                                                                                         previousInstance,
-                                                                                         updatedInstance,
-                                                                                         i18n("Revert Scene Override"),
-                                                                                         [this](kaira::shared::EntityId targetId) {
-                                                                                             refreshEntity(targetId);
-                                                                                         }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                              {{m_entityId, previousInstance, updatedInstance}},
+                                                                                              i18n("Revert Scene Override"),
+                                                                                              [this](const auto &ids) {
+                                                                                                  refreshEntities(ids);
+                                                                                              }));
         return;
     }
 
@@ -3689,14 +3687,12 @@ void InspectorWidget::revertSceneInstanceRemovedComponent(std::size_t overrideIn
     pruneEmptyEntityOverride(updatedInstance, overrideIndex);
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
-                                                                                         m_entityId,
-                                                                                         previousInstance,
-                                                                                         updatedInstance,
-                                                                                         i18n("Revert Removed Component Override"),
-                                                                                         [this](kaira::shared::EntityId targetId) {
-                                                                                             refreshEntity(targetId);
-                                                                                         }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                              {{m_entityId, previousInstance, updatedInstance}},
+                                                                                              i18n("Revert Removed Component Override"),
+                                                                                              [this](const auto &ids) {
+                                                                                                  refreshEntities(ids);
+                                                                                              }));
         return;
     }
 
@@ -3726,14 +3722,12 @@ void InspectorWidget::revertSceneInstanceAddedComponent(std::size_t overrideInde
     pruneEmptyEntityOverride(updatedInstance, overrideIndex);
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
-                                                                                         m_entityId,
-                                                                                         previousInstance,
-                                                                                         updatedInstance,
-                                                                                         i18n("Revert Added Component Override"),
-                                                                                         [this](kaira::shared::EntityId targetId) {
-                                                                                             refreshEntity(targetId);
-                                                                                         }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                              {{m_entityId, previousInstance, updatedInstance}},
+                                                                                              i18n("Revert Added Component Override"),
+                                                                                              [this](const auto &ids) {
+                                                                                                  refreshEntities(ids);
+                                                                                              }));
         return;
     }
 
@@ -3774,14 +3768,12 @@ void InspectorWidget::addSceneInstanceComponentOverride(const std::vector<std::u
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
-                                                                                         m_entityId,
-                                                                                         previousInstance,
-                                                                                         updatedInstance,
-                                                                                         i18n("Override Add %1", label),
-                                                                                         [this](kaira::shared::EntityId targetId) {
-                                                                                             refreshEntity(targetId);
-                                                                                         }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                              {{m_entityId, previousInstance, updatedInstance}},
+                                                                                              i18n("Override Add %1", label),
+                                                                                              [this](const auto &ids) {
+                                                                                                  refreshEntities(ids);
+                                                                                              }));
         return;
     }
 
@@ -3822,14 +3814,12 @@ void InspectorWidget::removeSceneInstanceComponentOverride(const std::vector<std
     }
 
     if (m_undoStack != nullptr) {
-        m_undoStack->push(new SetComponentCommand<kaira::shared::SceneInstanceComponent>(m_scene,
-                                                                                         m_entityId,
-                                                                                         previousInstance,
-                                                                                         updatedInstance,
-                                                                                         i18n("Override Remove %1", label),
-                                                                                         [this](kaira::shared::EntityId targetId) {
-                                                                                             refreshEntity(targetId);
-                                                                                         }));
+        m_undoStack->push(new SetComponentBatchCommand<kaira::shared::SceneInstanceComponent>(m_scene,
+                                                                                              {{m_entityId, previousInstance, updatedInstance}},
+                                                                                              i18n("Override Remove %1", label),
+                                                                                              [this](const auto &ids) {
+                                                                                                  refreshEntities(ids);
+                                                                                              }));
         return;
     }
 
